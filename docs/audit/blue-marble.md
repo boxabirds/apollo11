@@ -71,7 +71,7 @@ The Node check casts an independent quadratic ray against the ellipsoid and proj
 
 The [transfer sky](../../src/world/celestial.ts) draws the receding body from the simulated trajectory. The early Earth view uses a modern map and illustrative clouds. The Moon uses [LRO geography and relief](https://svs.gsfc.nasa.gov/4720/). The historical frames below test angular size, orientation and timing. The cabin's framing, exposure, lens movement and choice of window are reconstructions.
 
-The Node audit seeks 23 instants through the same [flight archive](../../src/flight/seek.ts) used by the clock. It checks the camera's Earth basis or lunar quaternion against the body-fixed direction of the spacecraft. The tolerance is 0.0001° for this coordinate transformation. The sky's phase can differ from the Sun–body–observer angle by up to 0.08° in this test because the sky uses the Sun seen from the vehicle. These numerical tolerances concern internal agreement. The photographs constrain the flight much more loosely.
+The Node audit seeks 24 instants through the same [flight archive](../../src/flight/seek.ts) used by the clock. It checks the camera's Earth basis or lunar quaternion against the body-fixed direction of the spacecraft. The tolerance is 0.0001° for this coordinate transformation. The sky's phase can differ from the Sun–body–observer angle by up to 0.08° in this test because the sky uses the Sun seen from the vehicle. These numerical tolerances concern internal agreement. The photographs constrain the flight much more loosely.
 
 Tables use geocentric or selenocentric latitude and east-positive longitude. Earth altitude is geodetic. The spherical size estimate uses $2\arcsin(R/D)$ with the flight radii of 6,371 km and 1,737.4 km. The transfer shader uses $R+h$ for Earth, which changes these diameters by less than 0.004°. The small difference from the photographic Earth's 3.880° comes chiefly from the equatorial radius used in the portrait. Screen size also depends on the lens.
 
@@ -83,6 +83,7 @@ The first view spans GET 005:06 to 010:43 on 16 July. Its opening follows the [e
 |---|---:|---:|---:|---:|---|
 | 005:06:00 | 36,845 | +19.49°, −71.08° | 16.95° | 25.27° | Caribbean |
 | 009:42:19 | 86,940 | +12.07°, −125.40° | 7.83° | 40.84° | [AS11-36-5330 to 5333](https://apollojournals.org/afj/ap11fj/04nav-housekeep.html#0094219), about 87,000 km |
+| 010:00:12 | 89,647 | +11.83°, −129.44° | 7.61° | 41.32° | AS11-36-5337, inferred from coastline longitude |
 | 010:32:24 | 94,415 | +11.43°, −136.78° | 7.25° | 42.11° | [Earth television transmission](https://apollojournals.org/afj/ap11fj/04nav-housekeep.html#0103224) |
 | 010:41:10 | 95,691 | +11.32°, −138.79° | 7.16° | 42.31° | [Armstrong describes the centre of the disk](https://apollojournals.org/afj/ap11fj/04nav-housekeep.html#0104110) |
 | 010:43:00 | 95,956 | +11.30°, −139.21° | 7.14° | 42.35° | End of cabin view |
@@ -90,7 +91,20 @@ The first view spans GET 005:06 to 010:43 on 16 July. Its opening follows the [e
 
 [AS11-36-5333](https://apollojournals.org/afj/ap11fj/photos/36-n/hr/as11-36-5333.jpg) is an 80 mm view with the Pacific dominant and the American coast still visible. The journal places the four frames near the quoted radio time by measuring their scale. Armstrong's later description independently places the centre in the eastern Pacific. A latitude or longitude sign error could pass the altitude checks while moving an entire continent into view.
 
-For a clearer look at the same weather system, [AS11-36-5337](https://images-assets.nasa.gov/image/as11-36-5337/as11-36-5337~orig.jpg) places the entire disk on the frame through a 250 mm lens. The [journal's estimate for this series](https://apollojournals.org/afj/ap11fj/04nav-housekeep.html#0095319) is about 91,000 km, reached near GET 010:09 in the model. This is a useful visual reference towards the end of the view. At 005:06 Earth's central longitude was still about 60° farther east.
+### The Pacific exposure in the cabin
+
+[AS11-36-5337](https://images-assets.nasa.gov/image/as11-36-5337/as11-36-5337~orig.jpg) captures the whole disk through a 250 mm lens. The [Flight Journal](https://apollojournals.org/afj/ap11fj/04nav-housekeep.html#0095319) places the change of lens near 009:53 and estimates about 91,000 km for frames 5337–5340. The [NASA caption](https://images-assets.nasa.gov/image/as11-36-5337/metadata.json) gives 10,000 nautical miles. This second figure fails a scale check. At an altitude of 18,520 km the image on a rectilinear 250 mm lens would measure roughly 132.5 mm across, exceeding even the full width of 70 mm film. The journal estimate gives 32.82 mm, close to the 33.28 mm implied by the trajectory fit.
+
+The [separate cabin calibration](../../src/data/departurePhoto.ts) retains the original 4,240² NASA/JSC scan. It uses a 2,560 px square starting at (1,341, 1,206), with fitted centre (1,279.99, 1,280.11) in the crop and radius 1,244.88 px. North tilts 15.274° left. The optical axis fits 11.636° N, 129.440° W. The [full-disk gallery](../../src/data/earthPhotos.ts) keeps its two African views.
+
+Run `python3 -B scripts/calibrate-earth.py --departure-only` for this frame. A robust fit to 390 illuminated limb gradients places the atmosphere near radius 1,248.13 px. The surface fit starts 2.5 px inward, allowing the centre and radius to move independently under a quadratic penalty. A sweep of longitude and roll then a local fit at 7, 3 and 1 px blur match [693 directed coastline segments](../../scripts/data/departure-coastlines.csv) from the same Natural Earth source. For tangent $(dx,dy)$ in downward-positive image coordinates, $(dy,-dx)$ points landward in this sample. The score integrates the **signed** colour gradient along this normal, scaled by 10,000 and divided by total projected length. This favours transitions from blue water towards warmer land. The SW United States and Mexico provide useful edges despite the clouds.
+
+* The adopted score is 140.96. Shifting longitude −2° and +2° gives −4.43 and −6.22.
+* The repeat fit differs at the 95th percentile by 0.017 px. Starting from that solution and omitting Baja or the northern stretch moves the omitted samples by 0.18 or 0.54 px respectively at the same percentile. These are local sensitivity checks. Neither accounts for all scan and lens distortion.
+* Longitude matching selects roughly 23:32 UTC on 16 July, GET 010:00:12 in the model. Height is 89,647 km, 1.49% below the journal estimate. The observer is at 11.829° N, 129.439° W. The residual 0.193° is about four pixels at disk centre. The film uses the registered axis while the flight retains its integrated position.
+* Distance from Earth’s centre is 96,025 km. The equatorial diameter is 7.617°, phase is 41.381° on the film axis and 41.319° on the flight axis. The film has approximately 89.56% geometric daylight. The Sun is over 21.272° N, 171.545° W. The independent solar check differs by 0.003°.
+
+The photograph supplies a single weather instant, useful late in the first departure. At GET 005:06 the camera is still 56.5° away from this view and the subsolar point differs by 67.8°. At GET 009:42 those separations are about 4.0° and 4.2°. They reach 9.6° and 10.0° at GET 010:43. Any projection outside the registered instant has uncertain cloud motion and lighting near the terminator. The [Node check](../../scripts/audit-blue-marble.mjs) verifies the original hash, crop bounds, angular size, solar axis in film coordinates and separation from the actual flight. It admits a 2.5% difference from the journal’s approximate height for this group.
 
 ### Farewell to the Moon
 
