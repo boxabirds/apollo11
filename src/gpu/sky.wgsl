@@ -5,7 +5,7 @@ fn stars(v:vec3f)->vec3f{
   let spark=step(.991,h)*exp(-58.*w*w)*(.08+.77*hash12(floor(p)-32.));
   return vec3f(.00065,.00135,.0034)+spark*vec3f(.8,.88,1.);
 }
-fn moonColor(n:vec3f,dist:f32,lod:f32)->vec3f{
+fn moonColor(n:vec3f,eye:vec3f,dist:f32,lod:f32)->vec3f{
   // At transfer distances the projected grid is sub-pixel. Use
   // central differences on the same global height field as close orbit.
   var uv=select(lunarUV(n),bodyUV(n.xzy*vec3f(1.,1.,-1.),0.,0.),g.geo.x==7.);
@@ -30,7 +30,22 @@ fn moonColor(n:vec3f,dist:f32,lod:f32)->vec3f{
   let normal=normalize(n-(tangent*slope.x-bitan*slope.y)/(2.*TAU*lunarR*step));
   let mu=max(0.,dot(normal,g.sun.xyz));
   let ls=mu/max(.055,mu+dist);
-  return vec3f(1.03,1.,.96)*albedo*albedo*(.014+1.08*ls+mu*.49)*smoothstep(-.17,.02,dot(n,g.sun.xyz));
+  let day=dot(n,g.sun.xyz);
+  let far=vec3f(1.03,1.,.96)*albedo*albedo*(.014+1.08*ls+mu*.49)*smoothstep(-.17,.02,day);
+  // At the last part of approach match lunarSurface's low-light
+  // response on both sides of the terminator. The rays keep using
+  // the global albedo map until the projected relief geometry takes over.
+  let close=smoothstep(.17,.53,g.moon.w);
+  if(close<=0.){return far;}
+  let view=max(.076,dot(eye,normal));
+  let ph=clamp(dot(eye,g.sun.xyz),-1.,1.);
+  let phase=1.1+.47*ph+.49*ph*ph+.52/(1.+13.*sqrt(1.-ph));
+  let direct=(.43*mu/(.75*mu+view)+.447*mu)*phase*smoothstep(-.065,.013,day);
+  let bounce=.014*sat(day*5.+.1)+.004*smoothstep(-.065,.04,day);
+  let map=(.028+.357*albedo*albedo+.074*albedo)*1.05;
+  let night=map*(.37+.63*sqrt(view))*(1.-smoothstep(-.17,.023,day));
+  let near=vec3f(1.04,1.014,.98)*map*(direct+bounce)+vec3f(.017,.023,.038)*night+vec3f(.00021,.00025,.00039);
+  return mix(far,near,close);
 }
 fn body(v:vec3f,b:vec4f,earth:bool,bg:vec3f)->vec3f{
   let dotB=dot(b.xyz,v);
@@ -64,7 +79,7 @@ fn body(v:vec3f,b:vec4f,earth:bool,bg:vec3f)->vec3f{
   if(earth){
     return earthColor(n,v,scale,d,lod);
   }
-  return moonColor(n,d,lod);
+  return moonColor(n,-v,d,lod);
 }
 fn sea(v:vec3f,dist:f32,pos:vec2f)->vec3f{
   let chop=vec3f(pos.x*.15,g.eye.w*.31,pos.y*.32);
