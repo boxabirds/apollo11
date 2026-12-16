@@ -16,7 +16,7 @@ export function dialog(title:string,body:string,kind='plain',close=true){
   overlay.querySelector<HTMLButtonElement>('button')?.focus({preventScroll:true})
 }
 export function chooseFlag(){
-  dialog('Mission flag','<label class="search">'+icon('Search')+'<input id="search" placeholder="Find a country or territory" type="search" autocomplete="off" aria-label="Find a flag"></label><div id="nations"></div>','selector')
+  dialog('Mission flag','<p>Apollo 11 flew US markings.</p><label class="search">'+icon('Search')+'<input id="search" placeholder="Find a country or territory" type="search" autocomplete="off" aria-label="Find a flag"></label><div id="nations"></div>','selector')
   const search=$<HTMLInputElement>('#search')
   const render=()=>{
     const q=search.value.trim().toLowerCase()
@@ -60,25 +60,25 @@ export function flightTime(rate:number,views:{label:string,time:number}[],outsid
     (stops?'<h3>Advance to a view</h3><p>The flight resumes at 1×.</p>'+stops:''),'acceleration')
 }
 function mixerRows(){
-  const check=(k:'audio'|'radio'|'captions'|'music'|'tones'|'authentic'|'generated',label:string)=>
-    '<label class="setting"><span>'+label+'</span><input type="checkbox" id="'+(k==='radio'?'intercom':k)+'" '+(k==='music'?'':'data-audio="'+k+'" ')+(prefs[k]?'checked ':'')+((k==='tones'||k==='generated')&&!prefs.radio?'disabled':'')+'></label>'
+  const check=(k:'audio'|'radio'|'captions'|'music'|'tones'|'authentic'|'generated'|'jumpLaugh',label:string)=>
+    '<label class="setting"><span>'+label+'</span><input type="checkbox" id="'+(k==='radio'?'intercom':k)+'" '+(k==='music'?'':'data-audio="'+k+'" ')+(prefs[k]?'checked ':'')+((k==='tones'||k==='generated'||k==='jumpLaugh')&&!prefs.radio?'disabled':'')+'></label>'
   const slider=(label:string,key:'volume'|'musicVolume')=>
     '<div class="setting music-level"><label for="slider-'+key+'">'+label+'</label><input id="slider-'+key+'" data-slider="'+key+'" type="range" min="0" max="1" step="'+(key==='musicVolume'?'.0001':'.01')+'" value="'+prefs[key]+'" '+(key==='musicVolume'&&!prefs.music?'disabled':'')+'><output for="slider-'+key+'" id="'+key+'-percent">'+percent(prefs[key])+'</output></div>'
   return '<div class="mix-group">'+check('audio','Sound')+slider('Master volume','volume')+'</div>'+
     '<div class="mix-group">'+check('music','Music')+slider('Music volume','musicVolume')+'</div>'+
-    '<div class="radio-group">'+check('radio','Crew intercom')+check('tones','Radio beeps')+check('captions','Radio captions')+
+    '<div class="radio-group">'+check('radio','Crew intercom')+check('tones','Radio beeps')+'<p class="voice-note">The game adds the radio beeps around some ground calls.</p>'+check('captions','Radio captions')+
     check('authentic','Authentic mission voices')+
-    '<div id="game-voices" '+(prefs.authentic?'':'hidden')+'>'+check('generated','AI voices for game guidance')+
-    '<p class="voice-note">Tape replay marks a laugh from the hatch exchange reused on your first jump. '+ 
+    '<div id="game-voices" '+(prefs.authentic?'':'hidden')+'>'+check('generated','AI voices for game guidance')+check('jumpLaugh','Replay the hatch laugh on the first jump')+
+    '<p class="voice-note">Tape replay marks a laugh from the hatch exchange. It is off unless you turn it on, because Armstrong laughed at the hatch, not on a jump. '+ 
     '<span id="guide-policy">'+policy()+'</span></p></div>'+
     '<a class="hear" href="./listen.html" target="_blank" rel="noopener">'+icon('Headphones',16)+'Compare original and AI voices ↗</a></div>'
 }
-const policy=()=>prefs.generated?'Extra guidance and later reactions use labelled AI voices.':'Extra instructions appear as captions only.'
+const policy=()=>prefs.generated?'Extra guidance and later reactions use labelled AI voices that imitate the real crew.':'Extra instructions appear as captions only.'
 export function radioOptions(){
   const details=$('#game-voices')
   if(!details)return
   details.hidden=!prefs.authentic
-  for(const id of ['tones','generated'])$<HTMLInputElement>('#'+id).disabled=!prefs.radio
+  for(const id of ['tones','generated','jumpLaugh'])$<HTMLInputElement>('#'+id).disabled=!prefs.radio
   $('#guide-policy').textContent=policy()
   const accents=$('#accent-row')
   if(accents)accents.hidden=prefs.authentic
@@ -98,6 +98,7 @@ export function settings(flag=prefs.flag){
     '<div id="accent-row" '+(prefs.authentic?'hidden':'')+'><label class="setting">Crew accent<select id="voice">'+options+'</select></label><p class="voice-help">'+speaker+' · '+voices[dialect]+' English. Mission Control stays on the US channel.</p></div></div>'+
     '<label class="setting">Graphics<select id="quality">'+['auto','high','balanced','low'].map((k,i)=>'<option value="'+k+'" '+(prefs.quality===k?'selected':'')+'>'+['Adaptive','Native','Balanced','Battery saver'][i]+'</option>').join('')+'</select></label>'+
     switchRow('shake')+switchRow('fps')+
+    '<p class="voice-note">Readouts use metres, kilometres and metres per second. The crew’s calls in 1969 used feet, feet per second and nautical miles.</p>'+
     '<label class="setting"><span>Show flight briefing at Start</span><input type="checkbox" id="flightBriefing" '+(prefs.flightBriefing?'checked':'')+'></label>'+
     '<label class="setting"><span>Show moonwalk controls on arrival</span><input type="checkbox" id="walkBriefing" '+(prefs.walkBriefing?'checked':'')+'></label>'+
     (document.documentElement.dataset.bundle?'<div class="setting"><span>Offline play</span><output id="offline-status" aria-live="polite">'+offlineLabel()+'</output></div>':'')+
@@ -122,7 +123,7 @@ export function pause(s:State){
 export function report(s:State,origin?:number,playingMusic=false){
   const st=s.stats
   dialog(s.failure?'Flight ended':'Mission complete',
-    '<p class="result">'+(s.failure?esc(s.failure):'The crew of Apollo 11 is safely back on Earth.')+'</p>'+
+    '<p class="result">'+(s.failure?esc(s.failure):'The crew of Apollo 11 is safely back on Earth.')+'</p>'+(s.failure?'':'<p>The game ends once Columbia floats upright. The real hatch opened at 195:49 and the crew reached the recovery ship at 196:21.</p>')+
     data('Start',phases[s.start])+(s.flags.includes('auto-play')?data('Crew assistance','Auto play used'):'')+data('Mission elapsed time',met(s.time))+data('Peak acceleration',st.g.toFixed(2)+' g')+data('Touchdown speed',Math.abs(st.landingV).toFixed(2)+' m/s')+data('Lunar traverse',st.walked.toFixed(1)+' m')+data('Samples stowed',s.astronaut.sampleMass.toFixed(3)+' kg')+data('Peak heat flux',(st.maxHeat/1e6).toFixed(2)+' MW/m²')+data('Splashdown',st.splash.toFixed(2)+' m/s')+
     (st.waterAt?data('Water contact',met(st.waterAt))+data('Flotation',s.sea.inverted?s.sea.stableAt>=0?'Upright in '+duration(s.sea.stableTime):'Stable II':'Stable I'):'')+
     '<div class="dialog-actions">'+(origin===undefined?'':button('returnFlight','Return to '+met(origin)))+button('quit','Main menu')+(s.failure?button('retry','Retry checkpoint','primary'):button('restart','Fly again','primary'))+'</div>','plain',false)
@@ -164,7 +165,7 @@ export function systems(s:State){
 }
 export function manual(){
   dialog('Flight manual',`
-  <p>You fly as commander. The command module pilot handles Columbia and the lunar module pilot assists with Eagle. The orange control sends your order.</p>
+  <p>You fly as an original commander, not Neil Armstrong. The command module pilot handles Columbia and the lunar module pilot assists with Eagle. The orange control sends your order.</p>
   <h3>Controls</h3>
   ${data('Confirm action','Enter')}${data('Jump on the Moon','Space')}${data('Next event','N')}${data('Camera','C · drag · scroll')}${data('Cockpit or exterior','V')}${data('Pause','Esc / P')}${data('Systems','I')}${data('Settings','Comma')}${data('Toggle sound','M')}
   <h3>Hands on</h3><p>Select the Hands on banner or press ? for instructions. At Your turn, press Play or the named action to continue. The top bar lets you pause and move through the mission. Select the time to enter an exact value or return to the saved flight. Use the gear or press the comma key to choose Auto play. The crew then handles flight and surface tasks while you control the camera. Select Take control to resume flying.</p>
@@ -172,7 +173,7 @@ export function manual(){
   <h3>Field guide</h3><p>Press K or choose the graduation cap to pause and explore. Tap a part of the spacecraft, a cloud, a footprint or a flight reading. Switch between Plain English and Technical for the calculations. Use Library to find a topic or photograph. Press K again to return to your original view.</p>
   <h3>Blue Marble</h3><p>Press B to compare Earth from Apollo 11 with Apollo 17’s Blue Marble. Drag the globe to rotate it. Shift-drag moves the frame. Use the wheel or pinch to zoom. NASA scan shows the whole original photograph. Tap the background to hide the controls. Press B or Escape to return.</p>
   <h3>Mission clock</h3><p>Select the clock to scrub the flight, choose an event or type a signed time such as T−000:00:06.25 or 109:24:15. The preview follows a guided reconstruction. Flight record times mark events as reported, so the simulation may reach them a little earlier or later. Jump pauses at your chosen instant. Open the clock again to return to your original flight. Press R to set playback speed.</p>
-  <h3>Launch</h3><p>Cross the arm with W or the walking command. Check the intercom. Use Systems for the lights and fuel cells. Start the count. Arm each cutoff and separation. In Medium and Hard, wait until the final 15 seconds of each window. Arm tower jettison before second-stage separation.</p>
+  <h3>Launch</h3><p>Cross the arm with W or the walking command. Check the intercom. Use Systems for the lights and fuel cells. Start the count. Arm each cutoff and separation. On Apollo 11 the Saturn’s own computer sequenced these events, so arming is a game simplification. In Medium and Hard, wait until the final 15 seconds of each window. Arm tower jettison before second-stage separation.</p>
   <h3>Orbit and docking</h3><p>Restart the third stage, separate and let your pilot turn the spacecraft. Translate with A/D and W/S. Close with E and brake with Q. Null your rates before contact. Keep the offset under 0.18 m and closing speed below 0.25 m/s.</p>
   <h3>Lunar descent</h3><p>Approve the midcourse correction, enter lunar orbit, undock and ignite the descent engine. At final approach W/S adjust descent rate in P66 or throttle in direct mode. A/D and Q/E control tilt and drift. Aim below 2 m/s down, 1 m/s sideways and 9° tilt. The gear tolerates up to 1.22 m/s sideways at gentle sink rates. Above 2.13 m/s down, the drift limit drops to zero at 3.05 m/s.</p>
   <h3>Moonwalk</h3><p>The speed control sets crew movement. During a shortened task, the Clock readout shows how fast mission time passes. The suits still move under lunar gravity.</p>

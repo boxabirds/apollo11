@@ -197,7 +197,7 @@ export const launch:Library={
       'The pad crest stood about 48 ft above sea level. The base of the flame trench stood near 6 ft. Building up the surrounding hardstand left room to turn the exhaust without digging a deep pit below the water table.',
       t`The difference in elevations is $(48-6)\,\mathrm{ft}\times0.3048\,\mathrm{m/ft}\approx12.8\,\mathrm{m}$. Look for the north–south cut directly below the engines.`
     ],
-    model:'The layout uses a local frame with north along the tower axis. Road lengths, equipment positions and the two storage areas are approximate.',
+    model:'The layout uses a local frame with north along the tower axis. Road lengths, equipment positions and the two storage areas are approximate. The surrounding ground is modern imagery until it is replaced.',
     photo:photo('38660','The Saturn V with its umbilical tower on the left. The separate mobile service structure stands on the right.'),
     sources:[kit('launch complex 39',165),kit('mobile service structure and trench',170),padData,
       manual('section 8, positions of the fuel and oxygen facilities',192)],
@@ -652,7 +652,7 @@ export const launch:Library={
     title:'Separating without a jump in speed',category:ascent,
     plain:[
       'A stage drops its tanks, engines and whatever liquid remains. The spacecraft above keeps almost the same speed at that instant. Then the next engines have much less mass to push.',
-      'Watch the gap grow from zero. The spent section gets a rearward push. The upper vehicle gets a little forward thrust before its main engines are ready.'
+      'Watch the gap grow from zero. The spent first stage gets a rearward push from eight retrorockets. The upper vehicle gets a little forward thrust before its main engines are ready.'
     ],
     technical:[
       t`At first separation the flying mass changed from 823,625 to 658,630 kg. The discarded mass was $823{,}625-658{,}630=164{,}995\,\mathrm{kg}$. Second-stage separation later removed another 47,121 kg.`,
@@ -671,7 +671,7 @@ export const launch:Library={
   guidance:{
     title:'How Saturn chose its direction',category:ascent,
     plain:[
-      'Watch the nose just after the vehicle clears the tower. The rocket rolls to put its steering axes in the right plane, then tips away from vertical.',
+      'Watch the nose just after the vehicle clears the tower. The rocket rolls to put its steering axes in the right plane, then tips away from vertical. On the real flight it also leaned slightly away from the tower from 1.7 to 9.7 seconds after liftoff. The game leaves that out.',
       'In the thick atmosphere the rocket followed a programmed turn. Above most of the air, the guidance computer could keep revising the path to reach orbit. That avoided chasing every gust with large steering movements.'
     ],
     technical:[

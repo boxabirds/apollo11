@@ -16,10 +16,10 @@ export interface Brief {
 const explanation:Partial<Record<Phase,string>>={
   arm:'Start the crossing to walk the full length of the arm. You can also hold Walk or Back to set your own pace. Stop at the hatch to board.',
   hatch:'Run a voice check with Mission Control before the final count. This also confirms the crew can hear one another.',
-  ready:'Confirm that all three fuel cells are connected in Systems. Starting the count advances the clock to the last ten seconds.',
-  sic:'Authorize separation of the first stage. The flight computer waits for the planned release time before firing the next stage.',
-  sii:'Authorize the next release. The interstage around the five engines drops away automatically. The flared sleeve above the second stage leaves with that stage.',
-  sivb:'Authorize engine cutoff at the parking orbit. The single J-2 will be needed again to leave Earth.',
+  ready:'Confirm that all three fuel cells are connected in Systems. Confirming advances the clock to the final ten seconds of the count.',
+  sic:'Authorize separation of the first stage. The flight computer waits for the planned release time before firing the next stage. On Apollo 11 the Saturn computer sequenced this by itself. Trim is a game control: Saturn guidance steered the real ascent.',
+  sii:'Authorize the next release. The interstage around the five engines drops away automatically. The flared sleeve above the second stage leaves with that stage. On Apollo 11 the Saturn computer did this by itself.',
+  sivb:'Authorize engine cutoff at the parking orbit. The single J-2 will be needed again to leave Earth. On Apollo 11 the Saturn computer commanded cutoff by itself.',
   park:'Arm the restart. The third stage will fire at the departure point. You can watch the coast or advance to the burn.',
   separate:'Authorize Columbia to separate from the third stage. The four adapter panels open the way to Eagle. Wait for the pilot to complete the turn, then close the gap.',
   extract:'Authorize release only after the latches are closed. Columbia will pull Eagle out of the third stage.',
@@ -29,7 +29,7 @@ const explanation:Partial<Record<Phase,string>>={
   pdi:'Start the long braking burn. Eagle initially flies feet first, then pitches upright for the landing.',
   landed:'Begin the moonwalk preparations. The clock advances during cabin preparation. At the foot of the ladder you will test the climb back up before stepping onto the surface.',
   return:'Authorize liftoff after the crew has rested and checked the cabin. Eagle’s lower half stays on the Moon.',
-  link:'The crew and samples must be aboard Columbia before Eagle can be released. Confirm the transfer to schedule separation.',
+  link:'The crew and samples must be aboard Columbia before Eagle can be released. Confirm the transfer to schedule separation. The real crew spent about two hours on it: clearing the tunnel, stowing the probe and drogue in Eagle, vacuuming items and passing boxes across.',
   tei:'Authorize the return sequence. Columbia first moves clear of Eagle, then fires its main engine to leave lunar orbit.',
   inward:'Approve the trajectory correction for the narrow atmospheric entry corridor.',
   service:'Separate the service module to uncover Columbia’s heat shield. The crew must then turn the capsule shield first.',
@@ -56,10 +56,11 @@ export function brief(m:Mission,[button,hint,off]:[string,string,boolean?]):Brie
       'Center the orange ring. Use Close to move in and Brake to slow below 0.25 m/s.'
     detail='Use Left and Right for the horizontal offset, Up and Down for the vertical offset. Keep the moving orange ring inside the crosshairs. Pulse Close and Brake. At contact stay within 0.18 m of center with less than 0.12 m/s of sideways motion.'
     if(!m.hard&&!d.auto)detail+=' Assist docking hands the approach to the crew.'
+    if(p==='transpose')detail+=' On Apollo 11 Mike Collins flew this from the left seat.'
   }else if(p==='tli'){
     title='Control the departure burn'
     goal=s.manualInjection?hint:'The computer is steering toward the Moon. Take over to fly the pitch program yourself.'
-    detail='With control, use Trim − and Trim + to match Pitch to Target pitch as the burn progresses. Return to guidance hands the burn back to the crew.'
+    detail='With control, use Trim − and Trim + to match Pitch to Target pitch as the burn progresses. Return to guidance hands the burn back to the crew. On Apollo 11 the Saturn computer flew this burn. Steering it yourself is a game option.'
   }else if(p==='final'){
     title='Land Eagle'
     goal=s.hold?(m.guided?'Begin the final descent. P66 will guide Eagle unless you intervene.':'Begin the final descent. You will control Eagle’s rate of descent.'):
@@ -71,7 +72,7 @@ export function brief(m:Mission,[button,hint,off]:[string,string,boolean?]):Brie
   }else if(p==='undock'){
     detail=s.gear?'Approve departure after the landing legs extend. Columbia will finish the inspection before the descent orbit burn.':'Transfer to Eagle and extend all four landing legs. Once they lock, you can authorize the descent orbit burn.'
   }else if(p==='sii'&&!m.guided&&!s.tower){
-    detail='Authorize release of the escape tower. The second stage continues to burn. You will arm second-stage separation separately.'
+    detail='Authorize release of the escape tower. The second stage continues to burn. You will arm second-stage separation separately. On Apollo 11 the Saturn computer sequenced these events by itself.'
   }else if(p==='eva'){
     if(kind==='walk'){
       title='Reach the next site'

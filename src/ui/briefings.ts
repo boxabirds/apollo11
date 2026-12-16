@@ -44,7 +44,7 @@ export function showBriefing(kind:Briefing){
   const action=moon?'Start exploring':fieldStart&&prefs.walkBriefing?'Next':'Begin flight'
   const intro=moon?
     'Gravity here is about one sixth of Earth’s. Try a few steps and a jump before your first task.':
-    'Explore every scene in 3D. We’ve used NASA photos and flight data to recreate Apollo 11 as closely as possible.'
+    'Explore every scene in 3D. We’ve used NASA photos and flight data to recreate Apollo 11, with some choices of our own. You fly as an original commander, you can change the mission flag, and the moonwalk is shortened. It leaves out some samples and the photography excursions.'
   overlay.innerHTML=`<div class="shade brief-shade"></div>
     <section class="panel introduction" role="dialog" aria-modal="true" aria-labelledby="brief-title" data-briefing="${kind}">
       <header>

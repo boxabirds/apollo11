@@ -268,7 +268,7 @@ export const controls:Library={
       tex`The apparent load during a nearly vertical climb is roughly $n=(T-D)/(mg_0)$, with thrust $T$, drag $D$ and mass $m$. At $n=1.2$, the ground-relative acceleration is only about $0.2g_0$ near the surface. The remaining support force balances weight.`,
       'At staging the thrust drops briefly. The vehicle retains its velocity while the load through the couch falls. The launch vehicle, emergency detection system and command module used distinct logic to steer, identify faults and separate the crew if necessary.'
     ],
-    model:'Checklist actions represent crew decisions. The guards and engine labels give their location. The simulation does not reproduce the full abort logic or every lamp sequence.',
+    model:'Checklist actions represent crew decisions. The guards and engine labels give their location. The simulation does not reproduce the full abort logic or every lamp sequence. The game panel does not model the five engine lamps.',
     photo:drawing('launch-controls',97,'P-103',
       'On the right of the attitude ball, five numbered lamps repeat the layout of the five F-1 engines. The centre lamp is number 5.'),sources:[csm('launch indicators',98),csm('emergency detection system',185),gnc],related:['emergency-detection','cm-console','annunciator','loads']
   },
@@ -318,7 +318,8 @@ export const controls:Library={
     title:'The landing point on the glass',category:flight,
     plain:[
       'The ladder of marks on the left window is the Landing Point Designator. Line up the markings on the two panes to put your eye in the right place. Then find the number from the computer’s top row. The ground behind that mark is where the guidance is aiming.',
-      'Look beyond the mark for boulders and crater rims. A change of aim while still high costs much less sideways acceleration than the same move in the last few seconds.'
+      'Look beyond the mark for boulders and crater rims. A change of aim while still high costs much less sideways acceleration than the same move in the last few seconds.',
+      'On Apollo 11, program alarms kept the crew busy. Armstrong asked Aldrin for the designator angle, then took manual control and flew past a boulder field to a smoother site.'
     ],
     technical:[
       tex`Let $x$ be distance ahead, $h$ the drop from the vehicle datum to the aim point with a curvature correction, and $\theta$ tilt from upright. In the model the forward and downward components are $f=x\cos\theta-h\sin\theta-z_e$ and $b=h\cos\theta+x\sin\theta+y_e$. The sight reads $\operatorname{atan2}(b,f)$ below the forward reference. The eye offsets in the cabin are $z_e=1.324\,\mathrm m$ and $y_e=5.318\,\mathrm m$.`,
@@ -632,7 +633,7 @@ export const controls:Library={
       tex`The Quindar system used a 2,525 Hz opening tone and a 2,475 Hz closing tone, each about 250 ms. Their separation is only 50 Hz. A filter could remove both tones from speech circuits that did not need to hear them.`,
       tex`In the game, local speech passes through filters with corners at 235 and 4,070 Hz. The ground path uses 340 and 2,960 Hz. The narrower path removes more bass and high-frequency consonant detail. Added noise follows the voice gate.`
     ],
-    model:'The voices use local prerecorded synthetic clips and live audio processing. The opening and closing cues are shortened to about 74 and 72 ms. Crew calls are scripted.',
+    model:'With authentic voices on, the game plays short cuts of the recorded calls. Its own guidance lines are captions or labelled AI voices. With them off, scripted lines use local synthetic voices. The game adds the opening and closing beeps, each 250 ms.',
     photo:commCap,sources:[csm('intercommunication equipment',224),csm('voice switching',226),ref('Lunar Surface Journal, Quindar tones','https://www.apollojournals.org/alsj/quindar.html')],related:['vhf','s-band','helmet','telemetry']
   },
   vhf:{

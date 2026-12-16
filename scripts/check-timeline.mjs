@@ -80,10 +80,10 @@ async function check(phone){
     await field.fill('195:26:15')
     await page.waitForTimeout(210) // supersede a long-running seek
     await field.fill('T-000:00:06.250')
-    await preview('Terminal count')
+    await preview('Final count')
     await press('[data-span="60"]')
     await press('[data-delta="1"]')
-    await preview('Terminal count')
+    await preview('Final count')
     assert.equal(await field.inputValue(),'T−000:00:05.25')
     await capture('count')
     await press('.time-body [data-do="close"]')

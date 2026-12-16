@@ -395,7 +395,7 @@ export const surface:Library={
       'The official hatch-open interval runs from mission time 109 h 07 min 33 s to 111 h 39 min 13 s. The elapsed time was 9,100 seconds. It includes passage through the hatch and equipment transfer.',
       tex`The mission summary lists 21.55 kg returned. The five contributions here total $1.011267+14.633566+0.0534+0.0448+0.447=16.190033\,\mathrm{kg}$. The bulk sample accounts for most of the difference between the first pocketful and the final load.`
     ],
-    model:'The player controls an original commander. The route compresses the EVA and includes about 75% of the historical returned mass. Several documented specimens and the separate photography excursions are outside this route.',
+    model:'The player controls an original commander. The route compresses the EVA and includes about 75% of the historical returned mass. Several documented specimens and the separate photography excursions are outside this route. Aldrin dropped a small packet near Eagle at about 111:37. It carried the Apollo 1 patch, medals, a message disk and an olive branch, and the route does not show it.',
     photo:frame(5863,'The pilot backing out. The backpack has almost cleared the opening.'),
     sources:[timeline,total,steps,closeout],related:['ladder','contingency','suit','pallet']
   },

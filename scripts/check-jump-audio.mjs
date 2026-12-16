@@ -20,7 +20,7 @@ async function check(width,height,captions){
   const silent=()=>p.evaluate(()=>!mixer.pendingJump&&!mixer.current&&!mixer.playing&&!mixer.queue.length&&document.querySelector('#radio').hidden)
   const jump=()=>mobile?p.tap('.jump'):p.keyboard.press('Space')
   try{
-    await directStart(p,{captions})
+    await directStart(p,{captions,jumpLaugh:true})
     await p.goto(new URL('?diagnostics&eva=contingency',base).href)
     await ready()
     await context.setOffline(true)

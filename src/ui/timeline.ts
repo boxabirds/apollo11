@@ -220,7 +220,7 @@ export class Timeline{
       slider.min=String(left);slider.max=String(right)
       const ends=document.querySelectorAll<HTMLElement>('.time-extents span')
       put(ends[0],span?signedGET(left,false):'16 Jul · Ingress')
-      put(ends[1],span?signedGET(right,false):'24 Jul · Recovery')
+      put(ends[1],span?signedGET(right,false):'24 Jul · Upright')
       const cursor=$('#time-zero')
       cursor.hidden=start<left||start>right
       cursor.style.left=100*(start-left)/width+'%'

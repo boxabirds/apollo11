@@ -107,7 +107,7 @@ export function stepAction(m:Mission):[string,string,boolean?]{
   switch(p){
     case 'arm':return [s.walk?'Stop walking':'Cross access arm','Board Columbia through the white room.']
     case 'hatch':return ['Check intercom','Confirm crew communications with the hatch sealed.']
-    case 'ready':return ['Start countdown','Clear the launch team to begin the final count.']
+    case 'ready':return ['Ready for launch','Launch control ran the count. Confirm to begin the final count.']
     case 'count':return ['','Ignition sequence in progress.']
     case 'tli':{
       const light=firstLight-s.time
@@ -215,7 +215,8 @@ export function axes(s:State){
   if(aligning(s))return [['a','Az −'],['d','Az +'],['w','Tilt −'],['s','Tilt +']]
   if(p==='eva')return [['a','Turn left'],['d','Turn right'],['q','Step left'],['e','Step right'],['s','Back'],['w','Fwd'],['j','Jump']]
   if(p==='arm')return [['s','Back'],['w','Walk']]
-  if(between(p,'sic','sivb')||['tli','capture','depart','rise','entry','approach'].includes(p))return [['a',p==='entry'?'Bank −':'Trim −'],['d',p==='entry'?'Bank +':'Trim +']]
+  if(p==='approach')return [['a','Move landing point −'],['d','Move landing point +']]
+  if(between(p,'sic','sivb')||['tli','capture','depart','rise','entry'].includes(p))return [['a',p==='entry'?'Bank −':'Trim −'],['d',p==='entry'?'Bank +':'Trim +']]
   return []
 }
 export function controls(s:State){
@@ -635,7 +636,7 @@ export class Hud{
       const part=p==='return'?'Ascent':isDock(p)?(p==='dock'?'LM RCS':'SM RCS'):p==='rendezvous'?'LM RCS':['','S-IC','S-II','S-IVB','SPS','Descent','Ascent','CM'][e.stage]
       const fuel=p==='return'?APS.fuel:e.prop
       const percent=p==='return'?100:100*clamp(e.prop/e.capacity)
-      markup(gauge,'<div>'+part+' · Propellant</div><b>'+number(Math.round(fuel))+' kg</b><div class="tank"><i style="width:'+percent.toFixed(2)+'%"></i></div>')
+      markup(gauge,'<div>'+part+(part==='Descent'?' · Usable propellant':' · Propellant')+'</div><b>'+number(Math.round(fuel))+' kg</b><div class="tank"><i style="width:'+percent.toFixed(2)+'%"></i></div>')
     }
     const target=$('.target')
     target.hidden=!isDock(p)||s.docking.roll>0||s.docking.contactAge>=0

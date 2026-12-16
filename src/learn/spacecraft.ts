@@ -166,7 +166,7 @@ export const spacecraft:Library={
       '$$\\dot m=\\frac{F}{g_0 I_{sp}},\\qquad F_{\\rm hover}=\\frac{mg}{\\cos\\theta\\cos\\phi}$$',
       'Here $\\theta$ is the tilt from the vertical in the flight plane and $\\phi$ is the tilt out of that plane. The hover estimate neglects surface curvature and changes in horizontal speed. Losing propellant lowers the thrust needed to hover.'
     ],
-    model:'The simulation uses 43.35 kN at full power. Effective specific impulse is 299.78 s for the short orbit-lowering burn and 300.20 s for the long descent. Both are fitted averages. The plume is a visibility aid. In vacuum it could be very difficult to see.',
+    model:'The simulation uses 43.35 kN at full power. Effective specific impulse is 299.78 s for the short orbit-lowering burn and 300.20 s for the long descent. Both are fitted averages. The plume is a visibility aid. In vacuum it could be very difficult to see. The propellant gauge shows usable propellant only. After landing about 770 lb (349 kg) remained in all, so the gauge reads lower.',
     photo:plate(5921,'The landing engine bell and the disturbed surface beneath Eagle.'),
     sources:[engine,landing,report],related:['ejecta','lunar-landing','lm-programs','lm-radar','plume','ascent-engine']
   },
@@ -195,7 +195,8 @@ export const spacecraft:Library={
     title:'Braking for landing',category:'Guidance and control',
     plain:[
       'Eagle began the landing burn racing nearly sideways. Pointing the engine bell forwards let it throw exhaust in the direction of travel, taking speed away. At first, very little of the burn was for going down.',
-      'As the horizontal speed fell, the crew needed more upward thrust to keep the fall under control. The cabin tipped up so the commander could see the landing site and steer around obstacles.'
+      'As the horizontal speed fell, the crew needed more upward thrust to keep the fall under control. The cabin tipped up so the commander could see the landing site and steer around obstacles.',
+      'Apollo 11 did exactly that. Armstrong took manual control, flew past a boulder field near West Crater and landed with little propellant left, about 770 lb.'
     ],
     technical:[
       'Let $v_r$ be radial speed, positive outwards, $v_t$ the transverse speed and $a_T=F/m$. In the flight plane, with thrust tilted by $\\theta$ from vertical towards retrograde,',

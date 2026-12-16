@@ -53,7 +53,7 @@ export const entry:Library={
       tex`The simulated mass falls from 16,767 to 12,153 kg. With an effective $I_{sp}$ of 316.64 s, that gives 999.44 m/s, the 3,279 ft/s listed for the burn. Two speedometer readings alone would miss part of the story. Gravity bends the flight path and the engine also steers the orbital plane.`
     ],
     model:'The engine and mass history are fitted to the report. An effective 5.62° yaw reduces the in-plane part of the thrust. At cutoff the solver places the orbit in three dimensions and tracks the pull of Earth, the moving Moon and the Sun.',
-    photo:image('as11-44-6667','The near side of the Moon photographed from Apollo 11 on the way home.'),
+    photo:image('as11-44-6667','The Moon after departure, with Mare Crisium left of centre. The right side cannot be seen from Earth.'),
     sources:[report('tables 7-I and 7-VI',116),weights,{label:'JPL Horizons, lunar ephemerides',url:'https://ssd.jpl.nasa.gov/horizons/'}],
     related:['midcourse-correction','entry-interface']
   },

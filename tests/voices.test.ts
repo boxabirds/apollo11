@@ -11,6 +11,7 @@ import type {Line,RadioEntry} from '../src/flight/state.ts'
 const historical={voice:'auto',authentic:true,generated:false}
 const extra={...historical,generated:true}
 const standard={...historical,authentic:false}
+const laugh={...historical,jumpLaugh:true}
 const keys=Object.keys(archive) as Recording[]
 const lines=Object.keys(radio) as Line[]
 const files=(dir:string)=>readdirSync('public/assets/radio/'+dir).filter(x=>x.endsWith('.mp3')).map(x=>x.slice(0,-4)).sort()
@@ -63,9 +64,14 @@ test('historical clips always take priority over optional guidance and keep thei
   }
 })
 
-test('the first takeoff replays the hatch laugh and preserves its original GET in the log',()=>{
-  const call=jumpReaction(1,historical)!
-  assert.deepEqual(jumpReaction(1,extra),call)
+test('the hatch laugh is not replayed on the first jump unless the player asks for it',()=>{
+  assert.equal(jumpReaction(1,historical),undefined)
+  assert.equal(jumpReaction(1,extra),undefined)
+  assert.equal(jumpReaction(1,{...laugh,authentic:false}),undefined)
+})
+test('the first takeoff replays the hatch laugh on request and preserves its original GET in the log',()=>{
+  const call=jumpReaction(1,laugh)!
+  assert.deepEqual(jumpReaction(1,{...extra,jumpLaugh:true}),call)
   assert.equal(call.tape,'jumpLaugh')
   assert.equal(call.words,'[Laughs]')
   assert.equal(originLabel(call),'Tape replay · Armstrong')

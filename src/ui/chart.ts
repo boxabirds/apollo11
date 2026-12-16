@@ -37,7 +37,7 @@ const layout=`
   </g>
 </svg>
 <div class="epos">Earth</div><div class="mpos">Moon</div>
-<div class="plot-caption"><span></span><b></b></div>`
+<div class="plot-caption"><span></span><b></b><i>Not to scale</i></div>`
 
 type Lens=Controls&{mode:number}
 const lens=({mode,yaw,pitch,zoom,panX,panY}:World):Lens=>({mode,yaw,pitch,zoom,panX,panY})

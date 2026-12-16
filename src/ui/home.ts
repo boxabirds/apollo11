@@ -3,7 +3,7 @@ import {app,tool,icon,flagName,flagImage,levels,hints,modes,prefs,tools,selected
 import {chapters,chapterIndex,phases} from '../flight/state.ts'
 import {baseUrl} from '../gpu/geometry.ts'
 
-const titles=[['Saturn V','Launch Complex 39A'],['Columbia','Earth orbit'],['Eagle','Tranquility Base']]
+const titles=[['Saturn V','Launch Complex 39A'],['Columbia','After leaving Earth orbit'],['Eagle','Tranquility Base']]
 export function home(scene:number=0){
   const start=chapters[chapterIndex(selected)]
   const save=resumeFlight()
@@ -28,6 +28,7 @@ export function home(scene:number=0){
       <button class="flag-btn" id="nation" data-do="flags" aria-haspopup="dialog">
         ${flagImage(prefs.flag)}<span>${flagName(prefs.flag)}</span>${icon('ChevronDown',18)}
       </button>
+      <div class="assist">Apollo 11 flew US markings.</div>
       <button class="primary launch" data-do="start">${icon('Rocket',21)}<span>${selected==='arm'?'Start mission':'Start · '+(fieldStart?fieldNames[fieldStart]:selected!==start[0]?phases[selected]:start[1])}</span>${icon('ArrowRight',22)}</button>
       ${showResume?`<button data-do="resume" class="resume btn">${icon('Play',15)}Resume · ${phases[save.s.phase]}</button>`:''}
       <div class="home-links"><button data-do="chapters">${icon('Layers3',18)}Mission select</button><i></i><button data-do="manual">${icon('BookOpen',18)}Flight manual</button></div>

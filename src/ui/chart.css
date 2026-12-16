@@ -5,6 +5,7 @@
 .epos,.mpos{left:0;top:0;font-size:clamp(11px,1.2vw,16px);color:white}
 .plot-caption{bottom:calc(var(--space) + var(--safeB));left:50%;transform:translateX(-50%);display:grid;text-align:center;gap:9px;white-space:nowrap}
 .plot-caption b{font:500 clamp(18px,2.75vh,31px)/1.05 'Space Grotesk Variable',sans-serif;text-transform:none;letter-spacing:-.025em;color:#fff}
+.plot-caption i{font-style:normal;font-size:clamp(9px,1.2vh,13px);opacity:.6}
 .plot-caption span{font-size:clamp(10px,1.42vh,16px);letter-spacing:.09em;color:#ff9c67}
 .charting .view-name,.charting .readouts,.charting .fuel,.charting:not(.chart-order) .order,.charting .inputs{visibility:hidden}
 @media(max-width:940px){
