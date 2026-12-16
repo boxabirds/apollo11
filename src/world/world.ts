@@ -39,7 +39,9 @@ import {boostPose,discardPose,discarded} from './discard.ts'
 import {sunrise} from './sunrise.ts'
 import {frameLaunch} from './launchFrame.ts'
 import {launchAir} from '../flight/launchAir.ts'
-import {jet,padCloud,stageVfx,vents} from './plumes.ts'
+import {jet,stageVfx,vents,iceShower,deckSpray,machCollar,retroRockets,retroSmoke,baseGlow} from './plumes.ts'
+import {cloudCeiling,padCameraCeiling,flameExposure} from './launchCloud.ts'
+import {keepAbove} from './padFloor.ts'
 import {bedView} from '../flight/scour.ts'
 import {stonesFrom} from '../flight/rocks.ts'
 import {ground,SITE,footprint} from '../flight/terrain.ts'
@@ -136,6 +138,7 @@ export class World{
     }
     c.eye.add(offset);c.target.add(offset)
     this.clearWater(f)
+    if(f.site)keepAbove(c,f.site)
     c.build(this.aspect)
   }
   clearWater(f:Frame){
@@ -163,6 +166,7 @@ export class World{
     }
     cam.fov=2*Math.atan(Math.tan(fov*DEG*.5)*Math.max(1,.78/this.aspect))/DEG
     this.clearWater(f)
+    if(f.site)keepAbove(cam,f.site)
     cam.build(this.aspect)
   }
   preview(f:Frame,id:number,aspect:number,study=false){
@@ -304,8 +308,11 @@ export class World{
     const downrange=(o.theta-ROT*Math.max(t-.3,0))*EARTH.radius
     f.params.set([downrange,center,azimuth,0],120)
     const site=M(-downrange,-h-center,0).multiply(Y(azimuth))
+    // The outside cameras stay above the pad while it is near. The cabin view never leaves the stack.
+    if(!windows&&h<padCameraCeiling)f.site=site
     if(windows){
       if(h<770)complex(f,site,t)
+      if(h<cloudCeiling)f.cloud={time:t,matrix:site}
       if(t<ESCAPE+discarded.escape.visible)f.draw('escape',boostPose(base,t-ESCAPE))
       return child(base,0,g.commandDatum,0,0,Math.PI*.5)
     }
@@ -377,6 +384,7 @@ export class World{
       const d=t-SEP1
       const m=discardPose(base,'first',d)
       f.draw('first',m);engines(f,m,true)
+      retroRockets(f,m,'first',d);retroSmoke(f,m,d)
     }
     if(t>=RING&&t<RING+discarded.interstage.visible){
       const d=t-RING
@@ -390,10 +398,17 @@ export class World{
       const d=t-SEP2
       const m=discardPose(base,'second',d)
       f.draw('second',m);engines(f,m,false)
+      retroRockets(f,m,'second',d)
     }
     if(t<1)vents(f,site,t)
-    if(t<49)padCloud(f,site,t)
+    if(h<cloudCeiling)f.cloud={time:t,matrix:site}
+    f.exposure*=flameExposure(t)
+    if(t<SEP1){
+      machCollar(f,base,t,e.mach,h)
+      baseGlow(f,base,launchAir(h).p,clamp(e.thrust/3e7))
+    }
     if(t>=-6.4)stageVfx(f,base,t,launchAir(h).p)
+    if(h<padCameraCeiling)f.late=deckSpray(f,site,t)+iceShower(f,site,t)
   }
   terrain(f:Frame,x=0,z=0){
     f.draw('terrain',M())

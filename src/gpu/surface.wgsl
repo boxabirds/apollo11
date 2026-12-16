@@ -265,7 +265,7 @@ fn strip(y:f32,center:f32,w:f32)->f32{
   return 1.-smoothstep(w*.42,w*.5,abs(y-center));
 }
 fn fold(v:f32)->f32{return (fract(v/(PI*.5)+.5)-.5)*(PI*.5);}
-fn saturn(tint:vec3f,k:i32,p:vec3f,px:f32)->vec3f{
+fn saturn(tint:vec3f,k:i32,p:vec3f,px:f32,frost:f32)->vec3f{
   var albedo=tint;
   let y=p.y;
   let a=atan2(p.x,p.z);
@@ -309,6 +309,21 @@ fn saturn(tint:vec3f,k:i32,p:vec3f,px:f32)->vec3f{
   if(k==15){
     if(y>82.77){albedo=dark;}
     if(y>74.19&&y<75.97){albedo=decal(albedo,10.,vec2f(q*2.38+.5,(75.97-y)/1.78),px);}
+  }
+  // Frost on the skin over the cold tanks: first-stage oxygen tank and
+  // intertank, then the insulated upper stages, where it is thinner.
+  // Patches run down the wall. Markings stay faintly visible through it.
+  if(frost>0.){
+    var cold=0.;
+    if(k==13){cold=smoothstep(16.2,17.4,y)*(1.-smoothstep(37.2,38.,y));}
+    if(k==14){cold=.5*smoothstep(46.8,48.,y)*(1.-smoothstep(65.4,66.6,y));}
+    if(k==15){cold=.45*smoothstep(70.,71.,y)*(1.-smoothstep(81.6,82.6,y));}
+    if(cold>0.){
+      let sheet=noise(vec3f(p.x*.9,y*.16,p.z*.9))*.65+noise(vec3f(p.x*3.1,y*.7,p.z*3.1))*.35;
+      let cover=cold*smoothstep(.92-frost*.95,1.02-frost*.6,sheet+.35);
+      albedo=mix(albedo,vec3f(.93,.95,.98),cover*.82);
+      ao=mix(ao,1.,cover*.6);
+    }
   }
   // Rolled skins and fastener rows, viewed at close range.
   if(px<.1){
@@ -812,11 +827,19 @@ fn lunarDirect(albedo:vec3f,nl:f32,nv:f32,v:vec3f,l:vec3f,sunlit:f32)->vec3f{
 fn lunarBounce(horizon:f32,y:f32)->vec3f{
   return vec3f(1.05,1.,.94)*(.011+.045*horizon+.009*sat(y));
 }
+const padGlow=11.;       // gain over a point source of the same power
+const padGlowReach=30.;  // metres, softens the falloff near the column
 fn exhaustGlow(pos:vec3f,n:vec3f,diffuse:vec3f,albedo:vec3f)->vec3f{
   let delta=g.fire.xyz-pos;
-  let glow=abs(g.fire.w)/(1.+dot(delta,delta));
+  var glow=abs(g.fire.w)/(1.+dot(delta,delta));
+  var plumeColor=select(vec3f(1.,.397,.121),vec3f(.279,.531,1.),g.fire.w<0.);
+  // The S-IC column is a long source. KSC-69PC-442 shows the tower and
+  // pad lit yellow-orange out to its own height, not only at the base.
+  if(launchSite&&g.cluster.w>0.){
+    glow=abs(g.fire.w)*padGlow/(padGlowReach*padGlowReach+dot(delta,delta));
+    plumeColor=vec3f(1.,.56,.2);
+  }
   let cosine=max(0.,dot(n,normalize(delta)));
-  let plumeColor=select(vec3f(1.,.397,.121),vec3f(.279,.531,1.),g.fire.w<0.);
   return (diffuse+.21*albedo)*plumeColor*(.26+.74*cosine)*glow;
 }
 
@@ -876,8 +899,8 @@ fn exhaustGlow(pos:vec3f,n:vec3f,diffuse:vec3f,albedo:vec3f)->vec3f{
   var spec=.034;
   var transmitted=0.;
   if(!localMoon&&(k==13||k==14||k==15)){
-    color=saturn(color,k,p,px);
-    rough=.524;
+    color=saturn(color,k,p,px,in.prop.z);
+    rough=mix(.524,.86,sat(in.prop.z));
   }else if(k==1||k==2||k==3||k==20||k==21){
     metallic=.76;
     rough=.352;

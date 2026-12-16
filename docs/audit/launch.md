@@ -150,9 +150,86 @@ Watch [the launch](http://127.0.0.1:4197/?chapter=count) from the side and rotat
 
 [The shader](../../src/gpu/exhaust.wgsl) intersects each sight line with the bounding cone, cylinder and distance to the nearest opaque object. For each integration point it adds the five cross-sectional density profiles before computing extinction and emission. For local extinction $k$ and path length $\Delta s$ the transmission factor is $\exp(-k\Delta s)$. This lets one part of the plume obscure another as the camera moves. It avoids a fixed drawing order for overlapping jets. The pad deflector limits the free path at launch.
 
-The nominal 235 m luminous envelope, radius growth, density variation, apparent colour, mixing and wake length are visual fits. Neither gas chemistry nor temperature is inferred from film brightness. The simulation does not resolve the full flow through the trench, reverse flow onto the heat shield, base heating or the spectral response of the tracking film. Vent vapour and low-altitude deluge effects still use particle images.
+The nominal 235 m luminous envelope, radius growth, density variation, apparent colour, mixing and wake length are visual fits. Neither gas chemistry nor temperature is inferred from film brightness. The simulation does not resolve the full flow through the trench, reverse flow onto the heat shield, base heating or the spectral response of the tracking film. Vent vapour, the ice shower, deck spray and the Mach 1 collar use particle images. The launch cloud is a volume: see section 7.
 
 ```sh
 node --import tsx --test tests/booster.test.ts
 URL='http://127.0.0.1:4197/?diagnostics' node scripts/check-exhaust.mjs
+```
+
+## 7. Liftoff as photographed: flame, cloud, ice, ground and staging
+
+This section covers audit items L02, L13, L14, L16, L49, L51, L52, L57, L64, L66, L71 and L72. The references are KSC-69PC-442 (about 20 m up), S69-39525 (first motion), S69-40640 and S69-39961 to S69-39963 (tower clear, from across the water and from the tower top), S69-39526 (about T+12 s), KSC-69PC-397 and KSC-69PC-413 (climb and high altitude), and S69-39957 and S69-39958 (first separation, from the ALOTS aircraft). No Apollo 11 photograph of second separation was found. The launch film itself was not viewed.
+
+### What is measured, and what is fitted
+
+| Item | From a source | Fitted or estimated |
+|---|---|---|
+| Trench and hardstand | 58 ft by 450 ft by 42 ft trench, 390 ft by 325 ft hardstand, 5% ramp ([press kit pp. 169–171](https://science.nasa.gov/wp-content/uploads/2023/09/Apollo_11.pdf#page=169)) | Where the south trench mouth meets the crawlerway. The median is drawn as an apron rising from the trench floor to the ramp. The mound slopes. |
+| When the cloud starts and stops being fed | Engine thrust rise from −3.5 s and release at 0.3 s (AS-506 fig. 5-2). Tower clear near 9.5 s | Light smoke from −6.4 s. Feed to the trench ending by 10 s and to the pad top by 14 s |
+| Cloud reach, rise and growth | Nothing measured | 177 parcels, each a closed function of mission time: a jet front slowing as it entrains, a throw upward at the mouths, buoyant rise with a 30 s time constant, growth with distance and height, and a low bank that spreads from the mouths and the pad edge. Fitted to the photographs above |
+| Drift | AS-506 appendix A wind profile, the same one the flight uses | The lowest levels of that profile carry only about 1 m/s. The surface observation at launch was about 3.3 m/s from the south. The cloud therefore drifts more slowly than it probably did |
+| Cloud colour and light | Nothing measured | Tan smoke, white steam, golden flame light falling off over about 150 m, fire at the two trench mouths, a self-shadowed volume. The outside cameras stop down by up to 30% while the flame is near, as the photographs were exposed for it |
+| Flame near the pad | White from edge to edge, hardly wider than the stage, about 1.3 vehicle lengths long, dark collar below each nozzle (photographs above) | Envelope slope, opacity, colours |
+| Plume aloft | Bright to 25–28 km and grey by 40 km (section 6) | A cone whose slope grows to about 0.3 in thin air, capped at a width growing with (p₀/p)^0.78, up to 2.6 times longer, orange lengthwise streaks that each run their own length, glow at the base |
+| Ice and frost | A white curtain from the forward skirt to the fins and a second one on the tower side (KSC-69PC-442) | 640 pieces released between −3.2 s and 11.5 s, their fall speeds and sizes, the share of frost left afterwards |
+| Deck water | 50,000 US gal/min from liftoff (press kit p. 171) | Drawn as mist only. No sheets of water, no trench water before liftoff |
+| Mach 1 collar | Mach 1 at 66.3 s (AS-506 table 2-2) | Mach 0.9 to 1.3, below 13 km, at two shoulders of the stack |
+| Retrorockets | Eight on the first stage for 0.54 s, four on the aft interstage for 1.52 s ([SA-507 manual §IV](https://apollojournals.org/afj/ap12fj/pdf/a12_sa507-flightmanual.pdf)) | Mounting positions, plume size, the cloud left behind |
+| J-2 plume | Nearly clear exhaust | A pale core with shock cells, a faint widening sheath and a glow at each exit, set by eye so that running engines can be seen against sunlit cloud |
+| Ground | USDA photograph CYS-1KK-113 of 27 December 1969, registered to present-day USGS orthoimagery | All colour. See [the input notes](../../scripts/inputs/README.md) |
+
+### How it is drawn
+
+[The parcels](../../src/world/launchCloud.ts) are round, and smoke is not, so three things happen before a parcel is seen. First, the grid pass sums them in a folded space: two scales of smooth displacement, up to 34 m, run neighbours together and leave no outline a circle. Second, every parcel is drawn down to the ground under it (mound, berm, ramp or grade) as a stem, until it is 45 to 170 s old, so nothing young hangs in the air. Third, the grid stores shape and strength apart. The shape is close to the largest single kernel, so it falls off over a good part of a radius even where many parcels overlap, and [the image pass](../../src/gpu/launchCloud.wgsl) folds that whole shell with up to four octaves of lobes, moving the surface between about 0.4 and 0.96 of a parcel's reach.
+
+The grid is 112 × 52 × 112 cells of 16-bit values (72 × 36 × 72 on phones and at Low). A second pass marches it towards the Sun, the flame and the sky. The image pass integrates it at one third of the output size (one half on desktop targets below two million pixels). It steps no further than the shape says the surface can be, finds each of the first three surfaces on a ray by bisection, and lights each surface once where the ray meets it. Lighting every step drew the steps as contour lines, and long steps let neighbouring rays pick different lobes, which showed as stipple. The output pass cuts the result at the depth of every full-size pixel, so the tower lattice stays sharp in front of the cloud. The grid is solved again only when mission time has moved: every frame for the first 40 s, then every 0.1 s, then every 0.25 s. A pause costs nothing.
+
+The cloud, the ice, the spray, the collar, the retrorockets, the frost and the exposure all take mission time. The flame and the weather clouds still flicker on the render clock, which also stops in a pause but does not speed up in fast-forward.
+
+Near the camera the 1969 photograph is too coarse, so [the ground shader](../../src/gpu/sky.wgsl) adds invented cover on land: five scales from 4.8 m clumps down to 1 cm litter, each faded out where a pixel cannot hold it.
+
+### GPU time
+
+Measured on quintus (M5 Max) in headless Chrome at 2560 × 1664, High, with `scripts/profile-flight.mjs` adapted to the development server. Passes overlap on this GPU, so the figure is the span of the whole command buffer. The GPU was kept busy with four renders per frame, each with the weather and the cloud grid forced to update, because an idle Apple GPU slows its clock and the readings then vary twofold. Median of three alternating runs, in milliseconds. "Cloud" is the same session with the cloud switched off on alternate renders.
+
+| View | Before | After | Ratio |
+|---|---:|---:|---:|
+| Tracking, 6 s into the final count chapter | 3.34 | 4.06 | 1.22 |
+| Tracking, 0.5 s into the first-stage chapter | 3.60 | 4.65 | 1.29 |
+| Tracking, 3 s | 3.74 | 4.72 | 1.26 |
+| Tracking, 5 s | 3.54 | 4.52 | 1.28 |
+| Tracking, 5 s, zoomed out to 2.6 | 3.28 | 4.19 | 1.28 |
+| Tracking, 9 s | 3.41 | 4.19 | 1.23 |
+| Tracking, 12 s | 3.41 | 4.19 | 1.23 |
+| Tracking, 12 s, zoomed out to 2.6 | 3.67 | 4.52 | 1.23 |
+| Chase, 12 s | 1.90 | 2.82 | 1.48 |
+| Tracking, 27.3 s | 3.02 | 3.74 | 1.24 |
+| Tracking, 66 s | 4.33 | 4.59 | 1.06 |
+| Tracking, 95 s | 3.93 | 4.33 | 1.10 |
+| Tracking, 110 s | 3.02 | 4.00 | 1.32 |
+| Tracking, second stage, 60 s in | 2.03 | 2.42 | 1.19 |
+
+"Before" is commit `0f72f0b`. "After" is commit `94c7992` with the launch changes alone. The dearest view is the tracking view at 66 s in both builds. The chase view at 12 s gained most in proportion, because the cloud fills a frame that was cheap before: it stays the cheapest first-stage view. The machine was indexing its disk during some runs, and single readings of the new build went as high as 6.9 ms then. Switching the cloud off on alternate renders in one session put its own cost at 0.45 ms in the tracking view at 12 s, 0.9 ms at 5 s and about 1 ms in the chase view.
+
+The phone profile (824 × 1796, one sample per pixel, the small grid, the coarse pass at a third of the output size) is harder to read because the GPU is lightly loaded: single readings scatter between 1.0 and 2.5 ms in both builds. Medians of three alternating runs, before and after: 1.83 and 1.97 at 5 s, 1.70 and 1.83 at 12 s, 2.10 and 2.10 in the chase view, 1.70 and 1.57 at 95 s. The difference is within the scatter.
+
+An M2 was not available. The budget of 60 fps on an M2 is therefore not verified.
+
+### What still differs from the photographs
+
+- The sky. The photographs show clear deep blue or a pale haze. The game keeps its own scattered cloud.
+- The cloud is one rooted bank at a distance, but from the default camera at 3 to 9 s it still enters the frame as a few large separate masses with sky between them, and for the first three seconds a few small round puffs stand alone on the hardstand. The mass on the Sun side of the pad at 5 s is a smooth mound: its lobes are there but barely shaded.
+- The photographed cloud near the flame is far brighter and more saturated than the game's: yellow-white and glowing, where the game is cream and tan. The low glowing layer across the pad is thin in the game.
+- Thin edges of the cloud break into fine dots at some angles, most visibly against the tower around 9 s.
+- The cloud casts a shadow on the ground and the pad, but not on the vehicle, and the vehicle casts none on it. Ice and spray are not lit by the scene's Sun.
+- The launcher still stands on solid blocks. The real one stood on open pedestals with flame visible beneath.
+- The fire at the trench mouths is a glow on the smoke, not a flame.
+- The high plume is an open, streaked, orange cone from about 95 s. The photographed one flares to about twice the width for its length, is a deeper orange and has broader dark lanes. The game's streaks are fine and its sides only mildly ragged.
+- The invented ground cover reads as grass from a standing camera, but it is grain on a flat plane: no blades, no palmetto, no relief.
+- Second separation and the J-2 plumes were set without a photograph of Apollo 11.
+
+```sh
+node --import tsx --test tests/launch-effects.test.ts tests/booster.test.ts
+uv run --with opencv-contrib-python-headless --with numpy python scripts/cape1969.py
 ```

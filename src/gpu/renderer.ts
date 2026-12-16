@@ -6,6 +6,7 @@ import sheet from './erosion.wgsl?raw'
 import {trackingExposure} from './exposure.ts'
 import {padModels,rest} from './assemblies.ts'
 import {Weather} from './weather.ts'
+import {LaunchCloud} from './launchCloud.ts'
 import {Water} from './water.ts'
 import twilight from './twilight.wgsl?raw'
 import lunar from './lunar.wgsl?raw'
@@ -121,6 +122,7 @@ export class Renderer {
   shockField!:GPURenderPipeline
   shockResolve!:GPURenderPipeline
   weather:Weather
+  readonly cloud:LaunchCloud
   turbulence!:GPUBindGroup
   readonly frameLayout:GPUBindGroupLayout
   readonly commands:GPUBindGroup
@@ -193,6 +195,7 @@ export class Renderer {
   combine!:GPURenderPipeline
   pending!:Promise<void>
   particles!:GPURenderPipeline
+  lateParticles!:GPURenderPipeline
   down!:GPURenderPipeline
   blur!:GPURenderPipeline
   toScreen!:GPURenderPipeline
@@ -223,6 +226,7 @@ export class Renderer {
     this.tex=new Textures(d)
     this.tex.blank()
     this.weather=new Weather(d,this.samples===1)
+    this.cloud=new LaunchCloud(d,this.samples===1)
     this.tracks=new Tracks(d)
     this.detail=new EarthDetail(d)
     this.scour=new ScourPass(d)
@@ -398,7 +402,8 @@ export class Renderer {
     ]})
     const granular=this.samples>1?regolith:regolith.replace('texture_depth_multisampled_2d','texture_depth_2d')
     const ejecta=this.samples>1?sheet:sheet.replace('texture_depth_multisampled_2d','texture_depth_2d')
-    const [dust,spray,fg,bg,fx,pp,gas]=await Promise.all([moduleFor(d,'Lunar erosion',common+ejecta),moduleFor(d,'Airborne soil',common+granular),moduleFor(d,'Surfaces',common+twilight+lunar+cabin+glove+surface),moduleFor(d,'Sky',common+twilight+lunar+globe+marble+sky+identifySky),moduleFor(d,'Particles',common+effects),moduleFor(d,'Post',post),moduleFor(d,'Exhaust',common+fuel)])
+    const cloud=this.cloud.compile(common,gasGroups,this.samples>1)
+    const [dust,spray,fg,bg,fx,pp,gas]=await Promise.all([moduleFor(d,'Lunar erosion',common+ejecta),moduleFor(d,'Airborne soil',common+granular),moduleFor(d,'Surfaces',common+twilight+lunar+cabin+glove+surface),moduleFor(d,'Sky',common+twilight+lunar+globe+marble+sky+identifySky),moduleFor(d,'Particles',common+(this.samples>1?effects:effects.replace('texture_depth_multisampled_2d','texture_depth_2d'))),moduleFor(d,'Post',post),moduleFor(d,'Exhaust',common+fuel)])
     this.shaders={fg,fx,bg,noise}
     const depthStencil:GPUDepthStencilState={format:zformat,depthWriteEnabled:true,depthCompare:'greater'}
     const multisample={count:this.samples}
@@ -424,7 +429,7 @@ export class Renderer {
         fragment:{module:gas,entryPoint,targets:[{format:hdr,blend:composite?
           {color:blend,alpha:{srcFactor:'zero',dstFactor:'one'}}:undefined}]}})
     let erosion:GPURenderPipeline
-    ;[erosion,this.spray,this.mare,this.field,this.launch,this.geometry,this.cast,this.background,this.survey,this.combine,this.particles,this.down,this.blur,this.toScreen,this.probeShader,this.probeSky,this.bubble,this.plumes,this.shockField,this.shockResolve]=await Promise.all([
+    ;[erosion,this.spray,this.mare,this.field,this.launch,this.geometry,this.cast,this.background,this.survey,this.combine,this.particles,this.down,this.blur,this.toScreen,this.probeShader,this.probeSky,this.bubble,this.lateParticles,this.plumes,this.shockField,this.shockResolve]=await Promise.all([
       d.createRenderPipelineAsync({label:'Descent ejecta',layout:d.createPipelineLayout({bindGroupLayouts:[this.frameLayout,soil,opaque]}),
         vertex:{module:dust,entryPoint:'fullscreen'},
         fragment:{module:dust,entryPoint:'sheet',targets:[{format:hdr,blend:{color:blend,alpha:{srcFactor:'zero',dstFactor:'one'}}}]}}),
@@ -449,11 +454,14 @@ export class Renderer {
         vertex:{module:fg,entryPoint:'surface',buffers:[VERTEX_FORMAT]},
         fragment:{module:fg,entryPoint:'dome',targets:[{format:hdr,blend:{color:blend,alpha:{srcFactor:'zero',dstFactor:'one'}}}]},
         depthStencil:{...depthStencil,depthWriteEnabled:false}}),
+      d.createRenderPipelineAsync({label:'Vapour over volumes',layout:plumeLayout,
+        vertex:{module:fx,entryPoint:'sprite'},fragment:{module:fx,entryPoint:'fxAfter',targets:[{format:hdr,blend:{color:blend,alpha:{srcFactor:'zero',dstFactor:'one'}}}]}}),
       volume('Exhaust volumes','plume'),
       volume('Free plasma','plasmaField',plumeLayout,false),
       volume('Shield and wake','plasmaResolve',resolveLayout)
     ])
     this.erosion=new ErosionPass(d,erosion,this.tex,this.shadow,this.sampler,this.repeat)
+    await cloud
   }
   resize(width:number,height:number,scale:number){
     const max=this.device.limits.maxTextureDimension2D
@@ -571,6 +579,8 @@ export class Renderer {
     const gain=f.exposure*this.exposure*trackingExposure(f)
     q.writeBuffer(t.final,0,new Float32Array([this.width,this.height,this.samples===4?0:this.quality,gain]))
     const enc=d.createCommandEncoder()
+    const smoke=this.cloud.update(world,t.width,t.height,this.quality)
+    this.cloud.solve(enc)
     this.scour.draw(enc)
     this.weather.run(enc,world,commands)
     const contact=f.macroFocus>.65?.012:(f.mode===5||f.mode===6)?.41:f.mode===3?.66:3.5
@@ -589,7 +599,7 @@ export class Renderer {
     const tile=this.farField(enc,t,world,commands)
     const sceneColor=colorAttachment(t.msaa??t.hdr)
     if(t.msaa){sceneColor.resolveTarget=t.hdr.createView();sceneColor.storeOp='discard'}
-    const scene=enc.beginRenderPass({label:'Flight',colorAttachments:[sceneColor],depthStencilAttachment:{view:t.depth.createView(),depthLoadOp:'clear',depthClearValue:0,depthStoreOp:world.jetCount||world.grainCount||world.erosion?'store':'discard'}})
+    const scene=enc.beginRenderPass({label:'Flight',colorAttachments:[sceneColor],depthStencilAttachment:{view:t.depth.createView(),depthLoadOp:'clear',depthClearValue:0,depthStoreOp:world.jetCount||world.grainCount||world.erosion||smoke||f.late?'store':'discard'}})
     scene.setBindGroup(0,this.commands);scene.setBindGroup(1,f.mode===9?this.portraits:f.mode===4&&f.params[127]===4?this.splashdown:f.params[127]===2?this.lmInterior:f.mode===2||f.mode===3?this.surfaceMoon:this.surfaces)
     const materials=f.mode===3?this.field:f.mode===0||f.mode===5?this.launch:this.geometry
     let active=materials
@@ -630,7 +640,8 @@ export class Renderer {
       for(const call of f.domes)clip.draw(scene,f.instances,call)
     }
     if(f.water){this.water.drawSpray(scene);scene.setBindGroup(1,this.surfaces)}
-    if(f.particles){scene.setPipeline(this.particles);scene.draw(6,f.particles)}
+    const late=f.outside?0:f.late
+    if(f.particles>late){scene.setPipeline(this.particles);scene.draw(6,f.particles-late)}
     scene.end()
     if(world.jetCount){
       const shock=this.shockPass(enc,t,commands,world)
@@ -647,6 +658,14 @@ export class Renderer {
         pass.setBindGroup(3,shock)
         pass.draw(14*12,1,0,engines)
       }
+      pass.end()
+    }
+    if(smoke)this.cloud.draw(enc,t.hdr.createView(),t.width,t.height,commands,this.turbulence,t.depthGroup)
+    if(late){
+      const pass=enc.beginRenderPass({label:'Vapour over volumes',colorAttachments:[{view:t.hdr.createView(),loadOp:'load',storeOp:'store'}]})
+      pass.setPipeline(this.lateParticles)
+      pass.setBindGroup(0,this.commands);pass.setBindGroup(1,this.turbulence);pass.setBindGroup(2,t.depthGroup)
+      pass.draw(6,late,0,f.particles-late)
       pass.end()
     }
     if(world.erosion)this.erosion.draw(enc,t.hdr,commands,t.depthGroup,world.erosion)

@@ -48,12 +48,20 @@ fn particle(in:Billboard)->vec4f{
   }
   return vec4f(color*alpha*pow(edge,3.),0.);
 }
-@fragment fn fx(in:Billboard)->@location(0) vec4f{
+fn weathered(in:Billboard)->vec4f{
   let rgba=particle(in);
   if(earthLight()<=.0001){return rgba;}
   let cover=cloudAt(in.pos.xy/g.screen.xy,1./max(.000001,in.pos.w));
   return vec4f(rgba.rgb*(1.-cover.w)+cover.rgb*rgba.a,rgba.a);
 }
+// The same sprites after the volume passes, which have no depth buffer
+// bound. Compare against the stored scene depth by hand (reverse Z).
+@group(2) @binding(0) var opaqueDepth:texture_depth_multisampled_2d;
+@fragment fn fxAfter(in:Billboard)->@location(0) vec4f{
+  if(textureLoad(opaqueDepth,vec2i(in.pos.xy),0)>in.pos.z){discard;}
+  return weathered(in);
+}
+@fragment fn fx(in:Billboard)->@location(0) vec4f{return weathered(in);}
 @fragment fn identifyParticle(in:Billboard)->@location(0) vec4f{
   let rgba=particle(in);
   if(rgba.a<.125&&dot(rgba.rgb,vec3f(.269,.628,.103))<.217){discard;}

@@ -172,6 +172,13 @@ fn shockLayer(point:vec3f,flow:vec4f,ds:f32)->vec4f{
 // and emission together along each ray. Rendering one cone over another
 // would make the draw order determine which gas absorbs the light.
 // Position, spacing, radius and element length are all metres.
+const wakeSlope=.169;     // spread of the entrained smoke, which the hull must also hold
+const whiteTip=.62;       // white length over the nominal envelope length
+const columnShare=.66;    // radius of the merged column over the envelope
+const flameOpacity=.7;    // extinction per metre in the core
+const seaSlopeShare=.05;  // envelope slope at the pad, as in world/plumes.ts
+const aloftSlope=.085;    // envelope slope from which the plume is drawn as the high cone
+const highSlopeShare=.3;  // what thin air adds to it, same source
 fn booster(p:vec3f)->vec4f{
   let z=max(0.,p.z);
   let off=g.cluster.w;
@@ -186,7 +193,9 @@ fn booster(p:vec3f)->vec4f{
   let jet=noise(vec3f(q*3.27,z*.38-clock*22.))-.5;
   let visible=g.sic.x;
   var fine=0.;
-  if(visible>0.){fine=(noise(vec3f(q*9.43+curl,z*1.31-clock*33.))-.5)*smoothstep(0.,.52,visible);}
+  // The finest eddies only show at the pad. Aloft the streaks take their place.
+  let aloft=g.wake.z>aloftSlope;
+  if(visible>0.&&!aloft){fine=(noise(vec3f(q*9.43+curl,z*1.31-clock*33.))-.5)*smoothstep(0.,.52,visible);}
   let eddy=curl*.41+jet*.37+fine*.22;
   let spread=.295+.147*smoothstep(1.,17.,z);
   let r2=dot(p.xy,p.xy);
@@ -210,7 +219,8 @@ fn booster(p:vec3f)->vec4f{
   // seen in tracking film is the longer path tangent to this envelope.
   let r=sqrt(r2)/(off+radius);
   let skin=exp(-sqr((r-.755+eddy*.189+jet*.081)/.121));
-  let ring=sources*front*skin*(1.-smoothstep(.34,1.,dist))/(off+radius);
+  // The envelope has no end either: it thins out along its length.
+  let ring=sources*front*skin*sqr(1.-smoothstep(.12,1.,dist))/(off+radius);
   let outer=ring*fading*.69;
   let grey=vec3f(.46,.514,.586)*(.815+curl*.39+fine*.35);
   // Above the measured loss of luminosity, light comes from the
@@ -221,23 +231,51 @@ fn booster(p:vec3f)->vec4f{
   }
   let reflected=grey+vec3f(1.58,.4,.035)*visible;
   let scattered=outer*reflected+hot*grey*.017;
-  let warm=front*(1.-smoothstep(.17,1.,dist+.418*eddy+.117*jet));
-  let inner=warm*sat(.168+cloud*.355+jet*.83+fine*.56+curl*.83);
-  let fire=mix(vec3f(.089,.031,.016),vec3f(5.22,.49,.041),smoothstep(0.,.45,inner));
-  let incandescent=mix(fire,vec3f(11.64,4.96,1.19),inner*inner);
-  let emission=hot*(.178+1.44*inner)*incandescent;
+  // Five jets at the exits, one opaque column once they have merged.
+  // KSC-69PC-442 and S69-40640 show it white from edge to edge, and
+  // S69-39526 shows it ending in a point about 1.3 vehicle lengths down.
+  // In thin air the column opens into a steady cone of orange streaks
+  // with ragged sides and no end: it fades out far behind
+  // (KSC-69PC-413, near 35 km). The streaks ride the flare, so their
+  // cross-section is taken in units of the local radius.
+  let thin=pow(sat((g.wake.z-seaSlopeShare)/highSlopeShare),.4);
+  let high=smoothstep(.3,.72,thin);
+  var lane=.5;
+  if(high>0.){lane=smoothstep(.3,.7,.7*noise(vec3f(q*4.2,z*.006-clock*1.3))+.3*(jet+.5));}
+  let ragged=r+mix(.22,.4,high)*eddy+.3*high*(.5-lane);
+  let rim=1.-smoothstep(.72,1.,ragged);
+  let column=mix(exp(-r2*(1.+eddy*(.5+.7*sat(dist)))/sqr((off+radius)*columnShare)),1.-smoothstep(.78,1.,ragged),high);
+  let joined=smoothstep(1.5,8.,z/g.wake.x);
+  let section=mix(cloud,column,joined)*turbulence*mix(edge,rim,high);
+  // At the pad the rim burns out first and the flame ends in a point.
+  let pointed=1.-smoothstep(.42*whiteTip,whiteTip,dist*(1.+.32*eddy+.5*r)+.07*jet);
+  // Aloft each streak runs its own length and thins as the cone widens.
+  let trailing=pow(sat(1.-dist*(.85+.8*(1.-lane))),1.3)*(.62+.38*sat(3.*g.wake.x/radius));
+  let burn=mix(pointed,trailing,high);
+  let heat=section*burn*mix(1.,.34+.9*lane,high);
+  // Fuel-rich turbine gas lines the nozzle wall and leaves a dark collar
+  // below each exit before it burns in the air (KSC-69PC-412).
+  let collar=mix(vec3f(.07,.022,.008),vec3f(1.),front);
+  let k=flameOpacity*smoothstep(.05,.4,heat)*mix(.55,1.,front)*mix(1.,.3,high);
+  let cool3=mix(vec3f(4.4,.86,.07),vec3f(10.5,5.4,1.2),smoothstep(.04,.2,heat));
+  let orange=mix(vec3f(4.4,1.75,.62),vec3f(12.,7.4,3.2),smoothstep(.09,.015,dist));
+  let white=mix(vec3f(15.,13.6,11.),orange,high);
+  let source=mix(mix(cool3,vec3f(1.9,.62,.2),high),white,smoothstep(mix(.14,.2,high),mix(.4,.62,high),heat));
+  let emission=source*collar*k;
   // In the lower air, entrainment also carries diffuse material past
   // the end of the flame. The wake thins as the ambient gas disappears.
-  let wide=off+g.wake.x+min(.169*z,18.*g.wake.w);
+  let wide=off+g.wake.x+min(wakeSlope*z,18.*g.wake.w);
   let rr=sqrt(r2)/wide;
-  let grain=noise(moving*2.4+jet*.37)-.5;
+  // No air is left to entrain aloft, and so no wake to grain.
+  var grain=0.;
+  if(g.wake.w>0.){grain=noise(moving*2.4+jet*.37)-.5;}
   let density=sat(.81-rr+curl*.91+grain*.55+.18*jet);
   let wake=sources*g.wake.w*smoothstep(7.,39.,z)*(1.-smoothstep(.52,1.,tail));
   let cool=wake*(1.-smoothstep(.73,1.,rr))*density*density*.51/wide;
   let smoke=vec3f(.376,.35,.33)*(.93+.38*curl+.21*grain);
   let lit=smoke+vec3f(1.17,.35,.037)*(1.-smoothstep(.05,.62,dist))*visible;
   let light=emission*sqr(sqr(visible))+scattered*fading+cool*lit;
-  let extinction=hot*mix(.017,1.,visible)+fading*outer+cool;
+  let extinction=mix(hot*.017,k,visible)+fading*outer+cool;
   return vec4f(light,extinction);
 }
 
@@ -267,9 +305,14 @@ fn medium(p:vec3f,kind:i32,dist:f32,flow:vec4f)->vec4f{
     let shimmer=.84+.16*cos(4.13*log(1.+z)*2.32+eddy*.68);
     let depth=(core+.241*rim)*(1.+.61*near)*shimmer*turb*envelope*flowRate/
         (expansion*sqrt(expansion));
-    // Hydrogen burns nearly clear. Keep only a faint pale sheath.
-    let blue=mix(vec3f(.3,.45,.78),vec3f(.66,.79,.95),near);
-    return vec4f(blue*depth*.26,depth*.04);
+    // Hydrogen burns nearly clear, but five running engines still show:
+    // a pale core with standing shock cells in the first few exit radii,
+    // then a faint sheath that widens in vacuum. Bright enough to read
+    // against sunlit cloud, without the saturated torch it once was.
+    let cells=1.+.5*near*cos(z*2.7-.6);
+    let hot=exp(-z*.42)*core*flowRate*cells;
+    let blue=mix(vec3f(.5,.62,.92),vec3f(.86,.92,1.),near);
+    return vec4f(blue*depth*.47+vec3f(1.05,1.02,1.1)*hot*.8,depth*.08+hot*.05);
   }
   if(kind==7){
     // The solid settling motors exhaust into near-vacuum. Dilute a
@@ -304,7 +347,7 @@ fn integrateJet(v:Volume,view:vec3f,extra:i32)->vec4f{
   if(cluster){
     // The saturating jet envelope fits inside both the initial cone
     // and the cylindrical hull. Integrate only their intersection.
-    let cone=interval(eye,dir,g.cluster.w+g.wake.x,g.wake.z,len,depth);
+    let cone=interval(eye,dir,g.cluster.w+g.wake.x,max(g.wake.z,wakeSlope),len,depth);
     bounds=vec2f(max(bounds.x,cone.x),min(bounds.y,cone.y));
   }
   let segment=bounds.y-bounds.x;
@@ -312,7 +355,9 @@ fn integrateJet(v:Volume,view:vec3f,extra:i32)->vec4f{
   let kind=i32(round(v.side.w));
   let grey=select(14,19,g.screen.z>.7);
   let hot=select(16,25,g.screen.z>.7);
-  let mainSteps=select(select(11,17,g.screen.z>.7),select(grey,hot,g.sic.x>0.),cluster);
+  // The wide cone aloft is translucent and smooth along the ray: fewer steps do.
+  let lit=select(hot,select(10,13,g.screen.z>.7),g.wake.z>aloftSlope);
+  let mainSteps=select(select(11,17,g.screen.z>.7),select(grey,lit,g.sic.x>0.),cluster);
   let stepCount=select(mainSteps,select(20,32,g.screen.z>.7)+extra,kind==5)+select(0,7,abs(dir.z)>.84);
   let dx=1./f32(stepCount);
   let jitter=(hash12(floor(v.pos.xy))-.5)*.58;

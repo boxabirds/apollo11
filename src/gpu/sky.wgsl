@@ -128,10 +128,18 @@ fn beyondCape(ne:vec2f,metres:f32,water:vec3f)->vec3f{
   let ocean=(1.-smoothstep(.044,.143,max(image.g,image.r)))*smoothstep(-.006,.041,image.b-image.g);
   return mix(toLinear(image)*vec3f(.765,.684,.571),water,ocean);
 }
-// USGS National Map imagery, local to LC-39A in UTM zone 17 N. The
+// Ground photographed in December 1969 (USDA frame CYS-1KK-113), set on
+// USGS National Map imagery for position and colour: scripts/cape1969.py.
+// Local to LC-39A in UTM zone 17 N. The
 // launch pad is fixed in the rotating Earth frame. Dark lagoons retain
 // their own colour while the Atlantic carries moving reflection detail.
-fn cape(ne:vec2f,metres:f32,water:vec3f)->vec3f {
+// Texel sizes in metres of the scales of invented ground cover.
+const clumpSize=4.8;
+const tuftSize=.73;
+const bladeSize=.17;
+const stemSize=.041;
+const litterSize=.0105;
+fn cape(ne:vec2f,metres:f32,across:f32,water:vec3f)->vec3f {
   let en=rotate(vec2f(ne.y,ne.x),.00331);
   let d=vec2f(en.x,-en.y);
   let k=max(abs(d.x),abs(d.y));
@@ -155,12 +163,6 @@ fn cape(ne:vec2f,metres:f32,water:vec3f)->vec3f {
     let t=textureSampleLevel(padMap,linearS,d/6144.+.5,lod+log2(f32(textureDimensions(padMap).x)/6144.)).rgb;
     photo=mix(photo,t,near);
   }
-  // Avoid the modern tower and blast apron beneath the 1969 geometry.
-  let u=d-vec2f(0.,-35.);
-  let apron=1.-smoothstep(52.,89.,length(vec2f(u.x,u.y*.59)));
-  let road=1.-smoothstep(3.6,5.,abs(dot(u,vec2f(.496,.868))));
-  let ground=vec3f(.248,.291,.184)+road*.24;
-  photo=mix(photo,ground,apron);
   let atlantic=smoothstep(.017,.089,photo.b-photo.g)*smoothstep(-.024,.081,photo.g-photo.r);
   let verdure=smoothstep(.012,.095,photo.g-photo.b)*(1.-smoothstep(.39,.681,photo.r));
   var rgb=toLinear(photo)*vec3f(1.09,1.056,.926);
@@ -173,6 +175,34 @@ fn cape(ne:vec2f,metres:f32,water:vec3f)->vec3f {
     rgb*=1.+aa*mix(.12,1.,verdure)*texture;
     let ripple=vec3f(.013,.082,.087)*(e.x-.36)*aa;
     rgb=max(vec3f(0.),rgb+ripple*atlantic);
+  }
+  // The photograph holds about two metres a pixel. From a camera standing
+  // on the ground that is a smear, so the land gains invented cover below
+  // that: clumps of scrub and dry grass a few metres across, tufts and
+  // blades inside them. It follows the photograph's own tone and stops at
+  // the water. Each scale fades out where a pixel can no longer hold it,
+  // judged between the long and the short side of its footprint.
+  let land=(1.-atlantic)*(1.-smoothstep(86.,400.,d.x-coast));
+  let grainSize=sqrt(metres*across);
+  let clumps=1.-smoothstep(.6,1.6,grainSize/clumpSize);
+  if(land*clumps>0.){
+    let tufts=1.-smoothstep(.6,1.6,grainSize/tuftSize);
+    let blades=1.-smoothstep(.6,1.6,grainSize/bladeSize);
+    let clump=grain(d/clumpSize).g;
+    let tuft=grain(rotate(d,.9)/tuftSize).r;
+    let blade=grain(d*vec2f(1.15,1.)/bladeSize).b;
+    var cover=(clump-.5)*.9*clumps+(tuft-.5)*.75*tufts+(blade-.5)*.6*blades;
+    // Underfoot, stems and litter: two finer grains, read only where they show.
+    let stems=1.-smoothstep(.6,1.6,grainSize/stemSize);
+    if(stems>0.){
+      let litter=1.-smoothstep(.6,1.6,grainSize/litterSize);
+      cover+=(grain(rotate(d,2.1)/stemSize).g-.5)*.5*stems+(grain(d/litterSize).r-.5)*.42*litter;
+    }
+    // Bright ground is sand or shell: it keeps its colour and gains only grain.
+    let bare=smoothstep(.2,.42,dot(rgb,vec3f(.3,.5,.2)));
+    let dry=smoothstep(.1,.5,clump+.4*(tuft-.5)*tufts-.35);
+    let tint=mix(mix(vec3f(.62,.86,.4),vec3f(1.12,1.,.62),dry),vec3f(1.),bare);
+    rgb=mix(rgb,max(vec3f(0.),rgb*tint*(1.+cover*mix(1.1,.35,bare))),land*clumps);
   }
   let terrain=rgb*vec3f(1.26,1.227,1.08)*(.56+.53*sqrt(sat(g.sun.y)))+vec3f(.011,.015,.019);
   let seaBlend=max(open,atlantic*.73);
@@ -203,7 +233,7 @@ fn localGround(v:vec3f,uv:vec2f)->vec3f {
     var northEast=xz;
     if(launch){northEast=rotate(xz+vec2f(g.flight.x,0.),g.flight.z);}
     let size=dist*2.*g.forward.w/g.screen.y*inverseSqrt(max(.025,-v.y));
-    albedo=cape(northEast,size,seaColor);
+    albedo=cape(northEast,size,dist*2.*g.forward.w/g.screen.y,seaColor);
     // Only the direct share of horizontal irradiance casts a cloud
     // shadow. Preserve the measured diffuse light in shaded areas.
     let beam=sat(g.sun.y)*g.beam.y;

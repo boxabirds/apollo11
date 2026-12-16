@@ -102,7 +102,8 @@ test('the base stays inside the pad trench then the camera can see a long free j
       const w=z*u[154]
       const occupied=u[143]+u[152]+Math.max(w/Math.hypot(1,w/u[157]),Math.min(.169*z,18*u[155]))
       assert(occupied<=u[159]+.0001)
-      assert(occupied<=u[143]+u[152]+w+.0001)
+      // The flame cone is now narrower than the smoke at the pad: the hull keeps the wider of the two.
+      assert(occupied<=u[143]+u[152]+z*Math.max(u[154],.169)+.0001)
     }
   }
 })

@@ -1,5 +1,7 @@
 // The National Map, USGS Imagery Only (NAIP, Florida). Service returns
 // georectified UTM Zone 17N raster data. No requests from the game.
+// This writes present-day ground. Run scripts/cape1969.py afterwards to
+// lay the December 1969 photograph over it, which is what the game ships.
 import {existsSync,mkdirSync,statSync,renameSync} from 'node:fs'
 import {execFileSync} from 'node:child_process'
 const base='https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/export?'

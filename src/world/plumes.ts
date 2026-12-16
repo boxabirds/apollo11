@@ -1,12 +1,19 @@
 import type {Matrix4,Vector3} from 'three'
 import {Frame,V} from '../gpu/geometry.ts'
-import {clamp, mix, TAU, smooth, random, wrap} from '../flight/math.ts'
+import {clamp, mix, TAU, DEG, smooth, random, wrap} from '../flight/math.ts'
 import {SEP1,SEP2} from '../flight/saturn.ts'
 import {exhaust} from '../flight/launchExhaust.ts'
-import {f1Exit} from '../flight/launchPropulsion.ts'
+import {f1Exit,RELEASE} from '../flight/launchPropulsion.ts'
 import {launchAir} from '../flight/launchAir.ts'
+import {earlyClimb,thrustLevel} from './launchCloud.ts'
 const endRadius=Math.sqrt(f1Exit/Math.PI)
 const flameLength=235
+// Envelope of the merged column. At the pad it is hardly wider than the
+// stage (S69-40640). KSC-69PC-413 shows it several stage diameters wide
+// near 35 km. Both are fits to photographs, not a flow solution.
+const seaSlope=.05,highSlope=.3,slopePower=2.5,seaSpread=4.2,spreadPower=.78
+// Extra visible length in thin air, as a share of the sea-level flame.
+const highReach=2.6
 const bright=Math.log(launchAir(27000).p),grey=Math.log(launchAir(40000).p)
 // AS-501..503 flight evaluation §4.1.1. The visible flame stays bright
 // through 25–28 km and becomes grey by 40 km. Use the AS-506 pressure
@@ -64,6 +71,8 @@ export function stageVfx(f:Frame,base:Matrix4,t:number,pressure:number){
     const angle=(i-1)*TAU/4+TAU/8
     const p=V(i?r*Math.sin(angle):0,y,i?r*Math.cos(angle):0).applyMatrix4(base)
     jet(f,p,dir,first?endRadius:1.02,first?flameLength:38,first?kerosene:hydrogen,power[i],i+.46,thin)
+    // Hot hydrogen-rich gas shows inside each J-2 bell even when the plume beyond is almost clear.
+    if(!first)light(f,p.clone().addScaledVector(dir,-.35),2.3,[1.6,1.35,1.2],.7*power[i])
   }
   if(first&&f.jetCount>initial){
     f.source.set(0,-4.7,0).applyMatrix4(base)
@@ -75,16 +84,16 @@ export function stageVfx(f:Frame,base:Matrix4,t:number,pressure:number){
     const origin=V().applyMatrix4(base)
     const spoke=V(Math.sin(TAU/8),0,Math.cos(TAU/8)).transformDirection(base)
     const entrained=smooth(-2.1,2.6,t)*Math.sqrt(clamp(pressure/101325))*smooth(0,.35,visible)
-    const length=flameLength*mix(.39,1,Math.sqrt(throttle))*(1+thin*.17)
+    const length=flameLength*mix(.39,1,Math.sqrt(throttle))*(1+thin*.17+highReach*thin**3)
     // The apparent cross section broadens with falling pressure.
     // Fit the envelope to VJSC 1425D instead of extending a cone to
     // arbitrarily large radii. Stop the free jet at the pad deflector.
-    const width=2+8*Math.pow(101325/Math.max(50,pressure),.235)
-    const extent=f.menu?31:f.altitude
+    const width=seaSpread*Math.pow(101325/Math.max(50,pressure),spreadPower)
+    const extent=f.altitude
     const cap=Math.min(length+96*entrained,Math.max(0,extent)+8.1)
     const cylinder=r+endRadius+Math.max(width,18*entrained)
     f.params.set([origin.x,origin.y,origin.z,r,spoke.x,spoke.y,spoke.z,power[0],
-      power[1],power[2],power[3],power[4],endRadius,length,.17+.85*thin*thin,entrained,
+      power[1],power[2],power[3],power[4],endRadius,length,seaSlope+highSlope*thin**slopePower,entrained,
       visible,width,cap,cylinder],140)
   }
 }
@@ -110,29 +119,148 @@ export function vents(f:Frame,base:Matrix4,time:number){
     }
   }
 }
-export function padCloud(f:Frame,base:Matrix4,time:number){
-  const clock=f.clock
-  const ignition=smooth(-6.2,-1,time)
-  if(time>49)return
-  const intensity=.19+.81*ignition
-  const spread=smooth(-4.8,6,time)
-  // Water deluge and trench exhaust spreading outwards on both sides.
-  const linger=1-smooth(12,48,time)
-  for(let i=0;i<91;i++){
-    const [a,b,c,d,e]=seeds[i+214]
-    const age=wrap(a+clock*(.047+.018*e),1)
-    const side=i%2?1:-1
-    const x=(b-.56)*(11+74*age)+age*age*-17
-    const z=side*(7+(8+6*b)*ignition+age*(5+42*spread))*(f.menu&&side>0?.43:1)
-    const y=-9.65+age*age*(6+8*c)*ignition+(d-.5)*8+Math.min(13,time*.92)*ignition
-    const size=(6.3+10*age)*(.61+.77*e)*(.50+.26*ignition+.42*spread)
-    const heat=ignition*clamp((1-age)*1.23)*(1-smooth(3,11,time))
-    const v=(.36+.49*c+.34*age)*(.77+.31*b)
-    const point=V(x,y,z).applyMatrix4(base)
-    const near=smooth(.8,2.8,point.distanceTo(f.cam.eye)/size)*smooth(.62,2,point.clone().sub(f.cam.eye).dot(f.cam.forward)/size)
-    puff(f,point,size,size*(.64+.38*e),5,[v,v*.929,v*.905],intensity*near*linger*(1-smooth(.66,1,age)),i*.339,heat*(.22+.79*d))
+// Ice and frost shaken off the cold tanks, and the vapour that falls with
+// it. KSC-69PC-442 shows a white curtain around the first-stage oxygen tank
+// from the forward skirt down past the fins, a second one on the tower side
+// and loose flakes a few metres out. Every piece is released from the stage
+// at its own time and then falls in the site frame, so the shower trails
+// below the vehicle as it climbs. Counts, speeds and sizes are estimates.
+const iceStart=-3.2,iceEnd=11.5      // ignition shock to just past tower clear (T+9.5 s)
+const iceCount=640
+// Stations above the F-1 exit plane and radii, models/saturn.mjs.
+const cold=[[16.4,37.8,5.03,.72],[45,66.5,5.03,.17],[70,82.5,3.3,.11]]
+const ice=Array.from({length:iceCount},(_,i)=>{
+  const u=rng(),zone=u<cold[0][3]?cold[0]:u<cold[0][3]+cold[1][3]?cold[1]:cold[2]
+  const flake=i%4===0
+  return {born:mix(iceStart,iceEnd,rng()),angle:rng()*TAU,station:mix(zone[0],zone[1],rng()),radius:zone[2],flake,
+    fall:flake?13+9*rng():6+5*rng(),out:flake?.3+1.5*rng()*rng():.15+.5*rng(),size:flake?.09+.2*rng():2.6+2*rng(),seed:rng()}
+})
+const climbRate=(t:number)=>(earlyClimb(t+.05)-earlyClimb(t-.05))/.1
+/** Number of sprites added. They belong after the launch cloud in the frame. */
+export function iceShower(f:Frame,site:Matrix4,t:number){
+  if(t<=iceStart||t>iceEnd+7)return 0
+  const before=f.particles
+  const lit=thrustLevel(t)
+  for(const p of ice){
+    const age=t-p.born
+    if(age<=0||age>(p.flake?5:6.5))continue
+    // Released at the stage's own speed, then slowed to a terminal fall.
+    const relax=p.fall/9.81
+    const y=earlyClimb(p.born)+p.station-p.fall*age+(climbRate(p.born)+p.fall)*relax*(1-Math.exp(-age/relax))
+    if(y<-3)continue
+    const r=p.radius+(p.flake?.3:.9)+p.out*age
+    const at=V(r*Math.cos(p.angle),y,r*Math.sin(p.angle)).applyMatrix4(site)
+    // The column below lights whatever falls towards it.
+    const warm=lit*clamp(1-(y-earlyClimb(t)+12)/38)*.9
+    const rgb=[.93+.5*warm,.94+.16*warm,.97-.3*warm]
+    const shed=smooth(0,.18,age)*(1-smooth(iceEnd-2,iceEnd,p.born))*smooth(-3,1,y)
+    if(p.flake)puff(f,at,p.size,p.size*(.5+p.seed),8,rgb,.95*shed*(1-smooth(3.5,5,age)),.3+p.seed*.6)
+    else{
+      const w=p.size+.45*age
+      // Vapour that falls level with the engines is gone in the heat: the flame stays in view.
+      const clear=smooth(-4,9,y-earlyClimb(t))
+      puff(f,at,w,w*1.45,1,rgb,(.8+.2*p.seed)*shed*clear*(1-smooth(3.2,6.5,age)),p.seed*31+p.angle)
+    }
   }
-  if(time<=11&&ignition>0){
-    for(const z of [-18,18,10])light(f,V(0,-1.4,z).applyMatrix4(base),17,[5.6,1.14,.107],ignition*(1-smooth(1.4,10,time)))
+  return f.particles-before
+}
+// Deck water: 50,000 gal/min over the launcher deck from liftoff (press kit
+// p.171). Drawn as mist that boils off towards the flame hole.
+const sprayStart=RELEASE,sprayEnd=14
+export function deckSpray(f:Frame,site:Matrix4,t:number){
+  if(t<=sprayStart||t>sprayEnd+6)return 0
+  const before=f.particles
+  const flow=smooth(sprayStart,sprayStart+1.2,t)*(1-smooth(sprayEnd,sprayEnd+6,t))
+  for(let i=0;i<46;i++){
+    const [a,b,c,d,e]=seeds[i+320]
+    const age=wrap(a+t*(.2+.12*e),1)
+    // Launcher deck: 160 ft by 135 ft, the 45 ft exhaust opening left clear.
+    const x=mix(-13,35,b),z=mix(-19.5,19.5,c)
+    if(Math.abs(x)<11&&Math.abs(z)<11)continue
+    const size=2.4+3.6*age+1.5*d
+    const at=V(x,.4+size*.45+5*age*age,z).applyMatrix4(site)
+    puff(f,at,size,size*.8,1,[.9,.92,.95],flow*(.26+.24*d)*Math.sin(Math.PI*age),i*3.3+7)
+  }
+  return f.particles-before
+}
+
+// Condensation around the stack near Mach 1. Humid air expands past each
+// shoulder, cools below its dew point and clears again in the recompression
+// (KSC-69PC-397 region; AS-506 passed Mach 1 at 66.3 s). Drawn as vapour
+// that streams aft from the two shoulders. Mach limits are estimates.
+const shoulders=[[69.2,3.9,1],[44.6,5.3,.75]]   // station, radius, strength
+export const collarStrength=(mach:number,height:number)=>smooth(.9,.99,mach)*(1-smooth(1.1,1.3,mach))*(1-smooth(9000,13000,height))
+export function machCollar(f:Frame,base:Matrix4,t:number,mach:number,height:number){
+  const strength=collarStrength(mach,height)
+  if(strength<=0)return
+  for(let k=0;k<shoulders.length;k++){
+    const [station,radius,share]=shoulders[k]
+    for(let i=0;i<34;i++){
+      const [a,b,c,d]=seeds[(i+k*40+400)%512]
+      // Each puff forms at the shoulder and is swept aft in a quarter second.
+      const age=wrap(a+t*(3.2+1.6*b),1)
+      const angle=(i+c)*TAU/34
+      const r=radius+1.6+3.4*age*(.6+d)
+      const at=V(r*Math.cos(angle),station-1-11*age,r*Math.sin(angle)).applyMatrix4(base)
+      const size=3.2+4.6*age
+      puff(f,at,size,size*1.2,1,[.96,.97,1],strength*share*(.7+.3*d)*Math.sin(Math.PI*Math.sqrt(age)),i*5.7+k*13)
+    }
+  }
+}
+// Retrorockets. Eight in the first-stage engine fairings burn for 0.54 s
+// at separation, four on the aft interstage that leaves with the second
+// stage burn for 1.52 s (SA-507 flight manual §IV; AS-506 table 2-2).
+// They fire forward and outward, so the spent stage falls back in a crown
+// of solid-motor exhaust (S69-39957). Mounting positions are approximate.
+const retros={
+  first:{count:8,station:10.2,radius:5.9,cant:7.5,burn:.541,tail:.14,size:.9,reach:58},
+  second:{count:4,station:68.3,radius:4.5,cant:12,burn:1.52,tail:.2,size:.6,reach:40}
+}
+export const retroLevel=(stage:keyof typeof retros,since:number)=>
+  since<0?0:smooth(0,.05,since)*(1-smooth(retros[stage].burn,retros[stage].burn+retros[stage].tail,since))
+/** stage: pose of the falling stage. since: seconds after separation. */
+export function retroRockets(f:Frame,stage:Matrix4,which:keyof typeof retros,since:number){
+  const level=retroLevel(which,since)
+  if(level<=.002)return
+  const r=retros[which]
+  for(let i=0;i<r.count;i++){
+    // Pairs straddle each fairing on the first stage, one per quadrant above.
+    const angle=which==='first'?TAU/8+Math.floor(i/2)*TAU/4+(i%2?.2:-.2):TAU/8+i*TAU/4
+    const out=V(Math.sin(angle),0,Math.cos(angle))
+    const exit=out.clone().multiplyScalar(r.radius).setY(r.station).applyMatrix4(stage)
+    const axis=V(0,1,0).addScaledVector(out,Math.tan(r.cant*DEG)).transformDirection(stage)
+    jet(f,exit,axis,r.size,r.reach,solid,level,i+9.3,1)
+    light(f,exit.addScaledVector(axis,2.5),7,[3.4,2.4,1.3],.7*level)
+  }
+}
+// At first separation, near 67 km, the spent motors leave a sunlit cloud
+// that keeps expanding in the thin air for a few seconds (S69-39957,
+// S69-39958). Its growth is an estimate. Second separation is in vacuum,
+// where nothing holds the exhaust together: it gets the jets alone.
+const retroCloud=3.2
+export function retroSmoke(f:Frame,stage:Matrix4,since:number){
+  const r=retros.first
+  if(since<=0||since>=r.burn+retroCloud)return
+  const fade=smooth(0,.12,since)*(1-smooth(r.burn,r.burn+retroCloud,since))
+  for(let i=0;i<r.count*3;i++){
+    const [a,b,c]=seeds[(i+470)%512]
+    const angle=TAU/8+i*TAU/(r.count*3)+a
+    const reach=(14+26*b)*Math.sqrt(since)+r.radius
+    const at=V(reach*Math.sin(angle),r.station+(18+34*c)*Math.sqrt(since),reach*Math.cos(angle)).applyMatrix4(stage)
+    const size=5+(16+12*b)*Math.sqrt(since)
+    puff(f,at,size,size,1,[1.25,1.24,1.2],.1*fade,i*3.1+2)
+  }
+}
+// Above about 20 km the plume is wider than the stage and hot gas turns
+// back into the base region, which glows between the engines (AS-501..503
+// evaluation §4.1.1 reports base heating from this flow). Light only.
+export function baseGlow(f:Frame,base:Matrix4,pressure:number,level:number){
+  const thin=clamp(1-Math.pow(pressure/101325,.36))
+  const glow=smooth(.55,.85,thin)*plumeLight(pressure)*level
+  if(glow<=.01)return
+  light(f,V(0,-1.5,0).applyMatrix4(base),13,[2.6,.9,.16],.5*glow)
+  for(let i=0;i<4;i++){
+    const a=i*TAU/4
+    light(f,V(5.2*Math.sin(a),1.2,5.2*Math.cos(a)).applyMatrix4(base),6.5,[2.2,.7,.12],.32*glow*(.8+.2*Math.sin(f.clock*23+i*2)))
   }
 }

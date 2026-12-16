@@ -228,17 +228,28 @@ function crane(d){
   d.box('dark',[-34.48,-2.6,0],[.56,.79,.52])
 }
 function pad(d){
-  // +X points north towards the LUT. The hardstand has a north–south
-  // exhaust channel and a tapered crawlerway rising on its southern face.
-  const outline=(l,r,w,c)=>[[l,-w+c],[l+c,-w],[r-c,-w],[r,-w+c],[r,w-c],[r-c,w],[l+c,w],[l,w-c]]
-  d.loft('concrete',[[-33,outline(-66,151,78,19)],[-16.01,outline(-34,121,51,11)],[-14.31,outline(-34,121,51,11)]])
-  d.box('black',[41,-14.233,0],[151,.17,15.76])
+  // +X points north towards the LUT. The hardstand is 390 ft by 325 ft
+  // and the flame trench is 58 ft wide, 450 ft long and 42 ft deep (press
+  // kit pp.170–171). The vehicle stands over the middle of the trench.
+  // Where the south mouth meets the crawlerway is an estimate: the median
+  // is drawn as an apron climbing from the trench floor to the ramp.
+  const trench=8.84,top=-14.31,floor=-27.1,mouth=68.6,edge=59.5,toe=92
+  const half=(l,r,w,c,k)=>[[l,trench],[r,trench],[r,w-c],[r-c,w],[l+c,w],[l,w-c]].map(([x,z])=>[x,k*z])
+  const grade=x=>-14.427-(-edge-x)*.0494
   for(const k of sides){
-    d.box('concrete',[39,-12.969,k*9.14],[147,2.802,2.75])
-    d.box('iron',[41,-11.546,k*9.14],[149,.195,2.95])
-    d.box('concrete',[58,-11.08,k*15.12],[42,6.47,8.96])
+    d.loft('concrete',[[-33,half(-toe,toe,78,19,k)],[-16.01,half(-edge,edge,51,11,k)],[top,half(-edge,edge,51,11,k)]])
+    // Paired crawler tracks approach from the south at a five percent grade.
+    d.loft('concrete',[[-32.21,half(-420,-20,71,11,k)],[-14.427,half(-edge-.5,-20,26,4,k)]])
+  }
+  d.panel('concrete',[[-mouth,floor],[toe,floor],[135,-32.5],[135,-33],[-mouth,-33]],0,2*trench+.4)
+  d.panel('concrete',[[-420,-33],[-420,-32.21],[-135,grade(-135)],[-mouth,floor],[-mouth,-33]],0,2*trench+.4)
+  d.box('black',[0,floor+.06,0],[2*mouth,.12,2*trench-.5])
+  for(const k of sides){
+    d.box('concrete',[0,-12.969,k*10.3],[2*edge,2.802,2.75])
+    d.box('iron',[0,-11.546,k*10.3],[2*edge,.195,2.95])
+    d.box('concrete',[40,-11.08,k*17.4],[32,6.47,8.96])
     for(let i=0;i<8;i++){
-      const x=-23+i*19.65
+      const x=-52+i*14.9
       d.cyl('iron',[x,-8.64,k*44.41],.064,11.28,8)
       d.box('aluminium',[x,-3.08,k*44.41],[1.04,.54,.17])
       d.box('cream',[x,-3.06,k*44.24],[.92,.43,.061])
@@ -250,15 +261,15 @@ function pad(d){
     }
     // Side arrays of equipment and the sloping conduits over the berm.
     for(let j=0;j<4;j++){
-      d.box('warmGlass',[54+j*7,-8.083,19.72*k],[3.426,.334,.063])
-      d.box('dark',[54+j*7,-11.764,19.644*k],[3.641,3.035,.096])
-      d.cyl('steel',[54+j*7,-6.44,15.331*k],.633,2.951,14)
-      d.rod('aluminium',[64+j*.8,-13.98,46*k],[64+j*.8,-31.41,80*k],.219,8)
-      d.box('iron',[64+j*.8,-13.883,34.711*k],[.414,.569,22])
+      d.box('warmGlass',[30+j*7,-8.083,22*k],[3.426,.334,.063])
+      d.box('dark',[30+j*7,-11.764,21.924*k],[3.641,3.035,.096])
+      d.cyl('steel',[30+j*7,-6.44,17.6*k],.633,2.951,14)
+      d.rod('aluminium',[40+j*.8,-13.98,46*k],[40+j*.8,-31.41,80*k],.219,8)
+      d.box('iron',[40+j*.8,-13.883,34.711*k],[.414,.569,22])
     }
-    d.box('iron',[71,-14.17,k*23.23],[97,.207,.777])
-    d.box('steel',[74,-14.12,k*24.218],[91,.23,.487])
-    d.box('aluminium',[71,-14.11,k*25.027],[97,.28,.519])
+    d.box('iron',[28,-14.17,k*25.5],[58,.207,.777])
+    d.box('steel',[28,-14.12,k*26.5],[56,.23,.487])
+    d.box('aluminium',[28,-14.11,k*27.3],[58,.28,.519])
     // Remote storage and the exposed pipe runs crossing the green.
     const x=k>0?228:238,z=k>0?357:-413
     d.cyl('concrete',[x,-31.91,z],36,.454,28)
@@ -277,16 +288,12 @@ function pad(d){
       d.rod('steel',[25,-30.819,k*64+j*1.27],[25,-12.41,k*47+j*1.27],.307,9)
     }
     d.rod('iron',[x-k*22,-32,z+12],[x-k*22,10,z+12],.199,8,.071)
+    d.box('concrete',[0,-11.239,k*16.65],[68,6.149,15.62])
+    d.rod('iron',[-416,-31.941,23.6*k],[-58,-14.394,23.6*k],.141)
+    d.box('gravel',[-238.6,-23.2,k*15.1],[358,.261,12.224],0,[0,0,2.83])
+    for(let j=0;j<15;j++)d.box('iron',[-62-j*21,-15.095-j*1.037,23.4*k],[.133,1.66,.139])
   }
-  for(const k of sides)d.box('concrete',[0,-11.239,k*15.48],[68,6.149,15.62])
-  // Paired crawler tracks approach from the south at a five percent grade.
-  d.loft('concrete',[[-32.21,outline(-393,0,71,11)],[-14.427,outline(-33,13,26,4)]])
-  for(const k of sides){
-    d.rod('iron',[-389,-31.941,21.424*k],[-31,-14.394,21.424*k],.141)
-    d.box('gravel',[-208.2,-23.14,k*10.42],[356.1,.261,12.224],0,[0,0,2.815])
-    for(let j=0;j<15;j++)d.box('iron',[-36-j*21,-15.095-j*1.104,21.077*k],[.133,1.66,.139])
-  }
-  // Steel deflector immediately below the mobile launch platform.
-  d.panel('iron',[[-6.23,-14.08],[-1.,-7.75],[.6,-7.75],[6.62,-14.08]],0,12.36)
+  // Steel deflector on the trench floor below the mobile launch platform.
+  d.panel('iron',[[-12,floor],[-1,-10.4],[1,-10.4],[12,floor]],0,2*trench-.4)
 }
 export const launchSite={deck,bay,entryBay:d=>bay(d,true),base,umbilical,...ingress,crane,pad}

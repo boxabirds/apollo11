@@ -168,6 +168,10 @@ export class Frame {
   erosion?:Source
   scour?:BedView
   water?:WaterFrame
+  // Launch cloud: mission seconds and the site-to-view matrix of Pad 39A.
+  cloud?:{time:number,matrix:Matrix4}
+  // Pad 39A site axes while a free camera could reach the ground.
+  site?:Matrix4
   // One interior and one exterior view share the same lens, reverse depth
   // and instance buffers. Only their reference frames and uniforms differ.
   outside?:Frame
@@ -194,6 +198,8 @@ export class Frame {
   domes:Packet[]=[]
   effects=new Float32Array(effectBytes/4)
   particles=0
+  // The last of them are drawn after the launch cloud, which they fall in front of.
+  late=0
   grains=new Float32Array(soilBytes/4)
   grainCount=0
   jets=new Float32Array(exhaustBytes/4)
@@ -251,12 +257,12 @@ export class Frame {
     b.build(a.aspect)
   }
   reset(){
-    this.domes.length=0;this.draws.length=0;this.count=0;this.particles=0;this.jetCount=0;this.grainCount=0;this.texels=0;this.probes.length=0
+    this.domes.length=0;this.draws.length=0;this.count=0;this.particles=0;this.late=0;this.jetCount=0;this.grainCount=0;this.texels=0;this.probes.length=0
     this.cam.vertical.set(0,1,0);this.cam.near=.045;this.cam.shift=0
     this.outside=undefined;this.cabinPose=undefined
     for(const mesh of this.retired)mesh.destroy()
     this.retired.length=0
-    this.scour=undefined;this.erosion=undefined;this.water=undefined;this.tracks=undefined;this.examine=0;this.macroFocus=0
+    this.scour=undefined;this.erosion=undefined;this.water=undefined;this.cloud=undefined;this.site=undefined;this.tracks=undefined;this.examine=0;this.macroFocus=0
     this.basis=undefined;this.weatherTime=0
     this.params.fill(-1,112,116)
     this.params.fill(0,120,128)

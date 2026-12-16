@@ -10,12 +10,24 @@ A normal `npm run build` uses the committed game assets, music and source code. 
 | `ephemeris/` | Four original JPL Horizons responses for the Earth, Moon and Sun | `node scripts/horizons.mjs` and `node scripts/moon-motion.mjs` |
 | `world/blue-marble.jpg` | NASA July Blue Marble Next Generation topography, 21,600 × 10,800 | `node scripts/earth.mjs` with GDAL and cwebp. Allow 700 MB of temporary space. |
 | `world/*-utm.jpg` | USGS Cape launch pad and coast imagery in UTM zone 17N | `node scripts/cape.mjs` with GDAL |
+| `world/usda-1969-1kk-113.jp2` | USDA aerial photograph CYS-1KK-113 of Launch Complex 39, dated 27 December 1969 on the film. 5,413 × 5,399 pixels, about 2.2 m per pixel, black and white, not georeferenced. From the University of Florida Digital Collections, [Aerial photographs of Brevard County, 1969](https://ufdc.ufl.edu/UF00071730/00023), file `https://ufdcimages.uflib.ufl.edu/UF/00/07/17/30/00023/12009_1969_1KK_113.jp2`. The collection record states it is a work of the U.S. federal government, not subject to copyright (17 U.S.C. §105). | `uv run --with opencv-contrib-python-headless --with numpy python scripts/cape1969.py` after `node scripts/cape.mjs`, with cwebp |
 | `world/clouds/*.jpg` | Four scenes of cloud, 526 km square at 250 m per pixel, from VIIRS on Suomi NPP (corrected reflectance, true colour): `cumulus` 12° S 115° W on 16 July 2021, `broken` 33° N 45° W on 20 January 2022, `closed` 21° S 82° W on 16 July 2021, `fibres` 8° N 140° E on 5 February 2020. Requested without a login from [NASA’s Global Imagery Browse Services](https://nasa-gibs.github.io/gibs-api-docs/) (GIBS), part of NASA’s Earth Science Data and Information System. Its documentation states no licence. It refers to NASA’s policy of full and open data sharing and asks for this acknowledgement. | `uv run --with numpy --with scipy --with pillow python scripts/cloud-tiles.py` writes `public/assets/world/cloud-tiles.webp`. Add `--fetch` to download the scenes again. |
 | `world/tranquility.tif` | Lossless 1,024 × 1,024 crop of NAC_DTM_APOLLO11.TIF. The first sample is column 1017, row 8014, counting from zero. | `node scripts/terrain.mjs` with GDAL |
 | `world/lroc8.tif` and `world/ldem.tif` | Losslessly compressed global lunar image and elevations | See lunar surveys below |
 | `guidance/` | The 49 selected synthetic game masters and eight synthetic comparison takes in lossless mono FLAC. [Take metadata](guidance/takes.json) records the original prompts, roles, edit points and reference reel cuts. [Reaction metadata](guidance/reactions.json) identifies the three shipped reaction clips. | Use the masters directly when editing sound. Edit points count 24 kHz samples from zero, excluding the end sample. See [audio provenance](../../docs/audit/voices.md). |
 
 The flight reads the final intercom, synthetic dialogue, historical audio and comparison clips in [public/assets/radio](../../public/assets/radio/) and [public/listen](../../public/listen/). These files are versioned independently of the tools that created them.
+
+## The ground around Pad 39A in 1969
+
+`public/assets/world/pad.webp` and `coast.webp` are built in two steps. `scripts/cape.mjs` fetches present-day USGS orthoimagery, which fixes position and colour. `scripts/cape1969.py` then lays the December 1969 photograph over it:
+
+1. The frame is matched to the present-day image from five hand-picked points, then refined on edges (roads, shores and canals) to a homography. The script prints the fit.
+2. Lightness comes from the 1969 photograph, tone-matched to the present-day image. Colour comes from the present-day image, blurred and snapped to the 1969 edges. Ground that is bright in the photograph is coloured as sand or concrete whatever stands there now.
+3. The shadow of the Apollo 13 vehicle and service structure, on the pad that day, is filled in from its surroundings.
+4. The frame covers about 11.8 km. Outside it the coast image is still present-day. The Shuttle Landing Facility (opened 1976) lies outside the frame and is painted out by copying nearby scrub. Other later construction outside the frame remains.
+
+The photograph was taken five months after Apollo 11. The colours are a reconstruction, not a record.
 
 ## Large upstream inputs
 

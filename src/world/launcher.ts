@@ -5,8 +5,9 @@ import {coupler,stowedAntenna} from './vehicles.ts'
 import g from '../data/spacecraft.json'
 import {swingArm} from "./access.ts"
 import {Frame, M, Y, V, child} from '../gpu/geometry.ts'
-import { DEG, TAU, smooth } from '../flight/math.ts'
-import { vents, stageVfx, padCloud } from './plumes.ts'
+import { DEG, TAU, mix, smooth } from '../flight/math.ts'
+import { stageVfx, iceShower, deckSpray } from './plumes.ts'
+import {earlyClimb,flameExposure} from './launchCloud.ts'
 import type { Matrix4 } from 'three'
 
 // Apollo 11 press kit, pp.164–165 and SA-507 fig.8-8. Arms
@@ -49,14 +50,19 @@ export function hatch(f:Frame,matrix:Matrix4,open=false,scorch=0){
   const door=child(frame,-.445,0,.061,0,open?-118*DEG:0)
   f.draw('unifiedHatch',child(door,.445,0,-.061),1,scorch?81:0,true,scorch)
 }
+// Frost on the cold tanks, 0 to 1. It is there through the loaded count,
+// most of it falls between ignition and tower clear (KSC-69PC-442) and
+// the rest goes in the first minute of flight. The decay is an estimate.
+export const tankFrost=(t:number)=>mix(1,.22,smooth(-3.2,11.5,t))*(1-smooth(25,70,t))
 export function stack(f:Frame,base:Matrix4,t:number,boarding=false){
-  if(t<162.3){f.draw('first',base);engines(f,base,true)}
+  const frost=tankFrost(t)
+  if(t<162.3){f.draw('first',base,1,0,true,frost);engines(f,base,true)}
   if(t<192.3)f.draw('interstage',base)
   if(t<SEP2){
-    f.draw('second',base)
+    f.draw('second',base,1,0,true,frost)
     if(t>=162.3||t<0)engines(f,base,false)
   }
-  f.draw('third',base)
+  f.draw('third',base,1,0,true,frost)
   settlingMotors(f,base,t)
   if(t>=SEP2)f.draw('j2',child(base,0,68.81,0))
   for(let k=0;k<4;k++)f.draw('petal',base.clone().multiply(Y(k*TAU/4)))
@@ -73,6 +79,8 @@ export function padLight(f:Frame,time=0){
   f.mode=0
   f.air=1
 }
+// Title screen: the stack about 45 m up, flame and ice in frame (compare KSC-69PC-442, S69-40640).
+const showTime=7
 export function showroom(f:Frame,aspect:number){
   padLight(f)
   const cam=f.cam
@@ -87,10 +95,14 @@ export function showroom(f:Frame,aspect:number){
     cam.shift=.552
   }
   cam.build(aspect)
-  const root=M(0,31,0)
-  stack(f,root,4)
-  complex(f,M(),4)
-  padCloud(f,M(0,13,0),2.24)
-  stageVfx(f,root,4,101325)
-  vents(f,M(0,6,0),-.11)
+  // One instant of the real launch: the same cloud, flame and ice as in flight.
+  const root=M(0,earlyClimb(showTime),0),site=M()
+  stack(f,root,showTime)
+  complex(f,site,showTime)
+  f.altitude=earlyClimb(showTime)
+  f.cloud={time:showTime,matrix:site}
+  f.site=site
+  f.exposure=flameExposure(showTime)
+  stageVfx(f,root,showTime,101325)
+  f.late=deckSpray(f,site,showTime)+iceShower(f,site,showTime)
 }

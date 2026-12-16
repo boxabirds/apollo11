@@ -80,7 +80,10 @@ test('3D picking distinguishes launch hardware on shared meshes and pressure fac
   assert.equal(pick('deck',4,2.8,4),'hold-down')
   assert.equal(pick('deck',2.8,3,7.7),'umbilicals')
   assert.equal(pick('deck',18,0,5),'mobile-launcher')
-  assert.equal(pick('pad',-60,-16,10),'crawler')
+  // The ramp now starts at the 390 ft hardstand edge and the trench runs through the mound.
+  assert.equal(pick('pad',-80,-16,15),'crawler')
+  assert.equal(pick('pad',-90,-22,0),'flame-trench')
+  assert.equal(pick('pad',40,-20,30),'pad-39a')
   assert.equal(pick('pad',10,-8,0),'flame-trench')
   assert.equal(pick('pad',228,0,357),'liquid-hydrogen')
   assert.equal(pick('pad',238,0,-413),'liquid-oxygen')

@@ -69,7 +69,7 @@ export const making:Library={
     plain:[
       'The broad shape of the ground comes from a spacecraft survey of the landing site. Little West crater and the larger West Crater are in the right places because the survey shows them.',
       'The survey is too coarse for small things. Pebbles, boulders and most small craters are invented and scattered by a rule. You cannot find a particular rock from a photograph.',
-      'Earth also mixes sources. Its usual surface and clouds are modern, and so is the land around the launch pad.'
+      'Earth also mixes sources. Its usual surface and clouds are modern. The land around the launch pad is an aerial photograph from December 1969, coloured from modern imagery.'
     ],
     technical:[
       tex`The site model uses a grid with a point every $2\,\mathrm m$. Anything much smaller than that spacing is synthetic. Away from the surveyed area the ground changes gradually to wholly invented terrain.`,

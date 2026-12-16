@@ -108,7 +108,7 @@ export function stepAction(m:Mission):[string,string,boolean?]{
   if(sequenced.includes(p)){
     if(s.leg)return ['','Coasting to the next maneuver.']
     const name=p==='sic'?'Arm S-IC separation':p==='sii'?!s.tower&&!m.guided?'Arm tower jettison':'Arm S-II separation':p==='sivb'?'Arm cutoff':p==='park'?'Arm lunar injection':p==='orbit'?'Arm circularization':'Approve correction'
-    if(s.order)return ['Armed','Flight computer will execute in '+when+'.',true]
+    if(s.order)return ['Armed',(p==='sic'?'The first stage drops away':p==='sii'?!s.tower&&!m.guided?'The escape tower lets go':'The second stage drops away':p==='sivb'?'Engine cutoff in Earth orbit':'The next burn starts')+' in '+when+'.',true]
     if(!m.guided&&between(p,'sic','sivb')&&m.pending>stageWindow)return [name,'Arm in the last 15 seconds. Window opens in '+duration(m.pending-stageWindow)+'.',m.medium]
     return [name,s.hold?'Flight paused at the decision point. Confirm to proceed.':'Confirm before the burn window closes in '+when+'.']
   }
@@ -646,7 +646,8 @@ export class Hud{
     }
     put($('#objective'),task||m.autoPlay&&label||m.hard&&!inspect?'':guide)
     const act=$<HTMLButtonElement>('#act')
-    act.hidden=m.autoPlay||!label
+    // An order already given leaves nothing to press.
+    act.hidden=m.autoPlay||!label||!!off&&s.order
     act.disabled=!!off
     markup(act,esc(label)+'<kbd>Enter</kbd>'+icon('ChevronRight',18))
     const route=$('.route')

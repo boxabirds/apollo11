@@ -53,8 +53,8 @@ export function launchTopic(hit:Hit,frame:Frame):string|undefined{
   if(id==='pad'){
     if(Math.hypot(x-228,z-357)<30)return 'liquid-hydrogen'
     if(Math.hypot(x-238,z+413)<30)return 'liquid-oxygen'
-    if(x< -37&&Math.abs(z)<22&&y< -14)return 'crawler'
-    if(x>=-35&&x<=117&&Math.abs(z)<10&&y<=-7.7)return 'flame-trench'
+    if(Math.abs(x)<=136&&Math.abs(z)<9.3&&y<=-7.7)return 'flame-trench'
+    if(x< -60.5&&Math.abs(z)<28&&y< -14)return 'crawler'
     return 'pad-39a'
   }
   return pieces[id]
@@ -197,10 +197,11 @@ export const launch:Library={
       'The pad crest stood about 48 ft above sea level. The base of the flame trench stood near 6 ft. Building up the surrounding hardstand left room to turn the exhaust without digging a deep pit below the water table.',
       t`The difference in elevations is $(48-6)\,\mathrm{ft}\times0.3048\,\mathrm{m/ft}\approx12.8\,\mathrm{m}$. Look for the north–south cut directly below the engines.`
     ],
-    model:'The layout uses a local frame with north along the tower axis. Road lengths, equipment positions and the two storage areas are approximate. The surrounding ground is modern imagery until it is replaced.',
+    model:'The layout uses a local frame with north along the tower axis. Road lengths, equipment positions and the two storage areas are approximate. The ground around the pad is an aerial photograph taken on 27 December 1969, five months after the launch. The photograph is black and white. Its colours are taken from present-day imagery, and a few kilometres farther out the ground is present-day. Close to the camera the grass and scrub are invented, because the photograph shows nothing smaller than about two metres.',
     photo:photo('38660','The Saturn V with its umbilical tower on the left. The separate mobile service structure stands on the right.'),
     sources:[kit('launch complex 39',165),kit('mobile service structure and trench',170),padData,
-      manual('section 8, positions of the fuel and oxygen facilities',192)],
+      manual('section 8, positions of the fuel and oxygen facilities',192),
+      cite('USDA aerial photograph CYS-1KK-113, 27 December 1969, University of Florida Digital Collections','https://ufdc.ufl.edu/UF00071730/00023')],
     related:['crawler','mobile-launcher','flame-trench','launch-weather']
   },
   'mobile-launcher':{
@@ -270,7 +271,7 @@ export const launch:Library={
       t`The trench measured about $58\times450\,\mathrm{ft}$, or $17.7\times137\,\mathrm{m}$. The deflector carried the change in momentum as the flow turned sideways.`,
       t`The planned initial deck spray was 50,000 US gallons per minute. For flow $Q$ and duration $t$, volume $V=Qt$. The first 30 s alone correspond to about 25,000 gallons or $94.6\,\mathrm{m^3}$. This is deck water only.`
     ],
-    model:'The trench and plume volumes reproduce the broad flow directions. Water distribution, boiling and pressure waves over the pad are visual approximations.',
+    model:'The cloud is built from parcels of exhaust and steam that leave both ends of the trench, rise and drift with the wind measured that morning. Their reach, rise and growth are fitted to photographs. No flow is calculated. Where the south end of the trench met the crawlerway is an estimate.',
     photo:photo('KSC-69PC-442','Exhaust spreads out over the pad as the rocket leaves the launcher.'),
     sources:[kit('water system and flame trench',171),launchSite],related:['plume','f-1','mobile-launcher']
   },
@@ -307,14 +308,15 @@ export const launch:Library={
     title:'Last stop before the hatch',category:site,
     plain:[
       'The White Room was a working space at the end of the arm. Technicians helped each suited astronaut through the side hatch, settled the crew in their couches and closed the spacecraft.',
+      'Armstrong and Collins crossed first, with a suit technician. Aldrin waited in a chair by the lift until he was called. The backup lunar module pilot, Fred Haise, was already inside Columbia to help them in.',
       'On launch morning Armstrong went to the left couch, Collins to the right and Aldrin to the middle last. That order left a route through the middle while the outer two climbed in.',
-      'Each astronaut carried an oxygen supply along the arm. Inside Columbia the crew connected their suit hoses to the spacecraft oxygen circuit and plugged in their communication cables. They checked the radio before the hatch closed.'
+      'Each astronaut carried an oxygen supply along the arm. Look for the metal case in his hand and its two black hoses. Inside Columbia the crew connected their suit hoses to the spacecraft oxygen circuit and plugged in their communication cables. They checked the radio before the hatch closed.'
     ],
     technical:[
       'The Apollo 11 press kit allocated the start of boarding to about T−2 h 40 min. The side hatch and White Room were above the arm deck. The steps and hatch surround bridged that difference.',
       t`For a count without a hold, $2\times60+40=160$ minutes to launch at boarding leaves roughly $160-43=117$ minutes before the first arm movement. A hold adds wall-clock time without moving the countdown.`
     ],
-    model:'The model reconstructs the approach and a simplified closeout. Cabinets and dial faces are representative. The closeout team and each individual hose connection are omitted.',
+    model:'The model reconstructs the approach and a simplified closeout. Cabinets and dial faces are representative. The closeout team wears the clothes seen in a photograph of the White Room on 3 July 1969. Their faces are not portraits, and their places and gestures are invented. The crew climb in seconds apart instead of about six minutes, and the changes of hose inside the cabin are left out.',
     photo:photo('6900560','One last job on the White Room roof beside the command module before launch.'),
     sources:[cite('Apollo 11 Flight Journal, boarding and intercom checks','https://www.apollojournals.org/afj/ap11fj/01launch.html'),cite('NASA, launch morning and boarding order','https://www.nasa.gov/history/50-years-ago-the-journey-to-the-moon-begins/'),closeout,check],
     related:['access-arm','ground-pressure','intercom','cabin-pressure']
@@ -581,7 +583,8 @@ export const launch:Library={
     title:'Oxygen for all three stages',category:booster,
     plain:[
       'Saturn carried its own oxygen, even for the part of the flight in breathable air. Once chilled into liquid it could be pumped from tanks into engines at enormous rates.',
-      'Every stage used liquid oxygen. Only the first mixed it with kerosene. The upper two mixed it with liquid hydrogen.'
+      'Every stage used liquid oxygen. Only the first mixed it with kerosene. The upper two mixed it with liquid hydrogen.',
+      'Moist Florida air froze onto the cold tank walls. At ignition the frost shook loose and fell as a white shower until the rocket had cleared the tower.'
     ],
     technical:[
       t`At normal atmospheric pressure oxygen boils near $90.2\,\mathrm K$, about $-183\,{}^\circ\mathrm C$. The boiling temperature changes with pressure. The pad supplied oxygen from a 900,000 US gallon storage tank.`,
@@ -613,7 +616,7 @@ export const launch:Library={
     title:'Looking into an exhaust plume',category:ascent,
     plain:[
       'Move the camera around the exhaust. Looking along a plume puts a longer column of luminous gas in front of you than looking across its edge. The brightest part can shift as you move.',
-      'Look for a dark band at the F-1 outlets. Fuel left in the exhaust burns as it meets air. As the vehicle climbs, the plume spreads and changes from brilliant orange to pale grey. The engines are still firing. Check the thrust reading.'
+      'Look for a dark band at the F-1 outlets. Fuel left in the exhaust burns as it meets air. As the vehicle climbs, the plume spreads and changes from white-hot to orange and then to pale grey. The engines are still firing. Check the thrust reading.'
     ],
     technical:[
       t`For a uniform absorbing layer of thickness $L$ in metres and extinction coefficient $k$ in inverse metres, the transmitted fraction of background light is $T=\exp(-kL)$. A ray crossing optical depth $kL=1$ transmits about 37%. At twice the path length it transmits about 14%.`,
@@ -653,7 +656,7 @@ export const launch:Library={
     title:'Separating without a jump in speed',category:ascent,
     plain:[
       'A stage drops its tanks, engines and whatever liquid remains. The spacecraft above keeps almost the same speed at that instant. Then the next engines have much less mass to push.',
-      'Watch the gap grow from zero. The spent first stage gets a rearward push from eight retrorockets. The upper vehicle gets a little forward thrust before its main engines are ready.'
+      'Watch the gap grow from zero. The spent first stage gets a rearward push from eight retrorockets. Look for their flash around its base, which lasts about half a second. The upper vehicle gets a little forward thrust before its main engines are ready.'
     ],
     technical:[
       t`At first separation the flying mass changed from 823,625 to 658,630 kg. The discarded mass was $823{,}625-658{,}630=164{,}995\,\mathrm{kg}$. Second-stage separation later removed another 47,121 kg.`,
@@ -704,13 +707,14 @@ export const launch:Library={
     title:'Catching up to sound',category:ascent,
     plain:[
       'A disturbance in air travels at the local speed of sound. As the rocket approaches that speed its pressure waves crowd together. Shock waves and the changing airflow around the body alter the drag.',
-      'Sound travels more slowly in colder air. Compare the Mach reading with the flight speed as the rocket climbs through the cooling atmosphere.'
+      'Sound travels more slowly in colder air. Compare the Mach reading with the flight speed as the rocket climbs through the cooling atmosphere.',
+      'Near Mach 1, look for a white collar of mist around the rocket. Moist air cools as it speeds up past each shoulder, and for a few seconds some of its water condenses.'
     ],
     technical:[
       t`Mach number $M=V/a$ uses speed $V$ relative to the air. For a dry ideal gas, $a=\sqrt{\gamma R T}$, where $\gamma\approx1.4$, $R\approx287\,\mathrm{J/(kg\,K)}$ and $T$ is absolute temperature in kelvin.`,
       t`At 7.8 km, $T\approx254\,\mathrm K$ gives $a\approx320\,\mathrm{m/s}$. Apollo 11 passed Mach 1 at about 66.3 s. Motion of Earth itself contributes to the inertial velocity but largely cancels against the rotating atmosphere.`
     ],
-    model:'The launch profile includes wind and a moisture correction. Drag varies with Mach number. Individual shocks and the sonic boom propagating to the ground are outside this model.',
+    model:'The launch profile includes wind and a moisture correction. Drag varies with Mach number. The collar of mist is drawn from the Mach number and the height alone. Individual shocks and the sonic boom propagating to the ground are outside this model.',
     photo:{file:'launch-ksc-69pc-397.jpg',credit:'NASA Kennedy · KSC-69PC-397 · scan by Kipp Teague',
       url:'https://apollojournals.org/alsj/a11/ap11-KSC-69PC-397HR.jpg',
       caption:'A white collar of droplets forms as air expands near the stage joint. Its appearance alone cannot tell us the instant Apollo 11 reached Mach 1.'},
