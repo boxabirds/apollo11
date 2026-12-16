@@ -84,8 +84,9 @@ try{
     // Player jumps can come in the middle of the powder description.
     // Keep the original tape, and resume it after the short replay.
     await p.evaluate(()=>flight.say('outside'))
-    await wait(()=>mixer.current?.line==='outside'&&mixer.playing)
-    await p.waitForTimeout(370)
+    // A new AudioContext may stay suspended until its output device wakes.
+    // Measure the recording, so a successful resume must have a positive offset.
+    await wait(()=>mixer.current?.line==='outside'&&mixer.playing&&mixer.ctx.currentTime-mixer.voiceStart>.37)
   }
   const jump=async n=>{
     await wait(()=>flight.s.astronaut.landedAgo>.3&&!flight.s.astronaut.h)
