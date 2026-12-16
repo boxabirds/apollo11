@@ -166,6 +166,7 @@ function viewHome(){
   recording.reset()
   origin=undefined
   chart.reset()
+  world?.windows.reset()
   exteriorMove.reset()
   prior='home'
   flight=undefined;modal='';parent='';starting=false
@@ -288,6 +289,7 @@ async function start(resume=false){
     audio.stop()
     origin=snapshot?.origin
     flight=m
+    world?.windows.reset()
     offerWalk=!snapshot||m.s.phase!=='eva'||m.s.astronaut.ladder<1||firstView(m.s)
     m.setAutoPlay(prefs.autoPlay)
     m.onPhase=changed
@@ -329,6 +331,7 @@ function jumpTo(target?:State|FlightPoint,inline=false){
   audio.stop()
   hud.dismissRadio()
   chart.reset()
+  world?.windows.reset()
   exteriorMove.reset()
   prior=''
   frozen=inline
@@ -763,9 +766,10 @@ function draw(now:number){
       if(clock-saved>3){saved=clock;save()}
       finish()
     }
-    if(!chart.draw(m,r,w)){
+    if(!chart.draw(m,r,w,visual)){
       w.draw(f,m.s,aspect,visual,m.speedFactor)
       w.frameCamera(f,m.s)
+      chart.after(f)
       exteriorMove.update(f.cam,dt)
       hud.marker(m.s,f.cam)
       if(w.lens.active)hud.scale(f.cam,w.lens.light)
