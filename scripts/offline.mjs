@@ -1,6 +1,6 @@
 // Generate an atomic offline cache from the actual distribution. Incomplete
 // cache installs never replace the previous working service worker.
-import {mkdirSync,copyFileSync,readdirSync,readFileSync,writeFileSync,renameSync} from 'node:fs'
+import {mkdirSync,copyFileSync,readdirSync,readFileSync,writeFileSync,renameSync,unlinkSync} from 'node:fs'
 import {createHash} from 'node:crypto'
 import {dirname,relative,join} from 'node:path'
 const root='.local/publish/'
@@ -24,9 +24,14 @@ writeFileSync(root+'sw.js',serviceWorker)
 console.log('Offline cache',bundle,files.length,'files')
 
 // Publish the index last. A failed build never uninstalls the previous game.
-for(const file of [...files.filter(file=>file!=='index.html'),'sw.js','index.html']){
+const release=[...files.filter(file=>file!=='index.html'),'sw.js','index.html']
+for(const file of release){
   const final='dist/'+file
   mkdirSync(dirname(final),{recursive:true})
   copyFileSync(root+file,final+'.new')
   renameSync(final+'.new',final)
 }
+
+// Keep staging intact on publication failure. After a successful install,
+// release only the copies we published, leaving other local files alone.
+for(const file of release)unlinkSync(root+file)
