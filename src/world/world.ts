@@ -18,6 +18,7 @@ import {burnBank,burnPitch,leveling} from '../flight/guidance.ts'
 import {DPS,descentYaw,landingYaw} from '../flight/eagle.ts'
 import {inCabin, cabinView, drawCabin} from './cabin.ts'
 import {inEagle,lmParallax,lmView} from './lmCabin.ts'
+import {WindowFlight} from './windowFlight.ts'
 import {commandJets} from './commandJets.ts'
 import {shieldLight} from '../flight/shock.ts'
 import {returnPose,returnShot,serviceRemnant,plasmaLayer} from './reentry.ts'
@@ -57,6 +58,7 @@ import {dockingCamera,separationView} from './dockingCamera.ts'
 
 export const cameras=['Tracking','Chase','Onboard']
 export class World{
+  readonly windows=new WindowFlight()
   riseView=false
   lens=new SurveyLens()
   studyOrbit?:{zoom:number;yaw:number;pitch:number;panX:number;panY:number;reset:()=>void}
@@ -111,6 +113,7 @@ export class World{
   // Translate the whole camera in its own image plane. Store the offset
   // in frame heights so it follows the lens as the tracking shot tightens.
   frameCamera(f:Frame,s?:State){
+    if(this.windows?.framed(f))return
     const hand=this.lens.work
     const panX=mix(mix(this.panX,hand.panX,hand.amount),this.lens.panX,f.examine)
     const panY=mix(mix(this.panY,hand.panY,hand.amount),this.lens.panY,f.examine)
@@ -200,6 +203,7 @@ export class World{
     this.aspect=aspect;this.elapsed=elapsed
     if(!this.dockingGuard)this.approachOrigin=undefined
     this.dockingGuard=0
+    if(this.windows?.draw(this,f,s,aspect))return
     if(inCabin(s,this.mode)){
       cabinView(f,s,this.crew,aspect,this.yaw,this.pitch,this.zoom,this.shake)
       // Geometry behind the glazing follows the very same moving origin
@@ -211,6 +215,7 @@ export class World{
       // Exposure for a sunlit disc through the CM window is too
       // short to record the background stars. The soil slot is free here.
       if(s.phase==='outward'||s.phase==='inward')out.params[138]=1
+      if(s.time>=ESCAPE)out.draw(between(s.phase,'orient','splash')?'recovered':'command',cm!)
       f.finishOutside(cm!)
     }
     else if(between(s.phase,'arm','separate'))this.launch(f,s)
@@ -424,7 +429,7 @@ export class World{
       eagle(f,craft,!ascent,2,h,onFloor,s.phase==='eva'&&ingressHatch(s),false,support)
     }
     else {
-      f.draw('upper',craft,1,0,true,0,true)
+      f.draw('upper',craft)
       if(!ascent){
         f.draw('descent',craft,1,0,true,0,true)
         f.draw('mesaCase',craft,1,0,true,0,true)
@@ -779,6 +784,7 @@ export class World{
         this.csm(f,cm)
         coupler(f,cm)
       }
+      f.draw('upper',lm)
       lmView(f,s,lm,this.crew,this.aspect,this.yaw,this.pitch,this.zoom,this.shake)
       return
     }
