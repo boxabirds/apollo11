@@ -77,3 +77,30 @@ export class ExteriorMove{
     place(c,q,c.aspect)
   }
 }
+
+// A crossing normally starts and ends on the tracking shot by itself.
+// When a speed or view is chosen partway, travel there in this time.
+const handoverSeconds=2
+/** How much of the wide camera is in use. Starts full when the shot is
+ * joined at its beginning and empty when it is joined in the middle. */
+export class Handover{
+  share=0
+  private last?:Quaternion
+  join(midway:boolean){this.share=midway?0:1;this.last=undefined}
+  /** Turn from a to b. They can face opposite ways while the ship rolls,
+   * where the shorter way round changes side. Keep to the side taken. */
+  turn(a:Quaternion,b:Quaternion,t:number){
+    const q=a.clone().invert().multiply(b).normalize()
+    const side=this.last?this.last.dot(q):q.w
+    if(side<0)q.set(-q.x,-q.y,-q.z,-q.w)
+    this.last=q.clone()
+    const half=Math.acos(clamp(q.w,-1,1)),size=Math.sin(half)
+    if(Math.abs(size)<1e-9)return a.clone()
+    const k=Math.sin(half*t)/size
+    return a.clone().multiply(new Quaternion(q.x*k,q.y*k,q.z*k,Math.cos(half*t)))
+  }
+  advance(wanted:boolean,dt:number){
+    this.share=clamp(this.share+(wanted?1:-1)*clamp(dt,0,.12)/handoverSeconds)
+    return smoother(0,1,this.share)
+  }
+}

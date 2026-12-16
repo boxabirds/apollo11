@@ -1,7 +1,8 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
+import {Quaternion} from 'three'
 import {Camera,V} from '../src/gpu/geometry.ts'
-import {arc,capturePose,ExteriorMove,place} from '../src/world/cameraPath.ts'
+import {arc,capturePose,ExteriorMove,Handover,place} from '../src/world/cameraPath.ts'
 
 function shot(x:number){
   const c=new Camera()
@@ -44,4 +45,42 @@ test('reversing a live camera move starts at the current position and ends on th
     prev=c.eye.clone()
   }
   assert(c.eye.distanceTo(V(-9,3.59,0))<1e-8)
+})
+
+test('a crossing stopped or rejoined partway hands the camera over without a step, at any frame rate',()=>{
+  for(const hz of [30,60,120]){
+    const move=new Handover()
+    move.join(false)
+    assert.equal(move.advance(true,1/hz),1)
+    let last=1
+    const run=(wanted:boolean,frames:number)=>{
+      for(let i=0;i<frames;i++){
+        const share=move.advance(wanted,1/hz)
+        assert(Math.abs(share-last)<2/hz,[hz,i,last,share].join(' '))
+        assert(wanted?share>last-1e-12:share<last+1e-12)
+        last=share
+      }
+    }
+    // Change the speed back while the camera is still on its way in.
+    run(false,hz);assert(last>0&&last<1)
+    run(true,hz*.5);run(false,hz*3);assert.equal(last,0)
+    move.join(true)
+    run(true,hz*3);assert.equal(last,1)
+  }
+})
+
+test('a handover between opposite views does not change side while the ship rolls',()=>{
+  const map=new Quaternion(),move=new Handover()
+  move.join(true)
+  let last:Quaternion|undefined
+  // The tracking view sweeps through 180 degrees from the map.
+  for(let i=0;i<=240;i++){
+    const ship=new Quaternion().setFromAxisAngle(V(0,1,0),Math.PI*(.9+.2*i/240))
+    const q=move.turn(ship,map,.5)
+    if(last)assert(q.angleTo(last)<.02,[i,q.angleTo(last)].join(' '))
+    last=q
+  }
+  const ship=new Quaternion().setFromAxisAngle(V(0,1,0),2)
+  assert(move.turn(ship,map,0).angleTo(ship)<1e-6)
+  assert(move.turn(ship,map,1).angleTo(map)<1e-6)
 })

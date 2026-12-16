@@ -3,10 +3,11 @@ import {V,type Frame} from '../gpu/geometry.ts'
 import {DEG,TAU,smooth} from '../flight/math.ts'
 import {lunarCoast} from '../flight/lunarGravity.ts'
 import {MOON,EARTH,elements,coast} from '../flight/dynamics.ts'
-import {approachAt,transit,orbitMap,type Point} from '../flight/journey.ts'
+import {approachAt,transferReady,transit,orbitMap,type Point} from '../flight/journey.ts'
 import {GET} from '../flight/transfer.ts'
 import type {Renderer} from '../gpu/renderer.ts'
 import {lunarCamera,transferCamera,projection,leavePort,type Controls} from '../world/navigation.ts'
+import {Handover} from '../world/cameraPath.ts'
 import type {World} from '../world/world.ts'
 import {app,put,duration,icon} from './kit.ts'
 import './chart.css'
@@ -38,6 +39,8 @@ const layout=`
 <div class="epos">Earth</div><div class="mpos">Moon</div>
 <div class="plot-caption"><span></span><b></b></div>`
 
+type Lens=Controls&{mode:number}
+const lens=({mode,yaw,pitch,zoom,panX,panY}:World):Lens=>({mode,yaw,pitch,zoom,panX,panY})
 type Pixel={x:number,y:number,r:number}
 const coord=(p:Pixel)=>p.x.toFixed(2)+' '+p.y.toFixed(2)
 function path(points:(Pixel|undefined)[]){
@@ -50,6 +53,9 @@ function path(points:(Pixel|undefined)[]){
   return data
 }
 
+// A pull-back this far along is already away from the ship.
+const underway=.04
+
 // Only the labels and vector linework use the overlay. The planets,
 // spacecraft, light and camera all remain in the WebGPU flight scene.
 export class FlightChart {
@@ -58,7 +64,22 @@ export class FlightChart {
   private active=''
   private input?:Controls
   private leaving?:number
+  private handover=new Handover()
+  private clock=0
+  private aboard=false
+  private fast=false
   private prediction?:{source:object,time:number,theta:number}
+  private share=1
+  // The ship is seen from outside until the camera has come back to it.
+  // Choosing the cockpit also replaces the look angles. Hold the ones the
+  // outside view had, so that the camera doesn't swing as it comes back.
+  private outside:Lens={mode:0,yaw:0,pitch:0,zoom:1,panX:0,panY:0}
+  private track(w:World,draw:()=>void){
+    const chosen=lens(w)
+    if(chosen.mode!==2)this.outside=chosen
+    Object.assign(w,this.outside)
+    try{draw()}finally{Object.assign(w,chosen)}
+  }
   private exit(){
     this.active=''
     this.el?.remove()
@@ -75,17 +96,47 @@ export class FlightChart {
     if(this.leaving!=null)leavePort(f,this.leaving)
   }
   draw(m:Mission,r:Renderer,w:World,elapsed=0){
-    const s=m.s
-    const orbit=m.rate||m.hard?undefined:orbitMap(s)
+    const s=m.s,f=r.frame
+    const dt=f.clock-this.clock
+    this.clock=f.clock
+    const revolution=orbitMap(s)
     const approach=s.phase==='outward'&&s.time>=approachAt
-    const travel=m.travelling&&!approach?transit(s,0,m.fast):undefined
+    const wide=!!this.active&&this.active!=='departure'
+    const automatic=m.travelling&&!approach
+    if(automatic)this.fast=m.fast
+    // The map follows the clock of the flight, whatever its speed, so it
+    // is still there to leave from after the crossing has been stopped.
+    const leavingMap=wide&&this.active!=='orbit'&&!approach&&transferReady(s)
+    let travel=automatic||leavingMap?transit(s,0,this.fast):undefined
+    if(!automatic&&travel?.departure!=null)travel=undefined
+    const wantsOrbit=!m.rate&&!m.hard&&revolution!=null
+    const orbit=wantsOrbit||this.active==='orbit'?revolution:undefined
     this.leaving=travel?.departure
-    const kind=travel?.departure!=null?'departure':w.mode===2?'':travel?.lookBack!=null?'portrait':travel?s.phase:orbit!=null?'orbit':''
+    // Finish going through the window before pulling away from the ship.
+    const aboard=w.mode===2
+    const exiting=!wide&&this.active!=='departure'&&(this.aboard||w.windows.progress!=null)
+    this.aboard=aboard
+    const wanted=!aboard&&(automatic||wantsOrbit)
+    const kind=travel?.departure!=null?'departure':!wide&&(aboard||exiting)?'':travel?.lookBack!=null?'portrait':travel?s.phase:orbit!=null?'orbit':''
     if(!kind){
       if(this.active)this.reset()
       return false
     }
-    const f=r.frame
+    if(kind!=='departure'){
+      if(!wide)this.handover.join(this.active!=='departure'&&(travel?travel.lookBack!=null||travel.pull>underway:orbit!>underway))
+      const share=this.handover.advance(wanted,dt)
+      if(!wanted&&!share){
+        // Show the window move its starting point outside the ship.
+        this.reset()
+        if(!aboard)return false
+        this.track(w,()=>{
+          w.draw(f,s,r.canvas.clientWidth/Math.max(1,r.canvas.clientHeight),elapsed,m.speedFactor)
+          w.frameCamera(f,s)
+        })
+        return true
+      }
+      this.share=share
+    }
     if(this.active!==kind||!this.el?.isConnected){
       this.exit()
       this.active=kind
@@ -112,15 +163,17 @@ export class FlightChart {
     }
     if(kind==='departure')return false
     const width=Math.max(1,r.canvas.clientWidth),height=Math.max(1,r.canvas.clientHeight)
-    const base=this.input!
-    const controls={yaw:w.yaw-base.yaw,pitch:w.pitch-base.pitch,panX:w.panX-base.panX,panY:w.panY-base.panY,zoom:w.zoom/base.zoom}
     w.windows.bypass=true
     try{
-      w.draw(f,s,width/height,elapsed,m.speedFactor)
-      w.frameCamera(f,s)
+      this.track(w,()=>{
+        w.draw(f,s,width/height,elapsed,m.speedFactor)
+        w.frameCamera(f,s)
+      })
     }finally{w.windows.bypass=false}
-    const transfer=travel?transferCamera(f,s,travel,controls):undefined
-    const lunar=orbit!=null?lunarCamera(f,s,orbit,controls):undefined
+    const share=this.share,base=this.input!,view=this.outside
+    const controls={yaw:view.yaw-base.yaw,pitch:view.pitch-base.pitch,panX:view.panX-base.panX,panY:view.panY-base.panY,zoom:view.zoom/base.zoom}
+    const transfer=travel?transferCamera(f,s,travel,controls,share,this.handover):undefined
+    const lunar=orbit!=null?lunarCamera(f,s,orbit*share,controls):undefined
     if(kind==='portrait')return true
     app.classList.toggle('chart-order',kind==='orbit'&&!s.order&&!s.leg)
     const el=this.el
@@ -134,7 +187,7 @@ export class FlightChart {
     }
     const ship=project(V())
     marker('.pointer',ship)
-    const detail=travel?Math.min(smooth(.52,.82,travel.pull),smooth(.43,.13,travel.arrive)):smooth(.82,.98,orbit!)
+    const detail=(travel?Math.min(smooth(.52,.82,travel.pull),smooth(.43,.13,travel.arrive)):smooth(.82,.98,orbit!))*smooth(.82,.98,share)
     const visible=smooth(140,3400,f.cam.eye.length())
     node('.pointer').style.opacity=String(visible)
     for(const q of ['.plot','.chart-grid','.plot-caption'])node(q).style.opacity=String(detail)

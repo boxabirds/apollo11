@@ -18,7 +18,8 @@ import {burnBank,burnPitch,leveling} from '../flight/guidance.ts'
 import {DPS,descentYaw,landingYaw} from '../flight/eagle.ts'
 import {inCabin, cabinView, drawCabin} from './cabin.ts'
 import {inEagle,lmParallax,lmView} from './lmCabin.ts'
-import {WindowFlight} from './windowFlight.ts'
+import {WindowFlight,sight} from './windowFlight.ts'
+import {BoardingMove,padCabin,throughHatch} from './boardingMove.ts'
 import {commandJets} from './commandJets.ts'
 import {shieldLight} from '../flight/shock.ts'
 import {returnPose,returnShot,serviceRemnant,plasmaLayer} from './reentry.ts'
@@ -59,6 +60,7 @@ import {dockingCamera,separationView} from './dockingCamera.ts'
 export const cameras=['Tracking','Chase','Onboard']
 export class World{
   readonly windows=new WindowFlight()
+  readonly boarding=new BoardingMove()
   riseView=false
   lens=new SurveyLens()
   studyOrbit?:{zoom:number;yaw:number;pitch:number;panX:number;panY:number;reset:()=>void}
@@ -204,6 +206,7 @@ export class World{
     if(!this.dockingGuard)this.approachOrigin=undefined
     this.dockingGuard=0
     if(this.windows?.draw(this,f,s,aspect))return
+    const entering=s.phase==='hatch'&&!this.mode?this.boarding?.progress(f,s):undefined
     if(inCabin(s,this.mode)){
       cabinView(f,s,this.crew,aspect,this.yaw,this.pitch,this.zoom,this.shake)
       // Geometry behind the glazing follows the very same moving origin
@@ -217,11 +220,24 @@ export class World{
       if(s.phase==='outward'||s.phase==='inward')out.params[138]=1
       if(s.time>=ESCAPE)out.draw(between(s.phase,'orient','splash')?'recovered':'command',cm!)
       f.finishOutside(cm!)
+      if(entering!=null)this.enter(f,s,entering)
     }
     else if(between(s.phase,'arm','separate'))this.launch(f,s)
     else if(between(s.phase,'service','complete'))this.reentry(f,s)
     else if(between(s.phase,'pdi','rise'))this.descent(f,s)
     else this.orbit(f,s)
+  }
+  // Both scenes are lit for their own camera. Change over while the
+  // frame is filled by the cabin, which is common to both of them.
+  private enter(f:Frame,s:State,progress:number){
+    const seat=sight(f.cam)
+    if(progress>=throughHatch){
+      this.boarding.place(f.cam,seat,progress,this.aspect)
+      return
+    }
+    f.reset()
+    this.launch(f,s,false,true)
+    this.boarding.place(f.cam,seat,progress,this.aspect,padCabin)
   }
   earth(f:Frame,s:State){earthView(f,s)}
   csm(f:Frame,m:Matrix4,sm=true,separated=90){
@@ -232,10 +248,9 @@ export class World{
       stowedAntenna(f,m,separated)
     }
   }
-  launch(f:Frame,s:State,windows=false){
+  launch(f:Frame,s:State,windows=false,arm=s.phase==='arm'){
     const t=s.time,o=s.orbit,e=s.telemetry,cam=f.cam
     const h=Math.max(0,o.r-EARTH.radius)
-    const arm=s.phase==='arm'
     if(arm){
       padLight(f,t)
       const walking=Math.abs(s.armSpeed??0)
@@ -268,8 +283,9 @@ export class World{
         this.crew[i].render(f,mate.base,{...mate.pose,variant:i===1?.12:.61,look:Math.sin(f.clock*.948+i)*.16})
       }
       stack(f,M(),t,true);complex(f,M(),t)
-      if(x<6.6)drawCabin(f,s,child(M(),0,98.28,0,0,Math.PI*.5))
+      if(x<6.6)drawCabin(f,s,padCabin)
       vents(f,M(),-30)
+      if(s.phase==='arm')this.boarding?.watch(f,s)
       return
     }
     this.earth(f,s)

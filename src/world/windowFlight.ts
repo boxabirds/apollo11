@@ -44,7 +44,7 @@ export function sight(c:Camera,inverse?:Matrix4):Sight{
   const range=eye.distanceTo(target)
   return {eye,range,orientation:orientation(target.sub(eye),up),fov:c.fov,near:c.near}
 }
-function project(cam:Camera,pose:Sight,aspect:number,vehicle?:Matrix4){
+export function project(cam:Camera,pose:Sight,aspect:number,vehicle?:Matrix4){
   const {eye,range,orientation:q}=pose
   cam.eye.copy(eye)
   cam.target.set(0,0,-range).applyQuaternion(q).add(eye)

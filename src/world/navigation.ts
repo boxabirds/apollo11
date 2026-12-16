@@ -6,7 +6,7 @@ import {moonAt} from '../flight/transfer.ts'
 import type {State} from '../flight/state.ts'
 import type {Point,transit} from '../flight/journey.ts'
 import {earthPhotos} from '../data/earthPhotos.ts'
-import {arc,capturePose,logMix,place,type Pose} from './cameraPath.ts'
+import {arc,capturePose,logMix,place,type Handover,type Pose} from './cameraPath.ts'
 import {transferOrientation} from './celestial.ts'
 import {portAxes} from './coastAttitude.ts'
 import {lightDeparture} from './marble.ts'
@@ -95,9 +95,10 @@ function watch(f:Frame,s:State,b:Centres,u:number):Pose{
 // Express both aim points as offsets from the vehicle in camera units.
 // For very large changes in scale a linear world-space interpolation
 // would send the target many screen widths beyond the edge of the frame.
-export function lockArc(a:Pose,b:Pose,t:number,pivot=origin,turn=t){
+export function lockArc(a:Pose,b:Pose,t:number,pivot=origin,turn=t,facing?:Quaternion){
   const pose=arc(a,b,t)
-  if(turn!==t)pose.rotation.copy(a.rotation).slerp(b.rotation,turn)
+  if(facing)pose.rotation.copy(facing)
+  else if(turn!==t)pose.rotation.copy(a.rotation).slerp(b.rotation,turn)
   const local=(p:Pose)=>p.aim.clone().sub(pivot).applyQuaternion(p.rotation.clone().invert()).divideScalar(p.distance)
   pose.aim.copy(local(a)).lerp(local(b),t).multiplyScalar(pose.distance).applyQuaternion(pose.rotation).add(pivot)
   return pose
@@ -112,7 +113,9 @@ function adjust(p:Pose,input:Controls){
   return p
 }
 
-export function transferCamera(f:Frame,s:State,q:Journey,controls:Controls){
+// amount is the share of the crossing camera. Below 1 the rig is on its
+// way to or from the tracking shot after a change of flight speed.
+export function transferCamera(f:Frame,s:State,q:Journey,controls:Controls,amount=1,handover?:Handover){
   const c=f.cam,aspect=c.aspect,near=capturePose(c)
   const b=centres(f),axes=synodic(s,b)
   const {x,y,z,span}=axes,out=s.phase==='outward'
@@ -139,6 +142,7 @@ export function transferCamera(f:Frame,s:State,q:Journey,controls:Controls){
     pose.rotation.premultiply(tip)
     pose.aim.applyQuaternion(tip)
   }
+  if(amount<1)pose=lockArc(near,pose,amount,origin,amount,handover?.turn(near.rotation,pose.rotation,amount))
   place(c,pose,aspect)
   observe(f,s,b)
   return {b,axes}
