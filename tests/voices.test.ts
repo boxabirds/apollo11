@@ -1,7 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync,readdirSync} from 'node:fs'
-import {exchange,logMessages,noteDelivery,originLabel,selectCall,source,type Recording} from '../src/sound/missionVoices.ts'
+import {exchange,jumpReaction,logMessages,noteDelivery,originLabel,selectCall,source,type Recording} from '../src/sound/missionVoices.ts'
 import {duration,keyHz,releaseHz,writeTone} from '../src/sound/quindar.ts'
 import archive from '../src/data/archive.json' with {type:'json'}
 import guide from '../src/data/guidance.json' with {type:'json'}
@@ -60,6 +60,54 @@ test('historical clips always take priority over optional guidance and keep thei
         assert.equal(b.tape,undefined)
       }
     }
+  }
+})
+
+test('the first takeoff replays the hatch laugh and preserves its original GET in the log',()=>{
+  const call=jumpReaction(1,historical)!
+  assert.deepEqual(jumpReaction(1,extra),call)
+  assert.equal(call.tape,'jumpLaugh')
+  assert.equal(call.words,'[Laughs]')
+  assert.equal(originLabel(call),'Tape replay · Armstrong')
+  assert.equal(call.file,'radio/archive/jumpLaugh.mp3')
+  assert.equal(source('jumpLaugh').met,'109:41:53')
+  assert.match(source('jumpLaugh').url,/a11a1091545-1101226\.mp3#t=1565\.594,1566\.32$/)
+  const entry:RadioEntry={time:393153,line:'jump'}
+  noteDelivery(entry,call,0)
+  assert.equal(entry.delivered,undefined)
+  noteDelivery(entry,call,.726)
+  noteDelivery(entry,call,.726)
+  const saved:RadioEntry=JSON.parse(JSON.stringify(entry))
+  assert.equal(saved.time,393153)
+  assert.deepEqual(logMessages(saved),[call])
+  assert.equal(jumpReaction(2,extra),undefined)
+  assert.equal(selectCall('jump','us',extra).role,'LMP')
+})
+
+test('generated reactions stay sparse, local, identified and separate from archival speech',()=>{
+  assert.deepEqual(files('reactions'),['ai-cdr-chuckle','ai-cdr-whoa','ai-cdr-woo'])
+  const ids=new Map([[3,'woo'],[5,'chuckle'],[8,'whoa']])
+  for(let i=1;i<=28;i++){
+    assert.equal(jumpReaction(i,{...standard,generated:true}),undefined)
+    if(i===1)continue
+    assert.equal(jumpReaction(i,historical),undefined)
+    const call=jumpReaction(i,extra)
+    const id=ids.get((i-1)%9+1)
+    assert.equal(call?.reaction,id)
+    if(!call)continue
+    assert.equal(call.tape,undefined)
+    assert.equal(call.file,'radio/reactions/ai-cdr-'+id+'.mp3')
+    assert.equal(originLabel(call),'AI · CDR')
+    assert.equal(call.tones,false)
+    assert.equal(call.remote,false)
+    const mp3=readFileSync('public/assets/'+call.file)
+    assert.ok(mp3.includes('AI-generated game reaction')&&mp3.includes('Qwen3-TTS recreation'))
+    const entry:RadioEntry={time:393153+i,line:'jump'}
+    noteDelivery(entry,call,0)
+    assert.equal(entry.delivered,undefined)
+    noteDelivery(entry,call,.6)
+    const saved:RadioEntry=JSON.parse(JSON.stringify(entry))
+    assert.deepEqual(logMessages(saved),[call])
   }
 })
 

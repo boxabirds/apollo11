@@ -85,9 +85,12 @@ export function exchange(line:Line,flag:string,p:Preferences):Transmission[]{
 export type RadioDelivery=Pick<Transmission,'line'|'mode'|'tape'|'reaction'>
 export function noteDelivery(entry:RadioEntry,call:Transmission,seconds:number){
   const {line,tape,reaction}=call
+  // Reactions carry no instructions. A silent one is never a flight cue.
+  if(reaction&&!(seconds>0))return
   const mode=seconds>0||tape?call.mode:'caption'
   const items=entry.delivered??=[]
-  if(!items.some(i=>i.line===line&&i.tape===tape&&i.mode===mode))items.push({line,mode,tape,...(reaction?{reaction}:{})})
+  if(!items.some(i=>i.line===line&&i.tape===tape&&i.mode===mode&&i.reaction===reaction))
+    items.push({line,mode,tape,...(reaction?{reaction}:{})})
 }
 export function logMessages(entry:RadioEntry):Transmission[]{
   // A flight reconstructed from a jump, or an older save with no source
