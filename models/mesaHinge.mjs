@@ -62,8 +62,8 @@ export function mesaCase(d){
         2.874+.011*Math.cos(n*17+(j+3)*m*12)+.009*Math.cos(27*v+34*u)]))
       d.sheet(['gold','foil','brightGold','kapton'][j],rows,.005)
     }
-    d.box('insulation',[0,2.451,2.906],[1.11,.683,.035],.015)
-    d.box('mark',[0,2.47,2.929],[.93,.49,.017],.005)
+    // A small flag high on the crinkled foil with no frame (AS11-44-6574).
+    d.box('mark',[0,2.6,2.929],[.42,.22,.017],.005)
     d.box('gold',[0,1.814,2.914],[1.268,.172,.034],.009)
     for(const y of [1.121,2.827])d.box('kapton',[0,y,2.871],[2.036,.028,.064],.007)
   }))

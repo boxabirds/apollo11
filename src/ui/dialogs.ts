@@ -2,6 +2,7 @@ import type {Brief} from './task.ts'
 import {offlineLabel} from '../offline.ts'
 import {availableOxygen,reserve,type Pack} from '../flight/lifeSupport.ts'
 import {GET} from '../flight/transfer.ts'
+import {recordSampleMass} from '../flight/missionTime.ts'
 import {voices,accent} from '../sound/voices.ts'
 import {overlay,esc,prefs,percent,tool,icon,flagImage,levels,selected,fieldStart,two,$,met,duration} from './kit.ts'
 import {chapters,phases,chapterIndex,type State} from '../flight/state.ts'
@@ -119,14 +120,15 @@ export function task(brief:Brief){
   overlay.querySelector<HTMLButtonElement>('.task-panel .primary')?.focus({preventScroll:true})
 }
 export function pause(s:State){
-  dialog('Flight paused','<p>'+phases[s.phase]+' · '+met(s.time)+' · '+levels[s.level]+'</p><div class="menu-list">'+button('close',icon('Play',18)+'Resume flight','primary')+button('learn',icon('GraduationCap',19)+'Explore this scene')+button('marble',icon('Earth',18)+'Blue Marble')+button('timeline',icon('Clock',18)+'Mission clock')+button('systems',icon('Gauge',18)+'Spacecraft systems')+button('manual',icon('BookOpen',18)+'Flight manual')+button('settings',icon('Settings',18)+'Settings')+button('retry',icon('RotateCcw',18)+'Retry checkpoint')+button('quit',icon('House',18)+'Save and exit')+'</div>')
+  dialog('Flight paused','<p>'+phases[s.phase]+' · '+met(s.time)+' · '+levels[s.level]+'</p><div class="menu-list">'+button('close',icon('Play',18)+'Resume flight','primary')+button('learn',icon('GraduationCap',19)+'Explore this scene')+button('marble',icon('Earth',18)+'Earth photographs')+button('timeline',icon('Clock',18)+'Mission clock')+button('systems',icon('Gauge',18)+'Spacecraft systems')+button('manual',icon('BookOpen',18)+'Flight manual')+button('settings',icon('Settings',18)+'Settings')+button('retry',icon('RotateCcw',18)+'Retry checkpoint')+button('quit',icon('House',18)+'Save and exit')+'</div>')
 }
 export function report(s:State,origin?:number,playingMusic=false){
   const st=s.stats
   dialog(s.failure?'Flight ended':'Mission complete',
     '<p class="result">'+(s.failure?esc(s.failure):'The crew of Apollo 11 is safely back on Earth.')+'</p>'+(s.failure?'':'<p>The game ends once Columbia floats upright. The real hatch opened at 195:49 and the crew reached the recovery ship at 196:21.</p>')+
-    data('Start',phases[s.start])+(s.flags.includes('auto-play')?data('Crew assistance','Auto play used'):'')+data('Mission elapsed time',met(s.time))+data('Peak acceleration',st.g.toFixed(2)+' g')+data('Touchdown speed',Math.abs(st.landingV).toFixed(2)+' m/s')+data('Lunar traverse',st.walked.toFixed(1)+' m')+data('Samples stowed',s.astronaut.sampleMass.toFixed(3)+' kg')+data('Peak heat flux',(st.maxHeat/1e6).toFixed(2)+' MW/m²')+data('Splashdown',st.splash.toFixed(2)+' m/s')+
+    data('Start',phases[s.start])+(s.flags.includes('auto-play')?data('Crew assistance','Auto play used'):'')+data('Mission elapsed time',met(s.time))+data('Peak acceleration',st.g.toFixed(2)+' g')+data('Touchdown speed',Math.abs(st.landingV).toFixed(2)+' m/s')+data('Lunar traverse',st.walked.toFixed(1)+' m')+data('Samples stowed',s.astronaut.sampleMass.toFixed(3)+' kg · record '+recordSampleMass+' kg')+data('Peak heat flux',(st.maxHeat/1e6).toFixed(2)+' MW/m²')+data('Splashdown',st.splash.toFixed(2)+' m/s')+
     (st.waterAt?data('Water contact',met(st.waterAt))+data('Flotation',s.sea.inverted?s.sea.stableAt>=0?'Upright in '+duration(s.sea.stableTime):'Stable II':'Stable I'):'')+
+    (s.failure?'':'<p>Apollo 11 returned '+recordSampleMass+' kg of lunar samples. The route leaves out some documented samples, so the total stowed here is lower.</p>')+
     '<div class="dialog-actions">'+(origin===undefined?'':button('returnFlight','Return to '+met(origin)))+button('quit','Main menu')+(s.failure?button('retry','Retry checkpoint','primary'):button('restart','Fly again','primary'))+'</div>','plain',false)
   if(playingMusic)overlay.querySelector('header')?.insertAdjacentHTML('beforeend',tool('stop-score','Fade out music','VolumeX'))
 }
@@ -172,7 +174,7 @@ export function manual(){
   <h3>Hands on</h3><p>Select the Hands on banner or press ? for instructions. At Your turn, press Play or the named action to continue. The top bar lets you pause and move through the mission. Select the time to enter an exact value or return to the saved flight. Use the gear or press the comma key to choose Auto play. The crew then handles flight and surface tasks while you control the camera. Select Take control to resume flying.</p>
   <h3>Camera</h3><p>Drag to look around. Hold Shift and drag to slide the camera sideways or up and down. On touchscreens, slide two fingers together to pan. Pinch or scroll to zoom. Double-click to recenter. C cycles the views. Select Cockpit or press V to look through a spacecraft window. Drag to turn your head. Select Exterior or press V again to go back.</p>
   <h3>Field guide</h3><p>Press K or choose the graduation cap to pause and explore. Tap a part of the spacecraft, a cloud, a footprint or a flight reading. Switch between Plain English and Technical for the calculations. Use Library to find a topic or photograph. Press K again to return to your original view.</p>
-  <h3>Blue Marble</h3><p>Press B to compare Earth from Apollo 11 with Apollo 17’s Blue Marble. Drag the globe to rotate it. Shift-drag moves the frame. Use the wheel or pinch to zoom. NASA scan shows the whole original photograph. Tap the background to hide the controls. Press B or Escape to return.</p>
+  <h3>Earth photographs</h3><p>Press B to compare Earth from Apollo 11 with Apollo 17’s Blue Marble. Drag the globe to rotate it. Shift-drag moves the frame. Use the wheel or pinch to zoom. NASA scan shows the whole original photograph. Tap the background to hide the controls. Press B or Escape to return.</p>
   <h3>Mission clock</h3><p>Select the clock to scrub the flight, choose an event or type a signed time such as T−000:00:06.25 or 109:24:15. The preview follows a guided reconstruction. Flight record times mark events as reported, so the simulation may reach them a little earlier or later. Jump pauses at your chosen instant. Open the clock again to return to your original flight. Press R to set playback speed.</p>
   <h3>Launch</h3><p>Cross the arm with W or the walking command. Check the intercom. Use Systems for the lights and fuel cells. Start the count. Arm each cutoff and separation. On Apollo 11 the Saturn’s own computer sequenced these events, so arming is a game simplification. In Medium and Hard, wait until the final 15 seconds of each window. Arm tower jettison before second-stage separation.</p>
   <h3>Orbit and docking</h3><p>Restart the third stage, separate and let your pilot turn the spacecraft. Translate with A/D and W/S. Close with E and brake with Q. Null your rates before contact. Keep the offset under 0.18 m and closing speed below 0.25 m/s.</p>

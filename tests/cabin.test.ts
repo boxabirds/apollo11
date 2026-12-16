@@ -94,7 +94,12 @@ test('equipment changes at insertion, injection, the two transfers and return',(
   const all=(t:number)=>[0,1,2].map(i=>columbiaClothes(t,i as 0|1|2))
   for(const t of [-90,360,GET.tli,GET.extract,GET.undock,GET.dock])assert.ok(all(t).every(v=>v==='sealed'))
   assert.ok(all(26*60).every(v=>v==='open'))
-  assert.deepEqual(all(5*3600+960),['open','coveralls','open'])
+  // The LMP's suit came off at about 7 h, the others' about an hour later (flight surgeon, 009:16).
+  assert.deepEqual(all(5*3600),['sealed','sealed','sealed'])
+  assert.deepEqual(all(6*3600+58*60),['open','open','open'])
+  assert.deepEqual(all(7*3600+30*60),['open','coveralls','open'])
+  assert.deepEqual(all(7*3600+55*60),['open','coveralls','open'])
+  assert.deepEqual(all(8*3600+1),['coveralls','coveralls','coveralls'])
   for(const t of [GET.outboundFix,GET.loi,GET.tei,GET.inboundFix,GET.sm,GET.entry,GET.splash]){
     assert.ok(all(t).every(v=>v==='coveralls'))
   }
@@ -104,6 +109,13 @@ test('equipment changes at insertion, injection, the two transfers and return',(
   assert.deepEqual(cabinSeats(s),{solo:true,pilot:true})
   s.time=GET.entry
   assert.deepEqual(cabinSeats(s),{solo:false,pilot:true})
+})
+test('the computer shows the boost display only in boost and the splash fix under the parachutes',()=>{
+  const {s}=new Mission('easy')
+  const show=(phase:typeof s.phase)=>{s.phase=phase;return panelReadings(s).display}
+  for(const phase of ['hatch','ready','count','park','outward','orbit','low','inward','entry','splash'] as const)assert.equal(show(phase),'blank',phase)
+  for(const phase of ['sic','sii','sivb','tli'] as const)assert.equal(show(phase),'boost',phase)
+  for(const phase of ['drogue','mains'] as const)assert.equal(show(phase),'position',phase)
 })
 test('both hand frames retain contact with the cabin controls while breathing',()=>{
   for(let t=0;t<9;t+=.07){

@@ -62,5 +62,7 @@ test('three launch service arms are already parked at T−10 and five follow fir
   assert.equal(count(.63),0)
   for(let i=0;i<8;i++)assert.equal(serviceAngle(i,10),-84*DEG)
   assert(serviceAngle(3,4)<serviceAngle(7,4))
+  // KSC-69PC-442: no arm reaches toward the rocket after about 20 m of climb, at T+5 s.
+  for(let i=0;i<8;i++)assert.equal(serviceAngle(i,5),-84*DEG,String(i))
 })
 

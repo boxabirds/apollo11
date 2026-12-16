@@ -267,8 +267,9 @@ fn medium(p:vec3f,kind:i32,dist:f32,flow:vec4f)->vec4f{
     let shimmer=.84+.16*cos(4.13*log(1.+z)*2.32+eddy*.68);
     let depth=(core+.241*rim)*(1.+.61*near)*shimmer*turb*envelope*flowRate/
         (expansion*sqrt(expansion));
-    let blue=mix(vec3f(.126,.347,.976),vec3f(.59,.789,1.),near);
-    return vec4f(blue*depth*.68,depth*.105);
+    // Hydrogen burns nearly clear. Keep only a faint pale sheath.
+    let blue=mix(vec3f(.3,.45,.78),vec3f(.66,.79,.95),near);
+    return vec4f(blue*depth*.26,depth*.04);
   }
   if(kind==7){
     // The solid settling motors exhaust into near-vacuum. Dilute a

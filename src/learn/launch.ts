@@ -483,11 +483,12 @@ export const launch:Library={
       'First ignition was at T+552.2 s. The first cutoff command came at 699.34 s. The restart was at 9,856.2 s. Almost three hours after launch, the stage was still carrying most of its original hydrogen.',
       'NASA estimated 14,395 kg of liquid hydrogen at the first cutoff command and 14,382 kg once the engine ran down. At restart it estimated 13,301 kg. These totals include liquid in the feed lines.',
       t`The loss of liquid was $14{,}382-13{,}301=1{,}081\,\mathrm{kg}$. NASA estimated that 966 kg vented during parking. The 115 kg difference matches the increase in gas mass above the liquid. The gas mixture also included helium.`,
-      'Oxygen and hydrogen together fell from 74,452 kg at restart to 3,458 kg at the second cutoff command. Another 73 kg left the liquid inventory as thrust decayed. The stage still held about 2,427 kg of liquid oxygen and 958 kg of liquid hydrogen.'
+      'Oxygen and hydrogen together fell from 74,452 kg at restart to 3,458 kg at the second cutoff command. Another 73 kg left the liquid inventory as thrust decayed. The stage still held about 2,427 kg of liquid oxygen and 958 kg of liquid hydrogen.',
+      'That residual had a use. After the crew pulled Eagle clear, the stage dumped its oxygen from 005 h 03 min 07.6 s to 005 h 04 min 55.8 s. It fired its small attitude engines from 005 h 37 min 47.6 s to 005 h 42 min 27.8 s. This lunar slingshot sent the stage past the Moon, 3,379 km above it at about 78.7 h, into orbit around the Sun. The game stops drawing the stage once Eagle is 260 m clear, and the timeline marks the dump and the burn.'
     ],
     model:'The engine budget assigns 70,935 kg to departure. “Outside budget” is the difference between estimated liquid and remaining delivery. The model spreads coast losses over the vent interval and holds the final readings at the end of the burn.',
     photo:sleevePhoto,alternatives:[sleeveDrawing],
-    sources:[events,aftSkirt,report('table 7-3, S-IVB inventories',108),report('§7.5, parking orbit vent estimate',102),
+    sources:[events,aftSkirt,cite('NASA, Apollo 11 timeline',history+'SP-4029/Apollo_11i_Timeline.htm'),report('table 7-3, S-IVB inventories',108),report('§7.5, parking orbit vent estimate',102),
       report('table 20-5, first cutoff',239),report('table 20-7, restart and second cutoff',241),kit('S-IVB restart',120)],
     related:['s-ii-interstage','j-2','adapter','instrument-unit','park-insertion','tli']
   },

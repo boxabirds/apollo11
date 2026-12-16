@@ -9,6 +9,7 @@ import {between, isMoon, type State} from '../flight/state.ts'
 import {cabinSeats,columbiaClothes, type Seat} from '../flight/clothing.ts'
 import {ESCAPE} from '../flight/saturn.ts'
 import {boostPose} from './discard.ts'
+import {coastRoll} from './coastAttitude.ts'
 import geometry from '../data/spacecraft.json'
 import type {CrewMember} from './astronaut.ts'
 import layout from '../../models/console-layout.json' with {type:'json'}
@@ -58,9 +59,19 @@ export function panelReadings(s:State) {
   if(!afterSeparation&&w.oxygen<.08*615*LB)warnings.add('OXYGEN')
   if(s.heat.bank>100)warnings.add('GIMBAL')
   if(s.rcs<32)warnings.add('SM RCS')
-  return {program,velocity,vertical:o.u,height,pitch,meters,powered,warnings}
+  // Display 62 (inertial speed, altitude rate, altitude) is the boost monitor, so the data rows
+  // stay blank in coast, in entry and before launch. The crew read their splash fix from the display on the drogues.
+  const display=between(p,'sic','sivb')||p==='tli'?'boost':p==='drogue'||p==='mains'?'position':'blank'
+  // The coasts are a slow roll about the long axis (0.3 deg/s, mission report p. 32), which the ball shows as roll.
+  const roll=p==='outward'||p==='inward'?-coastRoll(s,s.time):0
+  return {program,display,velocity,vertical:o.u,height,pitch,roll,meters,powered,warnings}
 }
 
+// Armstrong read 13.30 and 169.15 west from the display at 195:12:53 (Flight Journal, day 9).
+const splashFix={lat:13.30,lon:-169.15}
+// Lens centres of the two master alarm lamps on the panel (m), and the stretch that fills the lens with the annunciator strip.
+const lensTop=.0115 // height of the lens box above the panel face in models/cabin.mjs
+const masterAlarm=[[-.928,-.172],[.928,-.136]],lampWidth=1.5,lampHeight=3
 const seats=[-.61,0,.61]
 export function drawCabin(f:Frame,s:State,m:Matrix4,crew?:CrewMember[]){
   const r=panelReadings(s),w=s.power
@@ -80,7 +91,7 @@ export function drawCabin(f:Frame,s:State,m:Matrix4,crew?:CrewMember[]){
   for(const x of [-.61,.61])f.draw('armrests',child(m,x,0,0),1,0,false)
   const b=child(m,0,1.57,.038,60*DEG)
   f.draw('instrumentPanel',b,1,0,false)
-  for(const [x,y] of layout.fdai)f.draw('flightBall',child(b,x/1000,y/1000,0),1,r.pitch*DEG,false)
+  for(const [x,y] of layout.fdai)f.draw('flightBall',child(b,x/1000,y/1000,0),1,r.pitch*DEG,false,r.roll)
   for(const {name,mesh,x,y} of selectors){
     let setting= !['START','STOP','TEST','ABORT','SXT','SPS','VENT','PURGE','FREE','DIRECT','MAN','OPT','DIR'].includes(name)
     if(name.startsWith('FC '))setting=!postSM&&w.stacks[+name.slice(-1)-1]
@@ -99,6 +110,8 @@ export function drawCabin(f:Frame,s:State,m:Matrix4,crew?:CrewMember[]){
     }
   }
   for(const {x,y,name} of warnings)f.draw('warningLight',child(b,x,y,0),1,r.powered*Number(r.warnings.has(name)),false)
+  // Master alarm glows with any caution lamp. The abort lens stays dark: no abort is flown.
+  for(const [x,y] of masterAlarm)f.draw('warningLight',child(b,x,y,lensTop).scale(V(lampWidth,lampHeight,1)),1,r.powered*Number(r.warnings.size>0),false)
   const dsky=child(b,-.337,.092,0)
   function digit(u:number,v:number,code:number){
     f.draw('dskyDigit',child(dsky,u/1000,v/1000,.003),r.powered,code,false)
@@ -108,15 +121,17 @@ export function drawCabin(f:Frame,s:State,m:Matrix4,crew?:CrewMember[]){
     digit(u+7,v,n%10)
   }
   pair(59,85,r.program)
-  pair(5,54,6); pair(59,54,62)
-  // Visual V06 / N62 readout, in ft/s, ft/s and tenths of a nautical mile.
-  const registers=[r.velocity/.3048,r.vertical/.3048,r.height/185.2]
-  registers.forEach((value,j)=>{
-    const v=34-22*j
-    const n=clamp(Math.round(Math.abs(value)),0,99999)
-    digit(-7,v,value<0?10:11)
-    for(let i=0;i<5;i++)digit(7+14*i,v,Math.floor(n/10**(4-i))%10)
-  })
+  if(r.display!=='blank'){
+    pair(5,54,6); pair(59,54,r.display==='boost'?62:43)
+    // Boost: speed and altitude rate in ft/s, altitude in tenths of a nautical mile. Position: latitude and longitude in hundredths of a degree.
+    const registers=r.display==='boost'?[r.velocity/.3048,r.vertical/.3048,r.height/185.2]:[splashFix.lat*100,splashFix.lon*100,r.height/185.2]
+    registers.forEach((value,j)=>{
+      const v=34-22*j
+      const n=clamp(Math.round(Math.abs(value)),0,99999)
+      digit(-7,v,value<0?10:11)
+      for(let i=0;i<5;i++)digit(7+14*i,v,Math.floor(n/10**(4-i))%10)
+    })
+  }
   if(!crew)return
   const door=child(m,0,1.125,1.521,-28.8*DEG)
   f.draw('hatchFrame',door,1,0,false)

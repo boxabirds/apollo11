@@ -207,14 +207,15 @@ function crane(d){
   d.box('caution',[-1.33,3.89,3.68],[3.31,3.6,2.51],.16)
   d.box('glass',[-1.52,4.48,3.78],[3.14,1.71,2.45],.095)
   d.box('caution',[-1.5,5.74,3.68],[3.83,.24,2.87])
+  // The jib truss is red like the tower. The cab and counterweight housing stay yellow (KSC-69PC-241, -442).
   for(const k of sides) {
     const z=k*1.78
     for(let i=0;i<15;i++){
       const x=-i*2.35,y=3.34*(1-i/21)
-      d.box('caution',[x-1.18,2,z],[2.4,.27,.27])
-      d.rod('caution',[x,2+y,z],[x-2.35,2+y-.159,z],.16,6)
-      d.rod('caution',[x,i%2?2:2+y,z],[x-2.35,i%2?2+y-.159:2,z],.097,4)
-      d.box('caution',[x,2,0],[.14,.17,3.59])
+      d.box('gantry',[x-1.18,2,z],[2.4,.27,.27])
+      d.rod('gantry',[x,2+y,z],[x-2.35,2+y-.159,z],.16,6)
+      d.rod('gantry',[x,i%2?2:2+y,z],[x-2.35,i%2?2+y-.159:2,z],.097,4)
+      d.box('gantry',[x,2,0],[.14,.17,3.59])
     }
     d.rod('iron',[-4,6.2,z],[-33.3,3.3,z],.036)
     d.rod('black',[-2.77,6.47,z],[-14,4.8,z],.029)

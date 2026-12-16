@@ -40,8 +40,10 @@ function torso(d){
     }
   }
   d.box('suit',[0,.403,.175],[.291,.17,.085],.023)
-  d.box('badge',[.114,.425,.218],[.073,.074,.016],.006)
-  d.box('betaTape',[-.103,.428,.218],[.067,.032,.013],.004)
+  // The NASA emblem is high on the wearer's right breast, opposite the flag
+  // shoulder, with the name tape beside it (NASA S69-38889). +X is their left.
+  d.box('badge',[-.114,.45,.218],[.073,.074,.016],.006)
+  d.box('betaTape',[.06,.455,.218],[.067,.032,.013],.004)
   d.box('canvas',[0,.167,.17],[.083,.154,.041],.02)
   d.box('betaTape',[0,.261,.191],[.026,.108,.013],.005)
   d.box('warmStitch',[0,.268,.197],[.020,.068,.003],.001)

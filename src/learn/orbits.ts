@@ -97,7 +97,7 @@ export const orbits:Library={
     plain:[
       'Find Africa in both photographs. In Apollo 11’s view, follow the Red Sea down to the Indian Ocean. The ocean fades into night on the right. Three years later Apollo 17 looked back from much farther south. Madagascar stands out beside Africa and sunlight reaches all the way to Antarctica.',
       'Where are the stars? The astronauts exposed the film for bright, sunlit clouds. In that short exposure the stars left too little light on the film to show up against the black sky.',
-      'Close the guide and press B, or choose Blue Marble from the pause menu. Switch between Apollo 11 and Apollo 17. Try NASA scan to see the whole frame, then drag the 3D globe to follow the coast beyond the edge of the photograph.'
+      'Close the guide and press B, or choose Earth photographs from the pause menu. Switch between Apollo 11 and Apollo 17. Try NASA scan to see the whole frame, then drag the 3D globe to follow the coast beyond the edge of the photograph.'
     ],
     technical:[
       t`Matching the coastlines in the Apollo 11 scan puts the centre of the disk near $6.71^\circ$ N, $43.33^\circ$ E. North leans about $22^\circ$ left. Columbia passed over that longitude about 23 hours and 3 minutes after launch, near 12:35 UTC on 17 July 1969. The exposure time is an estimate.`,
@@ -232,7 +232,8 @@ export const orbits:Library={
     plain:[
       'Sunlight can disappear from the hull while the engine continues firing. The planet has moved between the spacecraft and the Sun. The last sliver of the solar disk takes a few seconds to vanish in low orbit.',
       'Watch the far side of the Moon before Eagle starts its descent. A ridge can hide the Sun for several seconds after a smooth globe would show the first ray.',
-      'A radio blackout behind the Moon is a separate event. It depends on the direction to Earth, which can be far from the direction to the Sun.'
+      'A radio blackout behind the Moon is a separate event. It depends on the direction to Earth, which can be far from the direction to the Sun.',
+      'Apollo 11 had an eclipse of its own on the way in. At 071 h 34 min Aldrin said the Sun was “right behind the edge of the Moon now” and called the corona “quite an eerie sight.” The timeline marks the moment. The game does not draw the corona.'
     ],
     technical:[
       t`A body of radius $R$ at centre distance $r$ has angular radius $\beta=\arcsin(R/r)$. Let $d$ be the angle between its centre and the Sun, whose apparent radius is $\rho\approx0.00465$ rad.`,
@@ -243,11 +244,14 @@ export const orbits:Library={
       t`The largest elevation along each bearing forms the skyline. On the assisted low orbit the Sun is half visible near 101:38:48, about 14 seconds later than a smooth Moon would predict.`
     ],
     model:'Most views use circular silhouettes. Near an eclipse in low lunar orbit, nine strips across the Sun sample heights from the lunar laser altimeter. Small peaks can fall between map pixels. The Sun has uniform brightness in the model and atmospheric refraction is omitted.',
-    ...two(drawing('eclipse.png','Apollo 12 eclipse',
+    photo:{file:'orbits-AS11-42-6179.jpg',label:'Apollo 11 corona',
+      caption:'The solar corona appears from behind the Moon during Apollo 11’s approach. Faint lunar features show in Earthshine.',
+      credit:'NASA · AS11-42-6179 · NASA Johnson Space Center',url:'https://www.apollojournals.org/afj/ap11fj/11day4-approach.html#0713400'},
+    alternatives:[drawing('eclipse.png','Apollo 12 eclipse',
       'On 24 November 1969, the Apollo 12 crew saw the Sun peep past Earth’s rim on their way home. The thin arc traces the sunlit atmosphere.',
       'NASA · AS12-H-53-7917','https://nssdc.gsfc.nasa.gov/imgcat/html/object_page/a12_h_53_7917.html'),
-      labelled(rim,'Lunar limb')),
-    sources:[sun,horizons,source('NASA Goddard, LRO laser altimeter maps','https://svs.gsfc.nasa.gov/4720/'),source('NASA, different kinds of solar eclipses','https://science.nasa.gov/eclipses/types/')],
+      labelled(rim,'Lunar limb')],
+    sources:[sun,horizons,journal('approach to the Moon','11day4-approach'),source('NASA Goddard, LRO laser altimeter maps','https://svs.gsfc.nasa.gov/4720/'),source('NASA, different kinds of solar eclipses','https://science.nasa.gov/eclipses/types/')],
     related:['terminator','sunrise','earthrise']
   },
   sun:{

@@ -72,16 +72,20 @@ function access(d){
 }
 // Structural detail, independent bars in both directions of the open tread,
 // welds, gussets, flange bolts, wire guards, cable saddles and handrails.
+const stripes=11
 function accessBay(d){
   for(let j=0;j<2;j++){
     const x=-j*1.1-.55
     for(const k of sides)d.box('armPaint',[x+.537*k,-.035,0],[.023,.071,1.845])
-    for(let i=0;i<28;i++)d.box('grating',[x+(i-13.5)*.0374,-.025,0],[.011,.052,1.847])
-    for(let i=0;i<16;i++)d.box('armRed',[x,-.012,(i-7.5)*.115],[1.079,.023,.014])
+    // The floor reads as dark and nearly solid in KSC-69PC-399.
+    for(let i=0;i<28;i++)d.box('dark',[x+(i-13.5)*.0374,-.025,0],[.011,.052,1.847])
+    for(let i=0;i<16;i++)d.box('black',[x,-.012,(i-7.5)*.115],[1.079,.023,.014])
   }
   for(const k of sides){
     const z=k*.97
-    for(const y of [.135,.57,1.049])d.box('armPaint',[-1.1,y,z],[2.199,.031,.022])
+    for(const y of [.135,.57])d.box('armPaint',[-1.1,y,z],[2.199,.031,.022])
+    // The top handrail is striped yellow and black (KSC-69PC-399).
+    for(let j=0;j<stripes;j++)d.box(j%2?'black':'caution',[-1.1+(j-(stripes-1)/2)*2.199/stripes,1.049,z],[2.199/stripes,.031,.022])
     for(let j=0;j<42;j++)d.box('meshRed',[-.02619-.05238*j,.59,z],[.0037,.927,.004])
     for(let j=0;j<18;j++)d.box('meshRed',[-1.1,.15+.051*j,z],[2.19,.004,.004])
     for(let j=0;j<2;j++){

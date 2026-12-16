@@ -20,8 +20,9 @@ fn electrodes(p:vec2f,code:u32,px:f32)->f32{
   let lower=dot(vec3f((vec3u(bits)>>vec3u(4u,5u,6u))&vec3u(1u)),vec3f(e,f,g1));
   return sat(upper+lower+select(0.,vertical,code==11u));
 }
-fn fdai(p:vec3f,pitch:f32,px:f32)->vec3f{
-  let q=normalize(vec3f(p.x/.087,p.y/.087,(p.z-.018)/.056));
+fn fdai(p:vec3f,pitch:f32,roll:f32,px:f32)->vec3f{
+  let face=normalize(vec3f(p.x/.087,p.y/.087,(p.z-.018)/.056));
+  let q=vec3f(rotate(face.xy,roll),face.z);
   let r=rotate(q.yz,pitch);
   let phi=atan2(r.x,r.y)/TAU;
   let beta=asin(clamp(q.x,-1.,1.))/TAU;

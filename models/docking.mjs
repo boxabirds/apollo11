@@ -19,21 +19,17 @@ function collar(d,y,r,lm){
     d.cyl('chrome',[0,y-.09,r+.006],.009,.007,6,[90,0,0])
     d.cyl('darkMetal',[0,y-.09,r+.01],.004,.002,6,[90,0,0])
   })
-  d.circle(12,i=>{
-    d.box(lm?'iron':'aluminium',[0,y-.072,r],[.073,.101,.073],.012)
+  // Only the command module ring carries the twelve latches. Eagle's ring is a plain flange the hooks grip (CSM News Reference p. 136).
+  if(!lm)d.circle(12,i=>{
+    d.box('aluminium',[0,y-.072,r],[.073,.101,.073],.012)
     d.box('steel',[0,y-.074,r+.036],[.059,.049,.006],.002)
     d.box('darkMetal',[0,y-.074,r+.039],[.029,.03,.004],.001)
     d.cyl('chrome',[0,y-.074,r+.042],.011,.009,8,[90,0,0])
     for(const k of sides)d.cyl('iron',[k*.019,y-.038,r+.036],.005,.006,6,[90,0,0])
     d.cyl('brass',[0,y-.019,r-.047],.012,.028,8)
-    if(lm){
-      d.box('chrome',[0,y-.122,r+.027],[.083,.034,.063],.005)
-      d.rod('titanium',[-.047,y-.122,r+.056],[.047,y-.122,r+.056],.009,10)
-    }else{
-      d.box('titanium',[0,y-.079,r-.111],[.089,.119,.089],.012)
-      d.box('iron',[0,y-.019,r-.117],[.093,.031,.103])
-      d.rod('chrome',[-.055,y-.044,r-.147],[.055,y-.044,r-.147],.016,8)
-    }
+    d.box('titanium',[0,y-.079,r-.111],[.089,.119,.089],.012)
+    d.box('iron',[0,y-.019,r-.117],[.093,.031,.103])
+    d.rod('chrome',[-.055,y-.044,r-.147],[.055,y-.044,r-.147],.016,8)
     if(i%3===0)d.box('black',[0,y-.152,r+.023],[.067,.053,.033])
   },15)
 }

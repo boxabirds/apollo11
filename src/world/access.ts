@@ -32,16 +32,12 @@ export function swingArm(f:Frame,origin:Matrix4,t:number){
     f.draw('dialFace',child(m,-15.577+.195*k,1.95,1.4182,0,Math.PI*.5).scale(V(1,.27,.27)),1,52,false)
     f.draw('dialFace',child(m,-14.28+.195*k,1.947,-1.4452,0,-Math.PI*.5).scale(V(1,.27,.27)),1,52,false)
   }
+  // The MIND THE STEP, EXIT TO TOWER, INTERCOM and PAD 39A APOLLO 11 signs are left out: no photograph shows them.
   placard(54,3.623,2.302,0,.35,.371,180)
   placard(45,-2.167,1.993,.956,.36,.361,74)
-  placard(48,-2.18,1.493,.844,.189,.052,90)
   placard(46,-4.399,1.45,-.965,.315,.281,-74)
-  placard(47,-6.64,1.55,.947,.347,.322,113)
   placard(44,-11,1.99,-.958,.33,.314,-76)
   placard(43,-13.084,1.66,.918,.39,.341)
-  placard(42,-13.084,1.36,-.926,.356,.309)
-  placard(50,-13.083,2.711,0,.664,.426)
   placard(51,-16.049,2.695,0,.526,.25)
   placard(44,-15.086,1.717,-1.882,.242,.233,-90)
-  placard(48,-15.574,1.864,1.504,.225,.113,90)
 }

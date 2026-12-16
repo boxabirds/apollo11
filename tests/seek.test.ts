@@ -53,6 +53,16 @@ test('clock accepts signed/compact GET through millisecond precision and rejects
   assert.equal(last,lastTime)
 })
 
+test('the timeline carries the coast, broadcast and moonwalk events of SP-4029 and the Flight Journal',()=>{
+  const times=new Map(landmarks.map(e=>[e.name,[] as number[]]))
+  for(const e of landmarks)times.get(e.name)!.push(e.time)
+  for(const [name,get] of [['Evasive burn','004:40:01.72'],['S-IVB oxygen dump','005:03:07.6'],['S-IVB slingshot burn','005:37:47.6'],
+    ['Television from inside the cabins','055:09:00'],['Entering Eagle','055:38:42'],['Corona photographs','071:34:00'],
+    ['Hatch open','109:07:33'],['Plaque unveiled','109:51:35'],['Call from the President','110:16:02'],['Television: food and water','155:36:16']])
+    assert(times.get(name)?.includes(readGET(get)!),name)
+  assert.deepEqual(times.get('Television broadcast'),[readGET('010:32:00'),readGET('033:59:00')])
+})
+
 test('GET dates cross UTC midnight and span the July flight independent of local timezone',()=>{
   assert.equal(missionUTC(firstTime),'16 Jul 1969 · 10:57:00 UTC')
   assert.equal(missionUTC(0),'16 Jul 1969 · 13:32:00 UTC')

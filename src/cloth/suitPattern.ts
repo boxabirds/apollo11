@@ -160,7 +160,7 @@ export class SuitPattern{
       v.position(i,(a&4095)+4096*(b&4095),(c&4095)+4096*(d&4095),high+16*panel+256*id)
       v.n[i*24+12]=restSpan(a,b)
       v.n[i*24+13]=restSpan(c,d)
-      v.paint(i,0xf3f1e9,17,u,y)
+      v.paint(i,0xfaf9f4,17,u,y)
     })
     return {vertices:v,triangles}
   }

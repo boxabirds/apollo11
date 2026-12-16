@@ -157,7 +157,7 @@ export const controls:Library={
       tex`Verb 06 displays decimal data. In Eagle’s P64, noun 64 uses the top register for seconds and a window angle in degrees. The second row shows signed vertical speed in tenths of a foot per second. A reading of $-00050$ means $-5.0\,\mathrm{ft/s}=-1.524\,\mathrm{m/s}$. The third row shows altitude in feet.`,
       tex`In the simulated Columbia display, noun 62 gives speed and radial speed in ft/s, then height in tenths of a nautical mile. A final row of $+01000$ gives $100\,\mathrm{nmi}=185.2\,\mathrm{km}$. Always check the noun before interpreting scale or sign.`
     ],
-    model:'The local flight model drives the digits. The keypad and programme selection are illustrative. Columbia uses one simplified noun through multiple flight phases.',
+    model:'The local flight model drives the digits. The keypad and programme selection are illustrative. Columbia shows noun 62 during launch and the injection burn and noun 43 under the parachutes. The data rows are blank in other phases.',
     photo:optics,sources:[display,dsky,p64,p66],related:['agc','lm-programs','lpd','velocity']
   },
   agc:{

@@ -370,7 +370,7 @@ function show(name:string,back=''){
     })
   }
   if(renderer&&(name==='marble'||name==='marble11')){
-    gallery=new EarthGallery(renderer,name==='marble'?17:11)
+    gallery=new EarthGallery(renderer,11) // Apollo 11 is this game's own view. The button switches to Apollo 17.
     document.body.classList.add('marble-open')
   }
   if(name==='sound'){panel.sound();syncIcons()}
@@ -755,7 +755,7 @@ function draw(now:number){
       if(now-lastHud>60){
         syncHud(Math.min(.15,(now-lastHud)*.001))
         lastHud=now
-        if(m.s.phase!=='complete')audio.tick(m.s)
+        if(m.s.phase!=='complete')audio.tick(m.s,!world||inCabin(m.s,world.mode)||inEagle(m.s,world.mode))
       }
       if(clock-saved>3){saved=clock;save()}
       finish()

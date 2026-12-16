@@ -86,8 +86,10 @@ dsky(-337,92)
 for(const [x,y,name] of [[-928,-168,'MASTER ALARM'],[-925,-253,'ABORT'],[928,-132,'MASTER ALARM'],[925,-214,'CAUTION'],[926,-297,'WARNING']]){
   rect(x,y,117,65,'#384250',ink,1.7,5)
   label(x,y+24,name,8.2)
-  rect(x,y-4,89,32,name==='ABORT'?'#95170c':'#663628',dark,2,2)
-  label(x,y-4,name,8.5,'#ffdcba')
+  // The MASTER ALARM and ABORT lenses glow only when triggered (CSM News Reference p. 86A). They are dark here and the cabin lights them.
+  const lit=name==='MASTER ALARM'||name==='ABORT'
+  rect(x,y-4,89,32,lit?'#2b2421':'#663628',dark,2,2)
+  label(x,y-4,name,8.5,lit?'#6d5f58':'#ffdcba')
 }
 body+='</svg>'
 writeFileSync('artifacts/models/console.svg',body)

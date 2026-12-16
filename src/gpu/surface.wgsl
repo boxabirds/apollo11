@@ -945,12 +945,12 @@ fn exhaustGlow(pos:vec3f,n:vec3f,diffuse:vec3f,albedo:vec3f)->vec3f{
       n=normalize((objects[in.instance].world*vec4f(localNormal,0.)).xyz);
       let rv=reflect(-v,n);
       let eye=pow5(1.-abs(dot(n,v)));
-      // TN D-8093 table V. Visible rho_o=.28 at the gold visor.
+      // TN D-8093 table V. Visible rho_o=.28 at the gold visor, a pale gold mirror in AS11-40-5903.
       // Interior interfaces return about .0044 after two transmissions.
-      let goldReflect=vec3f(.555,.223,.094);
-      color=vec3f(.771,.51,.339);
+      let goldReflect=vec3f(.42,.28,.12);
+      color=vec3f(.8,.62,.45);
       let terrain=1.-smoothstep(-.052,.042,rv.y);
-      let gold=vec3f(.987,.511,.086);
+      let gold=vec3f(.96,.62,.24);
       emit=gold*(.012+.122*terrain+.126*eye);
       if(in.prop.y>=201.&&g.env.w>0.){
         let idx=i32(in.prop.y)-201;
@@ -1132,9 +1132,9 @@ fn exhaustGlow(pos:vec3f,n:vec3f,diffuse:vec3f,albedo:vec3f)->vec3f{
     n=normalize(n+(grain(p.xz*130.).xyz-.5)*.183*damage);
     rough=.85;
   }else if(k==23){
-    color=national(color,vec2f(.70710678*(p.x+p.z)/.94+.5,(2.369-p.y)/.5),px*2.);
+    color=national(color,vec2f(.70710678*(p.x+p.z)/.42+.5,(2.36-p.y)/.22),px*2.);
   }else if(k==26){
-    color=decal(color,11.,vec2f((p.x-.114)/.073+.5,(.462-p.y)/.074),px*12.);
+    color=decal(color,11.,vec2f((p.x+.114)/.073+.5,(.487-p.y)/.074),px*12.);
   }else if(k==27){
     color=national(color,vec2f(.5-p.x/.167,(.872-p.y)/.100),px*8.);
   }else if(k==73){
@@ -1174,7 +1174,7 @@ fn exhaustGlow(pos:vec3f,n:vec3f,diffuse:vec3f,albedo:vec3f)->vec3f{
     emit=vec3f(.13,3.42,7.6)*in.prop.y;
     rough=.163;
   }else if(k==36){
-    color=fdai(p,in.prop.y,px);
+    color=fdai(p,in.prop.y,in.prop.z,px);
     rough=.292;
     emit=toLinear(color)*.36*g.systems.x;
   }else if(k==37){

@@ -21,7 +21,7 @@ import {bagFill} from '../flight/flotation.ts'
 import {GET,moonAt,relative} from '../flight/transfer.ts'
 import {APS,verticalSpeedFor} from '../flight/eagle.ts'
 import {lunarTrack} from '../flight/lunar.ts'
-import {signedGET} from '../flight/missionTime.ts'
+import {signedGET,hatchClose,recordSampleMass} from '../flight/missionTime.ts'
 import {hatchDistance} from '../flight/state.ts'
 import {cabinSeats} from '../flight/clothing.ts'
 import {hasCockpit} from '../world/cockpit.ts'
@@ -107,7 +107,7 @@ export function stepAction(m:Mission):[string,string,boolean?]{
   }
   switch(p){
     case 'arm':return [s.walk?'Stop walking':'Cross access arm','Board Columbia through the white room.']
-    case 'hatch':return ['Check intercom','Confirm crew communications with the hatch sealed.']
+    case 'hatch':return ['Check intercom','Confirm crew communications. The hatch closes at '+signedGET(hatchClose,false)+'.']
     case 'ready':return ['Ready for launch','Launch control ran the count. Confirm to begin the final count.']
     case 'count':return ['','Ignition sequence in progress.']
     case 'tli':{
@@ -229,12 +229,16 @@ export function controls(s:State){
   return axes(s).map(([k,text])=>'<button data-control="'+k+'" aria-label="'+text+'"><kbd>'+k.toUpperCase()+'</kbd>'+text+'</button>').join('')
 }
 const number=(x:number)=>Number.isFinite(x)?x.toLocaleString('en-US',{maximumFractionDigits:x<10&&x>-10?2:1}):'—'
+// These gauges count the budget above the residual left in the tanks (about 3,385 kg in the S-IVB after TLI cutoff, Learn S-IVB), so 0 kg is not an empty stage.
+const usable=new Set(['S-IC','S-II','S-IVB','Descent'])
+const wingOpen=.5 // fraction of the swing at which a seismometer wing looks open
 const distance=(x:number)=>x>=10000?number(x*.001)+' km':number(x)+' m'
 export function measurements(s:State){
   const p=s.phase,e=s.telemetry,o=s.orbit,d=s.descent,a=s.astronaut
   const h=isMoon(p)?lunarHeight(s):o.r-EARTH.radius
   const v=between(p,'arm','sivb')?Math.hypot(o.u,o.v-ROT*o.r):speed(o)
-  if(p==='hatch')return [['Hatch','Sealed'],['Main bus',s.power.main.toFixed(1)+' V'],['Crew','3 / 3']]
+  // The hatch was closed and tightened at about T−2:07 (Flight Journal, launch), so it reads open until then.
+  if(p==='hatch')return [['Hatch',s.time<hatchClose?'Open':'Sealed'],['Main bus',s.power.main.toFixed(1)+' V'],['Crew','3 / 3']]
   if(p==='arm')return [['Deck','320 ft'],['Hatch',distance(hatchDistance-s.armPosition)],['Crew','3 / 3']]
   if(p==="park"||p==="tli"||p==="separate"){
     const readings=[["Altitude",distance(h)],["Velocity",number(v)+" m/s"],["Ground track",coordinates(groundTrack(s))]]
@@ -279,7 +283,9 @@ export function measurements(s:State){
       ['Earth speed',number(v)+' m/s'],['Moon speed',number(Math.hypot(moon.vx,moon.vy,moon.vz))+' m/s'],action]
   }
   if(p==='eva'&&a.work===job.reflector&&!a.staging&&a.workAt>=21.43){
-    const {wings,mast}=seismicDeployment(a.workAt)
+    const {right,left,mast}=seismicDeployment(a.workAt)
+    // A wing counts as soon as it stands visibly open, not only when it reaches its stop.
+    const wings=Number(right>=wingOpen)+Number(left>=wingOpen)
     return [['Antenna',mast===1?'Extended':mast?'Rising':'Stowed'],['Solar wings',wings+' / 2'],
       ['Cells deployed',number(wings*3*420)],['PCU input','16 V rated']]
   }
@@ -295,7 +301,7 @@ export function measurements(s:State){
   if(p==='eva'){
     const crew=a.support?.crew
     const oxygen=crew?crew.map(q=>Math.round(oxygenFraction(q)*100)+'%').join(' / '):Math.round(a.oxygen*100)+'%'
-    const rows=[[crew?'O₂ · CDR / LMP':'Oxygen',oxygen],['Eagle',distance(Math.hypot(a.x,a.z))],['Walked',distance(s.stats.walked)],['Samples',a.sampleMass.toFixed(3)+' kg']]
+    const rows=[[crew?'O₂ · CDR / LMP':'Oxygen',oxygen],['Eagle',distance(Math.hypot(a.x,a.z))],['Walked',distance(s.stats.walked)],['Samples',a.sampleMass.toFixed(3)+' kg · record '+recordSampleMass+' kg']]
     if(crew){
       const limits=crew.map(reserve)
       const id=limits[0].time<limits[1].time?0:1
@@ -641,7 +647,7 @@ export class Hud{
       const part=p==='return'?'Ascent':isDock(p)?(p==='dock'?'LM RCS':'SM RCS'):p==='rendezvous'?'LM RCS':['','S-IC','S-II','S-IVB','SPS','Descent','Ascent','CM'][e.stage]
       const fuel=p==='return'?APS.fuel:e.prop
       const percent=p==='return'?100:100*clamp(e.prop/e.capacity)
-      markup(gauge,'<div>'+part+(part==='Descent'?' · Usable propellant':' · Propellant')+'</div><b>'+number(Math.round(fuel))+' kg</b><div class="tank"><i style="width:'+percent.toFixed(2)+'%"></i></div>')
+      markup(gauge,'<div>'+part+(usable.has(part)?' · Usable propellant':' · Propellant')+'</div><b>'+number(Math.round(fuel))+' kg</b><div class="tank"><i style="width:'+percent.toFixed(2)+'%"></i></div>')
     }
     const target=$('.target')
     target.hidden=!isDock(p)||s.docking.roll>0||s.docking.contactAge>=0

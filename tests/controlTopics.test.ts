@@ -60,7 +60,11 @@ test('cockpit topics agree between engraved legends, moving switch instances and
         const p:Hit['local']=[label.x/1000,(label.y+(lunar?24:30))/1000,lunar?lm.faceZ:0]
         assert.equal(at(panel,p),k,'label '+label.label)
       }
-      if(id==='warningLight'){
+      if(id==='warningLight'&&!lunar&&lamp>=lamps.length*6){
+        // After the annunciator rows come the two master alarm lamps, one on each side panel.
+        assert(lamp-lamps.length*6<2,'unexpected extra lamp')
+        lamp++
+      }else if(id==='warningLight'){
         const [x,y,row]=lamps[Math.floor(lamp/6)],i=lamp%6
         const p:Hit['local']=[(Number(x)+(i-2.5)*(lunar?47:63))/1e3,(Number(y)+(lunar?3:21))/1e3,lunar?lm.faceZ:0]
         assert.equal(at(panel,p),k,'lamp '+String(row).split('|')[i])
@@ -73,7 +77,7 @@ test('cockpit topics agree between engraved legends, moving switch instances and
       }
     }
     assert.equal(knob,labels.length)
-    assert.equal(lamp,24)
+    assert.equal(lamp,lunar?24:26) // the command module adds two master alarm lamps
     assert.equal(needle,lunar?1:16)
     assert.equal(at(panel,lunar?[0,-.45,-.55]:[-.337,.092,0]),'dsky')
     if(lunar)assert.equal(at(panel,[0,.068,-.379]),'sextant')

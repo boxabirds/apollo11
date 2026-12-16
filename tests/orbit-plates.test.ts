@@ -41,8 +41,10 @@ test('each orbital comparison is credited, local and independent of external ass
       }
     }
   }
-  assert.match(orbits.eclipse.photo!.credit,/AS12/)
-  assert.match(orbits.eclipse.photo!.caption,/Apollo 12/)
+  // The eclipse article opens on Apollo 11's own corona photograph. The Apollo 12 view is an alternative.
+  assert.match(orbits.eclipse.photo!.credit,/AS11-42-6179/)
+  assert.match(orbits.eclipse.alternatives!.map(p=>p.credit).join(),/AS12/)
+  assert(orbits.eclipse.alternatives!.some(p=>/Apollo 12/.test(p.caption)))
   assert.match(orbits['docking-ring'].photo!.credit,/P-129/)
 })
 

@@ -12,10 +12,11 @@ import type { Matrix4 } from 'three'
 // Apollo 11 press kit, pp.164–165 and SA-507 fig.8-8. Arms
 // 1–3 clear during the count. Exact time of access-only arm 3
 // withdrawal is unspecified. The five flight arms follow initial
-// motion and carrier release. Travel times use the neighbouring manual's upper bounds.
+// motion and carrier release. The flight arms are clear within about 20 m of climb (T+5 s), because KSC-69PC-442
+// shows no arm reaching toward the rocket at that height. The manual's upper bounds were slower than the photograph.
 const services=[20,38,43,49,63,73.32,83,95]
 const armStart=[-30,-16.5,-3600,.48,.48,.48,.48,.48]
-const armTravel=[13,6,9,6.4,7.4,7.7,8.4,9]
+const armTravel=[13,6,9,3.8,4,4.1,4.3,4.5]
 export const serviceAngle=(index:number,t:number)=>
   -84*DEG*smooth(armStart[index],armStart[index]+armTravel[index],t)
 

@@ -13,7 +13,7 @@ export function home(scene:number=0){
   <div class="scrim"></div>
   <div class="home-top">
     <img class="insignia" alt="Apollo 11 mission insignia" src="${baseUrl}patch.webp">
-    <div class="tools"><button data-do="marble" title="Blue Marble (B)" aria-label="Blue Marble (B)" aria-keyshortcuts="B" class="tool earth-tool">${icon('Earth',20)}<span>Blue Marble</span></button>${tools()}</div>
+    <div class="tools"><button data-do="marble" title="Earth photographs (B)" aria-label="Earth photographs (B)" aria-keyshortcuts="B" class="tool earth-tool">${icon('Earth',20)}<span>Earth photographs</span></button>${tools()}</div>
   </div>
   <div class="launch-menu">
     <div class="kicker"><i></i>Lunar flight simulator</div>

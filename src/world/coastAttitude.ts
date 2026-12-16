@@ -78,6 +78,12 @@ function pointForBurn(s:State,clear:boolean){
   const u=value(0),r=value(1)
   return {pitch:Math.atan2(r,u)/DEG,yaw:Math.atan2(value(2),Math.hypot(u,r))/DEG}
 }
+// Accumulated passive thermal-control roll about the long axis, in radians.
+export function coastRoll(s:State,t:number){
+  const out=s.phase==='outward'
+  const r=rollTimes(out,t-(s.age+t-s.time))
+  return thermalRoll(t,r.first,r.stop,out?1207.46:1200)+thermalRoll(t,r.second,r.last)
+}
 export function coastOrientation(s:State,t:number){
   const out=s.phase==='outward'
   const age=s.age+t-s.time
@@ -85,7 +91,7 @@ export function coastOrientation(s:State,t:number){
   const r=rollTimes(out,t-age)
   const fix=out?GET.outboundFix:GET.inboundFix
   const clear=out&&t<=r.settled
-  const spin=thermalRoll(t,r.first,r.stop,out?1207.46:1200)+thermalRoll(t,r.second,r.last)
+  const spin=coastRoll(s,t)
   const blend=Math.min(smoother(r.align,r.settled,t),1-smoother(r.last,r.exit,t),
     1-smoother(r.turn,fix-24,t)+smoother(r.resume,r.aligned,t))
   let hold

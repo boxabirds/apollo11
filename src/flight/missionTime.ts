@@ -3,6 +3,8 @@
 // https://www.nasa.gov/wp-content/uploads/static/history/SP-4029/Apollo_11i_Timeline.htm
 const epoch=Date.UTC(1969,6,16,13,32,0)
 export const firstTime=-9300,lastTime=703575 // through CM uprighting
+// Mass of lunar samples returned, kg. NASA SP-4029 mission summary.
+export const recordSampleMass=21.55
 export const hatchClose=-(2*3600+7*60+11) // launch director recording index
 
 const pad=(n:number,w=2)=>String(n).padStart(w,'0')
@@ -55,7 +57,19 @@ export const landmarks:Landmark[]=[
   at('003:17:04.6','Columbia separation burn'),
   at('003:24:03.7','Docking with Eagle'),
   at('004:17:03','Eagle extraction'),
+  // SP-4029 gives the evasive burn and the S-IVB slingshot events. The stage is not drawn after it falls behind.
+  at('004:40:01.72','Evasive burn'),
+  at('005:03:07.6','S-IVB oxygen dump'),
+  at('005:37:47.6','S-IVB slingshot burn'),
+  // SP-4029 lists the transmissions to the minute. Flight Journal 010:32:24 shows Earth.
+  at('010:32:00','Television broadcast'),
   at('026:44:58.64','Outbound correction'),
+  at('033:59:00','Television broadcast'),
+  // Flight Journal 055:09:00 to 056:44:10 (SP-4029 ends it at 055:30), and 055:36:20 to 055:38:42 for the hatch.
+  at('055:09:00','Television from inside the cabins'),
+  at('055:38:42','Entering Eagle'),
+  // Flight Journal 071:34:00. The Sun is at the Moon's edge and the crew try for the corona.
+  at('071:34:00','Corona photographs'),
   at('075:49:50.37','Lunar orbit insertion'),
   at('080:11:36.75','Circularization'),
   at('100:12:00','Eagle undocking'),
@@ -64,6 +78,7 @@ export const landmarks:Landmark[]=[
   at('102:41:32','Landing approach'),
   at('102:43:22','Final descent'),
   at('102:45:39.9','Lunar landing'),
+  at('109:07:33','Hatch open'),
   at('109:16:34','Begin egress',true),
   at('109:19:16','Eagle porch'),
   at('109:21:09','Release MESA'),
@@ -73,8 +88,11 @@ export const landmarks:Landmark[]=[
   at('109:24:23','One small step'),
   at('109:33:58','Contingency sample'),
   at('109:43:16','Second crew member on surface'),
+  // SP-4029 times the plaque unveiling and the start of the President's call.
+  at('109:51:35','Plaque unveiled'),
   at('110:03:20','Solar wind experiment'),
   at('110:09:43','Flag deployment'),
+  at('110:16:02','Call from the President'),
   at('110:20:06','Bulk sampling'),
   at('110:55:42','Seismometer deployment'),
   at('111:03:57','Laser reflector'),
@@ -89,6 +107,8 @@ export const landmarks:Landmark[]=[
   at('130:09:31.2','Eagle jettison'),
   at('135:23:42.28','Transearth injection'),
   at('150:29:57.4','Return correction'),
+  // Flight Journal 155:36:16 to 155:53:55, with food and the water gun shown.
+  at('155:36:16','Television: food and water'),
   at('194:49:12.7','Service module separation'),
   at('195:03:05.7','Entry interface'),
   at('195:12:06.9','Drogue deployment'),

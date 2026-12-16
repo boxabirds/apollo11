@@ -58,6 +58,7 @@ import {Recovery} from './recovery.ts'
 import {dockingCamera,separationView} from './dockingCamera.ts'
 
 export const cameras=['Tracking','Chase','Onboard']
+const sunlitStarLimit=.5 // fraction of the Sun's disk visible above which the exterior view hides stars
 export class World{
   readonly windows=new WindowFlight()
   readonly boarding=new BoardingMove()
@@ -226,6 +227,13 @@ export class World{
     else if(between(s.phase,'service','complete'))this.reentry(f,s)
     else if(between(s.phase,'pdi','rise'))this.descent(f,s)
     else this.orbit(f,s)
+    if(!inCabin(s,this.mode))this.sunlitSky(f,s)
+  }
+  // The exposure for sunlit hardware, Earth or Moon is too short to record stars. Armstrong first
+  // recognised constellations on the trip at 071:59:20, with the craft clear of the glare (Flight Journal).
+  private sunlitSky(f:Frame,s:State){
+    if(between(s.phase,'pdi','rise'))return
+    if((f.mode===1||f.mode===2)&&f.light>sunlitStarLimit)f.params[138]=1
   }
   // Both scenes are lit for their own camera. Change over while the
   // frame is filled by the cabin, which is common to both of them.

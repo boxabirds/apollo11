@@ -7,6 +7,9 @@ import {prefs} from './ui/kit.ts'
 import type {Line,State} from './flight/state.ts'
 import {download} from './gpu/geometry.ts'
 import {clamp} from './flight/math.ts'
+import {EARTH} from './flight/dynamics.ts'
+import {isMoon} from './flight/state.ts'
+import {engineAirPath} from './sound/airPath.ts'
 
 type Call=Transmission&{offset?:number,prepared?:AudioBuffer,caption:(message:Transmission,seconds:number)=>void}
 const release=.009,jumpDeadlineMs=400
@@ -288,7 +291,7 @@ export class AudioSystem{
       this.engine.gain.setTargetAtTime(0,this.ctx.currentTime,.085)
     }
   }
-  tick(s:State){
+  tick(s:State,inside=true){
     const c=this.ctx
     if(!c)return
     if(s.phase!=='eva')this.pendingJump=undefined
@@ -315,6 +318,7 @@ export class AudioSystem{
     const e=s.telemetry
     const power=clamp(e.thrust/(e.stage===1?35e6:e.stage===2?5e6:e.stage===3?1e6:60000))
     this.rumble.frequency.setTargetAtTime(72+power*74+clamp(e.q/35000)*188,c.currentTime,.1)
-    this.engine.gain.setTargetAtTime(.019+power*(e.stage===1?3.6:1.22)+clamp(e.q/33400)*1.3,c.currentTime,.134)
+    const air=engineAirPath(inside,isMoon(s.phase)?undefined:s.orbit.r-EARTH.radius)
+    this.engine.gain.setTargetAtTime(.019+power*(e.stage===1?3.6:1.22)*air+clamp(e.q/33400)*1.3,c.currentTime,.134)
   }
 }

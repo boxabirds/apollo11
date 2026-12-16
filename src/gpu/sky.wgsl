@@ -230,7 +230,9 @@ override survey:bool=false;
     let blocked=dot(v,g.earth.xyz)>sqrt(max(0.,1.-sqr(g.earth.w)))||
       (g.geo.x!=2.&&dot(v,g.moon.xyz)>sqrt(max(0.,1.-sqr(g.moon.w))));
     let bright=(g.geo.x==1.||g.geo.x==2.||g.geo.x==7.)&&g.regolith.z==1.;
-    if(!blocked&&!bright){color=stars(v)*(.23+.23*g.screen.w);}
+    // Neither the dazzled eye nor a short exposure records stars in the lunar day.
+    let lunarDay=g.geo.x==3.&&g.sun.y>0.;
+    if(!blocked&&!bright&&!lunarDay){color=stars(v)*(.23+.23*g.screen.w);}
     let earthNear=g.earth.w>3.667*g.moon.w;
     if(g.geo.x==2.||g.geo.x==3.){
       color=body(v,g.earth,true,color);

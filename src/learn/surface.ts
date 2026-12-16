@@ -397,7 +397,7 @@ export const surface:Library={
     ],
     model:'The player controls an original commander. The route compresses the EVA and includes about 75% of the historical returned mass. Several documented specimens and the separate photography excursions are outside this route. Aldrin dropped a small packet near Eagle at about 111:37. It carried the Apollo 1 patch, medals, a message disk and an olive branch, and the route does not show it.',
     photo:frame(5863,'The pilot backing out. The backpack has almost cleared the opening.'),
-    sources:[timeline,total,steps,closeout],related:['ladder','contingency','suit','pallet']
+    sources:[timeline,total,steps,closeout],related:['ladder','contingency','suit','pallet','tv-broadcast','plaque-call']
   },
   ladder:{
     title:'Why the last step was a jump',category:walking,
@@ -919,6 +919,55 @@ export const surface:Library={
     sources:[closeout,archive,ref('NASA, Lunar module Hasselblads and magazines',journal+'a11LM-Cams-Mags.html'),
       ref('NASA, Astronaut still photography during Apollo','https://www.nasa.gov/history/astronaut-still-photography-during-apollo/')],
     related:['tool-tether','sample-box','ladder','lunar-gravity']
+  },
+  'tv-broadcast':{
+    title:'The television pictures',category:walking,
+    plain:[
+      'Apollo 11 sent television several times. The crew showed Earth from the window at about 10 h 32 min and the cabins on the way out. At 155 h 36 min they showed food and the water gun on the way home.',
+      'On the Moon the first picture came from the camera folded inside the equipment bay. It looked at the foot of the ladder, and a clear picture came at 109 h 22 min. The game marks these events on the timeline. It does not show the television pictures.',
+      'Later the camera was moved away from Eagle for a wider view. By the end of the moonwalk it stood about 20 m from the pilot.'
+    ],
+    technical:[
+      'The Flight Journal gives the third broadcast as 055 h 09 min 00 s to 056 h 44 min 10 s, which is 1 h 35 min 10 s or 5,710 seconds. The timeline lists the same transmission to the minute and ends it earlier, at 055 h 30 min.',
+      'The last broadcast ran from 155 h 36 min 16 s to 155 h 53 min 55 s, or 1,059 seconds. The lunar module pilot showed bite-size food and bread with ham spread. The command module pilot tried to drink from a spoon, but the water floated off in globules.',
+      'The timeline records the surface camera as redeployed at 109 h 52 min 40 s, when the panoramic view started.'
+    ],
+    model:'The timeline marks the broadcast start times from the record. The simulation does not render a television picture or a ground station link.',
+    photo:{file:'controls/AS11-36-5385.jpg',caption:'On the way out the commander holds the television camera in the passage to Eagle.',
+      credit:'NASA · AS11-36-5385 · Michael Collins',url:'https://www.apollojournals.org/afj/ap11fj/09day3-entering-eagle.html'},
+    sources:[timeline,ref('Apollo 11 Flight Journal, entering Eagle on day 3','https://www.apollojournals.org/afj/ap11fj/09day3-entering-eagle.html'),
+      ref('Apollo 11 Flight Journal, television and food preparation','https://www.apollojournals.org/afj/ap11fj/23day7-tv-food-prep.html'),steps],
+    related:['mesa','eva','plaque-call']
+  },
+  'plaque-call':{
+    title:'The plaque and the call from the President',category:walking,
+    plain:[
+      'About 27 minutes after the first step the commander unveiled a plaque on a leg of Eagle. The timeline lists it as unveiled at 109 h 51 min 35 s and read aloud at 109 h 52 min 19 s.',
+      'About 24 minutes later the White House message began, at 110 h 16 min 02 s. The commander answered it from the surface. The game marks both events on the timeline. It does not show the plaque or play the call.'
+    ],
+    technical:[
+      'The plaque carried the words “Here men from the planet Earth first set foot upon the Moon, July 1969 A.D. We came in peace for all mankind.” It bore the signatures of the three crew members and the President.',
+      'The unveiling at 109 h 51 min 35 s came 27 min 20 s, or 1,640 seconds, after the first step at 109 h 24 min 15 s. The message began 24 min 27 s after the unveiling.'
+    ],
+    model:'The route does not include these two tasks. The timeline markers use the published times, and the game does not draw the plaque on the descent stage.',
+    photo:{file:'surface-tv-1095224.jpg',caption:'A television frame from about 109 h 52 min 24 s, as the plaque was being unveiled.',
+      credit:'NASA television · Lunar Surface Journal 109:52:24',url:journal+'a11.step.html#1095224'},
+    sources:[timeline,steps,total],related:['tv-broadcast','eva','flag']
+  },
+  'surface-camera':{
+    title:'The camera and its grid of crosses',category:field,
+    plain:[
+      'Look for small black crosses scattered across the surface photographs. They are not on the Moon. A glass plate sat in front of the film and printed the same grid of crosses on every frame.',
+      'The camera body had a silver finish to prevent overheating. It used a 60 mm lens. Magazine 40/S held the colour film that was on it at landing, and magazine 39/Q, black and white, was also used on it.'
+    ],
+    technical:[
+      tex`A point at distance $x$ from the frame centre, on film behind a lens of focal length $f=60\,\mathrm{mm}$, lies at the angle $\theta=\arctan(x/f)$ from the axis. Each millimetre near the centre is about $0.95^\circ$.`,
+      'Because the crosses are at known positions, an analyst can measure how the film stretched and can scale distances in the frame.'
+    ],
+    model:'The game does not draw the grid of crosses on its own pictures.',
+    photo:frame(5886,'The commander at the equipment bay. Small crosses from the grid plate show across the frame.'),
+    sources:[ref('NASA, Lunar module Hasselblads and magazines',journal+'a11LM-Cams-Mags.html'),archive,closeout],
+    related:['film-magazine','mesa','tv-broadcast']
   },
   seq:{
     title:'The science bay beneath the cabin',category:scienceKit,
