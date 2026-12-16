@@ -497,3 +497,25 @@ kbd{font:500 11px var(--mono);text-transform:uppercase;background:#0815241a;bord
 .stack>*{max-width:100%;box-sizing:border-box}
 .stack>.time-cue:not(.shown){display:none}
 @media(max-height:580px) and (orientation:landscape){.stack{max-width:min(44vw,420px);gap:6px}}
+/* Whatever the player is told or asked stands in the middle, above the keys.
+   A question that needs an answer is also framed in orange. */
+.hud.hud .hud-foot{justify-content:center}
+.hud.hud .order{margin:0 auto;width:min(92vw,440px);justify-items:center;text-align:center}
+.hud.hud :is(#objective,#task,#act,#patience,#hand-over){max-width:none}
+.hud.hud #take-control{justify-self:center}
+.hud.hud.awaiting:not(.on-moon) .order{width:min(92vw,560px)}
+.hud.hud .fuel{position:absolute;right:0;bottom:0}
+.hud.hud.asked #task{border:2px solid #ff985a;box-shadow:inset 5px 0 #ff813e,0 0 26px #ff7b3a4d,0 8px 30px #0008}
+@media(pointer:fine){
+  .hud.hud .inputs:not(:empty){left:50%}
+  .hud.hud:has(.inputs button):not(.awaiting:not(.on-moon)) .order{margin-bottom:calc(var(--controls-h,0px) + 12px)}
+}
+@media(orientation:portrait) and (max-width:800px){
+  .hud.hud .order{width:100%}
+  .hud.hud .fuel{position:fixed;right:calc(var(--edge) + var(--safeR));bottom:auto}
+}
+@media(orientation:landscape) and (max-height:580px){
+  .hud.hud .order,.hud.hud.awaiting:not(.on-moon) .order{width:min(42vw,330px)}
+  .hud.hud:not(.on-moon) .inputs{left:auto;right:0;transform:none;bottom:58px}
+  .hud.hud.on-moon.fieldwork:not(.aligning):not(.examine) .order{margin:0 auto;justify-items:center;text-align:center}
+}

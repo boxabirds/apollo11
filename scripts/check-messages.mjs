@@ -29,6 +29,8 @@ for(const [width,height,phone] of sizes)for(const scene of scenes){
         if(el.closest('.stack')&&(r.left<-1||r.right>innerWidth+1||r.top<0||r.bottom>innerHeight+1))return [{el,r,off:true}]
         return [{el,r}]
       })
+      const order=document.querySelector('.order').getBoundingClientRect()
+      if(order.height&&Math.abs(order.left+order.right-innerWidth)>innerWidth*.02)return ['instructions not in the middle']
       const label=x=>(x.el.id||x.el.className||x.el.tagName)+''
       const out=seen.filter(x=>x.off).map(x=>label(x)+' off screen')
       for(const [i,a] of seen.entries())for(const b of seen.slice(i+1)){

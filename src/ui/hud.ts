@@ -468,11 +468,11 @@ export class Hud{
   }
   // Every message along the bottom sits in one column, the stack. Keep the
   // column clear of whatever else is there: in the middle, unless moving
-  // aside saves a climb of a fifth of the screen. Nothing in the column has a position of its own.
+  // aside saves a climb of a third of the screen. Nothing in the column has a position of its own.
   place(){
     const stack=$('.stack')
     if(!stack)return
-    const gap=12,detour=.2,w=innerWidth,h=innerHeight,width=stack.offsetWidth
+    const gap=12,detour=.35,w=innerWidth,h=innerHeight,width=stack.offsetWidth
     const foot=$('.hud-foot').getBoundingClientRect().bottom
     const blocks=[...document.querySelectorAll<HTMLElement>('.order>*,.inputs>*,.fuel>*,.earth-pass>*,.route,.readouts')].flatMap(el=>{
       const r=el.getBoundingClientRect()
@@ -636,6 +636,7 @@ export class Hud{
     invite.hidden=!task
     app.classList.toggle('autoplay',m.autoPlay)
     app.classList.toggle('awaiting',!!task?.held)
+    app.classList.toggle('asked',dismissible(task))
     $('#take-control').hidden=!m.autoPlay
     $('#hand-over').hidden=!dismissible(task)
     if(task){

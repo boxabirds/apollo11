@@ -38,7 +38,8 @@ import {Controls} from './controls.ts'
 import {trainingPoint} from './flight/mission.ts'
 import {app,overlay,canvas,prefs,percent,settingsChanged,selected,fieldStart,selectChapter,saveFlight,resumeFlight,type FlightPoint,$,icon,tool,put,esc} from './ui/kit.ts'
 import {home} from './ui/home.ts'
-import {brief,dismissible,patience,timeLeft} from './ui/task.ts'
+import {brief,dismissible,patience} from './ui/task.ts'
+import {StandIn} from './ui/standIn.ts'
 import {crewCommand} from './flight/checklist.ts'
 import {nearest,farthest} from './world/lensLimits.ts'
 import {Hud,allowSkip,coastJump,stepAction} from './ui/hud.ts'
@@ -615,7 +616,7 @@ async function action(id:string){
       if(m&&frozen&&!modal&&(!m.s.running||m.s.hold))pausePlayback(false)
       if(playing()&&m&&!m.autoPlay){
         if(coastJump(m))advanceEvent(m)
-        else command(m,()=>m.proceed())
+        else{standIn.touched();command(m,()=>m.proceed())}
       }
       break
     case 'skip':if(m&&playing()&&allowSkip(m))advanceEvent(m);break
@@ -663,20 +664,12 @@ for(const type of ['keyup','pointerdown','pointermove','pointerup','wheel','clic
     // A touchscreen has no Tab key. Tap anywhere to come back.
     if(type==='click'&&matchMedia('(pointer: coarse)').matches)endPresentation()
   },{capture:true,passive:false})
-// How long the player has left the prompt now on screen alone.
-let waited=0,waitingFor='',flown=false
-// Steering that the player asked for by taking it away from the computer.
-const overridden=(s:State)=>s.phase==='tli'&&s.manualInjection||s.phase==='final'&&!s.hold
+const standIn=new StandIn()
 function outwait(m:Mission,dt:number){
   const task=m.guided?brief(m,stepAction(m)):undefined
-  const name=task?m.s.phase+'/'+m.s.astronaut.work+'/'+task.title:''
-  if(name!==waitingFor){waitingFor=name;waited=0;flown=false}
-  if(controls.steering||overridden(m.s))flown=true
-  // Looking around, or through the camera, is not leaving it alone.
-  waited=controls.steering||controls.points.size||world?.lens.active?0:waited+dt
-  const left=timeLeft(task,m.guided,waited,flown)
+  const {left,act}=standIn.update(m,task,dt,controls.steering,controls.points.size>0||!!world?.lens.active)
   hud.waiting(left,patience)
-  if(left===0){waitingFor='';command(m,()=>crewCommand(m));save()}
+  if(act){command(m,()=>crewCommand(m));save()}
 }
 function advanceEvent(m:Mission){
   // Only the empty crossing between the Earth and the Moon is cut short.
