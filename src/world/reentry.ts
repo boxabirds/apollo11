@@ -6,6 +6,7 @@ import {mainSwitch,pressureAltitude,drogueAlt} from '../flight/entry.ts'
 import {pacific,lee,windSpeed} from '../flight/sea.ts'
 import {serviceMotion} from '../flight/service.ts'
 import {shockGap} from '../flight/shock.ts'
+import {crewYaw,yawOut} from '../flight/entryTurn.ts'
 import {GET} from '../flight/transfer.ts'
 import {clamp,DEG,mix,smooth} from '../flight/math.ts'
 import {serviceAttitude,serviceView,stowedAntenna,serviceJets} from './vehicles.ts'
@@ -62,7 +63,7 @@ export function returnPose(s:State,h:number){
   const start=orient||s.phase==='service'
   const elapsed=s.time-(s.approvedAt||GET.sm)
   const align=(t:number)=>orient&&s.shield?smooth(2,116,t-s.age+elapsed):0
-  const approachPose=(t:number)=>turn(serviceAttitude(s,1-smooth(2.5,68,t)),a.attitude,align(t))
+  const approachPose=(t:number)=>turn(serviceAttitude(s,orient&&s.turn?s.turn.off/yawOut:crewYaw(t)),a.attitude,align(t))
   const aligned=align(s.age)
   const base=start?approachPose(s.age):plane
   // Pivot around the mass centre from EI onwards. Use a continuous

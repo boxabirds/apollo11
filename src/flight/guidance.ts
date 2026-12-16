@@ -1,5 +1,5 @@
 import {footprint} from './terrain.ts'
-import { DEG, G0, clamp, mix, smooth } from './math.ts'
+import { DEG, G0, TAU, clamp, mix, smooth } from './math.ts'
 import { type Orbit, MOON, fly } from './dynamics.ts'
 import {GET,LB,propagate,SPS,type VectorState} from './transfer.ts'
 import {earthTarget,lunarTarget} from './transferFrame.ts'
@@ -128,8 +128,15 @@ export function correction(initial:VectorState,lunar:boolean){
     const q=propagate({...initial,pulse},pulse.at,end)
     return [(q.x-target.x)*.001,(q.y-target.y)*.001,(q.z-target.z)*.001]
   }
-  const [x,y,z]=shoot([seed.x,seed.y,seed.z],evalDv,[30,30,30],12,1e-8)
-  return {x,y,z,mag:Math.hypot(x,y,z),miss:Math.hypot(...evalDv([x,y,z]))}
+  const solve=(scale:number,limit:number,steps:number)=>{
+    const [x,y,z]=shoot([seed.x*scale,seed.y*scale,seed.z*scale],evalDv,[limit,limit,limit],steps,1e-8)
+    return {x,y,z,mag:Math.hypot(x,y,z),miss:Math.hypot(...evalDv([x,y,z]))}
+  }
+  let best=solve(1,30,12)
+  // Two seconds of error at the Moon need a correction too far from the usual
+  // one for this search. Start again from larger ones, in both directions.
+  for(const scale of [25,-25,-40,-10,40,10])if(best.miss<=.1)break;else best=solve(scale,15,30)
+  return best
 }
 
 // During the major SPS burns the flight solver tracks altitude, speed
@@ -165,9 +172,12 @@ function pdiPrediction(o:Orbit) {
   return q
 }
 const heightError=(q:Orbit)=>(q.r-localDatum-PDI)*.001
+const climbError=(q:Orbit)=>q.u-q.v*Math.tan(.03*DEG)
+// The braking program can start from this much climb or sink, m/s. The flight is stopped at 12.
+const climbLimit=11
 export function pdiError(o:Orbit) {
   const q=pdiPrediction(o)
-  return [heightError(q),q.u-q.v*Math.tan(.03*DEG)]
+  return [heightError(q),climbError(q)]
 }
 export function captureTarget():Orbit{
   const v=5479*.3048
@@ -206,12 +216,50 @@ export function circularization(s:Orbit,mass:number):Burn{
     return [heightError(end),(end.theta-s.theta-arc)/DEG]
   }
   const solution=shoot([152.3,194.2],error,[6,12],10,1e-7)
-  return make(solution[0])
+  const arrive=(angle:number,dps:number)=>pdiPrediction(predictBurn(states.get(angle)!,makeDoi(dps),DPS.beforeDOI))
+  if(Math.max(...error(solution).map(Math.abs))<solved&&Math.abs(climbError(arrive(solution[0],solution[1])))<climbLimit)return make(solution[0])
+  return repairOrbit(s,mass,arc)??make(NaN)
 }
+const solved=1e-3
+// Phase of the assisted flight at the second burn (the fix at GET.loi2 in
+// lunar.ts) and the mean radius of the orbit it leaves, 99 by 120 km.
+const loi2Phase=209.891080008*DEG,meanRadius=MOON.radius+109.5e3
+// Climb rates to try for the new orbit, m/s. The first that works is the cheapest.
+const climbs=[0,5,-5,10,-10,16,-16,24,-24,34,-34]
+/** A first burn stopped by hand leaves another orbit. The second burn then
+ * needs its own length and direction. With the attitude of the descent burn
+ * these are three unknowns, for the recorded height, place and climb rate at
+ * powered descent. Start from the impulse that gives the planned period. */
+function repairOrbit(s:Orbit,mass:number,arc:number):Burn|undefined{
+  const goal=loi2Phase+Math.round((s.theta-loi2Phase)/TAU)*TAU+arc
+  const make=([duration,pitch]:number[]):Burn=>({...circularEngine,duration,startAngle:pitch,endAngle:pitch,vertical:0})
+  const error=(x:number[])=>{
+    const burn=make(x),q=predictBurn(s,burn,mass)
+    lunarCoast(q,GET.loi2+burn.duration,GET.doi,60)
+    const end=pdiPrediction(predictBurn(q,makeDoi(x[2]),DPS.beforeDOI))
+    return [heightError(end),(end.theta-goal)/DEG,climbError(end)*.1]
+  }
+  const along=Math.sqrt(MOON.mu*(2/s.r-1/meanRadius)),exhaust=circularEngine.isp*G0
+  let best:Burn|undefined
+  for(const climb of climbs){
+    const du=climb-s.u,dv=Math.sqrt(along**2-climb**2)-s.v
+    const duration=mass*(1-Math.exp(-Math.hypot(du,dv)/exhaust))*exhaust/circularEngine.thrust
+    if(best&&duration>best.duration)continue
+    const x=shoot([duration,(Math.atan2(du,dv)/DEG+360)%360,194.2],error,[3,8,8],16,1e-6)
+    if(x.every(Number.isFinite)&&x[0]>1&&x[0]<=longestRepair&&Math.max(...error(x).map(Math.abs))<solved&&!(best&&best.duration<x[0]))best=make(x)
+  }
+  return best
+}
+/** The second lunar burn can repair a poor first one up to this length, in seconds. */
+export const longestRepair=45
 export function descentOrbitBurn(s:Orbit,mass:number){
   const error=([angle]:number[])=>[heightError(pdiPrediction(predictBurn(s,makeDoi(angle),mass)))]
-  const [pitch]=shoot([194],error,[12],9,1e-10)
-  return makeDoi(pitch)
+  const solve=(seed:number)=>shoot([seed],error,[12],9,1e-10)[0]
+  const pitch=solve(194),climb=(angle:number)=>Math.abs(climbError(pdiPrediction(predictBurn(s,makeDoi(angle),mass))))
+  if(climb(pitch)<climbLimit)return makeDoi(pitch)
+  // After a repaired orbit the right height can be reached at two angles.
+  const others=[160,175,210,225,240,255].map(solve).filter(a=>Math.abs(error([a])[0])<solved)
+  return makeDoi(others.reduce((a,b)=>climb(b)<climb(a)?b:a,pitch))
 }
 
 // The guided braking arc responds to the actual state. Retarget four

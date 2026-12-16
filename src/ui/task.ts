@@ -1,6 +1,8 @@
 import {isDock,type Phase} from '../flight/state.ts'
 import type {Mission} from '../flight/mission.ts'
 import {request,routine,type Request} from '../flight/checklist.ts'
+import {isCutoff,launchSteps,offered,timed} from '../flight/handsOn.ts'
+import {goalSpeed} from './aim.ts'
 
 // The cockpit has the real sight in place of the ring on the display.
 export const ringGoal='Center the orange ring.',sightGoal='Fly toward Eagle’s target until it is in the middle of the sight.'
@@ -35,7 +37,9 @@ const explanation:Partial<Record<Phase,string>>={
   tei:'Authorize the return sequence. Columbia first moves clear of Eagle, then fires its main engine to leave lunar orbit.',
   inward:'Approve the trajectory correction for the narrow atmospheric entry corridor.',
   service:'Separate the service module to uncover Columbia’s heat shield. The crew must then turn the capsule shield first.',
-  orient:'Start the attitude-control sequence. Watch the small jets turn the blunt heat shield toward the incoming air.',
+  orient:'Columbia turned 45° to the left to let the service module go. The blunt heat shield must face forward before the air arrives. On Apollo 11 Michael Collins turned her back by hand with short pulses, while the steam vent of the cooling system kept pushing the nose to the left. The computer took over shortly before the atmosphere.',
+  capture:'The engine must stop at the right speed. Too early, and the far end of the orbit stays too high. Too late, and it drops toward the Moon, about 15 km for each second. The second burn can put a small error right. On Apollo 11 the computer stopped the engine. Michael Collins counted down the last seconds and was to switch it off as well.',
+  depart:'Now the engine adds speed. Too early, and Columbia is too slow for the way home. Too late, and she is too fast. Each second of error needs a bigger course correction, and the small jets have little propellant. On Apollo 11 the computer stopped this engine too. The burn ran longer than Michael Collins expected, so he threw the switches himself, in the same second as the computer.',
   entry:'Arm the two drogue parachutes. Arming enables the pressure switch to start deployment as Columbia descends.',
   drogue:'Arm the three main parachutes. The pressure switch triggers pilot chutes that pull out the mains.'
 }
@@ -87,6 +91,19 @@ export function brief(m:Mission,[button,hint,off]:[string,string,boolean?]):Brie
     detail='Apollo 11 landed 920 m beyond the point of takeover, about 335 m past the computer’s target. Fwd and Back change the speed over the ground, which Eagle then holds. Left and Right do the same sideways. '+
       (s.descent.manual?'Thrust and Cut change engine power directly.':'Lift makes the target speed less negative. Sink increases the descent rate. Direct throttle switches from rate control to engine power.')+
       ' Slow down in good time. The fuel allows about 45 seconds more than the real landing took. Touch down nearly vertically on level ground clear of rocks.'
+  }else if(isCutoff(p)){
+    const goalText=Math.round(goalSpeed[p]).toLocaleString('en-US')+' m/s',verb=p==='capture'?'falls to ':'reaches '
+    title='Stop the engine'
+    goal=offered(m)?'The computer will stop the engine when the speed '+verb+goalText+'. You can do it yourself.':
+      'Press '+button+' when the speed '+verb+goalText+'.'
+  }else if(p==='return'&&timed(s)){
+    title='Launch Eagle'
+    goal=offered(m)?'Liftoff takes three controls in order, in the last five seconds. You can work them yourself.':
+      'At 5: '+launchSteps.join(', then ')+'. Finish before zero.'
+    detail='Abort Stage lets go of the lower half of Eagle. Engine Arm lets the computer fire the engine. Proceed tells it to go at zero. Columbia passes over on her own clock, so a late liftoff means a longer chase. On Apollo 11 Buzz Aldrin counted down and pressed Proceed. Neil Armstrong worked the other two. The word “Ascent” on the tape is the position of the Engine Arm switch.'
+  }else if(p==='orient'){
+    title='Turn the heat shield forward'
+    goal='Turn right until the needle is in the middle, within 5°. Stop the turn, then let the computer hold it.'
   }else if(p==='undock'){
     detail=s.gear?'Approve departure after the landing legs extend. Columbia will finish the inspection before the descent orbit burn.':'Transfer to Eagle and extend all four landing legs. Once they lock, you can authorize the descent orbit burn.'
   }else if(p==='sii'&&!m.guided&&!s.tower){
@@ -111,8 +128,8 @@ export function brief(m:Mission,[button,hint,off]:[string,string,boolean?]):Brie
   if(m.hard){
     goal=title
     detail='Manual flight. Use the instruments and flight controls to complete this task.'
-    if(kind==='pilot'||kind==='walk')action=''
+    if((kind==='pilot'||kind==='walk')&&!timed(s))action=''
   }
   return {kind,held,title,goal,detail,action,key,
-    pressure:held?'Your turn':kind==='optional'?'Optional':kind==='pilot'?'Manual':'Required'}
+    pressure:offered(m)?'Your choice':held?'Your turn':kind==='optional'?'Optional':kind==='pilot'?'Manual':'Required'}
 }

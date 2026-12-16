@@ -115,8 +115,8 @@ async function run(browser,mobile){
     await action('start')
     await wait(()=>window.flight?.s.phase==='service'&&window.returnSamples.length>3)
     await action('act')
+    // The crew turns the shield forward when the player leaves it alone.
     await wait(()=>flight.s.phase==='orient'&&flight.s.age>.3)
-    await action('act')
     await wait(()=>flight.s.shield&&flight.s.age>4)
     await shot('separation')
     await wait(()=>flight.s.phase==='entry'&&flight.s.heat.elapsed>55)

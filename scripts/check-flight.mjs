@@ -122,7 +122,8 @@ async function state(){
         case 'eva':
           if(a.ladder<1||a.work)return s.hold
           return !a.move&&!a.staging&&a.done<12
-        case 'orient':return !s.shield
+        // Flown by hand. Left alone, the crew does it.
+        case 'orient':return false
         case 'splash':return b.stableAt>=0||!automatic&&(b.released<0||b.inverted&&b.pumpAt<0)
         default:return false
       }

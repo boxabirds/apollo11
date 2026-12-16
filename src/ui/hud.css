@@ -497,6 +497,27 @@ kbd{font:500 11px var(--mono);text-transform:uppercase;background:#0815241a;bord
 .stack>*{max-width:100%;box-sizing:border-box}
 .stack>.time-cue:not(.shown){display:none}
 @media(max-height:580px) and (orientation:landscape){.stack{max-width:min(44vw,420px);gap:6px}}
+/* Tasks flown by hand: how far off, and which switches are set. */
+.told{padding:11px 17px;background:#0b2230ee;color:#dff6f1;border:1px solid #84efd977;border-radius:7px;font-size:15px;text-align:center;text-wrap:balance}
+#aim{display:grid;grid-template-columns:1fr 1fr;gap:6px 0;width:100%;font:500 11px var(--mono);color:#d1deed}
+#aim[hidden],#steps[hidden],.told[hidden]{display:none}
+#aim>div{grid-column:1/-1;position:relative;height:16px;background:#0a1523d9;border:1px solid #a5b8cc88;border-radius:5px;overflow:hidden}
+#aim i{position:absolute;top:0;bottom:0;left:calc(50% - var(--band)/2);width:var(--band);background:#84efd95c;border-inline:1px solid #84efd9}
+#aim b{position:absolute;top:0;bottom:0;left:var(--at);width:4px;margin-left:-2px;background:#ff832e;transition:left .07s linear}
+#aim.good b{background:#fff}
+#aim span{text-align:left}
+#aim span:last-child{text-align:right}
+#steps{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;font:500 12px var(--mono)}
+#steps span{display:flex;align-items:center;gap:5px;padding:5px 9px;border:1px solid #a5b8cc66;border-radius:5px;background:#0a1523d9;color:#b9c7d6}
+@media(max-height:580px) and (orientation:landscape){
+  #aim{grid-template-columns:auto 1fr auto;align-items:center;gap:8px}
+  #aim>div{grid-column:2;grid-row:1;height:12px}
+  #aim span{grid-row:1}
+  #steps span{padding:2px 7px}
+}
+#steps .due{border-color:#ff984b;color:#ffb881}
+#steps .done{border-color:#84efd9;color:#84efd9}
+@media(max-width:800px),(max-height:580px){.told{font-size:13px;padding:8px 12px}#steps{font-size:11px;gap:4px}#steps span{padding:4px 7px}}
 /* Whatever the player is told or asked stands in the middle, above the keys.
    A question that needs an answer is also framed in orange. */
 .hud.hud .hud-foot{justify-content:center}

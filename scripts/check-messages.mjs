@@ -5,19 +5,29 @@ import {chromium} from 'playwright'
 import {directStart} from './flight-start.mjs'
 const base=process.argv[2]??'http://127.0.0.1:4196/'
 const sizes=[[1440,900],[1024,700],[390,844,true],[844,390,true]].filter(([w])=>!process.argv[3]||w===+process.argv[3])
-const scenes=['chapter=arm','chapter=ready','chapter=park','chapter=separate','chapter=loi','chapter=final','chapter=landed','eva=contingency','eva=cores','eva=basalt','chapter=return','chapter=tei','chapter=service','chapter=splash']
+const scenes=['chapter=arm','chapter=ready','chapter=park','chapter=separate','chapter=loi','chapter=final','chapter=landed','eva=contingency','eva=cores','eva=basalt','chapter=return','chapter=tei','chapter=service','chapter=splash',
+  // The tasks that come later in these chapters, as they are asked and once the player has them.
+  'chapter=loi&task','chapter=return&task','chapter=tei&task','chapter=service&task'].filter(s=>!process.argv[4]||s.endsWith(process.argv[4]))
 const browser=await chromium.launch({channel:'chrome',headless:true})
 const faults=[]
 for(const [width,height,phone] of sizes)for(const scene of scenes){
   const page=await browser.newPage({viewport:{width,height},hasTouch:!!phone,isMobile:!!phone}),name=scene+' '+width+'x'+height
   page.on('pageerror',e=>faults.push(name+' '+e.message))
   await directStart(page)
+  page.setDefaultTimeout(240000) // a late chapter is flown from the pad on a development server
   await page.goto(base+'?diagnostics&'+scene)
   await page.waitForFunction(()=>window.r?.ready,null,{timeout:120000})
   await page.locator('.launch').click()
   await page.waitForFunction(()=>window.flight)
+  if(scene.endsWith('&task'))await page.evaluate(()=>{
+    const still={x:0,y:0,z:0,jump:false,yaw:0},s=flight.s,turn=()=>s.phase==='orient'&&s.age>13
+    const due=()=>turn()||['capture','depart'].includes(s.phase)&&s.target-s.time<14||s.phase==='return'&&s.order&&s.target-s.time<14
+    for(let i=0;i<40000&&!due()&&!s.failure;i++)flight.advance(1/20,still)
+    if(!due())throw Error('The task never came in '+s.phase+' '+s.failure)
+  })
   for(let i=0;i<9;i++){
     await page.waitForTimeout(700)
+    if(i===3&&/(loi|return|tei)&task/.test(scene))await page.evaluate(()=>flight.proceed())
     const found=await page.evaluate(force=>{
       // Radio calls are rare in a short visit. Hold a long one on screen.
       const radio=document.querySelector('#radio')

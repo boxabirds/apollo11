@@ -134,9 +134,11 @@ export const making:Library={
     plain:[
       'You play an invented commander, and you can choose the flag. Apollo 11 carried United States markings and was commanded by Neil Armstrong.',
       'Some tasks give you control that the crew did not have. The Saturn rocket steered itself and separated its own stages. Here you approve those events.',
+      'You can also stop the engine that puts Columbia into lunar orbit, and the one that sends her home. On Apollo 11 the computer was in charge of both, and the crew stood by to do it by hand. On the way home Michael Collins threw the switches in the same second as the computer. At the liftoff from the Moon you work the three controls that Neil Armstrong and Buzz Aldrin shared. Before entry you turn the heat shield forward, as Michael Collins did by hand.',
       'You change places for the dockings. Michael Collins flew both of them from Columbia, so the game hands you his controls. After leaving the Moon you are first in Eagle and then, for the last 18 metres, in Columbia.'
     ],
     technical:[
+      'When you stop an engine by hand, the orbit that results decides what happens next. The next burn is worked out again from that orbit, so a small error costs fuel and a large one cannot be put right. The push of the steam vent during the turn before entry is an estimate, because nobody recorded its size.',
       'On the real landing the computer was heading for a field of boulders by West Crater, and Armstrong flew about 1,100 feet farther to reach clear ground. The game does the same. The speeds and heights on the way follow the readings called out on the tape, so they agree with the record by design. The boulders are placed by a rule, because the survey shows the crater and not its rocks.',
       tex`Eagle came to rest turned $13.3^\circ$ to the left of west, and it does so here. The survey of the ground was made forty years later with the descent stage still standing, and shows it as a mound. The game smooths that mound away and stands Eagle where it was.`
     ],

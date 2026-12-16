@@ -28,13 +28,15 @@ import { padPressure } from './launchAir.ts'
 import { ascent, ESCAPE, SEP1, SEP2, SECO, stack, TLI, TLI_END, pitchProgram } from './saturn.ts'
 import { CSM, CM, GET, LB, LM, moonAt, propagate, relativeBurn, SPS, flightPath } from './transfer.ts'
 import {lunarCoast,localDatum} from './lunarGravity.ts'
-import { brakingProgram,correction, descentOrbitBurn, pdiError, injectionTarget, captureBurn, captureTarget, circularization, powerStep, launchAttitude, returnVector, coursePulse, ejection, clearance, shortIsp, teiEngine, targetBurn, type Burn } from './guidance.ts'
+import { brakingProgram,correction, descentOrbitBurn, pdiError, injectionTarget, captureBurn, captureTarget, circularization, longestRepair, powerStep, launchAttitude, returnVector, coursePulse, ejection, clearance, shortIsp, teiEngine, targetBurn, type Burn } from './guidance.ts'
 import { lunarStep, terminalHandover } from './pilot.ts'
 import {walkArm} from './gantry.ts'
 import {restoreSuits,supportStep} from './lifeSupport.ts'
 import {fieldClock} from './operations.ts'
 import {porchTime,initialClock,padAt} from './firstStep.ts'
 import {firstTime,hatchClose} from './missionTime.ts'
+import {armFrom,asked,clearOfHills,isCutoff,launchSteps,liftoffLate,lunarOrbit,margin,mine,moment,offered,standby,timed,untilMoment} from './handsOn.ts'
+import {clearTime,handover,squared,startTurn,stepTurn,turnLimit} from './entryTurn.ts'
 import { walk,evaAction,boardTime } from './eva.ts'
 import { between, freshGame, hatchDistance, isCoast, isMoon, isDock, neutral, sequence, type Input, type Difficulty, type Phase, type Line, type State, type RadioEntry } from './state.ts'
 import { loadPower, tickPower } from './power.ts'
@@ -83,6 +85,19 @@ export const seatingTime=8
 // Collins, not the commander, flew the second docking (Flight Journal 127:57:34).
 const roleNotice='You now fly Columbia as command module pilot. Eagle holds still for you.',roleTime=12
 const copy = (s:State):State=>structuredClone(s)
+// Columbia's speed over the ground in km/s, for the distance that a late liftoff costs.
+const columbiaSpeed=1.63
+// Highest far end of a lunar orbit worth working out a repair for, in metres.
+const farthestOrbit=1.5e6
+// Below this far end the orbit runs so far ahead that the second burn cannot line it up.
+const nearestFarEnd=170e3
+// Service module jet propellant kept for attitude control on the way home, kg.
+const jetReserve=60
+// The correction that the planned cutoff leaves (4.8 ft/s, table 8.6-II), m/s.
+const plannedCorrection=1.5
+// How fast the clock runs while the computer finishes a turn, and when it takes over by itself.
+const crewTurnRate=4,lastHandover=15
+const seconds=(v:number)=>Math.abs(v).toFixed(1)+' s '
 const endAt:Partial<Record<Phase,number>>={
   count:0,sic:SEP1,sii:SEP2,sivb:SECO,park:TLI,tli:TLI_END,separate:GET.csm,extract:GET.extract,
   doi:GET.doi+30,low:GET.pdi,brake:GET.pdi+P64,approach:GET.pdi+TAKEOVER,
@@ -142,8 +157,13 @@ export class Mission {
       if(s.phase==='arm')s.walk=false
       if(s.phase==='eva')s.astronaut.move=false
       if(s.phase==='final'&&this.hard)s.descent.manual=true
+      if(s.hands==='crew'&&timed(s))s.hands=''
     }
   }
+  /** The last thing to tell the player about a timed task. A new object each time. */
+  told?:{text:string,seconds:number}
+  private tell(text:string,seconds=9){this.told={text,seconds}}
+  private switches=0
   constructor(level:Difficulty,flag='us') {
     this.s=freshGame(level,flag)
     loadPower(this.s.power,this.s.time)
@@ -179,6 +199,7 @@ export class Mission {
     const s=this.s
     const realTime=this.rate===1&&between(s.phase,'service','mains')&&between(next,'orient','splash')
     s.phase=next;s.age=0;s.order=false;s.approvedAt=0;s.leg=0;s.notice='';s.hold=hold
+    s.hands='';s.moment=0;s.armed=0;s.turn=null
     s.target=endAt[next]??0
     s.running=!['hatch','ready','loi','undock','pdi','landed','return','link','tei','service','complete'].includes(next)
     if(next==='sii'&&s.level!=='easy')s.target=ESCAPE
@@ -351,6 +372,13 @@ export class Mission {
     if(!this.hard&&['sic','sii','sivb'].includes(p)&&this.pending<18&&!s.order)rate=Math.min(rate,1.5)
     if(!selected&&this.hard&&((p==='sic'&&s.time<14)||(['sii','sivb','tli','rise','depart'].includes(p)&&s.age<4)))rate=1
     if(!this.hard&&p==='final'&&s.descent.h<20)rate=Math.min(rate,1)
+    // Real time for the count, and for as long as the player has the task.
+    if(timed(s)){
+      const open=mine(this)||this.guided&&!s.hands&&!this.autoPlay
+      const before=open?standby:p==='return'&&!hurried?armFrom+1:0
+      if(before)rate=Math.min(rate,Math.max(1,(untilMoment(s)-before)*decisionPace))
+    }
+    if(p==='orient'&&s.turn)rate=Math.min(rate,!s.shield?1:Math.abs(s.turn.off)>1?crewTurnRate:Infinity)
     const h=s.orbit.r-EARTH.radius
     if(selected&&!this.hard&&((p==='entry'&&h<9500&&!s.order)||(p==='drogue'&&h<3900&&!s.order)||(p==='mains'&&h<55)))rate=Math.min(rate,1)
     return rate
@@ -363,6 +391,8 @@ export class Mission {
     if(boarding&&!this.boarding)this.call('boarded')
     if(!this.autoPlay){
       const busy=controls.x||controls.y||controls.z||controls.turn||controls.jump
+      if(this.s.phase==='orient'&&!this.s.shield)this.s.turn??=startTurn(this.s.age)
+      this.setSwitches(controls)
       this.settled=routine(this)&&!busy?this.settled+wall:0
       if(this.settled&&(this.fast||this.settled>=dwell(this.s))){this.settled=0;crewCommand(this)}
       return this.advanceClock(wall,controls)
@@ -377,6 +407,44 @@ export class Mission {
     // Complete any gate reached on this tick before exposing the frame.
     // advanceClock never steps over a change of phase or a contact stop.
     if(s.hold)crewCommand(this)
+  }
+  // The two launch switches are keys. Each press counts once.
+  private setSwitches(i:Input){
+    const down=(i.x<0?1:0)|(i.y<0?2:0),pressed=down&~this.switches
+    this.switches=down
+    if(this.s.phase!=='return'||!asked(this))return
+    if(pressed&1)this.arm(0)
+    if(pressed&2)this.arm(1)
+  }
+  private arm(step:number){
+    const s=this.s,due=s.armed??0
+    if(step<due)return
+    if(step>due)return this.tell('First '+launchSteps[due]+'.',3)
+    if(untilMoment(s)>armFrom)return this.tell('Wait for 5.',3)
+    s.armed=step+1
+    // The computer fires the engine at zero, or at once when it is late.
+    if(s.armed===launchSteps.length&&s.time>=moment(s))this.act()
+  }
+  // Easy asks first. The second press, and the only one at the other levels, cuts the engine.
+  private cutEngine(){
+    const s=this.s
+    if(offered(this)){s.hands='player';return}
+    if(!mine(this)||!isCutoff(s.phase))return
+    if(untilMoment(s)>margin[s.phase][s.level].early)return this.tell(s.phase==='capture'?'Too soon. Columbia is still too fast.':'Too soon. Columbia is still too slow.',3)
+    this.stop()
+  }
+  private stop(){
+    const s=this.s
+    s.moment||=s.target
+    s.target=s.time
+    this.event()
+  }
+  /** The crew takes a timed task, even when it is already late. */
+  crewTiming(){
+    const s=this.s,late=!!s.moment&&s.time>=s.moment
+    s.hands='crew'
+    if(late&&isCutoff(s.phase))this.stop()
+    else if(late)this.act()
   }
   private advanceClock(wall:number,controls:Input) {
     if(aligning(this.s))trimLaser(this.s,wall,controls)
@@ -500,6 +568,11 @@ export class Mission {
       if(!s.running||s.age>=inspectTime)this.leaveFormation()
       return
     }
+    if(s.phase==='return'&&timed(s)){
+      if(offered(this))s.hands='player'
+      else if(asked(this))this.arm(2)
+      return
+    }
     if(s.phase==='landed'||s.phase==='return'){
       const target=s.phase==='landed'?porchTime:GET.liftoff
       if(s.time<target){
@@ -602,6 +675,7 @@ export class Mission {
         this.program(burn,mass)
         this.transition('capture');break
       }
+      case 'capture':case 'depart':this.cutEngine();break
       case 'undock':
         if(!s.gear){s.gear=true;s.running=true;s.age=0;break}
         if(s.age<gearTime&&s.running)break
@@ -630,6 +704,8 @@ export class Mission {
         this.clock(Math.max(s.time,GET.liftoff))
         // The last five seconds of the count, as the burn begins.
         this.call('abortStage','abortStage:tape')
+        const late=s.moment?s.time-s.moment:0
+        if(mine(this))this.tell(late<.05?'Liftoff on time.':'Liftoff '+seconds(late)+'late. Columbia is '+(late*columbiaSpeed).toFixed(0)+' km farther ahead.')
         const target=ascentCutoff
         s.orbit={r:s.orbit.r,v:-MOON.omega*MOON.radius,u:0,theta:s.orbit.theta}
         s.descent.launchTheta=s.orbit.theta
@@ -661,7 +737,14 @@ export class Mission {
         this.scalarMass(12107.4*LB,7,0,0)
         this.transition('orient');break
       case 'orient':
-        if(!s.shield){s.approvedAt=s.time;s.shield=true;this.call('ready','heatcheck');s.hold=false}
+        if(!s.shield){
+          if(s.turn&&!this.autoPlay&&s.hands!=='crew'&&!squared(s.turn)){
+            this.tell(Math.abs(s.turn.off)>handover.angle?'The heat shield is not facing forward yet.':'Columbia is still turning. Stop the turn first.',3)
+            break
+          }
+          if(s.turn&&s.hands!=='crew'&&!this.autoPlay)this.tell('Shield forward, '+Math.abs(s.turn.off).toFixed(0)+'° off. The computer holds it from here.')
+          s.approvedAt=s.time;s.shield=true;this.call('ready','heatcheck');s.hold=false
+        }
         break
       case 'entry':case 'drogue':{
         const alt=s.orbit.r-EARTH.radius
@@ -717,6 +800,9 @@ export class Mission {
   event(){
     const s=this.s,p=s.phase,e=s.telemetry
     const o=s.orbit
+    // The player's engine keeps running until they stop it, or the crew does.
+    if(isCutoff(p)&&mine(this)&&!s.moment){s.moment=s.target;s.target+=margin[p][s.level].late;return}
+    const off=s.moment?s.time-s.moment:0,when=Math.abs(off)<.05?'on time. ':seconds(off)+(off<0?'early. ':'late. ')
     switch(p){
       case 'count':this.transition('sic');break
       case 'sic':
@@ -778,7 +864,9 @@ export class Mission {
         break
       }
       case 'capture':
-        if(elements(MOON,o).peri<50000 || elements(MOON,o).apo>380000) {this.fail('Lunar orbit insertion missed');break}
+        if(s.moment){
+          if(!this.judgeCapture(when))break
+        }else if(elements(MOON,o).peri<50000 || elements(MOON,o).apo>380000) {this.fail('Lunar orbit insertion missed');break}
         this.scalarMass(e.mass)
         this.transition('orbit')
         break
@@ -786,7 +874,7 @@ export class Mission {
         if(!s.leg){
           if(!this.require(s.order,'Circularization burn missed'))break
           const burn=circularization(o,e.mass)
-          if(!Number.isFinite(burn.startAngle)||burn.duration<5||burn.duration>30){this.fail('Lunar orbit outside the circularization corridor');break}
+          if(!Number.isFinite(burn.startAngle)||burn.duration<5||burn.duration>longestRepair){this.fail('Lunar orbit outside the circularization corridor');break}
           this.program(burn,e.mass)
           s.leg=1;s.target=GET.loi2+burn.duration;s.order=false
           this.rate=0;this.fast=false
@@ -833,7 +921,14 @@ export class Mission {
           s.notice=roleNotice
         }
         break
-      case 'landed':case 'return':case 'link':
+      case 'return':
+        if(mine(this)&&s.armed<launchSteps.length){
+          if(!s.moment){s.moment=s.target;s.target+=liftoffLate[s.level];break}
+          if(this.hard){this.fail('Liftoff came too late. Columbia is too far ahead to catch.');break}
+        }
+        this.act()
+        break
+      case 'landed':case 'link':
         this.act()
         break
       case 'tei':
@@ -855,7 +950,9 @@ export class Mission {
         break
       case 'depart':{
         const target=injectionTarget()
-        if(Math.hypot(o.u-target.u,o.v-target.v)>8){this.fail('Trans-Earth injection velocity missed');break}
+        if(s.moment){
+          if(!this.judgeReturn(when,off))break
+        }else if(Math.hypot(o.u-target.u,o.v-target.v)>8){this.fail('Trans-Earth injection velocity missed');break}
         this.scalarMass(e.mass)
         s.path=returnVector(o,s.time)
         s.orbit=transferOrbit(s.path,s.time)
@@ -869,6 +966,34 @@ export class Mission {
         }
         this.transition('entry');break
     }
+  }
+  // What the player's cut has done is read from the orbit itself.
+  private judgeCapture(when:string){
+    const s=this.s,{low,high}=lunarOrbit(s.orbit),km=(m:number)=>Math.round(m/1000)+' km'
+    if(low<clearOfHills)return this.fail('The engine ran too long. This orbit hits the Moon.')
+    const start={...s.orbit}
+    let repair=Infinity
+    if(high<farthestOrbit&&high>nearestFarEnd){
+      lunarCoast(start,s.time,GET.loi2)
+      const burn=circularization(start,s.telemetry.mass)
+      if(Number.isFinite(burn.startAngle))repair=burn.duration
+    }
+    if(!(repair<=longestRepair))return this.fail(high===Infinity?'Columbia did not slow down enough. The Moon did not capture it.':
+      high>lunarOrbit(captureTarget()).high?'The engine stopped too early. This orbit is too high to reach the landing site.':
+      'The engine ran too long. This orbit is too low to line up with the landing site.')
+    this.tell('Engine off '+when+'The orbit reaches '+km(high)+' on the far end. The plan is '+km(lunarOrbit(captureTarget()).high)+'.')
+    return true
+  }
+  private judgeReturn(when:string,off:number){
+    const s=this.s,path=returnVector(s.orbit,s.time)
+    const early=off<0,reason='The engine stopped too '+(early?'early. Columbia is too slow to reach the Earth safely.':'late. Columbia will miss the way back into the atmosphere.')
+    if(elements(MOON,s.orbit).a>0)return this.fail('The engine stopped too early. Columbia is still in orbit around the Moon.')
+    propagate(path,s.time,GET.inboundFix)
+    const delta=correction(path,false),fuel=s.telemetry.mass*(1-Math.exp(-delta.mag/(G0*jetIsp)))
+    // Keep what the plan needs for the other uses of these jets.
+    if(!(delta.mag<=75)||delta.miss>.1||fuel>s.smRcs-jetReserve)return this.fail(reason)
+    this.tell('Engine off '+when+'The course correction will need '+delta.mag.toFixed(0)+' m/s. The plan is '+plannedCorrection+' m/s.')
+    return true
   }
   step(interval:number, i:Input=neutral()){
     const s=this.s,p=s.phase,e=s.telemetry,t=s.time
@@ -927,6 +1052,7 @@ export class Mission {
       // The crew spends these hours on the surface. Advance the Sun,
       // Earth, power system and MET, keeping the landing site fixed.
       this.clock(next)
+      if(p==='return'&&crossed(t,next,GET.liftoff-armFrom))this.call('abortStage','abortStage:tape')
       if(next>=s.target-1e-6)this.event()
       return
     }
@@ -1000,6 +1126,15 @@ export class Mission {
       e.mass=CM+(12107.4*LB-CM)*clamp(this.pending/(GET.entry-GET.sm))
       e.pitch=approach(e.pitch,s.shield?173.5:0,dt*2)
       if(s.shield&&this.pending<120)e.pitch=173.5
+      if(s.turn){
+        stepTurn(s.turn,s.age<clearTime?0:i.x,dt,s.level,s.shield,s.age>=clearTime)
+        // The computer takes it just before the air does, if it is close enough.
+        if(!s.shield&&this.pending<lastHandover&&squared(s.turn))this.act()
+        if(!s.shield&&this.guided&&s.age>=turnLimit){
+          s.hands='crew';this.act()
+          this.tell('The computer finishes the turn.')
+        }
+      }
     }else{
       this.clock(next)
       if(between(p,'count','sivb')||p==='tli'){
@@ -1030,7 +1165,7 @@ export class Mission {
       }else if (p==='capture'||p==='depart'||p==='rise'||p==='orbit'){
         const burn=s.burn!
         const trim=i.x*(this.hard?6:this.medium?2:.3)
-        const a=powerStep(o,burn,s.burnMass,t-(s.target-burn.duration),dt,trim)
+        const a=powerStep(o,burn,s.burnMass,t-(moment(s)-burn.duration),dt,trim)
         const spent=Math.max(0,e.mass-a.mass)
         if(p==='rise'&&crossed(s.age-dt,s.age,heard.apsAfterLiftoff))this.call('aps')
         if(p==='rise'){
@@ -1041,6 +1176,7 @@ export class Mission {
         }else {s.sps-=spent;e.prop=s.sps}
         if(e.prop<-.01){this.fail(failures.fuel);return}
         Object.assign(e,a,{count:1,g:a.thrust/a.mass/G0})
+        if(p==='capture'&&s.moment&&lunarOrbit(o).low<clearOfHills){this.event();return}
       }else if(p==='doi'){
         const a=powerStep(o,s.burn!,s.burnMass,t-GET.doi,dt)
         e.prop-=a.flow*dt
@@ -1118,6 +1254,7 @@ export class Mission {
       if(!s.order&&!s.leg)return false
     }
     if(p==='arm')s.walk=true
+    if(offered(this))s.hands='crew'
     this.rush=this.fast
     this.fast=true;this.rate=0
     return true

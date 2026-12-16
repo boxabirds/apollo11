@@ -10,6 +10,8 @@ import {canPlant,objective} from './eva.ts'
 import {posing} from './crater.ts'
 import {trimLaser,levelAt} from './science.ts'
 import {DEG,clamp} from './math.ts'
+import {asked,offered,timed} from './handsOn.ts'
+import {clearTime} from './entryTurn.ts'
 
 export const sequenced:Phase[]=['sic','sii','sivb','park','outward','orbit','inward']
 export const stageWindow=15
@@ -31,6 +33,8 @@ export function request(m:Mission):Request|undefined{
     if(!m.guided&&(p==='sic'||p==='sii'||p==='sivb')&&m.pending>stageWindow)return
     return 'confirm'
   }
+  // The computer does these in time by itself. Ask only when a player can take them.
+  if(timed(s))return m.autoPlay?s.hands==='crew'?undefined:'confirm':offered(m)?'confirm':asked(m)?'pilot':undefined
   switch(p){
     case 'arm':return s.walk?undefined:'confirm'
     case 'hatch':return m.boarding?undefined:'confirm'
@@ -49,7 +53,7 @@ export function request(m:Mission):Request|undefined{
       if(posing(s)||a.work||a.staging||a.move||a.ladder<1||a.h||a.dy||a.jumpDelay>0||a.done>=job.board)return
       return objective(s).ready?'confirm':'walk'
     }
-    case 'orient':return s.shield?undefined:'confirm'
+    case 'orient':return s.shield?undefined:m.autoPlay?'confirm':s.age<clearTime?undefined:'align'
     case 'entry':case 'drogue':
       if(!m.guided&&!s.order&&s.orbit.r-EARTH.radius<=(p==='entry'?10000:4450))return 'confirm'
       return
@@ -67,7 +71,7 @@ export function routine(m:Mission){
   if(request(m)!=='confirm')return false
   const s=m.s,p=s.phase,a=s.astronaut
   // Walk across at your own pace.
-  if(p==='arm')return false
+  if(p==='arm'||timed(s))return false
   if(p==='eva')return !(
     a.ladder<1&&a.exitTime===testAt|| // the first step
     canPlant(s)&&!a.work|| // where the flag goes
@@ -86,6 +90,8 @@ export function crewCommand(m:Mission){
   const s=m.s,p=s.phase
   if(p==='tli')s.manualInjection=false
   if(p==='final'){s.descent.manual=false;s.descent.pilot=false}
+  if(timed(s)){if(s.hands!=='crew')m.crewTiming();return}
+  if(p==='orient')s.hands='crew'
   switch(request(m)){
     case 'pilot':
       if(isDock(p))s.docking.auto=true

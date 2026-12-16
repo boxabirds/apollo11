@@ -13,15 +13,17 @@ export class Controls{
   points=new Map<number,{x:number,y:number}>()
   touches=new Map<number,string>()
   jumpPulse=false
+  // Keys pressed since the last step. A tap can be shorter than a slow frame.
+  private taps=new Set<string>()
   stick={id:-1,x:0,z:0}
-  consume(){this.jumpPulse=false}
+  consume(){this.jumpPulse=false;this.taps.clear()}
   get steering(){return this.held.size>0||this.touches.size>0||this.stick.id!==-1}
   constructor(world:()=>World|undefined,playing:()=>boolean,act:(name:string)=>void,eva:()=>boolean,canFrame=playing){
     const key=(e:KeyboardEvent)=>e.key===' '&&eva()?'j':keys[e.key]??e.key.toLowerCase()
     const mark=(k:string,state:boolean)=>{
       if(state){
         if(k==='j'&&!this.held.has(k))this.jumpPulse=true
-        this.held.add(k)
+        this.held.add(k);this.taps.add(k)
       }
       else this.held.delete(k)
       document.querySelector('[data-control="'+k+'"]')?.classList.toggle('held',state)
@@ -138,7 +140,8 @@ export class Controls{
   }
   clear(){this.consume();this.center();this.held.clear();this.touches.clear();this.points.clear();document.querySelectorAll('.held').forEach(x=>x.classList.remove('held'))}
   input(s:State,_w:World):Input{
-    const k=(name:string)=>Number(this.held.has(name))
+    // The launch switches count presses. Everything else is held.
+    const k=(name:string)=>Number(this.held.has(name)||s.phase==='return'&&this.taps.has(name))
     if(s.phase==='eva'&&!aligning(s))return suitControls(this.held,this.stick,this.jumpPulse)
     const walk=s.phase==='arm'||s.phase==='eva'
     // Let the pilot brake before lifting their other finger from Close.

@@ -53,6 +53,8 @@ export function commandJets(f:Frame,s:State,cm:Matrix4,rate:number,pose:(t:numbe
   }
   if(s.phase==='orient'){
     const t=s.age
+    // Flown by hand or brought back by the computer: one of the two yaw jets.
+    if(s.turn?.jet)for(const j of cmPorts.slice(4,6))if(Math.sign(j.torque[2])===s.turn.jet)exhaust(j,1)
     // System 2 was switched off ~69 seconds after SM separation.
     // Flight data do not identify individual pre-EI valve times. Resolve
     // the angular impulse of the actual yaw and pitch across each arc.

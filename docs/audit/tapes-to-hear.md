@@ -25,7 +25,7 @@ Open each file, or play the whole set in the game with authentic voices on (`fli
 | `honor` | [honor.mp3](../../public/assets/radio/archive/honor.mp3) | a11a1101216-1105300 326.45–341.1 s | Armstrong | 110:17:44, same condition | high |
 | `arrays` | [arrays.mp3](../../public/assets/radio/archive/arrays.mp3) | a11a1105253-1113910 823.6–832.7 s | Aldrin | Seismometer set-up, when the panels open | high |
 | `rise` | [rise.mp3](../../public/assets/radio/archive/rise.mp3) | a11a1234747-1243113 1017.8–1031.0 less 1024.2–1027.6 s | Evans & Aldrin | When the ascent checks begin | high |
-| `abortStage` | [abortStage.mp3](../../public/assets/radio/archive/abortStage.mp3) | a11a1234747-1243113 2041.85–2046.3 s | Aldrin | At the launch press | medium |
+| `abortStage` | [abortStage.mp3](../../public/assets/radio/archive/abortStage.mp3) | a11a1234747-1243113 2041.85–2046.3 s | Aldrin | At 5 seconds in the count for liftoff | medium |
 | `rejoin` | [rejoin.mp3](../../public/assets/radio/archive/rejoin.mp3) | a11_1280050 221.85–231.8 s | Collins | Hard dock of the second docking | medium |
 | `aria` | [aria.mp3](../../public/assets/radio/archive/aria.mp3) | a11_1950336 221.5–224.5 s | Evans | Entry, 195:07:15 | medium |
 | `dsky` | [dsky.mp3](../../public/assets/radio/archive/dsky.mp3) | a11_1950336 528.0–531.7 s | Evans | Entry, 195:12:22 | high |

@@ -9,7 +9,7 @@ export function exercise(s:State){
   return s.phase+(s.phase!=='eva'?'':a.ladder<1?'/ladder':'/'+(a.work||a.done+1))
 }
 // Steering that the player asked for by taking it away from the computer.
-const overridden=(s:State)=>s.phase==='tli'&&s.manualInjection||s.phase==='final'&&!s.hold
+const overridden=(s:State)=>s.hands==='player'||s.phase==='tli'&&s.manualInjection||s.phase==='final'&&!s.hold
 const pause=.9 // seconds between the steps of a job that the crew is doing
 
 /** The crew member who steps in when the player leaves a job alone in Easy.

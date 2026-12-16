@@ -1,4 +1,6 @@
 import {axes} from './axes.ts'
+import {aim,goalSpeed} from './aim.ts'
+import {asked,isCutoff,launchSteps,lunarOrbit,offered,timed,timedStep,untilMoment} from '../flight/handsOn.ts'
 import {routine} from '../flight/checklist.ts'
 import {brief,dismissible,ringGoal,sightGoal} from './task.ts'
 import {lunarHeight} from '../flight/lunar.ts'
@@ -12,6 +14,7 @@ import {rendezvousTurn} from '../world/rcs.ts'
 import {activePulse,driftAfterRelease,maneuver,reboardingStep,relativePosition,turning} from '../flight/rendezvous.ts'
 import {turnEnd,inspection,pullback,retract,retractStart,jetThrust,assistedCap,closingTarget,contactLimit} from '../flight/docking.ts'
 import {gearTime} from '../flight/gear.ts'
+import {clearTime} from '../flight/entryTurn.ts'
 import {horizontalRate,rateCommand} from '../flight/pilot.ts'
 import {driftLimit} from '../flight/landing.ts'
 import {pitchProgram} from '../flight/saturn.ts'
@@ -54,6 +57,7 @@ const yawCorrected=retractStart('dock')+4.5 // seconds after contact, when the s
 export const touch=()=>matchMedia('(pointer: coarse)').matches||navigator.maxTouchPoints>0
 export function coastJump(m:Mission){
   const s=m.s
+  if(offered(m)||asked(m))return false
   if((s.phase==='link'||s.phase==='tei'||s.phase==='landed'||s.phase==='return')&&s.order)return true
   if(s.phase==='orbit'&&s.leg===1||s.phase==='separate'||s.phase==='extract')return false
   return isCoast(s.phase)&&!!(s.order||s.leg||s.phase==='low'||s.phase==='rendezvous')
@@ -61,6 +65,8 @@ export function coastJump(m:Mission){
 export function stepAction(m:Mission):[string,string,boolean?]{
   const s=m.s,p=s.phase,d=s.descent,a=s.astronaut
   const when=duration(m.pending)
+  const own=timedStep(m)
+  if(own)return [own,'']
   if(p==='separate'){
     if(!s.running)return ['Separate Columbia','Release the four panels to uncover Eagle.']
     const step=s.age<20?'Engine cutoff. Earth is falling away.':s.time<11103.9?'Coasting with Eagle inside the adapter.':'Turning to the separation attitude.'
@@ -138,7 +144,7 @@ export function stepAction(m:Mission):[string,string,boolean?]{
       }
       return [m.hard?'':s.docking.auto?'Take control':'Assist docking','Align both axes. Close below 0.25 m/s at contact.']
     case 'loi':return ['Start capture burn','Fire the service engine to enter lunar orbit.']
-    case 'capture':return ['','Braking behind the Moon. Cutoff in '+when+', then Earthrise.']
+    case 'capture':return ['',s.hands==='crew'?'The computer stops the engine in '+when+', then Earthrise.':'Braking behind the Moon. Cutoff in '+when+', then Earthrise.']
     case 'undock':
       if(!s.gear)return ['Deploy gear and undock','Transfer to Eagle and extend the landing legs.']
       if(s.leg===1)return ['Descent orbit armed',s.time<GET.doi-750?'Leaving Columbia. Ignition in '+when+'.':'Turning the engine forward to slow down. Ignition in '+when+'.',true]
@@ -176,11 +182,12 @@ export function stepAction(m:Mission):[string,string,boolean?]{
     case 'rise':return ['',s.age>=10&&s.age<23?'Small jets pitch Eagle toward orbit.':'Climbing toward Columbia’s orbit.']
     case 'link':return ['Jettison Eagle','Transfer the crew and release the ascent stage.']
     case 'tei':return ['Depart lunar orbit',s.age<4.2?'Tunnel vented. Watch Eagle separate.':'Clear Eagle with the thrusters and start the return burn.',s.running&&s.age<2.2]
-    case 'depart':return ['','Building Earth return velocity.']
+    case 'depart':return ['',s.hands==='crew'?'The computer stops the engine in '+when+'.':'Building Earth return velocity.']
     case 'service':return ['Release service module','Separate the crew capsule for atmospheric entry.']
     case 'orient':{
       const aligned=s.shield&&s.time-(s.approvedAt||GET.sm)>=116
-      return [s.shield?aligned?'Shield aligned':'Aligning shield':'Align heat shield',s.age<8?'The service module is clearing Columbia.':aligned?'Entry attitude set. Watch for the first sign of drag.':s.shield?'Short jet pulses turn Columbia shield-first.':'Turn the blunt end into the airflow.',s.shield]
+      if(!s.shield&&s.turn)return [s.age<clearTime?'':'Let the computer hold it',s.age<clearTime?'The service module is clearing Columbia.':'Turn the blunt end into the airflow.']
+      return [s.shield?'':'Align heat shield',s.age<8?'The service module is clearing Columbia.':aligned?'Entry attitude set. Watch for the first sign of drag.':s.shield?'Short jet pulses turn Columbia shield-first.':'Turn the blunt end into the airflow.',s.shield]
     }
     case 'entry':case 'drogue':{
       const entry=p==='entry'
@@ -237,6 +244,8 @@ export function controls(s:State){
 }
 const number=(x:number)=>Number.isFinite(x)?x.toLocaleString('en-US',{maximumFractionDigits:x<10&&x>-10?2:1}):'—'
 // These gauges count the budget above the residual left in the tanks (about 3,385 kg in the S-IVB after TLI cutoff, Learn S-IVB), so 0 kg is not an empty stage.
+// Beyond this height the Earth pulls harder on an orbit than the Moon does, m.
+const moonReach=6.6e7
 const usable=new Set(['S-IC','S-II','S-IVB','Descent'])
 const wingOpen=.5 // fraction of the swing at which a seismometer wing looks open
 const distance=(x:number)=>x>=10000?number(x*.001)+' km':number(x)+' m'
@@ -335,6 +344,15 @@ export function measurements(s:State){
     return [...rows,['Throttle',number(d.throttle*100)+'%'],guidance]
   }
   if(p==='return')return [['Above surface','0 m'],['Ground speed','0 m/s'],['Landing site',coordinates(lunarTrack(s))],['Houston',s.signal?'In contact':'Out of sight']]
+  if(isCutoff(p)){
+    const {high}=lunarOrbit(o),whole=(x:number)=>Math.round(x).toLocaleString('en-US')
+    const rows=[['Speed',whole(v)+' m/s']]
+    if(s.level!=='hard')rows.push(['Target speed',whole(goalSpeed[p])+' m/s'])
+    // The far end of an orbit that does not close is nowhere.
+    if(p==='capture')rows.push(['Far end of orbit',high>moonReach?'None yet':whole(high/1000)+' km'])
+    rows.push(['Altitude',distance(h)])
+    return rows
+  }
   if(isMoon(p)){
     const rows=[['Altitude',distance(h)],['Velocity',number(v)+' m/s'],['Ground track',coordinates(lunarTrack(s))]]
     if(e.thrust>0)rows.push(['Pitch',e.pitch.toFixed(1)+'°'],['Thrust',number(e.thrust/1000)+' kN'])
@@ -362,6 +380,7 @@ export function measurements(s:State){
   }
   if(p==='service'||p==='orient'){
     const sep=serviceMotion(s.age)
+    if(s.turn&&!s.shield)return [['Shield off by',Math.abs(s.turn.off).toFixed(0)+'°'],['Turning',Math.abs(s.turn.rate).toFixed(1)+'° / s'],['Altitude',distance(h)],['Entry in',duration(GET.entry-s.time)]]
     return [['Altitude',distance(h)],['Velocity',number(v)+' m/s'],['Entry in',duration(GET.entry-s.time)],
       p==='orient'&&s.age<25?['SM range',distance(sep.distance)]:['Main bus',s.power.main.toFixed(1)+' V']]
   }
@@ -369,6 +388,8 @@ export function measurements(s:State){
 }
 export class Hud{
   captionTime=0
+  private told?:Mission['told']
+  private toldFor=0
   private recent?:{label:string,mode:Transmission['mode'],remaining:number}
   last=''
   cache=''
@@ -388,6 +409,7 @@ export class Hud{
       <div class="tools"><button class="tool rate" data-do="rate" title="Time acceleration and orbital views (R)"></button>${tool('skip','Advance to next event (N)','SkipForward')}${tool('view','Change camera (C)','Camera')}${tool('systems','Spacecraft systems (I)','Gauge')}${learnTool()}${tool('sound','Sound settings · M to mute',prefs.audio&&prefs.volume?'Volume2':'VolumeX')}${tool('settings','Settings · Music, sound and graphics (,)','Settings')}${tool('pause','Flight menu (Esc)','Menu')}</div>
     </div>
     <div class="stack">
+      <div class="told" role="status" hidden></div>
       <div class="radio" id="radio" aria-live="polite" hidden></div>
       <div class="time-cue" aria-hidden="true">
         ${icon('ChevronsRight',20)}<span aria-live="polite"></span><b></b>
@@ -438,6 +460,8 @@ export class Hud{
             <span class="walk-touch">Try the stick to walk and turn. Push fully forward to lope. The arrows let you sidestep.</span>
           </span>
         </button>
+        <div id="aim" hidden><div><i></i><b></b></div><span></span><span></span></div>
+        <div id="steps" hidden></div>
         <div id="objective" aria-live="polite"></div>
         <button class="primary" id="act" data-do="act"></button>
         <div id="patience" role="timer" hidden><i></i><span></span></div>
@@ -477,7 +501,7 @@ export class Hud{
     const foot=$('.hud-foot').getBoundingClientRect().bottom
     const blocks=[...document.querySelectorAll<HTMLElement>('.order>*,.inputs>*,.fuel>*,.earth-pass>*,.route,.readouts')].flatMap(el=>{
       const r=el.getBoundingClientRect()
-      return r.width&&r.height&&r.bottom>h*.6&&getComputedStyle(el).visibility!=='hidden'?[r]:[]
+      return r.width&&r.height&&(r.bottom>h*.6||el.parentElement!.classList.contains('order'))&&getComputedStyle(el).visibility!=='hidden'?[r]:[]
     })
     // Where would the foot of the column rest if it stood at x?
     const rest=(x:number)=>Math.min(foot,...blocks.filter(r=>r.left<x+width/2+gap&&r.right>x-width/2-gap).map(r=>r.top-gap))
@@ -579,6 +603,21 @@ export class Hud{
       this.captionVisibility()
     }
     if(this.captionTime<=0)$('#radio').hidden=true
+    const told=$('.told')
+    if(m.told!==this.told){this.told=m.told;this.toldFor=m.told?.seconds??0;put(told,m.told?.text??'')}
+    else this.toldFor-=dt
+    told.hidden=this.toldFor<=0
+    const mark=aim(m),needle=$('#aim')
+    needle.hidden=!mark
+    if(mark){
+      needle.classList.toggle('good',mark.good)
+      needle.style.setProperty('--at',(50+50*mark.at).toFixed(2)+'%')
+      needle.style.setProperty('--band',(100*mark.band).toFixed(2)+'%')
+      put(needle.children[1] as HTMLElement,mark.left);put(needle.children[2] as HTMLElement,mark.right)
+    }
+    const steps=$('#steps')
+    steps.hidden=m.hard||p!=='return'||!asked(m)
+    if(!steps.hidden)markup(steps,launchSteps.map((name,i)=>'<span class="'+(i<s.armed?'done':i===s.armed?'due':'')+'">'+(i<s.armed?icon('Check',14):'')+name+'</span>').join(''))
     const next=stepAction(m)
     const task=brief(m,next)
     // A step the crew is about to do needs no button. Say only what the
@@ -593,7 +632,7 @@ export class Hud{
     const trim=aligning(s)
     app.classList.toggle('aligning',trim)
     const unoccupied=m.autoPlay||p==='eva'&&(field||s.astronaut.ladder<1||firstView(s))&&!trim
-    const token=p+String(s.manualInjection)+String(s.descent.manual)+String(mode)+String(isDock(p)&&!!s.docking.roll)+String(s.docking.contactAge>=0)+String(unoccupied)+Number(trim)+Number(cabinSeats(s).pilot)+Number(prefs.keys)
+    const token=p+String(s.manualInjection)+String(s.descent.manual)+String(mode)+String(isDock(p)&&!!s.docking.roll)+String(s.docking.contactAge>=0)+String(unoccupied)+Number(trim)+Number(cabinSeats(s).pilot)+Number(prefs.keys)+axes(s).length
     if(this.cache!==token){
       this.cache=token
       put($('.program'),two(chapterIndex(p)+1)+' / '+levels[s.level])
@@ -687,7 +726,7 @@ export class Hud{
       }else if(row.classList.contains('outside'))row.classList.remove('outside')
       const contact=guided&&i===0&&!!s.descent.probe&&s.power.batteryBus>22
       row.classList.toggle('contact',contact)
-      row.classList.toggle('setpoint',isDock(p)&&label==='Target speed'||guided&&i===2||(p==='brake'||p==='approach')&&i===3)
+      row.classList.toggle('setpoint',(isDock(p)||isCutoff(p))&&label==='Target speed'||guided&&i===2||(p==='brake'||p==='approach')&&i===3)
       const packAlert=p==='eva'&&(label.startsWith('LMP ·')||label.startsWith('CDR ·')||
         label==='O₂ · CDR / LMP'&&!!s.astronaut.support?.crew.some(pack=>oxygenFraction(pack)<.15))
       row.classList.toggle('unsafe',isDock(p)&&label==='Closing'&&s.docking.closing>contactLimit||packAlert||guided&&s.descent.h<15&&
@@ -696,8 +735,9 @@ export class Hud{
       put(row.lastElementChild as HTMLElement,val)
     })
     const count=$('.countdown')
-    count.hidden=p!=='count'
-    if(!count.hidden)put(count,String(Math.ceil(-s.time)))
+    const left=p==='count'?-s.time:p==='return'&&timed(s)?untilMoment(s):0
+    count.hidden=p!=='count'&&(left<=0||left>9)
+    if(!count.hidden)put(count,String(Math.ceil(left)))
     const gauge=$('.fuel')
     gauge.hidden=!e.capacity||p==='eva'||p==='arm'||p==='hatch'
     if(!gauge.hidden){
