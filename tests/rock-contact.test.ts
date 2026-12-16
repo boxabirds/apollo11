@@ -78,6 +78,9 @@ test('the loaded pilot raises a boot over the actual 13 cm fragment, lands on it
     }
     last=rig
   }
+  const marks=a.prints.filter(p=>p.crew===1)
+  assert(marks.length>=3,'check the regolith contacts adjacent to the hard support')
+  for(const p of marks)assert.equal(footing(s.descent,p).solidRise,0)
   assert(planted>8&&clear>8&&peak>b.top-b.bed,'support '+planted+' clear '+clear+' peak '+peak)
 })
 

@@ -17,6 +17,7 @@ import {egress,facingEagle,firstView,firstClearance,footSite,offAt,testAt,padAt,
 import { angle,clamp,approach,smooth,TAU } from './math.ts'
 import {gaitParameters,EVA_WALK,EVA_LOPE,footWidth} from './locomotion.ts'
 import {ground} from './terrain.ts'
+import {footing} from './soleSupport.ts'
 import {MOON_G} from './dynamics.ts'
 import type {State,Input} from './state.ts'
 import type {Callout} from './pilot.ts'
@@ -508,14 +509,28 @@ function solid(s:State,x:number,z:number){
   if(a.laser&&Math.hypot(x-reflectorSite.x,z-reflectorSite.z)<.57)return true
   return a.seismic&&Math.abs(x-seismicSite.x)<1.168&&Math.abs(z-seismicSite.z)<1.169
 }
+// Prints are actual regolith impressions. A rigid supporting facet
+// takes the load instead of stamping a boot and throwing dust through
+// it. Filter only the new contacts before the soil integration step.
+function soilMarks(s:State,first:number){
+  const {prints}=s.astronaut
+  let to=first
+  for(let i=first;i<prints.length;i++){
+    const p=prints[i]
+    if(footing(s.descent,p).solidRise===0)prints[to++]=p
+  }
+  if(to<prints.length)prints.length=to
+}
+
 /** Locomotion is local to the touchdown point. User steering changes
  * horizontal momentum only when planted. The arc of a jump is integrated
  * analytically in uniform lunar gravity and clipped against the live DTM. */
 export function walk(s:State,i:Input,dt:number,call:Callout) {
-  const a=s.astronaut,d=s.descent
+  const a=s.astronaut,d=s.descent,first=a.prints.length
   if(a.oxygen<.15||a.support&&oxygenFraction(a.support.crew[1])<.15)call('oxygen')
   if(a.ladder<1){
     egress(s,dt,call)
+    soilMarks(s,first)
     if(a.ladder>=1)a.feet=stance({x:a.x,z:a.z,yaw:a.heading})
     return
   }
@@ -701,5 +716,6 @@ export function walk(s:State,i:Input,dt:number,call:Callout) {
   }
   footprints(s,0,dt)
   footprints(s,1,dt)
+  soilMarks(s,first)
   advanceTools(s,dt)
 }

@@ -1,6 +1,6 @@
 import {climbTime,jumpTime,exitCrawl,launchRung,upClock,pilotStep} from '../flight/ladder.ts'
 import {bailFrame,catchX,barHeight} from './srcBail.ts'
-import {bootContact} from './bootContact.ts'
+import {bootContact} from '../flight/bootContact.ts'
 import {deckSupport} from './armature.ts'
 import {liftAt,secondLift,lockFilm,recoverFilm,magazineOff} from '../flight/closeout.ts'
 import access from '../data/egress.json' with {type:'json'}

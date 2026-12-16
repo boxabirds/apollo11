@@ -1,8 +1,8 @@
-import {footing,soleFrame,supportLimit,obstacleLift} from '../flight/soleSupport.ts'
-import {ground} from '../flight/terrain.ts'
-import {mix,smooth} from '../flight/math.ts'
-import type {Placement,Stride,Tread} from '../flight/steps.ts'
-import type {State} from '../flight/state.ts'
+import {footing,soleFrame,supportLimit,obstacleLift} from './soleSupport.ts'
+import {ground} from './terrain.ts'
+import {mix,smooth} from './math.ts'
+import type {Placement,Stride,Tread} from './steps.ts'
+import type {State} from './state.ts'
 
 type Swing=Pick<Stride['pads'][0],'origin'|'target'|'u'|'moving'>
 type Support=Placement&{clearance:number,swing?:Swing}&Partial<Tread>

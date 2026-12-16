@@ -34,3 +34,7 @@ The landing and take-off planes set the swing endpoints. A look ahead over the s
 
 [Regression tests](../../tests/rock-contact.test.ts) check every boot vertex plus triangle centres and edge midpoints against the bands. They also test both edge-to-triangle directions on the actual shipped boot and fragments in 510 translated and rotated poses and during the loaded crossing. The [shared triangle test](../../tests/sight-line.ts) uses the render meshes independently of the support solver.
 
+## Tread impressions and ejecta
+
+Walking, equipment work, take-off and landing all pass new foot placements through the same support test. When a rigid facet takes the load, the foot makes no new regolith impression or dust fan. At mixed contacts this is conservative. The model cannot yet resolve individual lugs on a partially buried fragment. Old prints from previous saves are retained. Dust uses the [same swing and contact pose](../../src/flight/bootContact.ts) as the visible boot, before final knee reach adjustment. Its trajectories stop on the highest intercepted facet or the underlying terrain at the existing 120 Hz sampling interval.
+

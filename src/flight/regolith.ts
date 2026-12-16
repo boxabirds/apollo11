@@ -4,6 +4,8 @@ import {bootArea,depression,looseDepth,type BootContact} from './bootSoil.ts'
 import {footprints,padHit,type Dish} from './footpads.ts'
 import {plantedFeet} from './experimentSteps.ts'
 import {ground} from './terrain.ts'
+import {bootContact} from './bootContact.ts'
+import {lunarSurface} from './rocks.ts'
 import type {Print,State} from './state.ts'
 import {job,pullAt,scoopTime,sweepCenters} from './fieldwork.ts'
 import {pressStart} from './coring.ts'
@@ -232,12 +234,12 @@ function boundaries(s:State){
   for(let j=0;j<2;j++){
     const g=j?a.partnerFeet:a.feet
     if(j&&(a.pilotAt<0||s.age<a.pilotAt))continue
-    const planned=plantedFeet(a,j===1)
+    const planned=plantedFeet(a,j===1,true)
     for(let i=0;i<2;i++){
       const foot=planned?.[i]??g?.pads[i].sole
       if(!foot)continue
       const x=foot.x+d.x,z=foot.z+d.z
-      const y=ground(x,z)+foot.clearance+(j?0:a.h)
+      const y=bootContact(s,foot,i,planned?undefined:g??undefined,j?0:a.h).elements[13]
       boots.push({id:2*j+i,x,y,z,cos:Math.cos(foot.yaw),sin:Math.sin(foot.yaw)})
     }
   }
@@ -279,7 +281,7 @@ export function advanceSoil(s:State){
   for(;j<a.prints.length;j++)disturb(s,d,a.prints[j])
   tools(s,d)
   if(!d.active.length)return
-  const boots=boundaries(s)
+  const boots=boundaries(s),surface=lunarSurface()
   let pads=dishes.get(s.descent)
   if(!pads){pads=footprints(s.descent);dishes.set(s.descent,pads)}
   for(let k=d.active.length-1;k>=0;k--){
@@ -296,7 +298,7 @@ export function advanceSoil(s:State){
       for(let n=1;n<=steps;n++){
         const u=from+(t-from)*n/steps
         const x=p.x+u*p.vx,z=p.z+u*p.vz,y=atHeight(p,u)
-        if(y<=ground(x,z))d.settled+=p.mass
+        if(y<=surface.height(x,z))d.settled+=p.mass
         else if(!intercept(d,boots,pads,f,p,u,x,y,z))continue
         f.remaining-=p.mass
         f.gone[i>>>5]|=1<<(i&31)
