@@ -153,16 +153,21 @@ for(const phase of ['outward','inward']){
     q.proceed()
     q.step(phase==='outward'?14:2.7)
     assert(q.travelling)
-    let count=0,chartFrames=0,photoFrames=0,portFrames=0
-    while(q.s.phase===phase&&count<25*hz){
+    let count=0,chartFrames=0,photoFrames=0,portFrames=0,tracking=0,entry=0,exit=0
+    while(q.s.phase===phase&&count<40*hz){
       const current=transit(q.s)
       if(current.departure!==undefined)portFrames++
       else if(current.portrait!==undefined)photoFrames++
-      else if(phase==='inward'||q.s.time<approachAt)chartFrames++
+      else if(current.lookBack!==undefined)tracking++
+      else if(phase==='inward'||q.s.time<approachAt){
+        if(current.pull<1-1e-7)entry++
+        else if(current.arrive>1e-7)exit++
+        else chartFrames++
+      }
       q.advance(1/hz,neutral());count++
     }
     assert.equal(q.s.phase,phase==='outward'?'loi':'service')
-    samples.push({hz,departureSeconds:portFrames/hz,portraitSeconds:photoFrames/hz,chartSeconds:chartFrames/hz,seconds:count/hz,arrival:q.s.time})
+    samples.push({hz,departureSeconds:portFrames/hz,lookingBack:tracking/hz,portraitSeconds:photoFrames/hz,pullback:entry/hz,returnToShip:exit/hz,chartSeconds:chartFrames/hz,seconds:count/hz,arrival:q.s.time})
   }
   pacing[phase]=samples
 }

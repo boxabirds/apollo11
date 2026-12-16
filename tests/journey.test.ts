@@ -7,7 +7,7 @@ import {GET,moonAt,relative} from '../src/flight/transfer.ts'
 import {lunarTrack,skyPositions} from '../src/flight/lunar.ts'
 import {DEG} from '../src/flight/math.ts'
 import {MOON,EARTH} from '../src/flight/dynamics.ts'
-import {approachAt,earthsetAt,approachSeconds,departureSeconds,fromEarth,fromMoon,portraitRate,portraitStart,portraitEnd,earthPhotoAt,portraitSeconds,firstMapSeconds,transit,transitSeconds,chartPoint,orbitMap,clearanceSeconds} from '../src/flight/journey.ts'
+import {approachAt,earthsetAt,approachSeconds,departureSeconds,fromEarth,fromMoon,portraitRate,portraitStart,portraitEnd,earthPhotoAt,portraitSeconds,lookBackSeconds,navigationSeconds,transit,transitSeconds,chartPoint,orbitMap,clearanceSeconds} from '../src/flight/journey.ts'
 import {captureTime} from '../src/flight/docking.ts'
 import {activePulse,events,dockPitch} from '../src/flight/rendezvous.ts'
 import {setTerrain} from '../src/flight/terrain.ts'
@@ -41,27 +41,30 @@ for(const p of ['outward','inward'] as const){
       m.proceed()
       m.step(early)
       assert(m.travelling)
+      const offset=departureSeconds+(outbound?lookBackSeconds+portraitSeconds:0)
+      const total=offset+navigationSeconds+(outbound?approachSeconds:0)
       let n=0,crossings=0,frames=0
-      while(s.phase===p&&n<=25*hz&&!s.failure){
+      while(s.phase===p&&n<=40*hz&&!s.failure){
         const last=s.leg
-        const {position,portrait,departure}=transit(s)
+        const {position,portrait,departure,lookBack,pull,arrive}=transit(s)
         const elapsed=Math.max(0,n/hz-departureSeconds)
-        const inset=outbound?Math.min(portraitSeconds,Math.max(0,elapsed-firstMapSeconds)):0
-        close(position,Math.min(1,(elapsed-inset)/transitSeconds),1e-6)
+        const inset=outbound?Math.min(portraitSeconds,Math.max(0,elapsed-lookBackSeconds)):0
+        close(position,Math.min(1,Math.max(0,(n/hz-offset)/navigationSeconds)),1e-6)
         if(departure!==undefined){
           assert(n/hz<departureSeconds+1e-6)
           assert(departure>=0&&departure<1)
         }else if(portrait!==undefined){
           close(portrait,inset/portraitSeconds,1e-6)
           close(s.time,portraitStart+portraitRate*inset,.0001)
-        }else if(!outbound||s.time<approachAt)frames++
+        }else if(lookBack!==undefined)close(lookBack,elapsed/lookBackSeconds)
+        else if(pull>=1-1e-7&&arrive<=1e-7)frames++
         m.advance(1/hz,neutral());n++
         if(!last&&s.leg)crossings++
       }
       assert.equal(s.failure,'')
       assert.equal(crossings,1)
-      assert(Math.abs(frames-Math.ceil(5.85*hz))<=1)
-      assert.equal(n,Math.ceil((outbound?24:11.85)*hz))
+      assert(Math.abs(frames-Math.ceil(transitSeconds*hz))<=1)
+      assert.equal(n,Math.ceil(total*hz-1e-7))
       assert.equal(s.time,end)
       assert.equal(s.phase,outbound?'loi':'service')
       goal??=s
@@ -179,11 +182,11 @@ test('map, Earthset and insertion carry the current clock rate and acceleration 
   assert(s.order)
   m.step(t+14-s.time)
   assert(m.travelling)
-  const chartEnd=departureSeconds+transitSeconds+portraitSeconds
+  const chartEnd=departureSeconds+lookBackSeconds+portraitSeconds+navigationSeconds
   close(transit(s,transitSeconds,true).stop,approachAt)
-  close(transit(s,departureSeconds+firstMapSeconds).stop,portraitStart)
-  close(transit(s,departureSeconds+firstMapSeconds+portraitSeconds/2).stop,earthPhotoAt)
-  close(transit(s,departureSeconds+firstMapSeconds+portraitSeconds).stop,portraitEnd)
+  close(transit(s,departureSeconds+lookBackSeconds).stop,portraitStart)
+  close(transit(s,departureSeconds+lookBackSeconds+portraitSeconds/2).stop,earthPhotoAt)
+  close(transit(s,departureSeconds+lookBackSeconds+portraitSeconds).stop,portraitEnd)
   close(transit(s,chartEnd).stop,approachAt)
   close(transit(s,chartEnd+3.45).stop,earthsetAt)
   close(transit(s,chartEnd+approachSeconds).stop,GET.loi)
@@ -195,7 +198,8 @@ test('map, Earthset and insertion carry the current clock rate and acceleration 
     if(knot===earthsetAt)close(rate(0),39)
     if(knot===GET.loi)close(rate(0),1)
   }
-  for(let i=0;i<1018;i++)m.advance(1/60,neutral())
+  const mid=Math.round(60*chartEnd)+34
+  for(let i=0;i<mid;i++)m.advance(1/60,neutral())
   assert(s.time>approachAt&&s.time<earthsetAt)
   const restore=flight('outward')
   restore.s=structuredClone(s)
@@ -206,7 +210,7 @@ test('map, Earthset and insertion carry the current clock rate and acceleration 
   close(restore.s.time,now+.05)
   restore.rate=0
   restore.s=structuredClone(s)
-  for(let i=1018;i<1440;i++){
+  for(let i=mid;i<Math.ceil((chartEnd+approachSeconds)*60-1e-6);i++){
     m.advance(1/60,neutral())
     restore.advance(1/60,neutral())
     close(restore.s.time,s.time,1e-8)
