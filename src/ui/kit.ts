@@ -83,7 +83,8 @@ export function resumeFlight():Save|null{
 const point=new URLSearchParams(location.search).get('eva')
 export let fieldStart=trainingPoint(point)
 const checkpoint=new URLSearchParams(location.search).get('chapter')
-export let selected:Phase=fieldStart?'eva':checkpoint==='mains'||checkpoint==='drogue'||checkpoint==='splash'?checkpoint:chapters.find(c=>c[0]===checkpoint)?.[0]??'arm'
+const checkpoints:readonly Phase[]=[...chapters.map(c=>c[0]),'outward','inward','mains','drogue','splash']
+export let selected:Phase=fieldStart?'eva':checkpoints.find(p=>p===checkpoint)??'arm'
 export function selectChapter(p:Phase,field:typeof fieldStart=null){selected=p;fieldStart=field}
 export const learnTool=()=>'<button class="tool learn-tool" data-do="learn" title="Learn about this scene (K)" aria-label="Learn about this scene (K)" aria-keyshortcuts="K">'+icon('GraduationCap',21)+'<span>Learn</span></button>'
 export const tools=()=>learnTool()+tool('sound','Sound settings',prefs.audio&&prefs.volume?'Volume2':'VolumeX')+tool('settings','Settings','Settings')+(document.fullscreenEnabled?tool('fullscreen',document.fullscreenElement?'Exit full screen':'Full screen',document.fullscreenElement?'Minimize':'Maximize'):'')

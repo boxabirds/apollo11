@@ -31,6 +31,8 @@ export function chooseChapter(){
   const cards=chapters.map(([p,t,,desc],i)=>{
     const item=(id:string,n:string,title:string,detail:string,active:boolean)=>button(id,'<em>'+n+'</em><div><strong>'+title+'</strong><small>'+detail+'</small></div>'+icon(active?'Check':'ChevronRight',17),'chapter '+(active?'selected':''))
     let row=item('chapter:'+p,two(i+1),t,desc,selected===p&&!fieldStart)
+    if(p==='separate')row+=item('chapter:outward','04a','Leaving Earth','Look back at Earth through Columbia’s window and see the whole globe on the way to the Moon.',selected==='outward')
+    if(p==='tei')row+=item('chapter:inward','10a','Leaving the Moon','Watch the Moon recede through Columbia’s window as the crew heads home.',selected==='inward')
     if(p==='landed'){
       row+=item('field:contingency','08a','Contingency sample','Unfold the sampler, make five sweeps and secure the bag in your thigh pocket.',fieldStart==='contingency')
       row+=item('field:station','08b','Equipment bay','Release the work table, unload the equipment and prepare the flag kit.',fieldStart==='station')
