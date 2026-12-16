@@ -38,7 +38,7 @@ export function drawMarble(f:Frame,aspect:number,id:EarthPhoto,lens?:MarbleLens,
   const q=attitude(lat,lon,photo.roll*DEG)
   if(lens)q.multiply(lens.rotation)
   const sun=id===11?subsolar(time):{lat:-22.6*DEG,lon:18*DEG}
-  const fill=(pass?mix(.452,.302,smoother(-.25,1.14,pass.u)):.362)*(lens?.zoom??1)
+  const fill=(pass?mix(.359,.267,smoother(-.25,1.14,pass.u)):.322)*(lens?.zoom??1)
   f.reset()
   f.mode=9;f.menu=false;f.air=0;f.light=1
   f.earth.set(0,0,-1).applyQuaternion(q)
