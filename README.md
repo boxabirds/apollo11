@@ -39,7 +39,8 @@ A chapter link selects a starting point. Starting a new flight replaces the prev
 | Camera and playback | C changes view, R opens speed, N advances to next event | Use the flight controls at the top right |
 | Inspect a specimen | Drag to turn, + and − zoom, L changes light, 0 resets | Turn, pinch or use the inspection tools |
 | Study a part | K, then click it | Tap the graduation cap, then the object |
-| Instruments, mute, settings and menu | I, M, comma and Esc | Gauge, speaker, gear and menu |
+| Dismiss a prompt and let the crew fly on | Esc | Let the crew carry on |
+| Instruments, mute, settings and menu | I, M, comma and Esc when no prompt is showing | Gauge, speaker, gear and menu |
 | Play or pause | P | Play button in the top bar |
 | Go back or forward 10 seconds | [ or ], add Shift for one minute | Top bar arrows |
 | Move to a particular time | Drag the top slider or select the clock | Drag the slider or tap the clock |

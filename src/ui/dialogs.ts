@@ -90,13 +90,13 @@ export function sound(){
   dialog('Sound settings',mixerRows()+
     '<div class="dialog-actions">'+button('preview',icon('AudioLines',18)+'Test radio')+button('close','Done','primary')+'</div>','preferences sound')
 }
-export function settings(flag=prefs.flag){
+export function settings(flag=prefs.flag,auto=prefs.autoPlay){
   const options=Object.entries(voices).map(([key,label])=>'<option value="'+key+'" '+(prefs.voice===key?'selected':'')+'>'+label+'</option>').join('')
   const dialect=accent(flag,prefs.voice)
   const speaker=dialect==='gb'?'Command and lunar module pilots':'Lunar module pilot'
   const switchRow=(k:'fps'|'shake')=>'<div class="setting"><span>'+(k==='shake'?'Camera vibration':'Frame rate')+'</span>'+button('toggle:'+k,prefs[k]?'On':'Off','toggle '+(prefs[k]?'enabled':''))+'</div>'
   dialog('Settings',
-    '<label class="setting auto-play"><span>Auto play: no interactions</span><input type="checkbox" id="auto-play" '+(prefs.autoPlay?'checked':'')+'></label>'+
+    '<label class="setting auto-play"><span>Auto play: no interactions</span><input type="checkbox" id="auto-play" '+(auto?'checked':'')+'></label>'+
     '<div class="setting-group">'+mixerRows()+
     '<div id="accent-row" '+(prefs.authentic?'hidden':'')+'><label class="setting">Crew accent<select id="voice">'+options+'</select></label><p class="voice-help">'+speaker+' · '+voices[dialect]+' English. Mission Control stays on the US channel.</p></div></div>'+
     '<label class="setting">Graphics<select id="quality">'+['auto','high','balanced','low'].map((k,i)=>'<option value="'+k+'" '+(prefs.quality===k?'selected':'')+'>'+['Adaptive','Native','Balanced','Battery saver'][i]+'</option>').join('')+'</select></label>'+
@@ -171,8 +171,8 @@ export function manual(){
   dialog('Flight manual',`
   <p>You fly as an original commander, not Neil Armstrong. The command module pilot handles Columbia and the lunar module pilot assists with Eagle. The orange control sends your order.</p>
   <h3>Controls</h3>
-  ${data('Confirm action','Enter')}${data('Jump on the Moon','Space')}${data('Next event','N')}${data('Camera','C · drag · scroll')}${data('Cockpit or exterior','V')}${data('Pause','Esc / P')}${data('Systems','I')}${data('Settings','Comma')}${data('Toggle sound','M')}
-  <h3>Hands on</h3><p>Select the Hands on banner or press ? for instructions. At Your turn, press Play or the named action to continue. The top bar lets you pause and move through the mission. Select the time to enter an exact value or return to the saved flight. Use the gear or press the comma key to choose Auto play. The crew then handles flight and surface tasks while you control the camera. Select Take control to resume flying.</p>
+  ${data('Confirm action','Enter')}${data('Jump on the Moon','Space')}${data('Next event','N')}${data('Camera','C · drag · scroll')}${data('Cockpit or exterior','V')}${data('Pause','P')}${data('Let the crew carry on, or menu','Esc')}${data('Systems','I')}${data('Settings','Comma')}${data('Toggle sound','M')}
+  <h3>Hands on</h3><p>Select the Hands on banner or press ? for instructions. At Your turn, press Play or the named action to continue. Press Esc to dismiss a prompt and let the crew carry on. The top bar lets you pause and move through the mission. Select the time to enter an exact value or return to the saved flight. Use the gear or press the comma key to choose Auto play. The crew then handles flight and surface tasks while you control the camera. Select Take control to resume flying.</p>
   <h3>Camera</h3><p>Drag to look around. Hold Shift and drag to slide the camera sideways or up and down. On touchscreens, slide two fingers together to pan. Pinch or scroll to zoom. Double-click to recenter. C cycles the views. Select Cockpit or press V to look through a spacecraft window. Drag to turn your head. Select Exterior or press V again to go back.</p>
   <h3>Field guide</h3><p>Press K or choose the graduation cap to pause and explore. Tap a part of the spacecraft, a cloud, a footprint or a flight reading. Switch between Plain English and Technical for the calculations. Use Library to find a topic or photograph. Press K again to return to your original view.</p>
   <h3>Earth photographs</h3><p>Press B to compare Earth from Apollo 11 with Apollo 17’s Blue Marble. Drag the globe to rotate it. Shift-drag moves the frame. Use the wheel or pinch to zoom. NASA scan shows the whole original photograph. Tap the background to hide the controls. Press B or Escape to return.</p>

@@ -37,7 +37,7 @@ import {Controls} from './controls.ts'
 import {trainingPoint} from './flight/mission.ts'
 import {app,overlay,canvas,prefs,percent,settingsChanged,selected,fieldStart,selectChapter,saveFlight,resumeFlight,type FlightPoint,$,icon,tool,put,esc} from './ui/kit.ts'
 import {home} from './ui/home.ts'
-import {brief} from './ui/task.ts'
+import {brief,dismissible} from './ui/task.ts'
 import {Hud,allowSkip,coastJump,stepAction} from './ui/hud.ts'
 import * as panel from './ui/dialogs.ts'
 import {clamp} from './flight/math.ts'
@@ -394,7 +394,7 @@ function show(name:string,back=''){
   if(name==='systems'&&flight)panel.systems(flight.s)
   if(name==='chapters')panel.chooseChapter()
   if(name==='flags')panel.chooseFlag()
-  if(name==='settings')panel.settings(flight?.s.flag)
+  if(name==='settings')panel.settings(flight?.s.flag,flight?.autoPlay)
   if(name==='manual')panel.manual()
   if(name==='rate'&&flight)panel.flightTime(flight.rate,flight.views,flight.s.phase==='eva')
 }
@@ -466,6 +466,17 @@ async function action(id:string){
       else if(!modal||modal==='pause')show('learn',modal)
       break
     case 'close':close();break
+    case 'escape':
+      // With a prompt on screen, dismiss it and let the flight run on.
+      // Otherwise this is the menu key.
+      return action(m&&!modal&&!playback.seeking&&dismissible(brief(m,stepAction(m)))?'hand-over':'pause')
+    case 'hand-over':
+      if(m&&!modal&&!m.autoPlay){
+        // For this flight only. A new one starts as Settings says.
+        controls.clear();m.setAutoPlay(true)
+        if(frozen)pausePlayback(false)
+      }
+      break
     case 'pause':
       if(modal)close()
       else if(m)show('pause')
@@ -547,7 +558,11 @@ async function action(id:string){
       }
       break
     case 'fullscreen':
-      try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}
+      try{if(document.fullscreenElement)await document.exitFullscreen();else{
+        await document.documentElement.requestFullscreen()
+        // Chrome can pass a tap of Escape to the game. Holding it still leaves.
+        await (navigator as Navigator&{keyboard?:{lock?(keys:string[]):Promise<void>}}).keyboard?.lock?.(['Escape'])
+      }}
       catch{message('Use your browser’s full screen control.')}
       break
     case 'prev':case 'next':

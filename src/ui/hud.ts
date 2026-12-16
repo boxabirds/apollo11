@@ -1,4 +1,4 @@
-import {brief} from './task.ts'
+import {brief,dismissible} from './task.ts'
 import {lunarHeight} from '../flight/lunar.ts'
 import {aimError,tolerance,seismicDeployment} from '../flight/science.ts'
 import {job,route as fieldRoute,fieldGuide,inspecting,isCore,aligning} from '../flight/fieldwork.ts'
@@ -430,6 +430,7 @@ export class Hud{
         </button>
         <div id="objective" aria-live="polite"></div>
         <button class="primary" id="act" data-do="act"></button>
+        <button id="hand-over" data-do="hand-over" hidden><kbd>Esc</kbd>Let the crew carry on</button>
         <button id="take-control" data-do="take-control" hidden>${icon('Play',15)}Auto play <b>Take control</b></button>
       </div>
       <div class="inputs"></div>
@@ -589,6 +590,7 @@ export class Hud{
     app.classList.toggle('autoplay',m.autoPlay)
     app.classList.toggle('awaiting',!!task?.held)
     $('#take-control').hidden=!m.autoPlay
+    $('#hand-over').hidden=!dismissible(task)
     if(task){
       if(invite.dataset.mode!==task.kind)invite.dataset.mode=task.kind
       put(invite.querySelector('strong'),task.pressure)

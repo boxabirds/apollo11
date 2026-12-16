@@ -25,7 +25,7 @@ export class Controls{
     }
     window.addEventListener('keydown',e=>{
       if(e.metaKey||e.ctrlKey||e.altKey)return
-      if(e.key==='Escape'){e.preventDefault();if(!e.repeat)act('pause');return}
+      if(e.key==='Escape'){e.preventDefault();if(!e.repeat)act('escape');return}
       if(e.target instanceof HTMLInputElement||e.target instanceof HTMLSelectElement)return
       const k=key(e)
       if(!e.repeat&&(k==='p'||e.code==='BracketLeft'||e.code==='BracketRight')){

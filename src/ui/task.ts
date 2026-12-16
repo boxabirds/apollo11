@@ -38,6 +38,10 @@ const explanation:Partial<Record<Phase,string>>={
   drogue:'Arm the three main parachutes. The pressure switch triggers pilot chutes that pull out the mains.'
 }
 
+/** A prompt the player can wave away. The crew then flies on by itself.
+ * An optional one is only an offer, so there is nothing to dismiss. */
+export const dismissible=(task?:Brief)=>!!task&&task.kind!=='optional'
+
 // The short wording stays next to the actual control. The expanded
 // explanation is available without losing mission time or moving the camera.
 export function brief(m:Mission,[button,hint,off]:[string,string,boolean?]):Brief|undefined{
