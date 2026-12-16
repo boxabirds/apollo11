@@ -238,7 +238,7 @@ The PSIG dials beside the hatch in the White Room depict pressure relative to th
 
 | Folder | When it plays | First composition |
 | --- | --- | --- |
-| `music/launch/` | Countdown through powered ascent | tardigraves, revised 48.3 s edit |
+| `music/launch/` | Countdown to the end of the first stage, then silence until orbit | tardigraves, revised 48.3 s edit |
 | `music/orbit/` | Earth parking orbit through final descent, including both lunar orbit burns | lapping in the fog |
 | `music/landing/` | Once when Eagle lands at Tranquility Base and once when Columbia hits the Pacific | amen |
 | `music/moon-walk/` | Once during the lunar excursion | ebb-and-flow |

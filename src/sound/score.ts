@@ -5,7 +5,8 @@ export type Cue='launch'|'orbit'|'moon-walk'|'landing'|'splashdown'
 export const scoreFlag=(cue?:Cue)=>cue==='splashdown'?'splashdown-score':cue==='landing'?'touchdown-score':cue==='moon-walk'?'moonwalk-score':undefined
 export function musicCue(p:Phase):Cue|undefined{
   switch(p){
-    case 'count':case 'sic':case 'sii':case 'sivb':return 'launch'
+    // Through first-stage separation. The rest of the climb has no music.
+    case 'count':case 'sic':return 'launch'
     case 'park':case 'tli':case 'separate':case 'transpose':case 'extract':
     case 'outward':case 'loi':case 'capture':case 'orbit':case 'undock':
     case 'doi':case 'low':case 'pdi':case 'brake':case 'approach':case 'final':return 'orbit'

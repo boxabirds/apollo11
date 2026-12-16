@@ -9,6 +9,8 @@ for(const [path,url] of Object.entries(files)){
   library.set(cue,tracks)
 }
 
+// Let the launch piece ebb away over staging.
+const launchFade=2.5
 type Playing={path:string,source:AudioBufferSourceNode,fade:GainNode,end:number}
 /** Music runs on the audio clock. Flight time warp never changes pitch or
  * tempo. A suspended AudioContext freezes the playhead as well as the fades. */
@@ -68,7 +70,7 @@ export class Music{
     // Let the short piece finish if the hatch opens straight away.
     if(cue==='moon-walk'&&this.cue==='landing'&&(this.loading||this.current))return
     if(cue!==this.cue){
-      this.stop(1.12)
+      this.stop(this.cue==='launch'?launchFade:1.12)
       this.cue=cue
     }
     const flag=scoreFlag(cue)

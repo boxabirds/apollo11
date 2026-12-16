@@ -32,7 +32,9 @@ test('each regional voice has offline audio, with a fallback for other flags',()
 test('score transitions and random choice do not immediately repeat in a multi-track folder',()=>{
   assert.equal(musicCue('arm'),undefined)
   assert.equal(musicCue('count'),'launch')
-  assert.equal(musicCue('sic'),musicCue('sivb'))
+  // The launch piece ends with the first stage. The orbit piece waits for orbit.
+  assert.equal(musicCue('sic'),'launch')
+  for(const p of ['sii','sivb'] as const)assert.equal(musicCue(p),undefined)
   assert.equal(musicCue('park'),'orbit')
   assert.equal(musicCue('tli'),musicCue('park'))
   for(const p of ['separate','transpose','extract','outward','loi','capture','orbit','undock','doi','low','pdi','brake','approach','final'] as const)
