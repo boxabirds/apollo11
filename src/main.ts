@@ -1,3 +1,4 @@
+import {AdaptiveScale} from './gpu/adaptive.ts'
 import {upgradeFlag} from './flight/flagProgram.ts'
 import {contact,recoveryState} from './flight/flotation.ts'
 import {migrateLaunch} from './flight/launchSave.ts'
@@ -61,7 +62,8 @@ let initialSubject=''
 let guide:import('./learn/guide.ts').Guide|undefined
 let prior=''
 let clock=0,visual=0,saved=0,lastTick=0,lastHud=0
-let lastStat=0,frames=0,scale=1
+let lastStat=0,frames=0
+const sharpness=new AdaptiveScale()
 const fps=document.createElement('div')
 fps.id='fps';fps.hidden=true;document.body.append(fps)
 const playing=()=>!!flight&&!modal&&!starting&&!frozen&&!playback.seeking
@@ -760,7 +762,7 @@ document.addEventListener('input',e=>{
     prefs.voice=t.value;settingsChanged();panel.settings(flight?.s.flag)
     $('#voice')?.focus()
   }
-  if(t.id==='quality'){prefs.quality=t.value;scale=1;settingsChanged()}
+  if(t.id==='quality'){prefs.quality=t.value;sharpness.reset();settingsChanged()}
   if(t.id==='search')return
 })
 document.addEventListener('fullscreenchange',syncIcons)
@@ -781,8 +783,7 @@ function draw(now:number){
   if(now-lastStat>=1000){
     const rate=frames*1000/(now-lastStat)
     if(lastStat&&prefs.quality==='auto'&&!document.hidden){
-      if(rate<50)scale=clamp(scale-.08,.58,1)
-      else if(rate>58&&scale<1)scale=clamp(scale+.02,.58,1)
+      sharpness.update(rate,(now-lastStat)*.001)
     }
     lastStat=now;frames=0
     fps.hidden=!prefs.fps
@@ -791,7 +792,7 @@ function draw(now:number){
   if(!modal&&!frozen){clock+=dt;visual+=dt}
   const width=(timeline.preview||guide?canvas.clientWidth:innerWidth)*devicePixelRatio
   const height=(timeline.preview||guide?canvas.clientHeight:innerHeight)*devicePixelRatio
-  const quality=prefs.quality==='auto'?scale:prefs.quality==='low'?.54:prefs.quality==='balanced'?.76:1
+  const quality=prefs.quality==='auto'?sharpness.scale:prefs.quality==='low'?.54:prefs.quality==='balanced'?.76:1
   r.quality=quality
   f.reset();f.clock=clock
   const aspect=width/height

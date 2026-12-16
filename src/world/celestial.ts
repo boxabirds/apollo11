@@ -107,15 +107,18 @@ function lunarSky(f:Frame,s?:State,siteMix=1){
   f.shadowAt.set(0,2,0);f.shadowWidth=42;f.shadowDepth=110
   return {h,track}
 }
+const reliefDetail=.5 // half width of the finest grid at least, in heights above the ground
 export function lunarView(f:Frame,s?:State,local=true,siteMix=Number(local)){
   const {h}=lunarSky(f,s,siteMix)
   if(local)f.mode=3
   // Local relief is measured from the modern mapped site elevation.
   // The descent altimeter uses its own historical origin in lunarHeight.
   const zero=-1927.5*(1-smooth(20e3,85e3,h))
-  const scale=Math.max(5200,h*.36)
+  // The grid spacing follows the height, and the grids reach past the
+  // highest peaks beyond the horizon. Both are in degrees on the surface.
   const reach=Math.min(1500000,Math.sqrt(2*MOON.radius*h)+196000)
-  f.params.set([zero+h*(1-siteMix),scale,Math.log1p(reach/scale),0],120)
+  const span=Math.asin(Math.min(1,reach/MOON.radius/Math.cos(f.latitude*DEG)))
+  f.params.set([zero+h*(1-siteMix),reliefDetail*h/MOON.radius/DEG,span/DEG,0],120)
   if(!local)f.draw('lunarRelief',M(),1,0,false)
 }
 function axes(b:number[]){

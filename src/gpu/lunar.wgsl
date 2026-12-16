@@ -40,26 +40,83 @@ fn relief(tile:Coverage,offset:vec2f,lod:f32)->f32{
   }
   return h;
 }
-fn lunarVertex(q:vec3f,local:bool)->vec3f{
-  var xz=q.xz;
-  var blend=1.;
-  if(local){
-    let r=length(xz);
-    if(r<701.){return q;}
-    blend=smoothstep(701.,965.,r);
-  }else{
-    let r=g.flight.y*(exp(q.y*g.flight.z)-1.);
-    xz*=r;
+// The drawn relief is a stack of square grids in longitude and latitude,
+// each twice as coarse as the one inside it. Every vertex stands on a fixed
+// point of the Moon, so hills keep still while the spacecraft flies over.
+const latticePerDegree=512.;
+const latticeAngle=PI/(180.*latticePerDegree);
+// A grid turns into the next coarser one between these parts of its width.
+// It has to finish inside its own edge, wherever the snapped centre lies.
+const morphStart=.55;
+const morphEnd=.97;
+const latticeGuard=12000.; // metres, above the highest relief
+fn latticeHeight(v:vec2f)->f32{
+  let uv=vec2f(fract(v.x/(360.*latticePerDegree)+.5),.5-v.y/(180.*latticePerDegree));
+  return relief(locate(uv),vec2f(0.),-2.);
+}
+// Grid coordinate of one column or row. The hole follows the finer grid,
+// which moves in steps half as large. The spare column closes up.
+fn ringStep(a:f32,n:f32,shift:f32)->f32{
+  if(a<=n*.5+1.){return min(a-n,shift-n*.5);}
+  if(a>n*1.5){return max(a-n-2.,shift+n*.5);}
+  return a-n-1.+shift;
+}
+fn lunarLattice(q:vec3f)->vec3f{
+  let here=vec2f(g.geo.z,g.geo.w)/latticeAngle;
+  let n=floor(q.y/16.);
+  let order=q.y-16.*n;
+  let close=g.flight.y*latticePerDegree;
+  // Leave out the grids that would be wholly turned into the next one.
+  let finest=max(0.,floor(log2(close/(morphEnd*n)))+1.);
+  let size=exp2(finest+order);
+  if(order>0.&&(n*.5-1.)*size>g.flight.z*latticePerDegree){return vec3f(0.,-lunarR,0.);}
+  let centre=2.*round(here/(2.*size));
+  var cell=q.xz;
+  if(order>0.){
+    let shift=round(here/size)-centre;
+    cell=vec2f(ringStep(q.x,n,shift.x),ringStep(q.z,n,shift.y));
   }
+  // Only the points shared with the coarser grid stay on the outer edge.
+  if(abs(cell.x)==n){cell.y=2.*trunc(cell.y*.5);}
+  if(abs(cell.y)==n){cell.x=2.*trunc(cell.x*.5);}
+  let quarter=90.*latticePerDegree;
+  var v=(centre+cell)*size;
+  v=vec2f(v.x,clamp(v.y,-quarter,quarter));
+  // Small angles first, so that no planetary radii are subtracted.
+  let d=(v-here)*latticeAngle;
+  let lat=v.y*latticeAngle;
+  let half=sin(d*.5);
+  let turned=2.*half.x*half.x*cos(lat);
+  let p=rotate(vec2f(-sin(d.x)*cos(lat),sin(d.y)+sin(g.geo.w)*turned),siteTurn());
+  let drop=2.*half.y*half.y+cos(g.geo.w)*turned;
+  let datum=vec3f(p.x*lunarR,-g.flight.x-lunarR*drop,p.y*lunarR);
+  // Skip the survey for points far enough outside the picture that no
+  // triangle of theirs can reach into it.
+  let clip=g.vp*vec4f(datum,1.);
+  let margin=latticeGuard+3.*size*latticeAngle*lunarR;
+  if(abs(clip.x)-clip.w>margin*(1.+length(vec3f(g.vp[0].x,g.vp[1].x,g.vp[2].x)))){return datum;}
+  var h=latticeHeight(v);
+  let odd=abs(cell)-2.*floor(abs(cell)*.5);
+  if(any(odd>vec2f(0.))){
+    let far=max(close,max(abs(v.x-here.x),abs(v.y-here.y)));
+    let k=sat((far/(n*size)-morphStart)/(morphEnd-morphStart));
+    if(k>0.){h=mix(h,.5*(latticeHeight(v-odd*size)+latticeHeight(v+odd*size)),k);}
+  }
+  return datum+h*vec3f(p.x,1.-drop,p.y);
+}
+fn lunarVertex(q:vec3f,local:bool)->vec3f{
+  if(!local){return lunarLattice(q);}
+  let r=length(q.xz);
+  if(r<701.){return q;}
+  let blend=smoothstep(701.,965.,r);
   // Compute sag from tangent distance rather than subtracting two
   // planetary radii. This retains small ridges in the landing area.
-  let u=xz/lunarR;
+  let u=q.xz/lunarR;
   let c=sqrt(max(0.,1.-dot(u,u)));
   let n=vec3f(u.x,c,u.y);
-  let survey=locate(lunarUV(n));
-  let h=relief(survey,vec2f(0.),-2.);
-  let y=h*c-g.flight.x-dot(xz,u)/(1.+c);
-  return mix(q,vec3f(xz.x*(1.+h/lunarR),y,xz.y*(1.+h/lunarR)),blend);
+  let h=relief(locate(lunarUV(n)),vec2f(0.),-2.);
+  let y=h*c-g.flight.x-dot(q.xz,u)/(1.+c);
+  return mix(q,vec3f(q.x*(1.+h/lunarR),y,q.z*(1.+h/lunarR)),blend);
 }
 // A population of small simple impacts below DEM resolution. Use the
 // analytic profile gradient for shadows around the rim. Keep the samples

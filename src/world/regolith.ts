@@ -121,29 +121,37 @@ export function regolith(size:number){
   return result
 }
 
-// Unit annuli for the moving, displaced globe. The shader scales the annuli
-// with distance and altitude. Stagger them by half a segment to avoid spokes.
-// Actual height is fetched in the vertex stage from the survey textures.
+// Nested square grids for the globe seen from orbit. Each vertex carries its
+// column and row, and the half width and order of its grid. The shader puts
+// it on a fixed longitude and latitude (lunarLattice in lunar.wgsl), and
+// fetches the height there from the survey textures.
+export const capGrids=8
+const strip=12
+export const capHalf=(small:boolean)=>small?64:84
 export function lunarCap(small:boolean):Landscape{
-  const n=small?392:720,m=small?128:232
-  const v=new Vertices(n*m+1)
-  v.position(0,0,0,0);v.paint(0,0xffffff,43);v.normal(0,0,1,0)
-  const idx=new Uint32Array((2*m-1)*n*3)
-  let k=0
-  for(let j=0;j<m;j++){
-    const a=j*n+1
-    for(let i=0;i<n;i++){
-      const u=TAU*(i+(j%2)*.5)/n
-      v.position(i+a,Math.sin(u),(j+1)/m,Math.cos(u))
-      v.normal(i+a,0,1,0)
-      v.paint(i+a,0xffffff,43)
-      const left=a+i,right=a+(i+1)%n
-      const inner=j?a-n+(i+j%2)%n:0
-      idx[k++]=left;idx[k++]=right;idx[k++]=inner
-      if(j){
-        idx[k++]=inner;idx[k++]=a-n+(i+1+j%2)%n;idx[k++]=right
-      }
+  const n=capHalf(small),inner=2*n+1,outer=2*n+3
+  const v=new Vertices(inner**2+(capGrids-1)*outer**2)
+  // Both kinds of cell are cut along the same diagonal. The shader halves
+  // a grid along it when one turns into the next.
+  const idx=new Uint32Array(6*((2*n)**2+(capGrids-1)*((2*n+2)**2-n*n)))
+  let k=0,first=0
+  for(let order=0;order<capGrids;order++){
+    const w=order?outer:inner,origin=order?0:-n
+    const hole=(i:number)=>order>0&&i>n/2&&i<=n*1.5
+    for(let j=0;j<w;j++)for(let i=0;i<w;i++){
+      const a=first+j*w+i
+      v.position(a,i+origin,16*n+order,j+origin)
+      v.normal(a,0,1,0);v.paint(a,0xffffff,43)
     }
+    // Narrow strips let the graphics processor reuse the row before.
+    for(let edge=0;edge<w-1;edge+=strip)for(let j=0;j<w-1;j++)
+      for(let i=edge;i<Math.min(w-1,edge+strip);i++){
+        if(hole(i)&&hole(j))continue
+        const a=first+j*w+i
+        idx[k++]=a;idx[k++]=a+1;idx[k++]=a+w+1
+        idx[k++]=a;idx[k++]=a+w+1;idx[k++]=a+w
+      }
+    first+=w*w
   }
   return {vertices:v.bytes,indices:idx}
 }

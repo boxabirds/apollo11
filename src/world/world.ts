@@ -223,7 +223,8 @@ export class World{
   // The exposure for sunlit hardware, Earth or Moon is too short to record stars. Armstrong first
   // recognised constellations on the trip at 071:59:20, with the craft clear of the glare (Flight Journal).
   private sunlitSky(f:Frame,s:State){
-    if(between(s.phase,'pdi','rise'))return
+    // The descent and the climb are over ground in full sunlight.
+    if(between(s.phase,'pdi','rise')){if(f.mode===2&&f.sun.y>0)f.params[138]=1;return}
     if((f.mode===1||f.mode===2)&&f.light>sunlitStarLimit)f.params[138]=1
   }
   // Both scenes are lit for their own camera. Change over while the
