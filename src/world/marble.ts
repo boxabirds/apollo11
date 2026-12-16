@@ -36,7 +36,7 @@ export const transferTag=-5337
 const plate=(id:11|37,time:number)=>{
   const p=id===11?earthPhotos[11]:departurePhoto
   const sun=subsolar(time)
-  return {id,axis:radial(p.lat*DEG,p.lon*DEG),sun:radial(sun.lat,sun.lon)}
+  return {id,time,axis:radial(p.lat*DEG,p.lon*DEG),sun:radial(sun.lat,sun.lon)}
 }
 const plates=[plate(37,departureGeometry.get),plate(11,earthPhotoAt)]
 
@@ -60,7 +60,9 @@ export function lightDeparture(f:Frame,s:State){
   for(const p of plates){
     // Sun and sightline must both match. The support cones of the two
     // plates are disjoint, so a point is never projected from both films.
-    const weight=smoother(.57,.986,observer.dot(p.axis))*smoother(.72,.987,sun.dot(p.sun))
+    // Do not let the same cloud system return on the next rotation.
+    const exposure=1-smoother(3*3600,5*3600,Math.abs(s.time-p.time))
+    const weight=exposure*smoother(.57,.986,observer.dot(p.axis))*smoother(.72,.987,sun.dot(p.sun))
     if(weight<=0)continue
     u[201]=p.id;u[203]=weight
     u.set(reference[p.id],204)
