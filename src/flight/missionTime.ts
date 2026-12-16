@@ -62,11 +62,11 @@ export const landmarks:Landmark[]=[
   at('005:03:07.6','S-IVB oxygen dump'),
   at('005:37:47.6','S-IVB slingshot burn'),
   // SP-4029 lists the transmissions to the minute. Flight Journal 010:32:24 shows Earth.
-  at('010:32:00','Television broadcast'),
+  at('010:32:00','Live TV of the Earth'),
   at('026:44:58.64','Outbound correction'),
-  at('033:59:00','Television broadcast'),
+  at('033:59:00','Live TV on the way to the Moon'),
   // Flight Journal 055:09:00 to 056:44:10 (SP-4029 ends it at 055:30), and 055:36:20 to 055:38:42 for the hatch.
-  at('055:09:00','Television from inside the cabins'),
+  at('055:09:00','Live TV from inside both ships'),
   at('055:38:42','Entering Eagle'),
   // Flight Journal 071:34:00. The Sun is at the Moon's edge and the crew try for the corona.
   at('071:34:00','Corona photographs'),
@@ -108,7 +108,7 @@ export const landmarks:Landmark[]=[
   at('135:23:42.28','Transearth injection'),
   at('150:29:57.4','Return correction'),
   // Flight Journal 155:36:16 to 155:53:55, with food and the water gun shown.
-  at('155:36:16','Television: food and water'),
+  at('155:36:16','Live TV: how to eat and drink in space'),
   at('194:49:12.7','Service module separation'),
   at('195:03:05.7','Entry interface'),
   at('195:12:06.9','Drogue deployment'),
@@ -117,3 +117,21 @@ export const landmarks:Landmark[]=[
   at('195:26:15','Columbia upright'),
 ]
 
+// The progress bar gives each stretch between two events a width by the
+// logarithm of its length. On a scale of hours the return to Earth would
+// fill the last 0.2 % of the bar, and the launch and the landing nothing.
+const shortest=30 // seconds, below which a stretch takes hardly any width
+const widest=6 // so that a coast of three days is no wider than half an hour
+const stops=[firstTime,...landmarks.map(e=>e.time).filter(t=>t>firstTime&&t<lastTime),lastTime]
+const marks=[0]
+for(let i=1;i<stops.length;i++)marks.push(marks[i-1]+Math.min(widest,Math.log2(1+(stops[i]-stops[i-1])/shortest)))
+const whole=marks[marks.length-1]
+const between=(x:number,from:number[],to:number[])=>{
+  if(x<=from[0])return to[0]
+  const i=from.findIndex(v=>v>=x)
+  if(i<0)return to[to.length-1]
+  return to[i-1]+(to[i]-to[i-1])*(x-from[i-1])/(from[i]-from[i-1])
+}
+/** Share of the progress bar at a mission time, from 0 to 1. */
+export const progressAt=(t:number)=>between(t,stops,marks)/whole
+export const timeAtProgress=(u:number)=>between(u*whole,marks,stops)

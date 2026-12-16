@@ -35,12 +35,13 @@ import {surfaceCrew,sequence,type Difficulty,type Phase,type Line,type State,typ
 import {GET} from './flight/transfer.ts'
 import {AudioSystem} from './audio.ts'
 import {Controls} from './controls.ts'
+import {HandBack} from './world/handBack.ts'
 import {trainingPoint} from './flight/mission.ts'
 import {app,overlay,canvas,prefs,percent,settingsChanged,selected,fieldStart,selectChapter,saveFlight,resumeFlight,type FlightPoint,$,icon,tool,put,esc} from './ui/kit.ts'
 import {home} from './ui/home.ts'
 import {brief,dismissible,patience} from './ui/task.ts'
 import {StandIn} from './ui/standIn.ts'
-import {crewCommand} from './flight/checklist.ts'
+import {crewCommand,routine} from './flight/checklist.ts'
 import {nearest,farthest} from './world/lensLimits.ts'
 import {Hud,allowSkip,coastJump,stepAction} from './ui/hud.ts'
 import * as panel from './ui/dialogs.ts'
@@ -48,6 +49,7 @@ import {clamp} from './flight/math.ts'
 
 const localReady=offline()
 const cockpitDirector=new CockpitDirector()
+const handBack=new HandBack()
 const exteriorMove=new ExteriorMove()
 const initialView=new URLSearchParams(location.search).get('view')
 const startInside=initialView==='cockpit'
@@ -113,7 +115,7 @@ function command(m:Mission,run:()=>void){
 function syncHud(dt:number,force=false){
   if(!flight||!world)return
   hud.refresh(flight,world.mode,dt,force,frozen)
-  playback.update(flight.s,frozen,flight.autoPlay)
+  playback.update(flight.s,frozen,!flight.autoPlay&&(!flight.s.running||flight.s.hold)&&!flight.boarding&&!routine(flight))
 }
 function refresh(){syncHud(0,true)}
 function pausePlayback(value:boolean){
@@ -820,6 +822,7 @@ function draw(now:number){
         exteriorMove.reset()
         refresh()
       }
+      if(w&&!cockpitDirector.active)handBack.update(w,m.s,dt)
       if(before!==m.s.age)controls.consume()
       if(now-lastHud>60){
         syncHud(Math.min(.15,(now-lastHud)*.001))

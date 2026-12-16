@@ -6,7 +6,7 @@ import type {State} from '../flight/state.ts'
 // a low resonance the water load, and a tonal pair the compressor drive.
 export function seaMix(s:State){
   const b=s.sea,sea=s.phase==='splash'||s.phase==='complete',canopy=s.phase==='mains'||s.phase==='drogue'
-  const water=sea?1:canopy?1-smooth(0,56,s.heat.nav.h):0
+  const water=sea?1:0
   const sub=sea?1-smooth(-.9,.14,1.67*Math.cos(b.pitch)+b.y-b.wave):0
   const surge=sea?clamp(Math.hypot(b.sink,b.surge-1)/6):0
   const opening=canopy?clamp(s.heat.canopyArea*s.heat.q/94000):0
@@ -21,7 +21,7 @@ export function seaMix(s:State){
   return {
     thump:.571*slam+.111*heel+.18*surge+.044*opening,
     wash:water*(.043+.081*surge+.187*spray+.071*heel)*(1-.83*sub),
-    air:canopy?.013+.034*opening:0,sub,pump,volts:s.power.main
+    air:canopy?.007+.02*opening:0,sub,pump,volts:s.power.main
   }
 }
 export class RecoverySound{
@@ -41,7 +41,7 @@ export class RecoverySound{
     this.thump=band(68,.781).gain
     const ocean=band(618,.74)
     this.wash=ocean.gain;this.surface=ocean.tone
-    this.air=band(1360,.68).gain
+    this.air=band(390,.5).gain // wind in the lines, below the range that sounds like a leak
     for(const rpm of [3629,3498]){
       const osc=c.createOscillator(),gain=c.createGain()
       gain.gain.value=0

@@ -1,19 +1,19 @@
 import { drogueAlt, mainSwitch, pressureAltitude } from './entry.ts'
+import { gentleness } from './pace.ts'
 import type { State } from './state.ts'
 
-// For a constant acceleration of the display clock, v² = v₀² + 2as
-// with s in flight seconds. The final bound keeps a low-frame-rate
-// display from stepping straight over the small deployment intervals.
-function ramp(top:number,seconds:number,wall:number,base=1){
-  const d=Math.max(0,seconds)
-  return Math.min(top,base+6*d,Math.sqrt(base*base+2*(top-base)*d/wall))
-}
+// Flight seconds to rate, as in pace.ts. The fixed bound keeps a low-frame-
+// rate display from stepping straight over the small deployment intervals.
+const steepest=6
+const hurry=2.4 // a player who skips ahead wants it over with
+const eased=(fast:boolean)=>(top:number,seconds:number,wall:number,base=1)=>
+  Math.min(top,base+Math.min(steepest,gentleness*(fast?hurry:1)/wall)*Math.max(0,seconds))
 
 // Distance outside an event that should be shown at the given speed.
 const around=(t:number,a:number,b:number)=>Math.max(a-t,t-b,0)
 
 export function entryPace(s:State,fast=false){
-  const phase=s.phase,t=s.age,remaining=s.target-s.time
+  const ramp=eased(fast),phase=s.phase,t=s.age,remaining=s.target-s.time
   const medium=s.level==='medium', scale=fast?2.25:medium?.78:1
   if(phase==='orient'){
     if(!s.shield)return 1

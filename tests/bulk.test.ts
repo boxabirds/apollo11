@@ -30,7 +30,7 @@ test('22 separate bulk loads, exact action gates and mission times under manual 
   assert.equal(bulkMass.toFixed(1),'14.6')
   near(weighed(bulkSeconds),bulkMass)
   for(const [level,hz,rate,lo,hi] of [
-    ['easy',60,0,75,82],['medium',24,0,95,106],['hard',30,0,448,453],
+    ['easy',60,0,75,90],['medium',24,0,95,115],['hard',30,0,448,453],
     ['easy',15,50,9,10],['easy',30,1,448,452]
   ] as const){
     m.retry()

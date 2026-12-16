@@ -35,15 +35,13 @@ test('the next job gets its own wait',()=>{
   const r=leave(m,helper,()=>a.done>=job.station)
   assert(Math.abs(r.shown-patience)<.3,r.shown.toFixed(1))
 })
-test('a player who touches the controls has the job back',()=>{
+test('a player who touches the controls has the job back, for good',()=>{
   const m=Mission.field('cores','easy'),a=m.s.astronaut,helper=new StandIn()
   leave(m,helper,()=>m.s.hold&&request(m)==='confirm'&&a.work===job.coreA)
   helper.update(m,brief(m,['Step','']),dt,true,false)
-  let shown=0
-  for(let t=0;t<patience-.5;t+=dt){
+  for(let t=0;t<patience*2;t+=dt){
     const r=helper.update(m,brief(m,['Step','']),dt,false,false)
     assert(!r.act)
-    if(r.left!==undefined)shown+=dt
+    assert.equal(r.left,undefined)
   }
-  assert(shown>patience-1)
 })

@@ -24,12 +24,12 @@ test('an untouched approach goes to the crew, and one being flown is left alone'
   const m=Mission.start('dock','easy');m.s.docking.auto=false
   const task=brief(m,['Dock','Close in.'])
   assert.equal(task?.kind,'pilot')
-  assert.equal(timeLeft(task,true,9),0)
-  assert.equal(timeLeft(task,true,9,true),undefined)
+  assert.equal(timeLeft(task,true,patience+1),0)
+  assert.equal(timeLeft(task,true,patience+1,true),undefined)
   crewCommand(m)
   assert(m.s.docking.auto&&!m.autoPlay)
   // Walking has no such coast. Standing still always hands over in the end.
-  assert.equal(timeLeft({...task!,kind:'walk'},true,9,true),0)
+  assert.equal(timeLeft({...task!,kind:'walk'},true,patience+1,true),0)
 })
 test('the cabin check waits until all three men are in their couches, then for their report, and is said once',()=>{
   const m=Mission.start('hatch','easy'),said=()=>m.s.log.filter(v=>v.line==='boarded').length

@@ -109,10 +109,11 @@ kbd{font:500 11px var(--mono);text-transform:uppercase;background:#0815241a;bord
 .route .current{border-color:#ff984b;color:#ffb881;background:#321604eb}
 .route .done{color:#91ebc8}
 .route progress{width:100%;height:4px;accent-color:var(--warm)}
-#pin{position:absolute;top:0;left:0;display:flex;align-items:center;gap:7px;color:#ffe7d5;background:#20140dd9;border:1px solid #ffa960b0;white-space:nowrap;padding:5px 9px;border-radius:6px;will-change:transform;font-size:12px;pointer-events:none}
+#pin{position:absolute;top:0;left:0;display:flex;align-items:center;gap:.3em;color:#ffe7d5;background:#20140db8;border:2px solid #ffa960c0;white-space:nowrap;padding:.12em .34em;border-radius:12px;will-change:transform;font-size:clamp(28px,3.4vw,48px);line-height:1.1;pointer-events:none}
+#pin svg{width:.85em;height:.85em}
 #pin em{display:flex;color:#ffa15c}
-#pin i{position:absolute;left:calc(50% - 3.5px);bottom:-9px;height:7px;width:7px;background:#ff9648;transform:rotate(45deg);box-shadow:0 0 7px 2px #1a050688}
-#pin.edge i{transform:rotate(var(--heading)) translateY(-9px);width:12px;height:12px;left:calc(50% - 6px);bottom: -14px;clip-path:polygon(50% 0,100% 90%,50% 70%,0 90%)}
+#pin i{position:absolute;left:calc(50% - 9px);bottom:-24px;height:18px;width:18px;background:#ff9648;transform:rotate(45deg);box-shadow:0 0 7px 2px #1a050688}
+#pin.edge i{transform:rotate(var(--heading)) translateY(-18px);width:30px;height:30px;left:calc(50% - 15px);bottom:-38px;clip-path:polygon(50% 0,100% 90%,50% 70%,0 90%)}
 @media(pointer:coarse){
   .on-moon .inputs{position:absolute;left:0;right:0;bottom:64px;justify-content:space-between;transform:none;pointer-events:none}
   .on-moon #steer,.on-moon .jump{pointer-events:auto;display:flex}
@@ -128,7 +129,6 @@ kbd{font:500 11px var(--mono);text-transform:uppercase;background:#0815241a;bord
   .on-moon .inputs{bottom:calc(100% + 12px)}
   .on-moon .order{width:100%;text-align:left;justify-items:start}
   .hud.on-moon .radio{flex-direction:row}
-  #pin{font-size:11px}
 }
 @media (orientation:landscape) and (max-height:580px){
   .route{bottom:calc(var(--safeB) + 12px);font-size:11px}
@@ -465,11 +465,11 @@ kbd{font:500 11px var(--mono);text-transform:uppercase;background:#0815241a;bord
   #hand-over{min-height:44px}
 }
 @media(pointer:coarse){#hand-over{min-height:44px}}
-#patience{position:relative;overflow:hidden;border-radius:6px;background:#0a1523d9;font:500 13px var(--mono);color:#ffd3b4;text-align:center;padding:6px 10px}
+#patience{position:relative;overflow:hidden;border-radius:6px;background:#0a1523b8;font:500 13px var(--mono);color:#c3d2e2;text-align:center;padding:6px 10px}
 #patience[hidden]{display:none}
 .hud:not(.awaiting) :is(#patience,#hand-over){width:100%;max-width:350px}
 @media(max-width:600px){.hud:not(.awaiting) :is(#patience,#hand-over){max-width:none}}
-#patience i{position:absolute;inset:0;background:#ff7b3a59;transform-origin:left}
+#patience i{position:absolute;inset:0;background:#8fb4d52e;transform-origin:left}
 #patience span{position:relative}
 /* Reminders of the keys. One quiet row along the bottom. On a touchscreen
    the same buttons are the controls, so they keep their size there. */

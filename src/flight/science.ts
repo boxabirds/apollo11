@@ -63,6 +63,13 @@ export function trimLaser(s:State,wall:number,i:Input){
   a.laserSlope=trim(a.laserSlope,i.z)
   if(leveled(a))s.notice=''
 }
+// Let the player see the shadow and the bubble come to rest before anything
+// else happens. Seconds of play for the first 1.3 s after the confirmation.
+const settleWork=1.3,settlePlay=4.2
+export function alignTimeStep(t:number,dt:number){
+  const end=levelAt+settleWork
+  return t>=levelAt&&t<end?Math.min(end,t+dt*settleWork/settlePlay):t+dt
+}
 export function aimError(s:State,t:number){
   const a=s.astronaut
   const k=smooth(15.13,17.61,t)*(s.level==='easy'?1-smooth(levelAt,levelAt+1.12,t):1)
@@ -98,13 +105,13 @@ export function deployGuide(s:State):[string,string,boolean?]{
     if(t<8)return ['Lift dust cover','Pull the red ring and throw the cover clear of the optics.']
     if(t<11)return ['Set tilt angle','Push, turn 45° and extend the aiming handle to its stop.']
     if(t<14)return ['Lower array','Extend the handle and tip the pallet onto its feet.']
-    if(t===levelAt)return [s.level==='easy'?'Finish alignment':'Confirm alignment',s.level==='easy'?
-      'Center the shadow and bubble, or let the crew finish.':'Center the shadow and bubble. Hold each error within 5°.',!registered(s)]
+    if(t===levelAt)return [s.level==='easy'?'Let the crew line it up':'It is lined up',
+      'Point the reflector at Earth. Turn it with A and D until the thin shadow lies on the dial’s mark, and tip it with W and S until the bubble is in the ring.',!registered(s)]
     if(t<25)return ['Deploy antenna','The ball stays on the rim. Accept the visual check and pull the lanyard.']
     return ['Free left wing','The panel is hung up. Check its support and release the latch.']
   }
   return ['',t<3?'The pilot is setting down the reflector.':t<6?'Removing the retaining pin and boom.':t<8?'Extending the deployment handle.':
-    t<10.77?'Removing the dust cover.':t<14?'Tilting the array to the landing site setting.':t<17?'Lowering the pallet.':
+    t<10.77?'Removing the dust cover.':t<14?'Tilting the array to the landing site setting.':t<17?'Lowering the pallet.':t>levelAt&&t<levelAt+settleWork?'Lined up. The reflector now points at Earth.':
     t<20?'Checking the level and Sun compass.':t<23?'Checking the passive seismic station.':
     t<25?'The cup appears bowed. The ball runs to the rim.':t<26.4?'Raising the antenna.':t<27.14?'The west wing is opening.':
     t<28.45?'Only one wing opened.':

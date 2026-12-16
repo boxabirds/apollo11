@@ -12,7 +12,7 @@ type Lens=Pick<World,'mode'|'yaw'|'pitch'|'zoom'|'panX'|'panY'>
 type Camera=Lens&Pick<World,'reset'>
 
 export function hasCockpit(s:State){
-  return s.phase!=='hatch'&&(inCabin(s,2)||inEagle(s,2))
+  return s.phase!=='hatch'&&(inCabin(s,2)||inEagle(s,2)||s.phase==='eva')
 }
 
 const frame=(yaw:number,pitch:number,zoom:number):Lens=>({mode:2,yaw,pitch,zoom,panX:0,panY:0})
@@ -75,6 +75,8 @@ export class CockpitDirector{
     this.back=this.last=this.glance=undefined
     this.declined=false
   }
+  /** The director is flying the window view at the moment. */
+  get active(){return !!this.last||!!this.glance}
   manual(){
     this.back=this.last=this.glance=undefined
     this.declined=true

@@ -8,9 +8,11 @@ export function suitControls(held:ReadonlySet<string>,stick:{x:number,z:number},
   const key=(name:string)=>Number(held.has(name))
   const shift=held.has('shift')
   const steering=key('a')-key('d')
-  const steps=key('e')-key('q')-(shift?steering:0)
+  // Shift with W is the lope, and A and D still turn. Without W it sidesteps.
+  const aside=shift&&!key('w')
+  const steps=key('e')-key('q')-(aside?steering:0)
   const forward=key('w')-key('s')-stick.z
-  const turn=shift?0:steering
+  const turn=aside?0:steering
   return {x:clamp(steps,-1,1),y:0,z:-clamp(forward,-1,1),yaw:0,
     turn:clamp(turn-stick.x,-1,1),
     run:forward>0&&(shift&&!!key('w')||stick.z<-.94),

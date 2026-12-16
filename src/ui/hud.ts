@@ -134,7 +134,7 @@ export function stepAction(m:Mission):[string,string,boolean?]{
           const stop=d.closing**2*s.telemetry.mass/(8*jetThrust)
           return ['Assist docking','Braking · '+stop.toFixed(2)+' m to stop at full thrust.']
         }
-        if(d.closing>=assistedCap-1e-6)return ['Assist docking','Speed limit reached. Hold Brake to slow down.']
+        if(d.closing>=assistedCap-1e-6)return ['Assist docking','Speed limit reached. Hold Back to slow down.']
       }
       return [m.hard?'':s.docking.auto?'Take control':'Assist docking','Align both axes. Close below 0.25 m/s at contact.']
     case 'loi':return ['Start capture burn','Fire the service engine to enter lunar orbit.']
@@ -228,6 +228,7 @@ export function allowSkip(m:Mission){
   return true
 }
 // The keys are only reminders where there is a keyboard, so they can go.
+const pinMargin=12,pinArrow=40 // px around the distance sign, and the arrow below it
 const dismissKeys='<span class="keys-off"><button data-do="keys" title="Hide these keys" aria-label="Hide these keys">'+icon('X',14)+'</button></span>'
 const showKeys='<span class="keys-on"><button data-do="keys" title="Show the flight keys" aria-label="Show the flight keys">'+icon('Keyboard',15)+'Keys</button></span>'
 export function controls(s:State){
@@ -495,7 +496,7 @@ export class Hud{
     if(!el)return
     el.hidden=left===undefined
     if(left===undefined)return
-    put(el.querySelector('span')!,'The crew does it in '+Math.ceil(left)+' s')
+    put(el.querySelector('span')!,'No hurry. The crew helps in '+Math.ceil(left)+' s')
     el.querySelector('i')!.style.transform='scaleX('+(left/whole).toFixed(3)+')'
   }
   marker(s:State,cam:Camera){
@@ -515,13 +516,18 @@ export class Hud{
     const right=innerWidth>800?.835:.76
     const top=innerHeight<510?.5:.59
     const factor=Math.max(1,Math.abs(nx)/right,Math.abs(ny)/top)
-    const tx=(nx/factor+1)*.5*innerWidth,ty=(1-ny/factor)*.5*innerHeight
+    // Keep the whole sign on the screen and clear of the gauges.
+    const half=pin.offsetWidth/2+pinMargin,tall=pin.offsetHeight
+    const tx=clamp((nx/factor+1)*.5*innerWidth,half,innerWidth-half)
+    let ty=(1-ny/factor)*.5*innerHeight
+    const gauges=$('.readouts')?.getBoundingClientRect()
+    if(gauges?.width&&tx-half<gauges.right&&ty-tall<gauges.bottom+pinMargin&&ty+pinArrow>gauges.top)ty=gauges.bottom+tall+pinMargin
     pin.style.transform='translate3d('+tx.toFixed(1)+'px,'+ty.toFixed(1)+'px,0) translate(-50%,-100%)'
     const side=behind||factor>1
     pin.classList.toggle('edge',side)
     if(side)pin.style.setProperty('--heading',Math.atan2(nx*innerWidth,ny*innerHeight)+'rad')
     markup(pin.firstElementChild as HTMLElement,icon(tasks[n].icon,15))
-    put(pin.children[1] as HTMLElement,distance.toFixed(1)+' m')
+    put(pin.children[1] as HTMLElement,distance.toFixed(distance<10?1:0)+' m')
   }
   scale(cam:Camera,light:boolean){
     const ruler=$('.sample-scale i')
@@ -599,9 +605,9 @@ export class Hud{
       const cockpit=$('#cockpit')
       cockpit.hidden=!hasCockpit(s)
       if(!cockpit.hidden){
-        const label=mode===2?'Exterior':'Cockpit'
+        const label=mode===2?'Exterior':p==='eva'?'Helmet':'Cockpit'
         const ship=inEagle(s,2)?'Eagle':'Columbia'
-        cockpit.title=mode===2?'Return to exterior view (V)':ship+' cockpit view (V)'
+        cockpit.title=mode===2?'Return to exterior view (V)':p==='eva'?'See through your helmet (V)':ship+' cockpit view (V)'
         cockpit.setAttribute('aria-label',cockpit.title)
         markup(cockpit,icon(mode===2?'Orbit':'PanelTop',17)+'<span>'+label+'</span>')
       }

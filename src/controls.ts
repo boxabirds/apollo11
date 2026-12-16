@@ -114,7 +114,7 @@ export class Controls{
         const b=[...this.points.values()].find(x=>x!==p)!
         w.orbitInput.zoom=clamp(w.orbitInput.zoom*Math.hypot(p.x-b.x,p.y-b.y)/Math.max(4,Math.hypot(e.clientX-b.x,e.clientY-b.y)),nearest,farthest)
         w.strafe(dx*.5,dy*.5,canvas.clientHeight)
-      }else if(e.shiftKey||e.buttons===4){
+      }else if(e.buttons===2||e.buttons===4||e.shiftKey&&!eva()){
         w.strafe(dx,dy,canvas.clientHeight)
       }else if(canFrame()){
         const orbit=w.orbitInput
@@ -125,6 +125,7 @@ export class Controls{
       }
       p.x=e.clientX;p.y=e.clientY
     })
+    canvas.addEventListener('contextmenu',e=>e.preventDefault())
     canvas.addEventListener('wheel',e=>{
       const w=world()
       if(w&&canFrame()){e.preventDefault();w.orbitInput.zoom=clamp(w.orbitInput.zoom*Math.exp(e.deltaY*.001),nearest,farthest)}

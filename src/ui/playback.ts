@@ -1,14 +1,14 @@
-import {firstTime,lastTime,landmarks,signedGET,millis} from '../flight/missionTime.ts'
+import {firstTime,lastTime,landmarks,signedGET,millis,progressAt,timeAtProgress} from '../flight/missionTime.ts'
 import {clamp} from '../flight/math.ts'
 import type {State} from '../flight/state.ts'
 import {app,$,icon,tool,put,markup} from './kit.ts'
 
-const fraction=(t:number)=>clamp((t-firstTime)/(lastTime-firstTime))
+const fraction=progressAt
 const limit=(t:number)=>clamp(millis(t),firstTime,lastTime)
 function event(t:number){
   return landmarks.findLast(e=>e.time<=t)?.name??landmarks[0].name
 }
-// The range represents the entire flight, including the coast periods.
+// The range represents the entire flight. Coasts are drawn shorter (missionTime.ts).
 // Each fine tick corresponds to an event in the flight record.
 const ticks=landmarks.map(e=>'<i style="left:'+fraction(e.time)*100+'%"></i>').join('')
 export const playbackBar=()=>`<div class="playback" role="group" aria-label="Mission playback">
@@ -17,7 +17,7 @@ export const playbackBar=()=>`<div class="playback" role="group" aria-label="Mis
   ${tool('forward','Fast-forward 10 seconds (]) · Shift for one minute','FastForward',17)}
   <div class="play-track">
     <div aria-hidden="true" class="play-line">${ticks}</div>
-    <input id="scrub" type="range" min="${firstTime}" max="${lastTime}" step=".001" aria-label="Scrub entire mission">
+    <input id="scrub" type="range" min="0" max="1" step="any" aria-label="Scrub entire mission">
     <output id="play-preview" for="scrub" hidden></output>
   </div>
   <button class="tool" id="clock" data-do="timeline" title="Mission clock · Type a time, select an event or return to your flight"></button>
@@ -54,10 +54,10 @@ export class Playback{
     slider.onpointermove=e=>{
       if(this.drag||this.seeking||e.pointerType!=='mouse')return
       const box=slider.getBoundingClientRect()
-      this.tooltip(firstTime+clamp((e.clientX-box.left-7)/(box.width-14))*(lastTime-firstTime))
+      this.tooltip(timeAtProgress(clamp((e.clientX-box.left-7)/(box.width-14))))
     }
     slider.onpointerleave=()=>{if(!this.seeking)this.note.hidden=true}
-    slider.oninput=()=>this.seek(+slider.value)
+    slider.oninput=()=>this.seek(timeAtProgress(+slider.value))
     slider.onchange=()=>this.release()
     slider.onpointerup=()=>{
       // A tap on the current thumb needn't produce a change event.
@@ -84,12 +84,11 @@ export class Playback{
   }
   private position(t:number){
     this.bar.style.setProperty('--progress',fraction(t)*100+'%')
-    this.slider.value=String(t)
+    this.slider.value=String(fraction(t))
     this.slider.setAttribute('aria-valuetext',signedGET(t,false)+' · '+event(t))
   }
-  update(s:State,frozen:boolean,auto:boolean){
+  update(s:State,frozen:boolean,gate:boolean){
     this.time=s.time
-    const gate=!auto&&(!s.running||s.hold)
     const play=$('[data-do=play]')
     const name=frozen||gate?'Play':'Pause'
     if(play.dataset.mode!==name){

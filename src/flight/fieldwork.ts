@@ -126,8 +126,7 @@ export function fieldGuide(s:State):[string,string,boolean?]{
       if(t===pullAt)return ['Extract core','Turn the tube upside down to keep the soil inside.']
       const count=Math.round((t-strokesAt)/strokeTime)
       const tag=count<2?'Tap':'Strike'
-      return [s.level==='easy'?(count?'Strike harder':'Tap the tube'):tag+' · '+(count+1)+' / '+strokeCount,
-        count<2?'Steady the T-handle and start with light blows.':'Resistance is increasing. Raise the hammer to helmet height.']
+      return [tag+' · '+(count+1)+' of '+strokeCount,'One press is one blow. '+(count<2?'Start with light taps.':'It is getting harder. Swing from helmet height.')]
     }
     return ['',work===job.coreA&&t<4.21?'Opening the sample box while the pilot takes the first tube.':t<2.87?'Pilot taking hammer and tube.':t<6.5?'Heading to the core site.':t<strokesAt?'Pressing the cutter into the soil.':t<pullAt?'Driving the tube.':t<18.9?'Withdrawing and inverting the tube.':t<24.6?'Returning to the sample table.':t<28?'Removing the extension and cutter.':'Capping and stowing the core.']
   }

@@ -10,7 +10,7 @@ import {leap,preload,launchSpeed} from './leap.ts'
 import {advanceTools} from './toolMotion.ts'
 import {advanceStep,onMarks,stance} from './steps.ts'
 import {carryMarks,experimentPrints,plantedFeet,startMarks} from './experimentSteps.ts'
-import {unloadTime,bayPilot,bayObserver,laserObserver,observerHold,crossingSpace,loadedClearance,traverseSeconds,waitNotice,waitPatience,reflectorSite,setLaser,registered,levelAt,seismicFlipAt} from './science.ts'
+import {unloadTime,bayPilot,bayObserver,laserObserver,observerHold,crossingSpace,loadedClearance,traverseSeconds,waitNotice,waitPatience,reflectorSite,setLaser,registered,levelAt,alignTimeStep,seismicFlipAt} from './science.ts'
 import {bayCrew,carryIn,scienceCrew,setupCrew,kickAt,returnFoil,collectFoilTime,flagPartner,staffSite,retimeCollector} from './operations.ts'
 import {craterInReach,headingOut,onTrip,panHeading,panSeconds,posing,rimSite,trip,tripSeconds} from './crater.ts'
 import {exitCrawl,topRung} from './ladder.ts'
@@ -347,7 +347,7 @@ function work(s:State,dt:number,call:Callout){
   }
   const last=a.workAt,stop=nextStop(s)
   const waiting=id===job.station&&s.age<a.pilotAt+ladderTime
-  a.workAt=Math.min(target.seconds,stop,waiting?4.21:Infinity,id===job.contingency?samplerTimeStep(last,dt):isCore(id)?coreTimeStep(id===job.coreB,last,dt):last+dt)
+  a.workAt=Math.min(target.seconds,stop,waiting?4.21:Infinity,id===job.contingency?samplerTimeStep(last,dt):isCore(id)?coreTimeStep(id===job.coreB,last,dt):id===job.reflector?alignTimeStep(last,dt):last+dt)
   if(a.legacyTransfer&&id===job.board&&last<pilotInside&&a.workAt>=pilotInside)a.workAt+=secondLift-pilotInside
   if(a.workAt===stop)s.hold=true
   if(id===job.board&&last<padApproach)pilotPads(s,last,a.workAt,false)
@@ -754,7 +754,8 @@ export function walk(s:State,i:Input,dt:number,call:Callout) {
     }
   }
   const m=Math.max(1,Math.hypot(x,z))
-  if(i.jump&&!a.jumpHeld&&a.h===0&&a.landedAgo>.28&&!working)a.jumpDelay=preload
+  // A second press while he crouches or is in the air does nothing.
+  if(i.jump&&!a.jumpHeld&&a.h===0&&!a.dy&&a.jumpDelay<=0&&a.landedAgo>.28&&!working)a.jumpDelay=preload
   a.jumpHeld=i.jump
   if(a.jumpDelay>0){
     // Transfer impulse through a supporting sole. During the flight

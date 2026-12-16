@@ -234,7 +234,7 @@ test('guided rendezvous plays every firing and slows down for the roll into dock
   const pulses=s.encounter!.pulses
   const seen=new Map<number,number>()
   let frames=0,roll=0,previous=1,eclipses=0
-  while(s.phase==='rendezvous'&&frames<7200&&!s.failure){
+  while(s.phase==='rendezvous'&&frames<9600&&!s.failure){
     f.reset();lunarView(f,s,false)
     if(f.light<.5&&previous>=.5)eclipses++
     assert(Math.abs(f.light-previous)<.08)
@@ -248,8 +248,8 @@ test('guided rendezvous plays every firing and slows down for the roll into dock
   assert.equal(s.failure,'')
   assert.equal(s.phase,'dock')
   // Allow time for the attitude changes and four eclipses. The full
-  // automated sequence should finish in under two minutes.
-  assert(frames/60>60&&frames/60<120)
+  // automated sequence should finish in under two and a half minutes.
+  assert(frames/60>60&&frames/60<150)
   assert(roll>160)
   assert.equal(eclipses,2)
   assert.equal(seen.size,pulses.length)
@@ -312,7 +312,7 @@ test('the transfer, release and four-jet clearance advance on the same orbit as 
   assert.equal(m.s.phase,'link')
   assert.equal(s.time,initial)
   let frames=0,sawOrbit=false,sawCoast=false,jets=0,releaseFuel=0,jetFuel=0
-  while((s.phase==='link'||s.phase==='tei')&&!s.failure&&frames<3600){
+  while((s.phase==='link'||s.phase==='tei')&&!s.failure&&frames<5400){
     if(s.phase==='tei'&&!s.order&&s.age>3)m.proceed()
     if(orbitMap(s)!=null){
       if(s.phase==='link')sawOrbit=true

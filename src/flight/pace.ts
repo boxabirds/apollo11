@@ -9,11 +9,13 @@ import {turnEnd,inspectTime} from './docking.ts'
 import {SEP2,TLI_END} from './saturn.ts'
 import {faceUp,P64,TAKEOVER} from './eagle.ts'
 
-// Flight seconds to the feature of interest. An envelope in distance
-// gives a linear ramp in wall time even when the frame rate changes.
+// Flight seconds to the feature of interest. The rate grows in proportion
+// to the distance, so each second on the wall multiplies it by the same
+// factor. A change from 100x to 1x looks as even at its end as at its start.
 // The integrator continues to run its normal fixed powered-flight steps.
+export const gentleness=2.2 // e-foldings in one nominal ramp time
 const ramp=(limit:number,seconds:number,wall=1.6,base=1)=>
-  Math.min(limit,Math.sqrt(base*base+2*(limit-base)*Math.max(0,seconds)/wall))
+  Math.min(limit,base+gentleness*Math.max(0,seconds)/wall)
 const pass=(limit:number,since:number,left:number,wall=1.65,base=1)=>
   ramp(limit,Math.min(since,left),wall,base)
 // Eastbound Atlantic coast crossing through Columbia's left window.
