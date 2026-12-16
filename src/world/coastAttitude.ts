@@ -34,6 +34,11 @@ export function departureSight(s:State){
   const d=V(-p.x,-p.y,-p.z).transformDirection(basis.clone().transpose())
   return V(d.x,-d.z,d.y)
 }
+// The side-port camera is inertially stabilised once clear of the glass.
+// Retain the orientation at release across passive thermal-control rolls.
+export function portAxes(s:State){
+  return M().makeRotationFromQuaternion(transferOrientation(s).local).multiply(s.phase==='outward'?north:south)
+}
 export const spinUp=120
 function spinTime(t:number){
   return t<=0?0:t<spinUp?.5*t*t/spinUp:t-.5*spinUp
