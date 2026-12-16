@@ -569,3 +569,33 @@ test('assisted final descent retains all callouts and physics and yields immedia
     assert.equal(m.speedFactor,1)
   }
 })
+
+test('the four lunar overview arcs clear the Moon in landscape and portrait',()=>{
+  const w=testWorld(),f=new Frame(new Map())
+  f.draw=()=>{};f.cloth=()=>{}
+  const seen=new Set<string>()
+  for(const start of ['orbit','link'] as const){
+    const m=flight(start),s=m.s
+    m.proceed()
+    let n=0
+    while(['orbit','link','tei'].includes(s.phase)&&n++<12000&&!s.failure){
+      if(s.phase==='tei'&&!s.order&&s.age>3)m.proceed()
+      const t=orbitMap(s)
+      if(t!=null&&t<1){
+        seen.add(s.phase+s.leg)
+        for(const aspect of [16/9,390/844]){
+          f.reset()
+          w.draw(f,s,aspect,s.age)
+          const {b}=lunarCamera(f,s,t,w)
+          const ray=f.cam.eye.clone().normalize()
+          const closest=ray.multiplyScalar(Math.max(0,Math.min(f.cam.eye.length(),b.moon.dot(ray))))
+          assert(closest.distanceTo(b.moon)>MOON.radius+15e3,s.phase+' obscured at '+s.time)
+        }
+      }
+      m.advance(1/60,neutral())
+    }
+    assert.equal(s.failure,'')
+    assert(n<12000)
+  }
+  assert.deepEqual([...seen],['orbit0','orbit2','link0','tei3'])
+})
