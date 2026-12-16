@@ -39,10 +39,11 @@ export function chooseChapter(){
       row+=item('field:flag','08c','Mission flag','Join your crewmate to assemble and plant the flag.',fieldStart==='flag')
       row+=item('field:bulk','08d','Bulk sample','Fill the first return box with 22 scoop loads and seal it.',fieldStart==='bulk')
       row+=item('field:science','08e','Science package','Unload the instruments, aim the reflector and deploy the seismic station.',fieldStart==='science')
-      row+=item('field:cores','08f','Soil cores','Guide the pilot through both tube samples.',fieldStart==='cores')
-      row+=item('field:basalt','08g','Basalt sample','Pick up, examine and pack a volcanic rock.',fieldStart==='basalt')
+      row+=item('field:crater','08f','Little West crater','Run east to the rim, take the pictures and hurry back.',fieldStart==='crater')
+      row+=item('field:cores','08g','Soil cores','Guide the pilot through both tube samples.',fieldStart==='cores')
+      row+=item('field:basalt','08h','Basalt sample','Pick up, examine and pack a volcanic rock.',fieldStart==='basalt')
     }
-    if(p==='landed')row+=item('field:boarding','08h','Board Eagle','Hoist both sample boxes and bring the crew through the forward hatch.',fieldStart==='boarding')
+    if(p==='landed')row+=item('field:boarding','08i','Board Eagle','Hoist both sample boxes and bring the crew through the forward hatch.',fieldStart==='boarding')
     if(p==='service'){
       row+=item('chapter:mains','11a','Main parachutes','Watch the deployment and inflation of all three canopies.',selected==='mains')
       row+=item('chapter:splash','11b','Splashdown','Start five seconds above the Pacific. Release the mains and secure the capsule.',selected==='splash')

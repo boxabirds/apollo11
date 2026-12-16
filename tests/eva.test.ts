@@ -104,7 +104,8 @@ test('lunar gear, sample mass, seismic deployment and assisted walk back to Eagl
     }
     assert(taskIndex(s)>=next)
   }
-  assert.equal(task,tasks.length)
+  // Every numbered task, and the pictures at Little West crater.
+  assert.equal(task,tasks.length+1)
   assert.equal(s.phase,'return')
   assert(a.seismic&&a.core&&a.laser&&a.flag&&a.sample)
   near(a.sampleMass,earlyMass+.5452+bulkMass)

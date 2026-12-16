@@ -266,7 +266,7 @@ export const surface:Library={
       tex`The journal estimates about 120 m out and back in 195 s, including photography. The average over the entire interval was $120/195\simeq0.62\,\mathrm{m\,s^{-1}}$. At a moving speed of $1\,\mathrm{m\,s^{-1}}$ there would have been about 75 seconds for stops.`,
       tex`Sampling the game’s elevation grid around the site gives a low point about 70 m east and 8 m north of the reference landing point, roughly 4.7 m below it. A rim visit is shorter than a walk to the centre. The height relative to the landing site differs from rim-to-floor depth.`
     ],
-    model:'The height field contains the crater. The guided collection route skips the separate photography trip. A different touchdown moves Eagle relative to the crater.',
+    model:'The height field contains the crater, without its individual blocks. The run comes after the reflector, and you can leave it out by walking to the sample table. The turn of the camera between pictures is an estimate. It is skipped if a manual landing leaves the crater very near or far away.',
     photo:frame(5955,'Fractured blocks on the floor of Little West, seen from the rim.'),
     sources:[closeout,archive,site,survey],related:['mare','jump','footprint']
   },

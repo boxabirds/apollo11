@@ -125,7 +125,8 @@ test('both actors keep their space through the assisted EVA, including the final
       // The shortest route back to MESA runs through the landing
       // leg. The pilot and the footpad are independent obstacles.
       const gap=(x:number,z:number)=>Math.max(x-4.81,Math.abs(z)-.54)
-      if(a.z>-6.3&&a.z<1.37)commander=Math.min(commander,gap(a.x,a.z))
+      // The run to the crater crosses the same line far to the east.
+      if(a.z>-6.3&&a.z<1.37&&a.x>-4.81)commander=Math.min(commander,gap(a.x,a.z))
       if(a.partnerZ> -6.3&&a.partnerZ<1.37)buddy=Math.min(buddy,gap(a.partnerX,a.partnerZ))
       if(a.work===job.coreA&&!a.staging&&a.workAt<.017){
         handover=Math.hypot(a.partnerX-beforeX,a.partnerZ-beforeZ)
@@ -149,7 +150,8 @@ test('both actors keep their space through the assisted EVA, including the final
   assert.equal(s.phase,'return')
   assert(closest>tableSpace-.001,'closest suited centres '+closest)
   assert.equal(rest,0)
-  assert(commander>.12&&commander<2&&buddy>.1&&buddy<2,[commander,buddy].join())
+  // The commander returns from the crater and need not pass the leg.
+  assert(commander>.12&&buddy>.1&&buddy<2,[commander,buddy].join())
   assert(handover<.001,'pilot jumped '+handover+' m at the start of coring')
   assert(x.size>12&&z.size>15&&yaw.size>5,'box follows the moving load')
   assert(footSpeed<7.7,'peak sole speed '+footSpeed)

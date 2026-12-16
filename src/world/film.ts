@@ -2,7 +2,8 @@ import {surfaceFrame} from './lander.ts'
 import access from '../data/egress.json' with {type:'json'}
 import type {Matrix4} from 'three'
 import {M,V,X,Y,Z,child,type Frame} from '../gpu/geometry.ts'
-import {clamp,smooth} from '../flight/math.ts'
+import {clamp,mix,smooth} from '../flight/math.ts'
+import {cameraUp,onTrip,posing} from '../flight/crater.ts'
 import {MOON_G} from '../flight/dynamics.ts'
 import {ground} from '../flight/terrain.ts'
 import {job,pilotInside} from '../flight/fieldwork.ts'
@@ -35,10 +36,21 @@ export function filmFall(s:State,time:number){
     .multiply(Z(2*Math.PI*u)).multiply(Y(.19*Math.sin(Math.PI*bounce/.382)))
   return {turn,hit,duration}
 }
+// No source gives its mounting on this run. It rides at the chest, where
+// the suit bracket held it, and comes up in both hands for each picture.
+function carryCamera(s:State,actor:Actor){
+  const up=posing(s)?cameraUp(s.astronaut.tripAt):0
+  const body=child(actor.frame,0,mix(1.13,1.27,up),mix(.35,.43,up),mix(.18,0,up))
+  grasp(actor,true,body,[-.052,-.03,0],V(0,1,0),1,.03)
+  grasp(actor,false,body,[.052,-.03,0],V(0,1,0),up,.03)
+  return body
+}
 export function filmTransfer(s:State,f:Frame,table:Matrix4,bulk:Matrix4,documented:Matrix4,actor?:Actor){
   if(s.astronaut.legacyTransfer)return
   const travel=phase(s,job.board),prep=phase(s,job.seal)
-  const holder=child(table,cameraX,.087,-.081)
+  // The commander has it with him on the run to the crater.
+  const held=actor&&onTrip(s)&&s.astronaut.tripTime>0
+  const holder=held?carryCamera(s,actor):child(table,cameraX,.087,-.081)
   const magazine=child(holder,0,0,-.085)
   f.draw('filmBody',holder)
   const transfer=smooth(10.611,11.617,prep)

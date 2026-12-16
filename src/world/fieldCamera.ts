@@ -13,6 +13,7 @@ import type {Field} from './moonwalk.ts'
 import {seismicSite,traverseSeconds,unloadClock} from '../flight/science.ts'
 import {place} from './fieldKit.ts'
 import {tubeTop} from './driveTube.ts'
+import {onTrip,rimSite,trip} from '../flight/crater.ts'
 
 // Walking can leave the camera many turns around the astronaut. A
 // director's view uses its own orbit and pan. Dragging it never changes
@@ -130,8 +131,19 @@ export function fieldCamera(f:Frame,s:State,view:Tracking,aspect:number,actor:Ac
       view.eye.addScaledVector(side,4*q*(1-q))
     }
   }
+  // Stand behind the commander's shoulder on Eagle's side, high enough
+  // to look over the rim and down into the bowl.
+  function craterView(){
+    const a=s.astronaut,p=rimSite(s),left=Math.hypot(a.x-p.x,a.z-p.z)
+    const q=a.trip===trip.pictures?1:1-smooth(2.5,17,left)
+    if(!q)return
+    const scale=clamp(1.2/aspect,1,1.9)
+    const goal=origin(actor.frame).add(V(-3.4,.35,.2))
+    composeView(view,goal,V(8.6,3.9,3.1).multiplyScalar(scale),55,q)
+  }
   if(!id||staging){
     const a=s.astronaut
+    if(!manual&&onTrip(s))craterView()
     if(a.done===job.bulk&&a.boxClosedAt>=0)caseView(bulkSeconds+s.age-a.boxClosedAt)
     // Keep the loaded pilot in the travelling shot while the assisted
     // traverse is under way. Leave manual steering in its normal frame.

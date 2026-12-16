@@ -76,7 +76,10 @@ export function surfaceCrew(){
     staging:false,stanceX:0,stanceZ:0,stanceAngle:0,reflectorYaw:0,laserSlope:0,carryTime:0,
     // Seconds the pilot has been held up by the commander, and the point
     // on the instrument route, if any, being walked to around them.
-    pilotWait:0,carryRejoin:0
+    pilotWait:0,carryRejoin:0,
+    // The run to Little West crater: its stage, time spent on the pictures
+    // and the furthest point reached on the recorded clock.
+    trip:0,tripAt:0,tripTime:0
   }
 }
 export const hatchDistance=15.84

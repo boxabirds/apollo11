@@ -12,6 +12,7 @@ import {advanceStep,onMarks,stance} from './steps.ts'
 import {carryMarks,experimentPrints,plantedFeet,startMarks} from './experimentSteps.ts'
 import {unloadTime,bayPilot,bayObserver,laserObserver,observerHold,crossingSpace,loadedClearance,traverseSeconds,waitNotice,waitPatience,reflectorSite,setLaser,registered,levelAt,seismicFlipAt} from './science.ts'
 import {bayCrew,carryIn,scienceCrew,setupCrew,kickAt,returnFoil,collectFoilTime,flagPartner,staffSite,retimeCollector} from './operations.ts'
+import {craterInReach,headingOut,onTrip,panHeading,panSeconds,posing,rimSite,trip,tripSeconds} from './crater.ts'
 import {exitCrawl,topRung} from './ladder.ts'
 import {egress,facingEagle,firstView,firstClearance,footSite,offAt,testAt,padAt,mesaPause} from './firstStep.ts'
 import { angle,clamp,approach,smooth,TAU } from './math.ts'
@@ -159,15 +160,23 @@ export function migrateScience(s:State){
   }
 }
 export function objective(s:State){
-  const a=s.astronaut,n=taskIndex(s),target=tasks[n],id=n+1
+  const a=s.astronaut,n=taskIndex(s)
+  // The run to the crater comes between two numbered tasks. Walking up
+  // to the sample table instead leaves it out.
+  const table=tasks[n],skipped=Math.hypot(table.x-a.x,table.z-a.z)<=table.reach
+  const crater=posing(s)||headingOut(s)&&!skipped
+  const target:FieldTask=crater?{...craterTask,...rimSite(s)}:tasks[n],id=n+1
   const distance=Math.hypot(target.x-a.x,target.z-a.z)
   const onGround=!a.work&&a.ladder>=1&&a.h===0&&a.dy===0&&a.jumpDelay<=0
   const safe=id===job.flag&&Math.hypot(a.x,a.z)>6.4&&tasks.every((t,j)=>
     j===n||Math.hypot(t.x-a.x,t.z-a.z)>1.56)
   const clear=awayFromTools(a.x,a.z)&&[...coreSites,windSite].every(p=>Math.hypot(a.x-p.x,a.z-p.z)>2.04)
-  const ready=onGround&&(id===job.flag?safe&&clear:distance<=target.reach)
-  return {n,target,distance,ready}
+  const ready=onGround&&!posing(s)&&(id===job.flag?safe&&clear:distance<=target.reach)
+  return {n,target,distance,ready,crater}
 }
+type FieldTask={x:number,z:number,reach:number,seconds:number,name:string,icon:string,action:string,walk:string,hint:string}
+const craterTask:Omit<FieldTask,'x'|'z'>={name:'Little West crater',icon:'Camera',reach:1.5,action:'Photograph the crater',
+  walk:'Little West crater',seconds:panSeconds,hint:'Take a run of pictures from the rim, then hurry back.'}
 export const atLadder=(s:State)=>Math.hypot(s.astronaut.x-boardSite.x,s.astronaut.z)<1.65
 export const canPlant=(s:State)=>taskIndex(s)+1===job.flag&&objective(s).ready&&flagBearing(s.astronaut)!=null
 
@@ -180,7 +189,12 @@ export function evaAction(s:State){
     s.hold=false;s.notice='';return
   }
   if(a.work||a.h>0||a.dy||a.jumpDelay>0)return
-  const {n,target,ready,distance}=objective(s)
+  if(posing(s))return
+  const {n,target,ready,distance,crater}=objective(s)
+  if(ready&&crater){
+    a.trip=trip.pictures;a.tripAt=0;a.move=false
+    return
+  }
   if(ready){
     if(n+1===job.flag){
       const yaw=flagBearing(a)
@@ -284,6 +298,9 @@ const sharedMark=.00017
 // A heavy suit under light gravity has little grip to change speed with.
 // Aldrin began with short hops and allowed "two to three or maybe four
 // easy paces" to stop, Lunar Surface Journal 110:13.
+// Turning rate for the panorama, and the distance left on either leg at
+// which a guided run eases down to a walk.
+const panTurn=1.1,runUntil=4
 const lopeAcceleration=.72,boundRate=2.5
 // Faster than the Apollo 16 walking traverse, the second astronaut lopes.
 const lopeFrom=1.05
@@ -640,7 +657,11 @@ export function walk(s:State,i:Input,dt:number,call:Callout) {
   if(a.flag)a.flagT+=dt
   if(a.printAt>=0&&s.age>a.printAt+4.13&&!a.done)call('outside')
   a.landedAgo+=dt
-  const working=a.work!==0
+  const posed=posing(s),working=a.work!==0||posed
+  if(posed){
+    a.tripAt+=dt
+    if(a.tripAt>=panSeconds)a.trip=trip.back
+  }
   work(s,dt,call)
   partner(s,dt)
   const clearing=firstView(s)
@@ -663,11 +684,16 @@ export function walk(s:State,i:Input,dt:number,call:Callout) {
   const c=Math.cos(bearing),k=Math.sin(bearing)
   let x=c*i.x+k*i.z,z=c*i.z-k*i.x
   if(working){x=z=0}
+  if(posed){
+    const error=angle(panHeading(a.tripAt)-a.heading)
+    a.heading+=clamp(error*(1-Math.exp(-5*dt)),-panTurn*dt,panTurn*dt)
+  }
   const side=!!i.x&&!i.z,backing=i.z>0
   const carrier=a.done===job.fetch&&(a.staging||!a.work)?loadedClearance(a):undefined
   const wait=carrier&&a.carryTime<traverseSeconds
   const distance=a.move?objective(s).distance:0
-  const pace=i.run&&!backing&&!side?EVA_LOPE:a.move?
+  const running=onTrip(s)&&a.move&&distance>runUntil
+  const pace=i.run&&!backing&&!side||running?EVA_LOPE:a.move?
     .48+(EVA_WALK-.48)*smooth(.5,4.8,distance)+(1.32-EVA_WALK)*smooth(5.8,10,distance):
     backing||side?.42:.56
   if(a.move){
@@ -688,6 +714,13 @@ export function walk(s:State,i:Input,dt:number,call:Callout) {
         const clear=navigate(a,target,[{x:reflectorSite.x,z:reflectorSite.z,r:.876},
           {x:seismicSite.x,z:seismicSite.z,r:1.881}])
         const length=Math.max(.01,Math.hypot(clear.x,clear.z))
+        x=magnitude*clear.x/length;z=magnitude*clear.z/length
+      }
+      // Round Eagle and the flag on the way back from the crater.
+      if(onTrip(s)&&a.trip===trip.back){
+        const disks=[{x:0,z:0,r:eagleSpace}]
+        if(a.flag)disks.push({x:a.flagX,z:a.flagZ,r:flagSpace})
+        const clear=navigate(a,target,disks),length=Math.max(.01,Math.hypot(clear.x,clear.z))
         x=magnitude*clear.x/length;z=magnitude*clear.z/length
       }
       const near=Math.hypot(a.x,a.z)
@@ -768,7 +801,7 @@ export function walk(s:State,i:Input,dt:number,call:Callout) {
         // The direct tangent around the carrier can lead straight
         // into the collector. Permit a short step away from the table
         // to get around both, including after a manual interception.
-        const target=a.staging?{x:a.stanceX,z:a.stanceZ}:tasks[taskIndex(s)]
+        const target=a.staging?{x:a.stanceX,z:a.stanceZ}:objective(s).target
         const disks=[{...staff,r:.566},{x:a.partnerX,z:a.partnerZ,r:walkingSpace+.141}]
         if(a.flag)disks.push({x:a.flagX,z:a.flagZ,r:.52})
         const path=navigate(a,target,disks)
@@ -816,6 +849,7 @@ export function walk(s:State,i:Input,dt:number,call:Callout) {
   }
   const travel=Math.hypot(a.x-u,a.z-v)
   s.stats.walked+=travel
+  if(onTrip(s)&&(a.tripTime>0||a.move||travel>0))a.tripTime=Math.max(a.tripTime,tripSeconds(s,a.trip===trip.out?laserObserver:cdrStation))
   if(a.firstPrint&&a.printAt<0&&Math.hypot(a.x-footSite,a.z-footWidth)>1.13&&!a.h)a.printAt=s.age
   const speed=Math.hypot(a.dx,a.dz)
   if(!working&&!a.h&&!a.dy&&a.move&&speed>.08){

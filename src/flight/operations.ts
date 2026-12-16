@@ -1,3 +1,4 @@
+import {tripClock} from './crater.ts'
 import {barTravel,flagSeconds,kitGate,tableEnd,unpackDelay} from './flagProgram.ts'
 import {staff} from '../data/flagKit.ts'
 import {ladderTime,exitCrawl,firstPad,repeatAt} from './ladder.ts'
@@ -125,8 +126,13 @@ export function fieldClock(s:State){
   // when the commander walks faster or stops to observe the pilot.
   const arrival=met(110,59,3)
   if(a.done===job.fetch&&(!id||a.staging))return mix(last(job.fetch),arrival,clamp(a.carryTime/traverseSeconds))
+  const ran=a.tripTime>0&&(a.done===job.reflector||id===job.coreA)
+  if(ran&&(!id||a.staging))return tripClock(a.tripTime,last(job.reflector))
   if(!id||a.staging)return a.done?last(a.done):s.time
   let at=0,time=id===job.reflector?arrival:last(id-1)
+  // The pilot began the first core during the run. Here the commander is
+  // back for it, so carry on from the return without winding back.
+  if(ran)time=tripClock(a.tripTime,time)
   if(id===job.station&&a.pilotAt>=0&&a.workAt<=4.21){
     // The commander opens the thermal blanket while the pilot backs
     // out of the hatch. The equipment waits until both are outside.
@@ -142,7 +148,8 @@ export function fieldClock(s:State){
     return cue
   }
   const p=id===job.fetch?unloadClock(a.workAt):a.workAt
-  for(const [end,to] of events[id]){
+  for(const [end,recorded] of events[id]){
+    const to=Math.max(time,recorded)
     if(p<end){
       // The 22 actual collection trips span several minutes. A smoothstep
       // flattens below real time at the ends and delays closure by ~21 s.

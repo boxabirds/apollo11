@@ -7,12 +7,12 @@ import {bulkStation,boardSite,cdrStation,lmpStation,tableYaw,windSite,stationSit
 export {buddyReturn,boardSite,cdrStation,lmpStation,tableYaw,stationSite,windSite} from './mesa.ts'
 export {ladderTime,padApproach,pilotPorch,crawlTime,pilotInside,secondExit,secondPorch,secondLanding,sealedAt,boardTime} from './closeout.ts'
 import {fieldPath} from './tableRoute.ts'
+import {job} from './jobs.ts'
 import {angle,clamp,mix,smooth} from './math.ts'
 import type {State} from './state.ts'
 import {bayObserver,laserObserver,levelAt,unloadGuide,deployGuide,unloadStops,deployStops,unloadSeconds,deploySeconds,traverseSeconds} from './science.ts'
 
-export const job={idle:0,contingency:1,station:2,flag:3,bulk:4,fetch:5,reflector:6,
-                  coreA:7,coreB:8,tools:9,basalt:10,seal:11,board:12} as const
+export {job}
 export const isCore=(id:number)=>id===job.coreA||id===job.coreB
 export const isMesa=(id:number)=>id===job.station||id===job.bulk||id===job.tools||isCore(id)||id===job.seal
 // Pustynski, Apollo 11 photogrammetric map (24 January 2012).

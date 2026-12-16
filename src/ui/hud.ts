@@ -32,6 +32,7 @@ import {Mission,sequenced,stageWindow} from '../flight/mission.ts'
 import {phases,chapterIndex,between,isMoon,isDock,isCoast,type State,type Phase} from '../flight/state.ts'
 import {EARTH,MOON,ROT,speed} from '../flight/dynamics.ts'
 import {objective,blockingPilot,tasks} from '../flight/eva.ts'
+import {firstFrame,frameCount,framesTaken,posing} from '../flight/crater.ts'
 import {DEG,clamp} from '../flight/math.ts'
 import {ground} from '../flight/terrain.ts'
 import {V,type Camera} from '../gpu/geometry.ts'
@@ -143,6 +144,10 @@ export function stepAction(m:Mission):[string,string,boolean?]{
       if(a.ladder<1)return egressGuide(s)
       if(firstView(s))return ['','']
       const yielding=blockingPilot(s)?'The pilot is waiting for you to clear their path. Step farther aside.':''
+      if(posing(s)){
+        const taken=framesTaken(a.tripAt)
+        return ['',taken?'Picture '+taken+' of '+frameCount+' · AS11-40-'+(firstFrame+taken-1):'Raising the camera.']
+      }
       if(a.work){
         const guide=fieldGuide(s)
         return yielding&&!s.hold?[guide[0],yielding]:guide

@@ -1,3 +1,4 @@
+import {headingOut} from './crater.ts'
 import {crewAlignment,crewCommand,sequenced,stageWindow} from './checklist.ts'
 export {sequenced,stageWindow} from './checklist.ts'
 import {rehearsal,type Rehearsal} from './rehearsal.ts'
@@ -99,9 +100,9 @@ export const inputFree = ['count','tli','capture','doi','low','brake','approach'
 
 /** Mission director. All velocities/positions evolve in simulation time.
  * Checklist holds stop the clock. Accelerated coasts use the same force law. */
-export const fieldNames={contingency:'Contingency sample',station:'Equipment bay',flag:'Mission flag',bulk:'Bulk sample',science:'Science package',cores:'Soil cores',basalt:'Basalt sample',boarding:'Board Eagle'} as const
+export const fieldNames={contingency:'Contingency sample',station:'Equipment bay',flag:'Mission flag',bulk:'Bulk sample',science:'Science package',crater:'Little West crater',cores:'Soil cores',basalt:'Basalt sample',boarding:'Board Eagle'} as const
 export type FieldStart=keyof typeof fieldNames
-const fieldJob:Record<FieldStart,number>={contingency:job.contingency,station:job.station,flag:job.flag,bulk:job.bulk,science:job.fetch,cores:job.coreA,boarding:job.board,basalt:job.tools}
+const fieldJob:Record<FieldStart,number>={contingency:job.contingency,station:job.station,flag:job.flag,bulk:job.bulk,science:job.fetch,crater:job.coreA,cores:job.coreA,boarding:job.board,basalt:job.tools}
 export function trainingPoint(point?:string|null):FieldStart|null{
   return point&&Object.hasOwn(fieldNames,point)?point as FieldStart:null
 }
@@ -1130,7 +1131,8 @@ export class Mission {
       if(record&&last!==a.done){last=a.done;record(last+1,i)}
       // Let the last assisted step decelerate before taking the checkpoint.
       // A prompt falling on this frame must not start the requested job.
-      const braking=a.done===id-1&&!a.move&&!a.work&&objective(this.s).ready
+      const arrived=start==='crater'?headingOut(this.s):objective(this.s).ready&&!headingOut(this.s)
+      const braking=a.done===id-1&&!a.move&&!a.work&&arrived
       if(braking&&Math.hypot(a.dx,a.dz)<.037)return
       if(this.s.hold||!braking&&i%30===0&&a.ladder>=1&&!a.move&&!a.work)this.act()
       this.step(1/60)
@@ -1181,12 +1183,12 @@ export class Mission {
     route.s=copy(chapters.eva!)
     route.s.start='eva';route.s.log=route.s.log.slice(-1)
     route.walkTo('boarding',0,(id,tick)=>{
-      const name=(Object.keys(fieldJob) as FieldStart[]).find(k=>fieldJob[k]===id)
-      if(!name)return
-      const walk=new Mission('easy')
-      walk.s=copy(route.s)
-      walk.walkTo(name,tick)
-      field[name]=walk.s
+      for(const name of (Object.keys(fieldJob) as FieldStart[]).filter(k=>fieldJob[k]===id)){
+        const walk=new Mission('easy')
+        walk.s=copy(route.s)
+        walk.walkTo(name,tick)
+        field[name]=walk.s
+      }
     })
     return {chapters,field}
   }

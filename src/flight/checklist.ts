@@ -5,6 +5,7 @@ import {gearTime} from './gear.ts'
 import {EARTH} from './dynamics.ts'
 import {aligning,job} from './fieldwork.ts'
 import {objective} from './eva.ts'
+import {posing} from './crater.ts'
 import {trimLaser,levelAt} from './science.ts'
 import {DEG,clamp} from './math.ts'
 
@@ -42,7 +43,7 @@ export function request(m:Mission):Request|undefined{
       if(aligning(s))return 'align'
       const a=s.astronaut
       if(s.hold)return 'confirm'
-      if(a.work||a.staging||a.move||a.ladder<1||a.h||a.dy||a.jumpDelay>0||a.done>=job.board)return
+      if(posing(s)||a.work||a.staging||a.move||a.ladder<1||a.h||a.dy||a.jumpDelay>0||a.done>=job.board)return
       return objective(s).ready?'confirm':'walk'
     }
     case 'orient':return s.shield?undefined:'confirm'
