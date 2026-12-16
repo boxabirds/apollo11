@@ -7,7 +7,10 @@ body.learning #app,body.learning #viewport,.inspect{width:var(--view-w);height:v
 body.learning #app{background:none;text-shadow:none}
 body.learning #app>:not(.flight-chart),body.learning #fps,body.learning .photo-exit{display:none!important}
 body.learning .flight-chart .plot-caption{bottom:80px}
-body.learning #viewport{cursor:crosshair}
+body.learning :is(.epos,.mpos){visibility:hidden} /* the labels name both worlds */
+body.learning #viewport{cursor:grab}
+body.learning.study-hit #viewport{cursor:pointer}
+body.learning.hardware:has(.measuring) #viewport{cursor:crosshair}
 body.learning #overlay{display:block;pointer-events:none;padding:0}
 .inspect{
   position:absolute;inset:0 auto auto 0;
@@ -227,3 +230,58 @@ body.hardware .flight-chart{display:none}
 .study-filter .overline{margin:0;letter-spacing:.06em;white-space:nowrap}
 .study-results .subject{scroll-margin-top:140px}
 .study-data{scroll-margin-top:12px;outline-offset:3px}
+
+/* Labels on the parts that have an article. The name is a dark plate, legible
+   over sunlit soil and over black sky. The dot marks the exact point. */
+.markers{position:absolute;inset:0;overflow:hidden;font-size:13px;font-weight:600;letter-spacing:0}
+.measuring .markers{display:none}
+.marker{
+  --dot:22px;position:absolute;left:0;top:0;gap:0;justify-content:flex-start;pointer-events:auto;touch-action:none;
+  color:#f2f7fd;white-space:nowrap;text-shadow:none;transition:none
+}
+.marker:not(:disabled):active{transform:none}
+.marker[data-side=left]{flex-direction:row-reverse}
+.marker[data-side=above]{flex-direction:column-reverse}
+.marker[data-side=below]{flex-direction:column}
+.marker i{width:var(--dot);height:var(--dot);flex:none;display:grid;place-items:center}
+.marker i:before{content:"";grid-area:1/1;width:11px;height:11px;border-radius:50%;background:#ff8a47;border:2px solid #fff;box-shadow:0 0 0 1.5px #061424cc}
+.marker i svg{grid-area:1/1;display:none;position:relative;color:#06231f;stroke-width:4}
+.marker span{height:24px;line-height:22px;padding:0 9px;border-radius:12px;background:#0a1423db;border:1px solid #bad5ef59}
+.marker.seen i:before{width:15px;height:15px;background:var(--aqua)}
+.marker.seen i svg{display:block}
+.marker.seen span{color:#c3d2e0;border-color:#bad5ef33}
+.marker.over span,.marker[aria-current] span{border-color:#ff944f;color:#fff}
+.marker[aria-current] span{background:#3a2114f0}
+.marker:focus-visible{outline-offset:0;border-radius:14px}
+.inspect-hover{position:absolute;left:0;top:0;pointer-events:none;margin:20px 0 0 14px;padding:3px 9px;border-radius:5px;
+  background:#fff;color:#0c1622;font-size:13px;font-weight:650;text-shadow:none;white-space:nowrap}
+.inspect-hover.flip{margin-left:0;translate:-100% 0}
+.study-scene{flex:none;padding:11px calc(var(--reading) + var(--safeR)) 12px var(--reading);border-bottom:1px solid var(--rule);background:#0f1c2a}
+.study-scene p{font-size:13px;line-height:1.35;color:#b4c4d5}
+.study-scene b{color:#fff;margin-right:4px}
+.study-scene div{display:flex;flex-wrap:wrap;gap:6px;margin-top:9px;min-height:30px}
+.study-scene button{flex:none;min-height:30px;padding:0 11px;gap:5px;border-radius:15px;font-size:13px;font-weight:600;white-space:nowrap;background:#1b2c3f;border:1px solid #bad5ef33;color:#eaf2fb}
+.study-scene svg{display:none;color:var(--aqua);stroke-width:3}
+.study-scene .seen svg{display:block}
+.study-scene .seen{color:#b6c6d6}
+.study-scene .over,.study-scene [aria-current]{border-color:#ff944f;color:#fff}
+.study-scene [aria-current]{background:#3a2114}
+body.study-expanded .study-scene{display:none}
+@media (hover:hover){
+  .marker:hover span{background:#fff;color:#0c1622;border-color:#fff}
+  .study-scene button:hover{background:#2b4159;color:#fff}
+}
+@media (pointer:coarse){
+  .marker{--dot:30px}
+  .marker i:before{width:14px;height:14px}
+  .marker span{height:28px;line-height:26px;border-radius:14px}
+  .study-scene div{flex-wrap:nowrap;overflow:auto hidden;scrollbar-width:none;touch-action:pan-x;margin:2px calc(-1*var(--reading)) 0;padding:0 var(--reading)}
+  .study-scene{padding-top:8px;padding-bottom:2px}
+  .study-scene button{min-height:44px;background:none;border:0;padding:0}
+  .study-scene button span{height:32px;line-height:30px;padding:0 11px;border-radius:16px;background:#1b2c3f;border:1px solid #bad5ef33}
+  .study-scene button{position:relative}
+  .study-scene .seen svg{position:absolute;left:10px}
+  .study-scene .seen span{padding-left:27px}
+  .study-scene [aria-current]{background:none}
+  .study-scene [aria-current] span{background:#3a2114;border-color:#ff944f}
+}

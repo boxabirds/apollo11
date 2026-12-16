@@ -1,11 +1,15 @@
 import {M,V,VERTEX_FORMAT} from './geometry.ts'
 import type { Renderer } from './renderer.ts'
+import {SceneMap,channels,type Hit} from './sceneMap.ts'
 import common from './common.wgsl?raw'
 import exhaust from './exhaust.wgsl?raw'
 import erosion from './erosion.wgsl?raw'
 
 const width=13
-const rowBytes=256 // 16 rgba32float pixels, padded to a WebGPU copy row
+const texelBytes=4*channels,copyRow=256 // rgba32float, and the row alignment of a WebGPU copy
+// The picture of parts behind the labels. One sample in about three CSS pixels
+// finds a strut or a rope, and the limit keeps the read below two megabytes.
+const mapCell=3,mapColumns=400
 const label='Inspect flight scene'
 const target:GPUTextureFormat='rgba32float'
 const depth:GPUDepthStencilState={format:'depth24plus',depthCompare:'greater',depthWriteEnabled:true}
@@ -29,18 +33,7 @@ const soilID=`
   return vec4f(tau,0.,0.,-106.);
 }
 `
-/** A positive code packs an instance and a material. Negative codes
- * identify the sky, ocean or a translucent effect, including its type. */
-export interface Hit {
-  id:string
-  kind:number
-  index:number
-  variant:number
-  local:[number,number,number]
-  position:[number,number,number]
-  u:number
-  v:number
-}
+export type {Hit}
 type Pipelines=Awaited<ReturnType<Picker['compile']>>
 
 /** Inspect a tiny off-axis frustum on demand. Reusing the render vertex
@@ -79,14 +72,25 @@ export class Picker{
     return {objects,sky,particles,plumes,ocean,spray,opaque,ejecta}
   }
   async read(u:number,v:number,touch=false):Promise<Hit>{
+    // Reach a few CSS pixels on desktop and a wider area under a fingertip.
+    const step=touch?1.68:.74,{clientWidth,clientHeight}=this.r.canvas
+    return (await this.expose(u,v,step/clientWidth,step/clientHeight,width,width)).near(u,v,(width-1)/2)
+  }
+  /** Identify the whole picture in one pass and one read. */
+  async map():Promise<SceneMap>{
+    const {clientWidth,clientHeight}=this.r.canvas
+    const cell=Math.max(mapCell,clientWidth/mapColumns)
+    const cols=Math.max(1,Math.round(clientWidth/cell)),rows=Math.max(1,Math.round(clientHeight/cell))
+    return this.expose(.5,.5,1/cols,1/rows,cols,rows)
+  }
+  private async expose(u:number,v:number,du:number,dv:number,cols:number,rows:number):Promise<SceneMap>{
     const pipes=await this.pipelines
     const r=this.r,f=r.frame,d=r.device,t=r.target!
-    const size=[width,width]
-    // Reach a few CSS pixels on desktop and a wider area under a fingertip.
-    const step=touch?1.68:.74
-    const du=step/r.canvas.clientWidth,dv=step/r.canvas.clientHeight
-    const sx=1/(du*width),sy=1/(dv*width)
+    const size=[cols,rows],rowBytes=Math.ceil(cols*texelBytes/copyRow)*copyRow
+    const left=u-du*cols/2,top=v-dv*rows/2
+    const sx=1/(du*cols),sy=1/(dv*rows)
     const world=f.outside??f
+    const outer=f.outside?[...world.draws,...world.domes]:[]
     const names=f.names.slice(0,f.count),poses=f.instances.slice(0,f.count*24)
     // The cabin has its own coordinate system. Use the same two cameras
     // as the main pass, so a ray through clear glass reaches the outside.
@@ -96,7 +100,7 @@ export class Picker{
       frame.pack(t.width,t.height,r.quality)
       const data=frame.params.slice()
       data.set(camera.elements)
-      data.set([u-du*width/2,v-dv*width/2,du,dv],28)
+      data.set([left,top,du,dv],28)
       const uniform=d.createBuffer({size:data.byteLength,usage:GPUBufferUsage.UNIFORM|GPUBufferUsage.COPY_DST})
       uniforms.push(uniform)
       d.queue.writeBuffer(uniform,0,data)
@@ -105,7 +109,7 @@ export class Picker{
     const cabin=bind(f),cameraBind=f.outside?bind(world):cabin
     const ids=d.createTexture({label,size,format:target,usage:GPUTextureUsage.RENDER_ATTACHMENT|GPUTextureUsage.COPY_SRC})
     const z=d.createTexture({label,size,format:depth.format,usage:GPUTextureUsage.RENDER_ATTACHMENT|GPUTextureUsage.TEXTURE_BINDING})
-    const read=d.createBuffer({label,size:width*rowBytes,usage:GPUBufferUsage.COPY_DST|GPUBufferUsage.MAP_READ})
+    const read=d.createBuffer({label,size:rows*rowBytes,usage:GPUBufferUsage.COPY_DST|GPUBufferUsage.MAP_READ})
     try{
       const enc=d.createCommandEncoder({label})
       const color=ids.createView(),solid=z.createView()
@@ -163,23 +167,9 @@ export class Picker{
       d.queue.submit([enc.finish()])
       await read.mapAsync(GPUMapMode.READ)
       const pixels=new Float32Array(read.getMappedRange())
-      const c=(width-1)/2,at=(x:number,y:number)=>rowBytes/4*y+x*4
-      let pixel=at(c,c),best=Infinity
-      let ix=0,iy=0
-      // Keep precise selections on the solid surface. Snap only background
-      // hits to a narrow strut, rope or tool inside the pick area's circle.
-      for(let j=-c;j<=c;j++)for(let i=-c;i<=c;i++){
-        const k=at(i+c,j+c),code=pixels[k+3],d2=i*i+j*j
-        const terrain=code>0&&[19,43].includes(code&255)
-        const score=d2+(code<=0||terrain?c*c+.01:0)
-        if(score<best){pixel=k;best=score;ix=i;iy=j}
-      }
-      const code=Math.round(pixels[pixel+3])
-      const index=code>0?(code>>>8)-1:-1
-      const p=V().fromArray(pixels,pixel),local=p.toArray()
-      if(index>=0)p.applyMatrix4(M().fromArray(poses,index*24))
-      return {id:names[index]??'',kind:code>0?code&255:code,index,local,position:p.toArray(),
-        variant:index<0?0:poses[index*24+17],u:u+ix*du,v:v+iy*dv}
+      const row=cols*channels,packed=new Float32Array(rows*row)
+      for(let y=0;y<rows;y++)packed.set(pixels.subarray(y*rowBytes/4,y*rowBytes/4+row),y*row)
+      return new SceneMap(cols,rows,left,top,du,dv,packed,names,poses,index=>outer.some(({start,count})=>index>=start&&index<start+count))
     }finally{
       read.destroy();ids.destroy();z.destroy();for(const u of uniforms)u.destroy()
     }

@@ -1,15 +1,17 @@
 import {Hardware,hardwareFor,indexAngles,inspectName,linked} from './hardware.ts'
 import {trajectory,grainLab} from './grains.ts'
 import {Caliper,marks,projectMarks} from './caliper.ts'
-import {baseUrl,type Frame} from '../gpu/geometry.ts'
+import {V,baseUrl,type Frame} from '../gpu/geometry.ts'
 import {Picker,type Hit} from '../gpu/picker.ts'
+import type {SceneMap} from '../gpu/sceneMap.ts'
 import type {Renderer} from '../gpu/renderer.ts'
 import type {World} from '../world/world.ts'
 import {phases,type State} from '../flight/state.ts'
-import {clamp} from '../flight/math.ts'
-import {canvas,overlay,met,icon,esc,prefs,settingsChanged,type Icon} from '../ui/kit.ts'
+import {clamp,DEG} from '../flight/math.ts'
+import {canvas,overlay,met,icon,esc,load,store,prefs,settingsChanged,type Icon} from '../ui/kit.ts'
 import {library,pickedPlace,search,topic} from './library.ts'
 import {stagingPlate} from './launch.ts'
+import {arrange,labelBox,mouseStyle,nearestCell,overlaps,shortName,survey,touchStyle,type Box,type Label,type Region,type Spot} from './markers.ts'
 import {here,readings} from './readings.ts'
 import type {Photo} from './types.ts'
 import katex from 'katex'
@@ -31,6 +33,23 @@ function pick(r:Renderer){
 }
 const button=(id:string,label:string,glyph:Icon,caption='',size=18)=>`<button type="button" data-guide="${id}" aria-label="${esc(label)}" title="${esc(label)}">${icon(glyph,size)}${caption}</button>`
 const link=(url:string,title:string)=>`<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(title)}${icon('ArrowRight',15)}</a>`
+const labelOf=(slug:string)=>shortName(slug,library[slug].title)
+// Articles that have been opened, kept between visits so the labels show progress.
+const explored=new Set(load<string[]>('explored',[]))
+const coarse=()=>matchMedia('(pointer:coarse)').matches
+const dragStart=5 // CSS pixels of movement that turn a click into a drag
+const settleTime=110 // ms without camera movement before the labels are chosen again
+const reach={mouse:4.5,touch:10} // CSS pixels around the pointer that still catch a narrow part
+const skyDistance=1e5 // metres, far enough that the ship's own size does not move the point
+const chartMarks=[['chart','.pointer'],['earth','.earth-rim'],['moon','.moon-rim']] as const
+const walls=['cabinHull','cabinLM','lmFront','lmPanes']
+const shareCells=3,shareGround=6
+const gas=-100 // this code and lower ones are translucent effects
+const frost=-201 // vapour around the umbilicals, not the arms themselves
+const labelPadding=20 // CSS pixels beside the name, as in guide.css
+/** One exposure of the scene and the article of each cell in it. */
+interface Survey{key:string,map:SceneMap,grid:(string|undefined)[]}
+interface Marker{label:Label,el:HTMLButtonElement,at:()=>{x:number,y:number}|undefined}
 const photoPath=(p:Photo)=>esc(baseUrl+'learn/'+p.file)
 const listRow=(id:string)=>`<button class="subject" data-topic="${id}"><span>${esc(library[id].title)}</span>${icon('ChevronRight',16)}</button>`
 const $=<T extends HTMLElement=HTMLElement>(sel:string)=>overlay.querySelector<T>(sel)!
@@ -60,6 +79,13 @@ export class Guide{
   private opening:string
   private previousFocus=document.activeElement
   private hint=''
+  private survey?:Survey
+  private markers:Marker[]=[]
+  private reserved:Box[]=[]
+  private viewKey=''
+  private movedAt=0
+  private surveying=false
+  private hovered=''
   get slug(){return this.page.slug}
   private get current(){return this.state?phases[this.state.phase]:covers[this.showcase]}
   constructor(private renderer:()=>Renderer|undefined,private world:()=>World|undefined,
@@ -71,7 +97,9 @@ export class Guide{
     document.body.classList.add('learning')
     overlay.innerHTML=`<div class="inspect">${marks}
       <div class="inspect-mode">${icon('GraduationCap',22)}<div><b>${state?'Flight paused':'Explore Apollo 11'}</b><span>${esc(this.current)}${state?' · '+met(state.time):''}</span></div></div>
+      <div class="markers" role="group" aria-label="Parts in the picture with information"></div>
       <div class="inspect-point" hidden></div>
+      <div class="inspect-hover" aria-hidden="true" hidden></div>
       <div class="inspect-status" role="status"></div>
       <div class="inspect-actions">
         ${button('camera',state?'Change camera (C)':'Next spacecraft (C)','Camera')}
@@ -88,6 +116,7 @@ export class Guide{
         ${button('expand','Expand reading area','Maximize', '',16)}
         ${button('close',state?'Close guide (K)':'Return to menu (K)','X','',21)}
       </header>
+      <nav class="study-scene" aria-label="In this scene"><p><b>In this scene</b> ${coarse()?'Tap':'Click'} a label, or a name here.</p><div></div></nav>
       <div class="study-scroll" tabindex="0"></div>
     </aside>`
     this.setHint()
@@ -99,7 +128,9 @@ export class Guide{
       if(!el)return
       if(el.dataset.guide)this.act(el.dataset.guide)
       else if(el.dataset.topic)this.visit(el.dataset.topic)
+      else if(el.dataset.marker)this.openMarker(el.dataset.marker)
     },{signal})
+    this.dragThroughMarkers(signal)
     overlay.addEventListener('input',e=>{
       const input=e.target as HTMLInputElement
       if(input.id==='grain-speed'||input.id==='grain-angle'){
@@ -121,6 +152,7 @@ export class Guide{
         $('output[for=grip-size]').textContent=h.diameter.toFixed(1)+' mm'
         indexAngles(h.curl,h.diameter).forEach((a,i)=>$('#finger-angle-'+i).textContent=Math.round(a)+'°')
         this.clearPin()
+        this.viewKey='' // the fingers moved, though the camera did not
       }
       if(input.id==='study-section'){this.page.category=input.value;this.results()}
       if(input.id==='study-query'){this.page.query=input.value;this.results()}
@@ -147,9 +179,11 @@ export class Guide{
       if(this.pointers.size!==1||e.button!==0||e.shiftKey){this.start=undefined;this.clearPin();return}
       this.start={x:e.clientX,y:e.clientY}
     },{signal})
+    canvas.addEventListener('pointerleave',()=>this.hover(),{signal})
     canvas.addEventListener('pointermove',e=>{
+      if(e.pointerType==='mouse')this.hover(this.pointers.size?undefined:e)
       if(!this.pointers.has(e.pointerId))return
-      if(this.start&&Math.hypot(e.clientX-this.start.x,e.clientY-this.start.y)<5)return
+      if(this.start&&Math.hypot(e.clientX-this.start.x,e.clientY-this.start.y)<dragStart)return
       this.start=undefined;this.clearPin()
     },{signal})
     canvas.addEventListener('pointerup',e=>{
@@ -166,6 +200,202 @@ export class Guide{
     canvas.addEventListener('wheel',()=>this.clearPin(),{passive:true,signal})
     window.addEventListener('resize',()=>this.clearPin(),{signal})
     if(failed)this.unavailable()
+    this.watch()
+  }
+  /** Keep the labels on their parts, and choose them again once the view rests. */
+  private watch=()=>{
+    if(this.abort.signal.aborted)return
+    requestAnimationFrame(this.watch)
+    const r=this.renderer()
+    if(!r?.target||this.failed||!canvas.clientWidth)return
+    const f=r.frame,now=performance.now()
+    const key=[f.mode,f.count,canvas.clientWidth,canvas.clientHeight,...f.cam.vp.elements,...f.outside?.cam.vp.elements??[]].join()
+    if(key!==this.viewKey){
+      this.viewKey=key;this.movedAt=now
+      this.hover()
+      this.place()
+    }else if(!this.surveying&&!this.pointers.size&&this.survey?.key!==key&&(!this.survey||now-this.movedAt>settleTime))void this.look(r,key)
+  }
+  private async look(r:Renderer,key:string){
+    this.surveying=true
+    try{
+      const map=await pick(r).map()
+      if(this.abort.signal.aborted||key!==this.viewKey)return
+      const grid:Survey['grid']=[],chart=this.charting
+      // A footprint or a dust ray takes a search through thousands of records.
+      // Ask once per block of cells, and again only where another part begins.
+      for(let y=0;y<map.rows;y++)for(let x=0;x<map.cols;x++){
+        const share=map.ground(x,y)?shareGround:shareCells,i=x-x%share,j=y-y%share
+        grid.push((i!==x||j!==y)&&map.code(x,y)===map.code(i,j)?grid[j*map.cols+i]:this.article(map.hit(x,y),r.frame,chart))
+      }
+      this.survey={key,map,grid}
+      this.mark(r.frame)
+    }catch(e){
+      console.error('Scene labels failed',e)
+      this.survey={key,map:undefined!,grid:[]}
+    }finally{this.surveying=false}
+  }
+  /** Take the labels away when another subject replaces the picture. */
+  private clearMarkers(){
+    this.markers=[];this.survey=undefined;this.viewKey=''
+    $('.markers').replaceChildren()
+    $('.study-scene div').replaceChildren()
+  }
+  private get charting(){return !this.equipment&&!!document.querySelector('.flight-chart')}
+  /** The article of the thing under a point, or nothing. */
+  private article(hit:Hit,f:Frame,chart=this.charting){
+    if(this.equipment&&hit.kind<0)return
+    const slug=topic(hit,f)
+    if(chart&&!['earth','moon','clouds','atmosphere','terminator'].includes(slug??''))return 'chart'
+    return slug
+  }
+  private mark(f:Frame){
+    const {map,grid}=this.survey!,bounds=canvas.getBoundingClientRect(),{width,height}=bounds
+    const reserved=this.reserved=['.inspect-mode','.inspect-actions','.inspect-status','.flight-chart .plot-caption'].flatMap(sel=>{
+      const b=document.querySelector(sel)?.getBoundingClientRect()
+      return b?.width?[{x:b.x-bounds.x,y:b.y-bounds.y,w:b.width,h:b.height} as Box]:[]
+    })
+    // An exhaust plume opens the article of its engine, and vapour that of the
+    // umbilicals. The label belongs on the hardware wherever that can be seen.
+    const code=(i:number)=>map.code(i%map.cols,Math.floor(i/map.cols))
+    const solid=new Set(grid.filter((_,i)=>code(i)>0))
+    // The cabin wall opens the article of its panel, for the same reason.
+    const wall=(i:number)=>walls.includes(map.hit(i%map.cols,Math.floor(i/map.cols)).id)
+    const regions:Region[]=survey(grid.map((slug,i)=>code(i)===frost||code(i)<=gas&&solid.has(slug)||
+      (slug==='cm-console'||slug==='lm-console')&&wall(i)?undefined:slug),map.cols,map.rows)
+    // Cells share an answer with their neighbours, so ask again at each point itself.
+    for(const r of regions)r.spots=r.spots.filter(p=>this.article(map.hit(p.x,p.y),f)===r.slug)
+    // The chart covers the whole sky and its worlds can be a few pixels wide.
+    // Its labels belong at the ship and inside the two rings.
+    const drawn=new Map<string,()=>{x:number,y:number}>()
+    if(!this.equipment)for(const [slug,mark] of chartMarks){
+      const el=document.querySelector('.flight-chart '+mark)
+      if(!el?.getBoundingClientRect().width)continue
+      const at=()=>{
+        const b=el.getBoundingClientRect()
+        return {x:b.x+b.width/2-bounds.x,y:b.y+b.height/2-bounds.y}
+      }
+      const {x,y}=at(),spot={x:Math.floor(x*map.cols/width),y:Math.floor(y*map.rows/height),depth:1}
+      if(spot.x<0||spot.y<0||spot.x>=map.cols||spot.y>=map.rows)continue
+      const i=regions.findIndex(r=>r.slug===slug)
+      if(i>=0)regions.splice(i,1)
+      regions.push({slug,cells:grid.length,spots:[spot]})
+      drawn.set(slug,at)
+    }
+    const layer=$('.markers'),pen=document.createElement('canvas').getContext('2d')!
+    const shape=coarse()?touchStyle:mouseStyle,look=getComputedStyle(layer)
+    pen.font=look.fontWeight+' '+look.fontSize+' '+look.fontFamily
+    const style={...shape,text:(name:string)=>Math.ceil(pen.measureText(name).width)+labelPadding}
+    const labels=arrange(regions,map.cols,map.rows,width,height,reserved,style,labelOf,this.opening)
+    // A close-up of one thing needs no label for that thing.
+    if(this.equipment&&labels.length<2)labels.length=0
+    const old=new Map(this.markers.map(m=>[m.label.slug,m.el])),focus=document.activeElement as HTMLElement|null
+    const list=$('.study-scene div'),listed=list.contains(focus)?focus!.dataset.marker:undefined
+    this.markers=labels.map(label=>{
+      const el=old.get(label.slug)??document.createElement('button')
+      el.type='button';el.className='marker';el.dataset.marker=label.slug;el.dataset.side=label.side
+      if(!el.firstChild)el.innerHTML='<i>'+icon('Check',11)+'</i><span>'+esc(labelOf(label.slug))+'</span>'
+      el.style.width=label.box.w+'px';el.style.height=label.box.h+'px'
+      return {label,el,at:drawn.get(label.slug)??this.follow(label.spot,f,map)}
+    })
+    layer.replaceChildren(...this.markers.map(m=>m.el))
+    if(focus?.isConnected&&focus.matches('.marker'))focus.focus({preventScroll:true})
+    list.innerHTML=this.markers.map(({label:{slug}})=>'<button type="button" data-marker="'+slug+'">'+icon('Check',12)+'<span>'+esc(labelOf(slug))+'</span></button>').join('')
+    if(listed)list.querySelector<HTMLElement>('[data-marker="'+listed+'"]')?.focus({preventScroll:true})
+    this.place()
+    this.progress()
+  }
+  /** Hold on to the point of the scene seen in a cell, and say where it is in later views. */
+  private follow({x,y}:Spot,f:Frame,map:SceneMap){
+    const hit=map.hit(x,y),r=this.renderer()!
+    const frame=()=>hit.kind<0||hit.outside?f.outside??f:f
+    const c=frame().cam,slope=Math.tan(.5*c.fov*DEG)
+    const ray=c.forward.clone().addScaledVector(c.right,slope*(2*hit.u-1-c.shift)*c.aspect).addScaledVector(c.up,slope*(1-2*hit.v)).normalize()
+    const sky=hit.kind<0&&hit.kind>=-6
+    // Gas and water have no stored depth. Assume that of the subject until the view rests.
+    const point=hit.kind>=0?V(...hit.position):c.eye.clone().addScaledVector(ray,c.eye.distanceTo(c.target))
+    return ()=>{
+      if(r!==this.renderer())return
+      const {cam}=frame(),p=sky?cam.eye.clone().addScaledVector(ray,skyDistance):point
+      if(p.clone().sub(cam.eye).dot(cam.forward)<=0)return
+      const {x,y}=cam.ndc(p)
+      return {x:(x+1)/2*canvas.clientWidth,y:(1-y)/2*canvas.clientHeight}
+    }
+  }
+  private place(){
+    const w=canvas.clientWidth,h=canvas.clientHeight,shape=coarse()?touchStyle:mouseStyle
+    for(const {label,el,at} of this.markers){
+      const p=at(),across=label.side==='left'||label.side==='right'
+      const box=p&&labelBox(p.x,p.y,label.side,across?label.box.w-2*shape.dot:label.box.w,shape)
+      // While the view turns, a label gives way to the buttons and the edge.
+      const free=!!p&&p.x>0&&p.y>0&&p.x<w&&p.y<h&&!this.reserved.some(b=>overlaps(b,box!))
+      el.style.visibility=free?'visible':'hidden'
+      if(!free||!box)continue
+      el.style.transform='translate('+box.x.toFixed(1)+'px,'+box.y.toFixed(1)+'px)'
+    }
+  }
+  /** Show which labels have been opened and which one is being read. */
+  private progress(){
+    for(const el of overlay.querySelectorAll<HTMLElement>('[data-marker]')){
+      const slug=el.dataset.marker!,seen=explored.has(slug)
+      el.classList.toggle('seen',seen)
+      el.classList.toggle('over',slug===this.hovered)
+      if(slug===this.slug)el.setAttribute('aria-current','true');else el.removeAttribute('aria-current')
+      el.setAttribute('aria-label',labelOf(slug)+(seen?', opened before':''))
+    }
+    $('.study-scene').hidden=!this.slug||this.failed||!!this.survey&&!this.markers.length
+    $('.inspect').classList.toggle('measuring',!!this.ruler)
+  }
+  private openMarker(slug:string){
+    const m=this.markers.find(m=>m.label.slug===slug),r=this.renderer()
+    this.clearPin()
+    const hit=m&&this.survey?.map.hit(m.label.spot.x,m.label.spot.y)
+    this.visit(slug,hit&&r&&slug!=='chart'?pickedPlace(hit,r.frame.outside??r.frame):undefined,true)
+    this.setHint(library[slug].title)
+    overlay.querySelector('.study-scene [data-marker="'+slug+'"]')?.scrollIntoView({block:'nearest',inline:'nearest'})
+  }
+  /** The cell under a point, with the same reach for a look and for a click. */
+  private under(u:number,v:number,touch:boolean){
+    const s=this.survey
+    if(s?.key!==this.viewKey||!s.map)return
+    return s.map.near(u,v,Math.max(1,Math.round((touch?reach.touch:reach.mouse)*s.map.cols/canvas.clientWidth)))
+  }
+  private hover(e?:PointerEvent){
+    const r=this.renderer(),tip=$('.inspect-hover')
+    let slug:string|undefined
+    if(e&&r&&!this.ruler){
+      const b=canvas.getBoundingClientRect(),x=e.clientX-b.x,y=e.clientY-b.y
+      const hit=this.under(x/b.width,y/b.height,false)
+      slug=hit&&this.article(hit,r.frame)
+      if(slug){
+        tip.textContent=labelOf(slug)
+        tip.style.transform='translate('+x+'px,'+y+'px)'
+        tip.classList.toggle('flip',x>b.width*.7)
+      }
+    }
+    tip.hidden=!slug
+    document.body.classList.toggle('study-hit',!!slug)
+    if(this.hovered===(slug??''))return
+    this.hovered=slug??''
+    this.progress()
+  }
+  /** A drag, a pinch or the wheel works the camera also when it starts on a label. */
+  private dragThroughMarkers(signal:AbortSignal){
+    const layer=$('.markers')
+    let down:PointerEvent|undefined
+    layer.addEventListener('pointerdown',e=>{down=e},{signal})
+    layer.addEventListener('pointermove',e=>{
+      if(!down||e.pointerId!==down.pointerId||Math.hypot(e.clientX-down.clientX,e.clientY-down.clientY)<dragStart)return
+      const {pointerId,pointerType,isPrimary,shiftKey,button,buttons,clientX,clientY}=down
+      down=undefined
+      // The canvas captures the pointer in controls.ts, so the label gets no click.
+      canvas.dispatchEvent(new PointerEvent('pointerdown',{pointerId,pointerType,isPrimary,shiftKey,button,buttons,clientX,clientY,bubbles:true}))
+    },{signal})
+    for(const end of ['pointerup','pointercancel'] as const)layer.addEventListener(end,()=>{down=undefined},{signal})
+    layer.addEventListener('wheel',e=>{
+      e.preventDefault()
+      canvas.dispatchEvent(new WheelEvent('wheel',{deltaY:e.deltaY,cancelable:true}))
+    },{passive:false,signal})
   }
   dispose(){
     const w=this.world()
@@ -173,7 +403,7 @@ export class Guide{
     document.body.classList.remove('hardware')
     this.abort.abort()
     this.sequence++
-    document.body.classList.remove('learning','study-expanded','study-only')
+    document.body.classList.remove('learning','study-expanded','study-only','study-hit')
     this.restore?.()
     const focus=this.previousFocus as HTMLElement|null
     if(focus&&focus!==document.body)queueMicrotask(()=>focus.isConnected&&focus.focus({preventScroll:true}))
@@ -182,10 +412,11 @@ export class Guide{
     this.failed=true
     document.body.classList.add('study-only')
     this.setHint('WebGPU is unavailable. Browse the library here.')
+    this.progress()
   }
   private setHint(message=''){
     this.hint=message||this.ruler?.hint||(this.failed?'WebGPU is unavailable. Browse the library here.':
-      matchMedia('(pointer:coarse)').matches?'Tap to explore · Drag to turn':'Click to explore · Drag to turn')
+      coarse()?'Tap a label · Drag to turn':'Click a label or a part · Drag to turn')
     $('.inspect-status').textContent=this.hint
   }
   private clearPin(){
@@ -199,7 +430,9 @@ export class Guide{
     const ticket=++this.sequence
     this.setHint('Identifying…')
     try{
-      const hit:Hit=await pick(r).read(u,v,touch)
+      // The name shown under the mouse comes from the same survey, so a click
+      // opens what was named. A moving view or the ruler needs its own exposure.
+      const hit:Hit=!this.ruler&&this.under(u,v,touch)||await pick(r).read(u,v,touch)
       if(ticket!==this.sequence)return
       if(this.ruler){
         if(hit.id!=='sample10072'){this.setHint('Choose a point on the rock');return}
@@ -209,17 +442,20 @@ export class Guide{
         this.setHint()
         return {hit,slug:this.slug}
       }
-      let slug=topic(hit,r.frame)
-      if(!this.equipment&&document.querySelector('.flight-chart')&&!['earth','moon','clouds','atmosphere','terminator'].includes(slug??''))slug='chart'
-      if(this.equipment&&hit.kind<0){this.setHint(this.equipment.model==='rock'?'Choose a point on the rock':'Choose a part of the assembly');return}
-      if(!slug){this.setHint('Try a nearby part');return}
-      this.visit(slug,pickedPlace(hit,r.frame.outside??r.frame),true)
+      let found=hit,slug=this.article(hit,r.frame)
+      const s=this.survey
+      if(!slug&&s?.map&&s.key===this.viewKey){
+        const near=nearestCell(s.grid,s.map.cols,s.map.column(u),s.map.row(v))
+        if(near){slug=near.slug;found=s.map.hit(near.x,near.y)}
+      }
+      if(!slug){this.setHint('Choose a name from the library');this.act('library');return}
+      this.visit(slug,pickedPlace(found,r.frame.outside??r.frame),true)
       const dot=$('.inspect-point')
       dot.hidden=false
-      dot.style.left=(100*hit.u)+'%'
-      dot.style.top=(100*hit.v)+'%'
+      dot.style.left=(100*found.u)+'%'
+      dot.style.top=(100*found.v)+'%'
       this.setHint(library[slug].title)
-      return {hit,slug}
+      return {hit:found,slug}
     }catch(e){
       if(ticket!==this.sequence)return
       console.error('Scene selection failed',e)
@@ -234,6 +470,7 @@ export class Guide{
     this.ruler=enable?new Caliper():undefined
     $('.caliper').style.display='none'
     this.clearPin()
+    this.progress()
   }
   openSubject(slug:string){
     if(!Object.hasOwn(library,slug))return
@@ -248,6 +485,7 @@ export class Guide{
     this.equipment=spec?new Hardware(...spec,this.state):undefined
     this.measure(false)
     w.studyOrbit=this.equipment
+    this.clearMarkers()
     document.body.classList.toggle('hardware',!!this.equipment)
     if(this.equipment)document.body.classList.remove('study-expanded')
     this.clearPin()
@@ -306,6 +544,7 @@ export class Guide{
       this.visits.push(this.page)
     }
     this.page={slug,where,plate:stagingPlate(slug,this.state)}
+    if(slug&&!explored.has(slug)){explored.add(slug);store('explored',[...explored])}
     // A library visit from the title screen has no active scene to
     // preserve. In flight, keep the camera on the player's selection.
     if(!this.state&&!this.equipment&&!this.failed&&slug==='sample-10072'&&!clicked&&this.world())this.showHardware(slug)
@@ -361,6 +600,7 @@ export class Guide{
       if(this.visits.length)$('h2').focus({preventScroll:true})
     }
     el.scrollTop=this.page.scroll??0
+    this.progress()
   }
   private results(){
     const category=this.page.category
@@ -500,10 +740,16 @@ export class Guide{
     const input=w.orbitInput
     if(cmd==='camera'){
       if(this.equipment){this.angle((this.equipment.index+1)%this.equipment.shots.length);return}
-      if(this.state){w.next();this.setHint(['Tracking camera','Chase camera','Onboard camera'][w.mode])}
+      if(this.state){
+        // Each camera has its own origin, so the old points mean nothing on the way.
+        this.markers=[];$('.markers').replaceChildren()
+        if(this.survey)this.survey.key=''
+        this.viewKey=''
+        w.next();this.setHint(['Tracking camera','Chase camera','Onboard camera'][w.mode])}
       else{
         Object.assign(w,{zoom:1,yaw:0,pitch:0,panX:0,panY:0})
         this.showcase=(this.showcase+1)%3
+        this.clearMarkers()
         $('.inspect-mode span').textContent=this.current
         this.opening=here(undefined,this.showcase)
         this.visit(this.opening)

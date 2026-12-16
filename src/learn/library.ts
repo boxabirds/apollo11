@@ -61,6 +61,7 @@ const backdrop:Record<number,string>={
   9:'wave',10:'dye',11:'spray',12:'pad-39a',102:'plume',103:'plume',104:'plume',105:'plasma',106:'ejecta',107:'ullage',
   201:'umbilicals',202:'clouds',203:'plume',204:'plume',205:'plume',206:'clouds',207:'sun',208:'dust',209:'recovery-force'
 }
+const printReach=.23 // metres from the centre of a print to its farthest edge
 function soil(f:Frame,x:number,z:number){
   const tracks=f.tracks
   if(!tracks)return f.altitude>1000?'crater':'regolith'
@@ -69,7 +70,9 @@ function soil(f:Frame,x:number,z:number){
   let newest=-Infinity,article='regolith'
   for(const m of tracks.marks){
     if(m.time<newest)continue
-    const dx=x-m.x-tracks.x,dz=z-m.z-tracks.z,c=Math.cos(m.yaw),s=Math.sin(m.yaw)
+    const dx=x-m.x-tracks.x,dz=z-m.z-tracks.z
+    if(Math.abs(dx)>printReach||Math.abs(dz)>printReach)continue
+    const c=Math.cos(m.yaw),s=Math.sin(m.yaw)
     const across=c*dx-s*dz,along=s*dx+c*dz-.05
     if(Math.hypot(across,Math.max(0,Math.abs(along)-.0889))<.0872){
       article='footprint';newest=m.time

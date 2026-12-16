@@ -33,11 +33,12 @@ async function run(phone){
     const x=b.x+b.width*u,y=b.y+b.height*v
     if(phone)await page.touchscreen.tap(x,y)
     else await page.mouse.click(x,y)
-    await page.waitForFunction(keys=>!document.querySelector('.inspect-point')?.hidden&&keys.includes(window.study?.slug),expected,{timeout:2500}).catch(async e=>{
+    await page.waitForFunction(keys=>(!document.querySelector('.inspect-point')?.hidden||document.querySelector('.marker[aria-current]'))&&keys.includes(window.study?.slug),expected,{timeout:2500}).catch(async e=>{
       console.error('Expected',expected,'got',await page.evaluate(()=>[study.slug,document.querySelector('.inspect-status').textContent]))
       throw e
     })
-    assert(await page.isVisible('.inspect-point'))
+    // A click on a label marks the label. One beside it leaves a pin.
+    assert(await page.isVisible('.inspect-point')||await page.isVisible('.marker[aria-current]'))
   }
   const bounds=async()=>{
     const problems=await page.evaluate(()=>{
@@ -116,9 +117,12 @@ async function run(phone){
     await show()
     const snapshot=()=>page.evaluate(()=>JSON.stringify([flight.s,flight.checkpoint]))
     const before=await snapshot()
-    await press('camera');await press('camera');await wait()
+    await press('camera');await press('camera')
+    // The camera travels into the cabin. The labels return when it has arrived.
+    await page.waitForTimeout(400)
+    await page.waitForSelector('.marker',{timeout:20000})
     await image('cabin')
-    if(!phone)await select(.288,.489,['fdai'])
+    if(!phone)await select(.33,.617,['fdai'])
     const samples=await page.evaluate(async()=>{
       const found=new Set()
       for(let i=1;i<8;i++)for(let j=2;j<8;j++){
