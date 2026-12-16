@@ -147,3 +147,35 @@ export function projection(c:Camera,width:number,height:number){
     return {x,y,r}
   }
 }
+
+export function lunarCamera(f:Frame,s:State,t:number,controls:Controls){
+  const c=f.cam,b=centres(f)
+  const near=capturePose(c),a=s.orbit.theta
+  const tangent=Math.tan(16*DEG)
+  const rotation=new Quaternion().setFromAxisAngle(V(0,0,1),Math.PI/2+a)
+  const fill=Math.min(.31,.38*c.aspect)
+  const distance=s.orbit.r*Math.hypot(1,.5/(tangent*fill))
+  const aim=b.moon.clone().addScaledVector(V(0,1,0).applyQuaternion(rotation),-.10*distance*tangent)
+  const map=adjust({rotation,aim,distance,tangent,near:.05,shift:0},controls)
+  const pose=lockArc(near,map,t)
+  // Keep the complete sightline to the ship above the highest terrain.
+  // Turning the rig as a unit retains the spacecraft's screen position.
+  const eye=V(0,0,pose.distance).applyQuaternion(pose.rotation).add(pose.aim)
+  const horizon=Math.acos(Math.min(1,(MOON.radius+16e3)/s.orbit.r))
+  const angle=Math.atan2(-eye.y,Math.hypot(eye.x,eye.z))
+  const start=horizon*.66
+  if(angle>start&&t>0&&t<1){
+    const width=horizon-start
+    const correction=angle-start-width*Math.tanh((angle-start)/width)
+    const axis=V(-eye.z,0,eye.x).normalize()
+    const turn=new Quaternion().setFromAxisAngle(axis,correction*smoother(0,.35,t))
+    pose.rotation.premultiply(turn)
+    pose.aim.applyQuaternion(turn)
+  }
+  place(c,pose,c.aspect)
+  observe(f,s,b)
+  // Conic and marker occupy the same local axes as the ship and Sun.
+  // At q == a and r == current radius the result is the origin.
+  const point=(q:number,r:number)=>V(Math.sin(q-a)*r,Math.cos(q-a)*r-s.orbit.r,0)
+  return {b,point}
+}
