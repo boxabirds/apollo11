@@ -50,3 +50,36 @@ The [walking constraints](../../src/flight/surfaceWalk.ts) use a 0.465 m turning
 
 A grounded suit takes up the mean support rise through its legs. A jumping suit has to clear an obstacle in the fixed lunar frame. Translate the height coordinate from the initial support pair to the landing pair while advancing the same free-flight trajectory under lunar gravity. A landing already on top permits a step down. [Tests](../../tests/surfaceWalk.test.ts) check a running collision, a stationary push and a retreat, both assisted routes, a previously oscillating cluster, a successful jump onto a 32 cm crest and a blocked jump into a 55 cm face. At 30, 60 and 120 Hz the absolute flight follows the gravity equation and a mid-air JSON save restores the same landing and impressions. Walking saves without the optional support rise start at the existing grade.
 
+## Reproducing the checks
+
+```sh
+node --import tsx --test tests/{rocks,staticSurface,surfaceSweep,surfaceWalk,rock-contact}.test.ts
+HZ=30 node --import tsx scripts/audit-rocks.mjs --wide
+node --import tsx scripts/check-rocks.mjs http://127.0.0.1:4237/
+```
+
+The last command uses a running game server. It moves the starting point and sets the camera, then advances the game with ordinary directional and jump inputs. It saves PNGs in `artifacts/checks/rocks`, including the step, takeoff, landing on the crest, the stop before the high face and close-up treads. HUD controls remain visible for the portrait frames.
+
+### Independent route and mesh probes
+
+The [route audit](../../scripts/audit-rocks.mjs) runs both crew from the ladder to the completed walk, checks each new impression and runs triangle tests on both boots when either is close to a collider. The 30 Hz assisted route completed after 34,387 ticks with 1,436 regolith impressions. No crossings occurred in 4,806 commander and 2,823 pilot boot–mesh pairs. The largest residual between the ankle target and the end of the solved shin was less than a micrometre. In the separate wide test the commander started directly behind each of 340 tall obstacles within 269 m, with seven starting points rejected for already overlapping a neighbour. All 333 clear starts reached the first task.
+
+The following measurements count broad-phase candidates in the assisted replay, excluding independent verification. The sharp distinction between dust and movement comes from the number of parcels receiving 120 Hz ballistic substeps.
+
+| Query | Count | Mean candidates | Median | 95th percentile | Maximum |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Particle height ray | 19,789,770 | 2.64 | 3 | 6 | 7 |
+| Local body and boot | 273,730 | 2.67 | 3 | 6 | 7 |
+| Longer sweep or navigation | 37,941 | 15.36 | 22 | 28 | 39 |
+
+### Rendered timing
+
+In the [browser check](../../scripts/check-rocks.mjs), Chrome on Apple Metal 3 rendered a 180-frame walking segment after a 60-frame warm-up. The test counted animation callbacks, with one 1/60 s simulation tick per frame. In both viewports the simulation tick took 0.2 ms at the median and 0.3 ms at p95.
+
+| Viewport | Final internal target | Average callback rate | Median interval | 95th percentile |
+| --- | --- | ---: | ---: | ---: |
+| 1512 × 920 desktop | 1482 × 902 | 60.19/s | 16.6 ms | 17.9 ms |
+| 390 × 844 portrait touch emulation | 390 × 844 | 60.14/s | 16.5 ms | 18.5 ms |
+
+This is a short local run with adaptive resolution. The portrait measurement uses the same desktop GPU. A physical phone, sustained thermal load and other parts of the flight can yield different results.
+
