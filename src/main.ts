@@ -25,7 +25,7 @@ import {Renderer} from './gpu/renderer.ts'
 import {World} from './world/world.ts'
 import {CockpitDirector} from './world/cockpit.ts'
 import {inCabin} from './world/cabin.ts'
-import {cabinLook} from './flight/clothing.ts'
+import {ExteriorMove} from './world/cameraPath.ts'
 import {inEagle} from './world/lmCabin.ts'
 import {Mission} from './flight/mission.ts'
 import {loadRehearsal,installRehearsal} from './flight/rehearsal.ts'
@@ -44,6 +44,7 @@ import {clamp} from './flight/math.ts'
 
 const localReady=offline()
 const cockpitDirector=new CockpitDirector()
+const exteriorMove=new ExteriorMove()
 const initialView=new URLSearchParams(location.search).get('view')
 const startInside=initialView==='cockpit'
 let gallery:EarthGallery|undefined
@@ -95,7 +96,7 @@ function command(m:Mission,run:()=>void){
   m.onRadio=(_,entry)=>lines.push(entry)
   try{run()}finally{m.onRadio=emit}
   if(Math.abs(m.s.time-t)>6){
-    renderer?.transition(1.72)
+    exteriorMove.reset()
     if(world)world.riseView=false
     audio.clearRadio()
     hud.dismissRadio()
@@ -142,14 +143,12 @@ function createHud(){
 function changed(){
   controls.clear()
   if(world)cockpitDirector.changePhase(world)
+  exteriorMove.reset()
   const phase=flight?.s.phase??''
   const adjacent=!!phase&&sequence.indexOf(phase)===sequence.indexOf(prior as Phase)+1
   const continuous=adjacent&&['count','sic','sii','sivb','park','tli','separate','transpose','extract','outward','loi','capture','orbit','undock','doi','low','pdi','brake','approach','final','landed','eva','return','rise','rendezvous','dock','link','tei','depart','inward','service','orient','entry','drogue','mains','splash','complete'].includes(phase)
   const joined=prior==='link'&&phase==='tei'||prior==='transpose'&&phase==='extract'||prior==='dock'&&phase==='link'
   const aboard=flight&&world&&inEagle(flight.s,world.mode)&&['doi','low','pdi','brake','approach','final','landed','return','rise'].includes(prior)
-  const cockpit=world?.mode===2
-  const newView=cockpit&&['transpose','extract','doi','eva','return','dock','link'].includes(phase)
-  if(!aboard&&(!continuous&&!joined||newView))renderer?.transition(1.22)
   if(playing()&&flight&&(phase==='splash'||phase==='landed'))audio.tick(flight.s)
   prior=phase
   visual=0
@@ -166,8 +165,8 @@ function viewHome(){
   timeline.destroy()
   recording.reset()
   origin=undefined
-  if(flight)renderer?.transition(.96)
   chart.reset()
+  exteriorMove.reset()
   prior='home'
   flight=undefined;modal='';parent='';starting=false
   overlay.innerHTML='';app.inert=false
@@ -330,6 +329,7 @@ function jumpTo(target?:State|FlightPoint,inline=false){
   audio.stop()
   hud.dismissRadio()
   chart.reset()
+  exteriorMove.reset()
   prior=''
   frozen=inline
   createHud()
@@ -366,7 +366,6 @@ function show(name:string,back=''){
     })
   }
   if(renderer&&(name==='marble'||name==='marble11')){
-    renderer.transition(.74)
     gallery=new EarthGallery(renderer,name==='marble'?17:11)
     document.body.classList.add('marble-open')
   }
@@ -403,7 +402,7 @@ function close(){
   if(modal==='report')return
   if(isBriefing(modal))rememberBriefing(modal)
   const fromGallery=!!gallery
-  if(gallery){endGallery();renderer?.transition(.68)}
+  if(gallery)endGallery()
   guide?.dispose();guide=undefined
   controls.clear()
   if(parent){show(parent);return}
@@ -536,7 +535,6 @@ async function action(id:string){
     case 'speed':if(m){m.fast=false;m.rate=+arg;close()}break
     case 'flyTo':
       if(m&&modal==='rate'){
-        renderer?.transition(1.54)
         close()
         world?.reset()
         const rise=m.views.some(v=>v.time===+arg&&v.label==='Earthrise')
@@ -550,20 +548,27 @@ async function action(id:string){
       break
     case 'prev':case 'next':
       await load
-      renderer?.transition(.62)
       showcase=(showcase+(name==='next'?1:2))%3
       world?.reset()
       home(showcase)
       break
     case 'cockpit':
       if(m&&world&&!modal&&cockpitDirector.toggle(world,m.s)){
-        renderer?.transition(.84);refresh()
+        exteriorMove.reset();refresh()
       }
       break
     case 'view':
       if(!m||modal)break
       cockpitDirector.manual()
-      renderer?.transition(.72);world?.next();refresh()
+      if(world&&renderer){
+        const inside=()=>inCabin(m.s,world!.mode)||inEagle(m.s,world!.mode)
+        const fromInside=inside()
+        world.next()
+        if(!fromInside&&!inside()&&!m.travelling&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
+          exteriorMove.begin(renderer.frame.cam)
+        }else exteriorMove.reset()
+      }
+      refresh()
       break
     case 'take-control':
       if(m?.autoPlay&&playing()){
@@ -607,7 +612,6 @@ function advanceEvent(m:Mission){
     if(world)world.riseView=false
     return
   }
-  renderer?.transition(1.42)
   command(m,()=>m.expedite())
 }
 function syncIcons(){
@@ -732,7 +736,6 @@ function draw(now:number){
     }
     if(playing()){
       const before=m.s.age,crew=m.s.astronaut,jumps=crew.jumps,loading=crew.jumpDelay>0
-      const cabin=inCabin(m.s,w.mode)?cabinLook(m.s):''
       recording.advance(m,dt,controls.input(m.s,w))
       if(m.s.phase==='eva'&&m.s.astronaut===crew){
         if(!loading&&crew.jumpDelay>0)audio.prepareJump(jumps+1)
@@ -748,9 +751,9 @@ function draw(now:number){
         }
       }
       if(cockpitDirector.update(w,m,dt)){
-        r.transition(.98)
+        exteriorMove.reset()
         refresh()
-      }else if(cabin&&inCabin(m.s,w.mode)&&cabinLook(m.s)!==cabin)r.transition(.94)
+      }
       if(before!==m.s.age)controls.consume()
       if(now-lastHud>60){
         syncHud(Math.min(.15,(now-lastHud)*.001))
@@ -763,6 +766,7 @@ function draw(now:number){
     if(!chart.draw(m,r,w)){
       w.draw(f,m.s,aspect,visual,m.speedFactor)
       w.frameCamera(f,m.s)
+      exteriorMove.update(f.cam,dt)
       hud.marker(m.s,f.cam)
       if(w.lens.active)hud.scale(f.cam,w.lens.light)
     }

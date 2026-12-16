@@ -97,7 +97,6 @@ export class EarthGallery{
     if(which==='in'||which==='out')return this.zoom(which==='in'?1.28:1/1.28)
     if(which==='11'||which==='17'){
       if(this.id===+which)return
-      if(!this.scan)this.r.transition(.72)
       this.id=which==='11'?11:17
     }else if(which==='globe'||which==='scan'){
       this.scan=which==='scan'

@@ -2,8 +2,7 @@
 @group(0) @binding(1) var glow:texture_2d<f32>;
 @group(0) @binding(2) var clampS:sampler;
 @group(0) @binding(3) var<uniform> params:vec4f;
-@group(0) @binding(4) var previous:texture_2d<f32>;
-@group(0) @binding(5) var<uniform> optic:array<vec4f,2>;
+@group(0) @binding(4) var<uniform> optic:array<vec4f,2>;
 @vertex fn vs(@builtin(vertex_index) i:u32)->@builtin(position) vec4f{
   return vec4f(select(-1.,3.,i==1u),select(-1.,3.,i==2u),0.,1.);
 }
@@ -119,12 +118,7 @@ fn antialias(st:vec2f,pixel:vec2f)->vec3f{
   c*=mix(combined.w,1.,smoothstep(.73,1.81,luma(c)));
   let rad=dot(st-.5,st-.5);
   let exposure=params.w*mix(1.052,.708,smoothstep(.006,.52,rad));
-  var mapped=film((c+.254*bloom)*exposure);
-  if(optic[0].x<1.){
-    let a=smoothstep(0.,1.,optic[0].x);
-    let old=textureSampleLevel(previous,clampS,st,0.).rgb;
-    mapped=mix(old,mapped,a);
-  }
+  let mapped=film((c+.254*bloom)*exposure);
   let noise=fract(52.982*fract(dot(pos.xy,vec2f(.06711056,.00583715))))-.5;
   return vec4f(mapped+noise*.0086,1.);
 }

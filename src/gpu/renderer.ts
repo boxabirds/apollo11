@@ -50,32 +50,29 @@ class Target {
   depth:GPUTexture
   depthGroup!:GPUBindGroup
   hdr:GPUTexture
-  fade:GPUBuffer
+  optics:GPUBuffer
   passes:Filter[]=[]
   present!:GPUBindGroup
   shock?:{texture:GPUTexture,view:GPUTextureView,group:GPUBindGroup}
   atmosphere?:{texture:GPUTexture,view:GPUTextureView,group:GPUBindGroup}
   final:GPUBuffer
-  constructor(d:GPUDevice,layout:GPUBindGroupLayout,s:GPUSampler,blank:GPUTextureView,samples:number,readonly width:number,readonly height:number,history?:GPUTexture){
+  constructor(d:GPUDevice,layout:GPUBindGroupLayout,s:GPUSampler,blank:GPUTextureView,samples:number,readonly width:number,readonly height:number){
     const attachment=(format:GPUTextureFormat)=>d.createTexture({size:[width,height],format,sampleCount:samples,usage:GPUTextureUsage.RENDER_ATTACHMENT|(format===zformat?GPUTextureUsage.TEXTURE_BINDING:0)})
     this.depth=attachment(zformat)
     if(samples>1)this.msaa=attachment(hdr)
     this.hdr=texture(d,width,height,hdr,'Flight scene')
-    this.fade=uniform(d,32)
+    this.optics=uniform(d,32)
     let view=this.hdr.createView()
     const w=Math.ceil(width/4),h=Math.ceil(height/4)
     for(const [x,y] of [[0,0],[1,0],[0,1]]) {
       const buffer=uniform(d,16)
       d.queue.writeBuffer(buffer,0,new Float32Array([w,h,x,y]))
       const tex=texture(d,w,h,hdr,'Bloom')
-      this.passes.push({texture:tex,buffer,group:group(d,layout,[view,blank,s,{buffer},blank,{buffer:this.fade}])})
+      this.passes.push({texture:tex,buffer,group:group(d,layout,[view,blank,s,{buffer},{buffer:this.optics}])})
       view=tex.createView()
     }
     this.final=uniform(d,16)
-    this.setHistory(d,layout,s,history?.createView()??blank)
-  }
-  setHistory(d:GPUDevice,layout:GPUBindGroupLayout,s:GPUSampler,view:GPUTextureView){
-    this.present=group(d,layout,[this.hdr.createView(),this.passes.at(-1)!.texture.createView(),s,{buffer:this.final},view,{buffer:this.fade}])
+    this.present=group(d,layout,[this.hdr.createView(),this.passes.at(-1)!.texture.createView(),s,{buffer:this.final},{buffer:this.optics}])
   }
   destroy(){
     for(const f of this.passes){f.texture.destroy();f.buffer.destroy()}
@@ -83,7 +80,7 @@ class Target {
     this.atmosphere?.texture.destroy()
     this.shock?.texture.destroy()
     this.hdr.destroy()
-    this.fade.destroy()
+    this.optics.destroy()
     this.final.destroy()
   }
 }
@@ -176,29 +173,6 @@ export class Renderer {
   blur!:GPURenderPipeline
   toScreen!:GPURenderPipeline
   target?:Target
-  private history?:GPUTexture
-  private captureLast=false
-  private blendStart=-1e4
-  private blendTime=.68
-  transition(seconds=1.18){
-    if(!this.target||matchMedia('(prefers-reduced-motion: reduce)').matches)return
-    if(this.captureLast){this.blendTime=Math.max(this.blendTime,seconds);return}
-    // Recreate exactly the last displayed frame, including bloom, exposure
-    // and any unfinished dissolve. This runs once per camera change, before
-    // the next uniform upload, and survives internal resolution changes.
-    const d=this.device,enc=d.createCommandEncoder()
-    const image=texture(d,this.width,this.height,this.format,'Last view')
-    const pass=enc.beginRenderPass({colorAttachments:[{view:image.createView(),loadOp:'clear',storeOp:'store'}]})
-    pass.setPipeline(this.toScreen)
-    pass.setBindGroup(0,this.target.present)
-    pass.draw(3);pass.end()
-    d.queue.submit([enc.finish()])
-    this.target.setHistory(d,this.postLayout,this.tex.lightSampler,image.createView())
-    this.history?.destroy()
-    this.history=image
-    this.captureLast=true
-    this.blendTime=seconds
-  }
   width=0;height=0
   readonly samples=matchMedia("(pointer: coarse)").matches?1:4
   quality=1
@@ -262,8 +236,7 @@ export class Renderer {
       {binding:1,visibility:frag,texture:{}},
       {binding:2,visibility:frag,sampler:{}},
       {binding:3,visibility:frag,buffer:{}},
-      {binding:4,visibility:frag,texture:{}},
-      {binding:5,visibility:frag,buffer:{}}
+      {binding:4,visibility:frag,buffer:{}}
     ]})
     this.scene=d.createPipelineLayout({bindGroupLayouts:[frameLayout,this.renderLayout]})
     this.sampler=d.createSampler({compare:'less-equal',minFilter:'linear',magFilter:'linear'})
@@ -467,7 +440,7 @@ export class Renderer {
     const w=Math.max(2,Math.round(this.width*scale)),h=Math.max(2,Math.round(this.height*scale))
     if(this.target?.width===w&&this.target?.height===h)return
     this.target?.destroy()
-    this.target=new Target(this.device,this.postLayout,this.tex.lightSampler,this.tex.get('blank'),this.samples,w,h,this.history)
+    this.target=new Target(this.device,this.postLayout,this.tex.lightSampler,this.tex.get('blank'),this.samples,w,h)
     this.target.depthGroup=group(this.device,this.plumes.getBindGroupLayout(2),[this.target.depth.createView()])
   }
   // Cubical reflections are captured in the local frame of the visor. All
@@ -513,7 +486,7 @@ export class Renderer {
     if(!t.atmosphere){
       const d=this.device,atm=texture(d,Math.ceil(t.width*.625),Math.ceil(t.height*.625),hdr,'Atmosphere')
       const view=atm.createView(),blank=this.tex.get('blank')
-      const inputs=[view,blank,this.tex.lightSampler,{buffer:t.final},blank,{buffer:t.fade}]
+      const inputs=[view,blank,this.tex.lightSampler,{buffer:t.final},{buffer:t.optics}]
       t.atmosphere={texture:atm,view,group:group(d,this.postLayout,inputs)}
     }
     const pass=enc.beginRenderPass({label:'Atmospheric column',colorAttachments:[{view:t.atmosphere.view,loadOp:'clear',storeOp:'store'}]})
@@ -580,13 +553,8 @@ export class Renderer {
     const enc=d.createCommandEncoder()
     this.scour.draw(enc)
     this.weather.run(enc,world,commands)
-    if(this.captureLast){
-      this.captureLast=false
-      this.blendStart=performance.now()
-    }
-    const blend=Math.min(1,(performance.now()-this.blendStart)/1000/this.blendTime)
     const contact=f.macroFocus>.65?.012:(f.mode===5||f.mode===6)?.41:f.mode===3?.66:3.5
-    q.writeBuffer(t.fade,0,new Float32Array([blend,Math.tan(f.cam.fov*Math.PI/360),contact,this.quality,f.macroFocus,f.cam.eye.distanceTo(f.cam.target),f.examine,0]))
+    q.writeBuffer(t.optics,0,new Float32Array([0,Math.tan(f.cam.fov*Math.PI/360),contact,this.quality,f.macroFocus,f.cam.eye.distanceTo(f.cam.target),f.examine,0]))
     if(world.mode===4&&world.altitude<42150)this.water?.initialise()
     if(world.water)this.water.run(enc,world)
     const shadow=enc.beginRenderPass({label:'Sunlight',colorAttachments:[],depthStencilAttachment:{view:this.shadow.createView(),depthLoadOp:'clear',depthClearValue:1,depthStoreOp:'store'}})

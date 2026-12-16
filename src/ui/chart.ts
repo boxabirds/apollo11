@@ -71,7 +71,7 @@ export class FlightChart {
     const travel=m.travelling&&!approach?transit(s,0,m.fast):undefined
     const kind=travel?.portrait!==undefined?'portrait':travel?.departure!==undefined?'departure':travel?s.phase:orbit!=null?'orbit':''
     if(!kind){
-      if(this.active){r.transition(.83);this.exit()}
+      if(this.active)this.exit()
       return false
     }
     const f=r.frame
@@ -79,7 +79,6 @@ export class FlightChart {
       const returning=this.active==='portrait'&&kind==='outward'
       const saved=this.route
       this.exit()
-      r.transition(kind==='departure'?1.42:returning||kind==='portrait'?1.04:.78)
       this.active=kind
       this.el=document.createElement('div')
       if(kind==='departure'){
