@@ -11,9 +11,10 @@ import {entry} from './entry.ts'
 import {orbits} from './orbits.ts'
 import {surface} from './surface.ts'
 import {spacecraft} from './spacecraft.ts'
+import {making} from './making.ts'
 import type {Library} from './types.ts'
 
-export const library:Library={...launch,...orbits,...spacecraft,...controls,...surface,...entry}
+export const library:Library={...launch,...orbits,...spacecraft,...controls,...surface,...entry,...making}
 export const opening:Record<Phase,string>={
   arm:'access-arm',hatch:'cm-console',ready:'countdown',count:'countdown',sic:'s-ic',sii:'s-ii',sivb:'s-ivb',
   park:'earth-orbit',tli:'tli',separate:'adapter',transpose:'docking',extract:'docking-ring',outward:'transfer',

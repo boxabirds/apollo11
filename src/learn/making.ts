@@ -1,0 +1,142 @@
+import type {Library,Photo,Reference} from './types.ts'
+
+// How the simulation was built, what was assumed and what is missing.
+// Update the omissions and known differences whenever one is put right.
+const category='How this was made'
+const tex=String.raw
+const alsj='https://www.nasa.gov/wp-content/uploads/static/history/alsj/a11/'
+const ref=(label:string,url:string):Reference=>({label,url})
+const missionReport=ref('Apollo 11 Mission Report','https://www.nasa.gov/wp-content/uploads/static/apollo50th/pdf/A11_MissionReport.pdf')
+const timeline=ref('NASA SP-4029, Apollo 11 timeline','https://www.nasa.gov/wp-content/uploads/static/history/SP-4029/Apollo_11i_Timeline.htm')
+const surfaceJournal=ref('Apollo 11 Lunar Surface Journal, closeout',alsj+'a11.clsout.html')
+const firstStep=ref('Apollo 11 Lunar Surface Journal, one small step',alsj+'a11.step.html')
+const flightJournal=ref('Apollo 11 Flight Journal','https://www.apollojournals.org/afj/ap11fj/')
+const horizons=ref('JPL Horizons, positions of the Sun, Earth and Moon','https://ssd.jpl.nasa.gov/horizons/manual.html')
+const nac=ref('LROC, Apollo 11 landing site terrain model','https://data.lroc.im-ldi.com/lroc/view_rdr_product/NAC_DTM_APOLLO11')
+const opensim=ref('OpenSim, Rajagopal musculoskeletal reference model','https://github.com/opensim-org/opensim-models/tree/master/Models/Rajagopal')
+const apollo16=ref('Apollo 16 Time and Motion Study','https://ntrs.nasa.gov/api/citations/19730008098/downloads/19730008098.pdf')
+const frame=(id:number,caption:string):Photo=>({file:'surface-as11-40-'+id+'.jpg',caption,credit:'NASA · AS11-40-'+id,url:'https://www.apollojournals.org/alsj/a11/AS11-40-'+id+'.jpg'})
+
+export const making:Library={
+  'how-made':{
+    title:'How this simulation was made',category,
+    plain:[
+      'This is a simulation and not a recording. Most of the code was written by AI coding agents, directed and tested by one person. NASA did not make it or approve it.',
+      'Three kinds of thing are mixed together on the screen. Some were measured in 1969, such as engine times and speeds. Some are estimates that fit the evidence, such as the exact path of a hand. A few are our own choices, such as the commander you play.',
+      'Each article here has a note at the end that says what the game simplifies. This section collects the larger choices in one place.'
+    ],
+    technical:[
+      'The flight is calculated from forces and mass as you play. It is not a film of a fixed path. Constants that the records do not give were adjusted until the assisted flight matched the published times and speeds.',
+      'In December 2026 AI reviewers compared the game with NASA records, detail by detail. They judged most flight times, speeds and burns accurate. They found more to correct in scenery, staging and the timing of radio calls. They worked mostly from still pictures and code, and nobody checked the sound by ear.'
+    ],
+    model:'This section describes the game itself. It can fall behind as faults are put right.',
+    photo:frame(5952,'The reflector on the Moon. Photographs like this one set the size and position of the equipment in the game.'),
+    sources:[missionReport,timeline,flightJournal,surfaceJournal],
+    related:['making-time','making-flight','making-moon','making-crew','making-voices','making-omissions','making-choices']
+  },
+  'making-time':{
+    title:'Why the clock runs faster than the crew',category,
+    plain:[
+      'The real moonwalk lasted about two and a half hours. The game acts out each job in far less, leaving out the waiting, second tries and talk. The mission clock runs faster to match, and the screen shows both speeds.',
+      'Planting the flag took about four minutes and takes 25 seconds here. The bulk sample took about 25 minutes and takes seven and a half. On the automatic clock the middle scoops are also fast-forwarded.',
+      'When you take control, the clock keeps running. It pauses only where the game waits for your decision. If you fall behind the real mission, the next wait becomes shorter. The clock never runs backwards.'
+    ],
+    technical:[
+      tex`Each job links its own seconds to recorded events. The clock moves between two events along a smooth curve. For the reflector and seismometer, $592\,\mathrm s$ of mission time pass in $34.4\,\mathrm s$, an average of about $17$ to one.`,
+      'During coasts the automatic clock speeds up and slows near events. The motion is still calculated in between. Only the empty crossing between the Earth and the Moon can be jumped over.'
+    ],
+    model:'Recorded intervals include pauses and conversation, so they are longer than the work itself.',
+    photo:frame(5886,'The commander at the equipment bay. Work like this filled most of the moonwalk.'),
+    sources:[timeline,firstStep,surfaceJournal],related:['how-made','making-omissions','eva']
+  },
+  'making-flight':{
+    title:'What is calculated in flight',category,
+    plain:[
+      'Gravity, thrust, fuel, air and heat are worked out many times a second. If you fly badly, you can run out of fuel, miss a burn or land too hard.',
+      'The positions of the Sun, Earth and Moon come from NASA’s tables for July 1969. That is why sunrise and the shadows fall where they do.',
+      'Some motion is arranged instead of calculated. The final pull that locks two spacecraft together is one example.'
+    ],
+    technical:[
+      'Burn directions, engine efficiency and the landing guidance were fitted so that the assisted flight reaches the recorded states. Agreement with the record is therefore partly by design. It is not independent proof of the model.',
+      'The cockpit shows a selected part of the real panels and computer programs. It does not run the Apollo Guidance Computer software.'
+    ],
+    model:'Engine plumes are drawn more visible than they would be in a vacuum.',
+    photo:frame(5847,'The surface seen from Eagle after landing. The game’s landing is compared with the recorded one.'),
+    sources:[missionReport,horizons,flightJournal],related:['how-made','making-choices','lunar-landing','transfer']
+  },
+  'making-moon':{
+    title:'Which parts of the Moon are real',category,
+    plain:[
+      'The broad shape of the ground comes from a spacecraft survey of the landing site. Little West crater is in the right place because the survey shows it.',
+      'The survey is too coarse for small things. Pebbles, boulders and most small craters are invented and scattered by a rule. You cannot find a particular rock from a photograph.',
+      'Earth also mixes sources. Its usual surface and clouds are modern, and so is the land around the launch pad.'
+    ],
+    technical:[
+      tex`The site model uses a grid with a point every $2\,\mathrm m$. Anything much smaller than that spacing is synthetic. Away from the surveyed area the ground changes gradually to wholly invented terrain.`,
+      'Footprints and scoop marks stay where they are made. They change the picture of the soil and are not a full calculation of how soil moves.'
+    ],
+    model:'Known differences near Eagle are too many large rocks and small craters that are sharper than the real ones.',
+    photo:frame(5955,'Blocks on the floor of Little West. The game has the bowl but not these individual rocks.'),
+    sources:[nac,surfaceJournal],related:['how-made','little-west','regolith','blue-marble']
+  },
+  'making-crew':{
+    title:'How the astronauts move',category,
+    plain:[
+      'Nobody recorded the astronauts’ joints on the Moon. The game starts from a standard model of a human body and adds the limits of the pressure suit.',
+      'Feet are planned one step at a time, and a planted boot stays put. Carried boxes and tools swing a little, because they still have mass when they weigh less.',
+      'The steps of each job are scripted from transcripts and film. The exact path of an arm between two known moments is a guess.'
+    ],
+    technical:[
+      'Walking speed, step length and stride rate were fitted to film of Apollo astronauts, including crews of later missions. The time both boots spend off the ground in a lope is an estimate.',
+      'Suit stiffness, grip and muscle effort are not calculated. Joint limits come from suit specifications, which say how far a joint could bend and not how easily.'
+    ],
+    model:'Both astronauts use the same body size. They do not reproduce the build or habits of a real person.',
+    photo:frame(5945,'The pilot carries the instruments. This picture guided the pose for the same walk in the game.'),
+    sources:[opensim,apollo16,firstStep],related:['how-made','heel','lunar-gaits','suit']
+  },
+  'making-voices':{
+    title:'Which voices are real',category,
+    plain:[
+      'Calls marked Tape are short cuts from NASA recordings of the mission. Some play without the pauses and replies that surrounded them.',
+      'Calls marked AI were made for the game with computer voices that imitate the crew. Nobody said those words in 1969. You can switch either kind off in Settings.',
+      'The game adds the beeps around calls from the ground. Music is also an addition.'
+    ],
+    technical:[
+      'A recording is tied to the moment it was made, or to the event it describes when you control the timing. If you reach an event early or late, the recording moves with that event.',
+      'A continuous transcript would not fit a flight that you can change. That is why only selected calls are used.'
+    ],
+    model:'Not every famous call is included. The radio log names the source of each call that you heard.',
+    photo:frame(5903,'The lunar module pilot photographed by the commander. Their recorded calls come from NASA’s tapes.'),
+    sources:[flightJournal,firstStep],related:['how-made','intercom','making-omissions']
+  },
+  'making-omissions':{
+    title:'What is missing',category,
+    plain:[
+      'On the Moon, the game leaves out the plaque, moving the television camera, the call from the President, the crew’s test of ways to walk, and most of their photography. It collects one large rock where the crew gathered about twenty.',
+      'On the pad, the closeout team and the crew’s portable oxygen units are missing. At the end there are no helicopters or swimmers, and the story stops before the crew leave the capsule.',
+      'On the long coasts the crew stay in their seats. In reality they floated, ate, slept, cleaned and made television broadcasts.'
+    ],
+    technical:[
+      tex`The game’s samples come to about $16\,\mathrm{kg}$. Apollo 11 returned about $21.6\,\mathrm{kg}$.`,
+      'The quarantine after recovery, the mission’s preparation and the work of Mission Control are outside the game. So is most of the work that the command module pilot did alone in lunar orbit.'
+    ],
+    model:'This list gives the larger omissions. It does not name every small one.',
+    photo:frame(5877,'A bootprint photographed for soil scientists. The game leaves out most of the crew’s picture taking.'),
+    sources:[surfaceJournal,timeline,flightJournal],related:['how-made','making-choices','making-time','eva']
+  },
+  'making-choices':{
+    title:'Where the game differs on purpose, or by mistake',category,
+    plain:[
+      'You play an invented commander, and you can choose the flag. Apollo 11 carried United States markings and was commanded by Neil Armstrong.',
+      'Some tasks give you control that the crew did not have. The Saturn rocket steered itself and separated its own stages. Here you approve those events.',
+      'You fly Eagle in to dock after leaving the Moon. On the real mission Michael Collins flew Columbia in while Eagle held still.'
+    ],
+    technical:[
+      'On the real landing the computer was heading for a field of boulders, and Armstrong flew farther to reach clear ground. The game’s guidance aims at the final landing place from the start.',
+      tex`Eagle stands facing due west in the game. The real spacecraft was turned about $13^\circ$, so its shadow fell differently. The flag also points the wrong way.`
+    ],
+    model:'The last two items are known faults that are due to be corrected. The invented commander and the choice of flag are deliberate.',
+    photo:frame(5875,'The flag at Tranquility Base.'),
+    sources:[missionReport,ref('Lunar Surface Journal, the landing',alsj+'a11.landing.html'),flightJournal],related:['how-made','making-omissions','flag','docking']
+  }
+}

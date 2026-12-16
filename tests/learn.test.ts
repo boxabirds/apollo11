@@ -10,6 +10,7 @@ import {surface} from '../src/learn/surface.ts'
 import {controls} from '../src/learn/controls.ts'
 import {orbits} from '../src/learn/orbits.ts'
 import {spacecraft} from '../src/learn/spacecraft.ts'
+import {making} from '../src/learn/making.ts'
 import {library,opening,part,pickedPlace,search,topic} from '../src/learn/library.ts'
 import {cmJets} from '../src/data/cmJets.ts'
 import cm from '../models/console-layout.json' with {type:'json'}
@@ -19,7 +20,7 @@ const point=(id:string,local:Hit['local']=[0,0,0],kind=0,variant=0,index=0):Hit=
 
 test('each subject has two readings, a primary reference, valid maths and complete local links',()=>{
   const articles=Object.values(library)
-  assert.equal(articles.length,[launch,entry,controls,surface,orbits,spacecraft].reduce((n,c)=>n+Object.keys(c).length,0))
+  assert.equal(articles.length,[launch,entry,controls,surface,orbits,spacecraft,making].reduce((n,c)=>n+Object.keys(c).length,0))
   assert(articles.length>=211)
   let equations=0,pictures=0
   for(const [id,a] of Object.entries(library)){
