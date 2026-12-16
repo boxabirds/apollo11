@@ -1,5 +1,7 @@
 import type {State} from '../flight/state.ts'
 import type {Mission} from '../flight/mission.ts'
+import {transit,fromEarth,fromMoon} from '../flight/journey.ts'
+import {departureSight} from './coastAttitude.ts'
 import {coastCrossing,coastWindowHalf} from '../flight/pace.ts'
 import {smoother,mix} from '../flight/math.ts'
 import type {World} from './world.ts'
@@ -22,6 +24,16 @@ function same(w:Lens,t:Lens){
 // Only the sightline changes. Both cabins use the same vehicle attitude,
 // terrain, ground track and exterior lighting as the tracking camera.
 function look(s:State,t:number){
+  if((s.phase==='outward'||s.phase==='inward')&&s.path){
+    const out=s.phase==='outward',shot=out?fromEarth:fromMoon
+    if(s.time<=shot.end){
+      const ray=departureSight(s)
+      // Inverse of cabinView's two look rotations. Pan with the body
+      // as the changing transfer angle moves it across the aperture.
+      const yaw=.218+Math.atan2(-ray.x,ray.y),pitch=.461+Math.asin(ray.z)
+      return frame(yaw,pitch,out?mix(.798,.658,t):mix(.907,.772,t))
+    }
+  }
   if(s.phase==='park'){
     // The local vertical is on the commander's left on this pass.
     return frame(mix(1.592,1.749,t),mix(.524,.458,t),mix(.784,.612,t))
@@ -102,7 +114,8 @@ export class CockpitDirector{
       return false
     }
     const s=m.s
-    const t=(m.guided||m.autoPlay)&&!m.rate&&!m.fast&&!s.hold&&s.running?interval(s):-1
+    const departure=m.travelling&&!m.fast?transit(s).departure:undefined
+    const t=departure??((m.guided||m.autoPlay)&&!m.rate&&!m.fast&&!s.hold&&s.running?interval(s):-1)
     if(t<0||t>=1){
       if(!this.last)return false
       this.restore(w)

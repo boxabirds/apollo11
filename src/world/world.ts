@@ -208,6 +208,9 @@ export class World{
       const out=f.beginOutside()
       const cm=between(s.phase,'hatch','separate')?this.launch(out,s,true):
         between(s.phase,'service','splash')?this.reentry(out,s,true):this.orbit(out,s,true)
+      // Exposure for a sunlit disc through the CM window is too
+      // short to record the background stars. The soil slot is free here.
+      if(s.phase==='outward'||s.phase==='inward')out.params[138]=1
       f.finishOutside(cm!)
     }
     else if(between(s.phase,'arm','separate'))this.launch(f,s)

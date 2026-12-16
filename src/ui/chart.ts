@@ -69,7 +69,7 @@ export class FlightChart {
     const orbit=m.rate||m.hard?undefined:orbitMap(s)
     const approach=s.phase==='outward'&&s.time>=approachAt
     const travel=m.travelling&&!approach?transit(s,0,m.fast):undefined
-    const kind=travel?.portrait!==undefined?'portrait':travel?s.phase:orbit!=null?'orbit':''
+    const kind=travel?.portrait!==undefined?'portrait':travel?.departure!==undefined?'departure':travel?s.phase:orbit!=null?'orbit':''
     if(!kind){
       if(this.active){r.transition(.83);this.exit()}
       return false
@@ -79,10 +79,13 @@ export class FlightChart {
       const returning=this.active==='portrait'&&kind==='outward'
       const saved=this.route
       this.exit()
-      r.transition(returning||kind==='portrait'?1.04:.67)
+      r.transition(kind==='departure'?1.42:returning||kind==='portrait'?1.04:.78)
       this.active=kind
       this.el=document.createElement('div')
-      if(kind==='portrait'){
+      if(kind==='departure'){
+        this.el.className='departure-pass'
+        this.el.setAttribute('aria-hidden','true')
+      }else if(kind==='portrait'){
         app.classList.add('earth-portrait')
         this.yaw=w.yaw;this.pitch=w.pitch
         this.el.className='earth-pass'
@@ -95,8 +98,9 @@ export class FlightChart {
       app.prepend(this.el)
       app.classList.add('charting')
       this.panX=w.panX;this.panY=w.panY;this.zoom=w.zoom
-      if(kind!=='orbit')this.route=(returning||kind==='portrait')&&saved.length?saved:m.trajectory()
+      if(kind!=='orbit'&&kind!=='departure')this.route=(returning||kind==='portrait')&&saved.length?saved:m.trajectory()
     }
+    if(kind==='departure')return false
     app.classList.toggle('chart-order',kind==='orbit'&&!s.order&&!s.leg)
     const el=this.el
     const node=(q:string)=>el.querySelector(q) as HTMLElement

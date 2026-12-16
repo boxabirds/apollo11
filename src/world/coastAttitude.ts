@@ -3,7 +3,7 @@ import type {State} from '../flight/state.ts'
 import {DEG,TAU,angle,mix,smooth,smoother} from '../flight/math.ts'
 import {earthAxes} from '../flight/geography.ts'
 import {earthFix,greenwich,separationArc} from '../flight/transferFrame.ts'
-import {GET} from '../flight/transfer.ts'
+import {GET,moonAt,relative} from '../flight/transfer.ts'
 import {clearance,courseSeed,captureEngine} from '../flight/guidance.ts'
 import {M,V,Z,Y} from '../gpu/geometry.ts'
 import {transferOrientation} from './celestial.ts'
@@ -25,6 +25,15 @@ function poleAttitude(out:boolean){
   return M().makeBasis(x,z.clone().cross(x),z)
 }
 const north=poleAttitude(true),south=poleAttitude(false)
+// Unit vector in command-module coordinates for a settled pre-roll
+// view. Only the camera uses this reference. The outside pass renders
+// the actual inertial sightline through the physical aperture.
+export function departureSight(s:State){
+  const out=s.phase==='outward',p=out?s.path!:relative(s.path!,moonAt(s.time))
+  const basis=out?north:south
+  const d=V(-p.x,-p.y,-p.z).transformDirection(basis.clone().transpose())
+  return V(d.x,-d.z,d.y)
+}
 export const spinUp=120
 function spinTime(t:number){
   return t<=0?0:t<spinUp?.5*t*t/spinUp:t-.5*spinUp

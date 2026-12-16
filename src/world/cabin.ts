@@ -151,8 +151,17 @@ export function cabinView(f:Frame,s:State,crew:CrewMember[],aspect:number,yaw:nu
   const glance=opening*(1-smooth(ESCAPE+6,ESCAPE+55,s.time))
   const idle=-.702+.241*opening+.224*glance
   const direction=V(0,1,0).applyMatrix4(X(clamp(idle+pitch,-1.51,1.43))).applyMatrix4(Z(clamp(-.218+.066*glance+yaw,-2.38,2.38)))
+  const transfer=s.phase==='outward'||s.phase==='inward'
+  const lean=transfer?smooth(.77,.965,-direction.x):0
+  if(lean){
+    // Move the head toward the left window centre as the wearer
+    // looks abeam. Side pane centre and depth are from models/ports.
+    const seat=V(-1.002,.924,.675).addScaledVector(direction,-.356)
+    cam.eye.lerp(seat,lean)
+  }
   cam.target.copy(cam.eye).add(direction)
-  cam.fov=2*Math.atan(Math.tan(.506+.091*opening+.067*glance)*clamp(zoom,.4,1.62)*Math.max(1,Math.min(1.56,.85/aspect)))/DEG
+  const fit=mix(Math.max(1,Math.min(1.56,.85/aspect)),Math.max(1,1/aspect),lean)
+  cam.fov=2*Math.atan(Math.tan(.506+.091*opening+.067*glance)*clamp(zoom,.4,1.62)*fit)/DEG
   cam.near=.012
   cam.build(aspect)
   drawCabin(f,s,M(),crew)
