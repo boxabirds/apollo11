@@ -11,8 +11,11 @@ import {ejection} from '../src/flight/guidance.ts'
 import {migrateTransfer} from '../src/flight/transferSave.ts'
 import {greenwich,earthFix,lunarFix,earthTarget,lunarTarget} from '../src/flight/transferFrame.ts'
 import {MOON,speed} from '../src/flight/dynamics.ts'
-import {V} from '../src/gpu/geometry.ts'
-import {ships} from '../src/world/vehicles.ts'
+import {Frame,V} from '../src/gpu/geometry.ts'
+import {Quaternion} from 'three'
+import {transferView} from '../src/world/celestial.ts'
+import {earthPhotoAt} from '../src/flight/journey.ts'
+import {ships,serviceAttitude} from '../src/world/vehicles.ts'
 
 const raw=readFileSync('public/assets/world/tranquility.bin')
 setTerrain(raw.buffer.slice(raw.byteOffset,raw.byteOffset+raw.byteLength) as ArrayBuffer)
@@ -231,3 +234,49 @@ test('legacy planar checkpoints restore guidance without losing the flag, previo
     }
   }
 })
+
+for(const phase of ['outward','inward'] as const){
+  const out=phase==='outward'
+  test(phase+' stabilises the side window, then rolls around the ecliptic pole',()=>{
+    const m=flight(phase),s=m.s,f=new Frame(new Map())
+    m.proceed()
+    const start=out?5*3600+360:136*3600+17*60,end=out?10*3600+43*60:137*3600+4*60
+    const pose=(t:number)=>{
+      m.step(t-s.time)
+      f.reset();transferView(f,s)
+      const b=f.basis!,g=greenwich(s.time)
+      // Recover inertial y from the rendered Earth, using daily rotation.
+      const y=V().fromArray(b).multiplyScalar(Math.sin(g)).addScaledVector(V().fromArray(b,3),Math.cos(g))
+      const z=V().fromArray(b,6),eps=23.44326*DEG
+      const axis=z.clone().multiplyScalar(Math.cos(eps)).addScaledVector(y,-Math.sin(eps))
+      const {cm}=ships(s)
+      near(axis.dot(V(0,1,0).transformDirection(cm)),out?1:-1,1e-9)
+      const right=V(1,0,0).transformDirection(cm)
+      const ray=(out?f.earth:f.moon).clone().transformDirection(cm.clone().invert())
+      return {ray,reference:V(right.dot(y.clone().cross(z)),right.dot(y),right.dot(z))}
+    }
+    const first=pose(start)
+    for(let i=1;i<=16;i++){
+      const {ray,reference}=pose(start+(end-start)*i/16)
+      assert(ray.x<-.98,phase+' side port at '+s.time)
+      near(reference.angleTo(first.reference),0,5e-8)
+    }
+    const roll=out?earthPhotoAt:139*3600
+    const moving=pose(roll)
+    if(out)assert(moving.ray.x<-.999,'The photo must fit through the side window')
+    near(moving.reference.angleTo(pose(roll+60).reference)/DEG,18,.12)
+  })
+
+  test(phase+' roll and coast slews stay continuous across commands and frame changes',()=>{
+    const m=flight(phase),s=m.s
+    m.proceed()
+    let prev=new Quaternion().setFromRotationMatrix(ships(s).cm)
+    while(s.phase===phase&&!s.failure){
+      m.step(4)
+      const q=new Quaternion().setFromRotationMatrix(s.phase==='service'?serviceAttitude(s):ships(s).cm)
+      assert(q.angleTo(prev)/DEG<4*.36,'attitude jump at '+s.time)
+      prev=q
+    }
+    assert.equal(s.failure,'')
+  })
+}

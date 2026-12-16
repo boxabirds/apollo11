@@ -263,13 +263,14 @@ export function orbitalJets(f:Frame,s:State,cm:Matrix4,lm:Matrix4,rate:number){
     // allowance. Do not charge it a second time on rendered frames.
     const steer=(start:number,stop:number,n=6)=>b.steer(t,start,stop,n,I,pose)
     for(const q of [roll.first,roll.stop-spinUp,roll.second,roll.last-spinUp])steer(q,q+spinUp,4)
-    steer(fix-580,fix-24);steer(fix+48,fix+630)
+    steer(roll.align,roll.settled,10)
+    steer(roll.turn,fix-24);steer(roll.resume,roll.aligned)
+    steer(roll.last,roll.exit,10)
     if(out){
       steer(origin+75,GET.clearance-24,12)
-      steer(GET.clearance+48,GET.clearance+630)
       steer(GET.loi-2700,GET.loi-280,12)
     }else{
-      steer(origin+140,origin+3800,12)
+      steer(origin+140,roll.align,12)
       steer(GET.sm-2700,GET.sm-315,12)
     }
     b.fire()
