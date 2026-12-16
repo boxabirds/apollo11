@@ -20,3 +20,9 @@ node --import tsx --test tests/rocks.test.ts
 
 A baseline replay at 30 Hz found the trailing knee nearly straight as the pilot crossed the crater shoulder 20.3 seconds into the instrument carry. Peak pelvis speed was 1.066 m/s, exceeding the [existing 1 m/s regression bound](../../tests/instrument-carry.test.ts). The [scripted step planner](../../src/flight/experimentSteps.ts) now projects the carrying boot 0.323 steps beyond the next footfall, compared with 0.294 on the shorter, unloaded transfers. This is a gait assumption. The mission clock, handoff points, path, number of steps and landing times stay fixed.
 
+## Shared surface queries
+
+[StaticSurface](../../src/flight/staticSurface.ts) indexes any positioned triangle mesh above a continuous height field. A query asks for candidates near a point, a swept region, or the highest solid or bed under a vertical ray. Contact code knows nothing about the identity of the mesh. A short sweep uses one padded spatial cell. Longer sweeps collect unique neighbours from only the intersected region.
+
+The [support solver](../../src/flight/surfaceContact.ts) represents an oriented object with rounded prisms. It projects the neighbouring triangles along gravity into that object's support plane, then clips each against the base and every downward-facing side independently. This catches thin edges and steep facets even if no vertex lies inside the footprint. The greatest required translation clears all intersecting faces. [Analytic tests](../../tests/staticSurface.test.ts) exercise a tilted block, an upward tip, yawed and pitched soles, and a clipping point under a raised side while the bottom cap misses.
+

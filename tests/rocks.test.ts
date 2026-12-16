@@ -2,7 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {M,V,X,Y} from '../src/gpu/geometry.ts'
-import {facets,nearby,rockField} from '../src/flight/rocks.ts'
+import {facets} from '../src/flight/staticSurface.ts'
+import {lunarSurface,rockField} from '../src/flight/rocks.ts'
 import {ground,rocks,setTerrain} from '../src/flight/terrain.ts'
 import {SightMesh} from './sight-line.ts'
 
@@ -27,8 +28,8 @@ test('the collision list preserves the seeded WebGPU field and refreshes on DTM 
     assert.deepEqual(s.matrix.elements,matrix.elements)
     for(const k of [-1,1]){
       const d:number=s.radius+.887
-      assert(nearby(x+d*k,z).includes(s))
-      assert(nearby(x,z-d*k).includes(s))
+      assert(lunarSurface().nearby(x+d*k,z).includes(s))
+      assert(lunarSurface().nearby(x,z-d*k).includes(s))
     }
   }
   try{
@@ -36,7 +37,7 @@ test('the collision list preserves the seeded WebGPU field and refreshes on DTM 
     const next=rockField()
     assert.notEqual(stones,next)
     assert(next.some((s,i)=>s.bed!==stones[i].bed))
-    assert(nearby(next[0].x,next[0].z).includes(next[0]))
+    assert(lunarSurface().nearby(next[0].x,next[0].z).includes(next[0]))
   }finally{setTerrain(bed)}
 })
 
