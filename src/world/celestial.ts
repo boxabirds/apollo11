@@ -10,6 +10,7 @@ import {lunarTrack,lunarDirection,skyPositions,lunarHeight} from '../flight/luna
 import {sunAt,lunarAxes,magnitude,plus,type XYZ} from '../flight/ephemeris.ts'
 import {greenwich} from '../flight/transferFrame.ts'
 import {solarFraction,solarAngle,au} from '../flight/solar.ts'
+import {lightDeparture} from './marble.ts'
 import {lunarLight} from './lunarHorizon.ts'
 import {SITE} from '../flight/terrain.ts'
 
@@ -163,7 +164,7 @@ export function transferOrientation(s:State,basis=earthAxes(groundTrack(s)),luna
 export function transferView(f:Frame,s:State){
   const p=s.path!,t=s.time,m=moonAt(t)
   const orbit=toOrbit(relative(p,m),-1)
-  // Begin the full relief pass before the outbound chart dissolves.
+  // Begin the full relief pass before the camera reaches the vehicle.
   // At 1,250 km the apparent limb is 1,413 km from the subpoint in
   // tangent projection, inside the 1,500 km radial mesh.
   if(orbit.r<MOON.radius+(s.phase==='outward'?1.25e6:750e3)){lunarView(f,{...s,orbit},false);return}
@@ -183,6 +184,7 @@ export function transferView(f:Frame,s:State){
   // parking orbit. Elsewhere use inverse-square irradiance.
   if(geocentric.length()>39e6)spaceLight(f,d)
   f.params[135]=earthshine(-f.earth.dot(f.sun),f.earthSize)
+  lightDeparture(f,s)
 }
 export function sitePosition(s:State){
   const q=lunarTrack(s)
