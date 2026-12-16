@@ -83,7 +83,8 @@ function radio(line:Line,entry:RadioEntry){
 }
 function latestRadio(m:Mission){
   const last=m.s.log.at(-1)
-  if(last&&!last.delivered?.some(c=>c.reaction)&&Math.abs(m.s.time-last.time)<6)radio(last.line,last)
+  // The pilot's quip and the short reactions belong to takeoff only.
+  if(last&&last.line!=='jump'&&Math.abs(m.s.time-last.time)<6)radio(last.line,last)
 }
 // A single command can fly through hours of intermediate radio traffic.
 // Keep the complete flight log, but transmit only calls at our destination.
