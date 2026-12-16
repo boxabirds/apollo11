@@ -2,7 +2,7 @@ import {clamp,smoother} from './math.ts'
 import type {State} from './state.ts'
 import {GET,moonAt,type VectorState} from './transfer.ts'
 import {dot,magnitude,unit,velocity,times,plus,cross} from './ephemeris.ts'
-import {mapTurn,orbitWindow} from './pace.ts'
+import {mapTurn,orbitWindow,shadowStart,shadowEnd,shadowRate,shadowSeconds,closingSeconds} from './pace.ts'
 
 export const transitSeconds=5.85
 export const clearanceSeconds=7.2
@@ -50,6 +50,12 @@ function leg(start:number,end:number,seconds:number,a:number,b:number){
 }
 const closing=leg(approachAt,earthsetAt,toLimb,mapExitRate,limbRate)
 const approach=leg(earthsetAt,GET.loi,toBurn,limbRate,1)
+// The wide map returns to the ship inside the Moon's shadow and stays with it.
+const shadow=leg(shadowStart,shadowEnd,shadowSeconds,shadowRate,shadowRate)
+const fall=leg(shadowEnd,approachAt,closingSeconds,shadowRate,mapExitRate)
+export const eclipseSeconds=shadowSeconds+closingSeconds
+// Below this the map has no room for both of its camera turns before the shadow.
+const shadowLead=1800
 // AS11-36-5355. The centre of the observed disk fits this point on
 // the outgoing trajectory. This is an estimated epoch, not an EXIF time.
 // The camera moves out through the actual window and keeps following
@@ -89,8 +95,9 @@ export function transit(s:State,wall=0,fast=false){
     if(outbound)parts.push(follow,portrait)
   }
   const mapOffset=parts.length,after=parts.at(-1)
-  const a=after?.end??start,b=outbound?approachAt:end
-  const entryRate=after?.rate(1)??1,exitRate=outbound?mapExitRate:1
+  const a=after?.end??start,eclipse=outbound&&!fast&&a<shadowStart-shadowLead
+  const b=eclipse?shadowStart:outbound?approachAt:end
+  const entryRate=after?.rate(1)??1,exitRate=eclipse?shadowRate:outbound?mapExitRate:1
   // The wide part still lasts 5.85 seconds. Travel into and out of it
   // is distinct, with the same first derivative on both sides of every
   // boundary. Fast limits both camera turns to short flight intervals so that
@@ -109,6 +116,7 @@ export function transit(s:State,wall=0,fast=false){
     parts.push(leg(a,pre,pullbackSeconds,entryRate,2100),
       leg(pre,post,wideSeconds,2100,110),leg(post,b,returnSeconds,110,exitRate))
   }else parts.push(leg(a,b,transitSeconds,entryRate,exitRate))
+  if(eclipse)parts.push(shadow,fall)
   if(outbound)parts.push(closing,approach)
   let i=0
   while(i+1<parts.length&&s.time>=parts[i].end-1e-8)i++
@@ -126,7 +134,7 @@ export function transit(s:State,wall=0,fast=false){
   while(i+1<parts.length&&left>=parts[i].seconds-1e-8)left-=parts[i++].seconds
   const part=parts[i]
   const stop=left>=part.seconds-1e-8?end:part.time(clamp(left/part.seconds))
-  return {position,rate,start,end,stop,departure,lookBack,portrait:current===portrait?u:undefined,pull,arrive,full}
+  return {position,rate,start,end,stop,departure,lookBack,portrait:current===portrait?u:undefined,pull,arrive,full,eclipse}
 }
 
 // A synodic projection keeps both planetary centres stationary. Each

@@ -675,7 +675,7 @@ export const launch:Library={
   guidance:{
     title:'How Saturn chose its direction',category:ascent,
     plain:[
-      'Watch the nose just after the vehicle clears the tower. The rocket rolls to put its steering axes in the right plane, then tips away from vertical. On the real flight it also leaned slightly away from the tower from 1.7 to 9.7 seconds after liftoff. The game leaves that out.',
+      'Watch the nose just after the vehicle clears the tower. The rocket rolls to put its steering axes in the right plane, then tips away from vertical. Just before that, from 1.7 to 9.7 seconds after liftoff, it leans slightly away from the tower. The lean peaks at about 1.5 degrees. It gave more room in case of wind or a failed engine.',
       'In the thick atmosphere the rocket followed a programmed turn. Above most of the air, the guidance computer could keep revising the path to reach orbit. That avoided chasing every gust with large steering movements.'
     ],
     technical:[
@@ -685,7 +685,7 @@ export const launch:Library={
     model:'The game interpolates a fitted pitch history and integrates the response to player trim. It does not reproduce the historical guidance software, sensor errors or full three-axis control.',
     photo:plot('guidance','figure 10-4',153,
       'Apollo 11’s steering commands. Pitch on the left changes by over 100 degrees. Yaw on the right uses a much finer scale.'),
-    sources:[kit('navigation, guidance and control',118),events,report('table 2-2, start of iterative guidance',37)],
+    sources:[kit('navigation, guidance and control',118),events,report('table 2-2, start of iterative guidance',37),report('figure 11-2, measured yaw',160),manual('liftoff clearance',35)],
     related:['instrument-unit','gravity-turn','max-q','imu']
   },
   'gravity-turn':{

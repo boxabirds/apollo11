@@ -719,6 +719,10 @@ fn reflected(v:vec3f,rough:f32)->vec3f{
   return mix(vec3f(.005,.007,.01)+glow*q,air,mixAir);
 }
 fn pow5(x:f32)->f32 {return x*x*x*x*x;}
+// A full Earth lights the ship in the Moon's shadow, at the opened exposure.
+fn eclipseEarthlight(n:vec3f)->vec3f{
+  return vec3f(.25,.32,.42)*(.08+sat(dot(n,g.earth.xyz)))*moonEclipse();
+}
 // Approximate a tube as a short continuous line emitter. The closest
 // point changes along a panel and the irradiance decays outside the ends.
 fn tubeLight(p:vec3f,n:vec3f,v:vec3f,offset:vec3f,span:f32,gloss:f32)->vec2f{
@@ -1181,7 +1185,7 @@ fn exhaustGlow(pos:vec3f,n:vec3f,diffuse:vec3f,albedo:vec3f)->vec3f{
     rough=.48;
   }else if(k==35||k==45){
     let uv=select(vec2f(.5+p.x/2.12,.5-p.y/.92),vec2f(.5+p.x/1.56,(.195-p.y)/.89),k==45);
-    color=textureSampleLevel(panelMap,linearS,uv,max(0.,log2(px*1750.))).rgb;
+    color=textureSampleLevel(panelMap,linearS,uv,max(0.,log2(px*select(2700.,1750.,k==45)))).rgb;
     let text=smoothstep(.59,.94,color.g);
     emit=text*vec3f(.36,.389,.284)*g.systems.x;
     rough=.68;
@@ -1197,9 +1201,14 @@ fn exhaustGlow(pos:vec3f,n:vec3f,diffuse:vec3f,albedo:vec3f)->vec3f{
     emit=vec3f(.13,3.42,7.6)*in.prop.y;
     rough=.163;
   }else if(k==36){
-    color=fdai(p,in.prop.y,in.prop.z,px);
+    color=fdai(p,in.prop.y,in.prop.z,in.prop.x,px);
+    ao=1.;
     rough=.292;
     emit=toLinear(color)*.36*g.systems.x;
+  }else if(k==79){
+    emit=litLens(p.xy,in.prop.x,in.prop.z,in.prop.y,px,&color);
+    ao=1.;
+    rough=.3;
   }else if(k==37){
     let digit=electrodes(p.xy/vec2f(.006,.008),u32(in.prop.y),px);
     color=vec3f(.055,.094,.079);
@@ -1341,6 +1350,7 @@ fn exhaustGlow(pos:vec3f,n:vec3f,diffuse:vec3f,albedo:vec3f)->vec3f{
     hemi+=vec3f(.011,.058,.129)*sat(dot(n,g.earth.xyz))*sqr(g.earth.w)*g.daylight.w;
   }
   if(scene==2.){hemi+=vec3f(.032,.039,.055)*(1.-g.sun.w)*(.72+.28*n.z);}
+  hemi+=eclipseEarthlight(n);
   if(scene==3.){
     // A low, raking contribution from the surrounding sunlit mare,
     // including the side light that reveals small relief in LM shadow.

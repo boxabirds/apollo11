@@ -7,7 +7,8 @@ import {GET,moonAt,relative} from '../src/flight/transfer.ts'
 import {lunarTrack,skyPositions} from '../src/flight/lunar.ts'
 import {DEG} from '../src/flight/math.ts'
 import {MOON,EARTH} from '../src/flight/dynamics.ts'
-import {approachAt,earthsetAt,approachSeconds,departureSeconds,fromEarth,fromMoon,portraitRate,portraitStart,portraitEnd,earthPhotoAt,portraitSeconds,lookBackSeconds,navigationSeconds,transit,transitSeconds,orbitMap,clearanceSeconds} from '../src/flight/journey.ts'
+import {approachAt,earthsetAt,approachSeconds,departureSeconds,fromEarth,fromMoon,portraitRate,portraitStart,portraitEnd,earthPhotoAt,portraitSeconds,lookBackSeconds,navigationSeconds,eclipseSeconds,transit,transitSeconds,orbitMap,clearanceSeconds} from '../src/flight/journey.ts'
+import {shadowStart,shadowEnd,shadowSeconds} from '../src/flight/pace.ts'
 import {captureTime} from '../src/flight/docking.ts'
 import {activePulse,events,dockPitch,turning} from '../src/flight/rendezvous.ts'
 import {setTerrain} from '../src/flight/terrain.ts'
@@ -44,9 +45,9 @@ for(const p of ['outward','inward'] as const){
       m.step(early)
       assert(m.travelling)
       const offset=departureSeconds+(outbound?lookBackSeconds+portraitSeconds:0)
-      const total=offset+navigationSeconds+(outbound?approachSeconds:0)
+      const total=offset+navigationSeconds+(outbound?eclipseSeconds+approachSeconds:0)
       let n=0,crossings=0,frames=0
-      while(s.phase===p&&n<=40*hz&&!s.failure){
+      while(s.phase===p&&n<=60*hz&&!s.failure){
         const last=s.leg
         const {position,portrait,departure,lookBack,pull,arrive}=transit(s)
         const elapsed=Math.max(0,n/hz-departureSeconds)
@@ -184,7 +185,10 @@ test('map, Earthset and insertion carry the current clock rate and acceleration 
   assert(s.order)
   m.step(t+14-s.time)
   assert(m.travelling)
-  const chartEnd=departureSeconds+lookBackSeconds+portraitSeconds+navigationSeconds
+  const arrival=departureSeconds+lookBackSeconds+portraitSeconds+navigationSeconds
+  const chartEnd=arrival+eclipseSeconds
+  close(transit(s,arrival).stop,shadowStart)
+  close(transit(s,arrival+shadowSeconds).stop,shadowEnd)
   close(transit(s,transitSeconds,true).stop,approachAt)
   close(transit(s,departureSeconds+lookBackSeconds).stop,portraitStart)
   close(transit(s,departureSeconds+lookBackSeconds+portraitSeconds/2).stop,earthPhotoAt)
@@ -193,7 +197,7 @@ test('map, Earthset and insertion carry the current clock rate and acceleration 
   close(transit(s,chartEnd+3.45).stop,earthsetAt)
   close(transit(s,chartEnd+approachSeconds).stop,GET.loi)
   const epsilon=.0001
-  for(const knot of [fromEarth.start,fromEarth.end,portraitStart,portraitEnd,approachAt,earthsetAt,GET.loi]){
+  for(const knot of [fromEarth.start,fromEarth.end,portraitStart,portraitEnd,shadowStart,shadowEnd,approachAt,earthsetAt,GET.loi]){
     const rate=(dt:number)=>transit({...s,time:knot+dt,age:s.age+knot+dt-s.time}).rate
     close(rate(-epsilon),rate(0),.00002)
     close(rate(epsilon),rate(0),.00002)
@@ -508,7 +512,9 @@ test('both transfer arcs keep the departure in view, keep the ship on arrival, a
     w.reset()
     const previous=new Map<number,Quaternion>()
     let count=0
-    while(s.phase===phase&&(!out||s.time<approachAt)&&count++<1900){
+    // The map hands over to the ship at the Moon's shadow. A fast crossing goes on to the approach.
+    const handover=out?fast?approachAt:shadowStart:Infinity
+    while(s.phase===phase&&s.time<handover&&count++<1900){
       const q=transit(s,0,fast)
       if(q.departure===undefined)for(const aspect of [16/9,390/844]){
         f.reset()

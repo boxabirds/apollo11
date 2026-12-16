@@ -4,10 +4,13 @@ import {glove} from './gloves.mjs'
 // origins for rigid fittings. The outer thermal layers use animated UV grids.
 import {flightWear} from './flightWear.mjs'
 import {pressure} from './pressure.mjs'
+import {closeout} from './closeout.mjs'
 import patterns from '../src/data/garments.json' with {type:'json'}
 import {sides,arc,polar} from './kit.mjs'
 import {fittings} from './fittings.mjs'
-function torso(d){
+// The pad variant is the suit as worn to the rocket. No control unit, so no
+// mount for one, and the patches are separate parts that ride on the cloth.
+function torso(d,pad=false){
   // Origin at pelvis, local forward +Z.
   // Upper pressure restraint. The loose garment carries the lower
   // back around the lumbar joint to the hip bearings during a crawl.
@@ -39,11 +42,13 @@ function torso(d){
       d.pipe('alloy',[k*.157,y,z+.007],.0074,.0033,.003,14,[90,0,0])
     }
   }
+  if(!pad){
   d.box('suit',[0,.403,.175],[.291,.17,.085],.023)
   // The NASA emblem is high on the wearer's right breast, opposite the flag
   // shoulder, with the name tape beside it (NASA S69-38889). +X is their left.
   d.box('badge',[-.114,.45,.218],[.073,.074,.016],.006)
   d.box('betaTape',[.06,.455,.218],[.067,.032,.013],.004)
+  }
   d.box('canvas',[0,.167,.17],[.083,.154,.041],.02)
   d.box('betaTape',[0,.261,.191],[.026,.108,.013],.005)
   d.box('warmStitch',[0,.268,.197],[.020,.068,.003],.001)
@@ -154,4 +159,4 @@ function gripGauge(d){
 }
 function boulder(d){d.add('lunarRock','icosphere(1,subdiv=1) | flat()')}
 function cable(d){d.cyl('cream',[0,0,0],1,1,5)}
-export const suit={...pressure,...flightWear,torso,helmet,lifeSupport,rcu,rcuNeedle,glove,gripGauge,gripGlove:d=>glove(d,true),boot,arm,leg,...banner,flag,canopy,boulder,cable}
+export const suit={...pressure,...flightWear,...closeout,torso:d=>torso(d),padTorso:d=>torso(d,true),helmet,lifeSupport,rcu,rcuNeedle,glove,gripGauge,gripGlove:d=>glove(d,true),boot,arm,leg,...banner,flag,canopy,boulder,cable}

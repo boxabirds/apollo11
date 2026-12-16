@@ -453,6 +453,21 @@ export const entry:Library={
     photo:{file:'entry-inverted.jpg',caption:'Apollo 11 in Stable II shortly after splashdown, with a Navy helicopter overhead. A released main floats to the right.',credit:'NASA Kennedy Space Center · KSC-69PC-466',url:'https://apollojournals.org/afj/ap11fj/photos/ground/ksc-69pc-466.jpg'},
     sources:[splash,afloat,journal],related:['bag','riser','wave','pacific']
   },
+  'recovery-force':{
+    title:'The helicopters and the swimmers',category:'Recovery',
+    plain:[
+      'Four Navy Sea King helicopters flew from USS Hornet before splashdown. Number 53, called Swim 1, reached Columbia first and hovered beside it while it was upside down. Number 70 carried photographers. Number 64, Swim 2, brought the swimmers who went in. Number 66, Recovery 1, picked up the crew later.',
+      'Once Columbia was upright, a swimmer jumped in and fixed a sea anchor, which slowed its drift in the wind. Two more brought the orange flotation collar, wrapped it around the capsule and filled it with gas.'
+    ],
+    technical:[
+      tex`A hovering rotor holds the aircraft up by pushing air down. For mass $m$, air density $\rho$ and rotor disk area $A$, the air passes through the rotor at`,
+      tex`$$v=\sqrt{\frac{mg}{2\rho A}}$$`,
+      tex`A Sea King of 8,449 kg with an 18.9 m rotor gives about 11 m/s. The flow speeds up below the rotor and spreads out over the sea, where it raises ripples and spray.`
+    ],
+    model:'The numbers, call signs and times follow the record. The hovering positions, the swimmers’ paths and the rotor wash are estimates. In assisted play the clock runs faster between the jumps. The life rafts, the fourth swimmer, the pickup of the crew and the ship are not shown.',
+    photo:{file:'entry-inverted.jpg',caption:'Helicopter 53 hovers over Columbia in Stable II. Its call sign was Swim 1.',credit:'NASA Kennedy Space Center · KSC-69PC-466',url:'https://apollojournals.org/afj/ap11fj/photos/ground/ksc-69pc-466.jpg'},
+    sources:[{label:'USS Hornet Museum, Apollo splashdown',url:'https://uss-hornet.org/apollo-splashdown/'},journal,timeline],related:['uprighting','bag','beacon','pacific']
+  },
   dye:{
     title:'A streak of yellow-green',category:'Recovery',
     plain:[

@@ -292,7 +292,7 @@ export function orbitalJets(f:Frame,s:State,cm:Matrix4,lm:Matrix4,rate:number){
     for(const q of [roll.first,roll.stop-spinUp,roll.second,roll.last-spinUp])steer(q,q+spinUp,4)
     steer(roll.align,roll.settled,10)
     steer(roll.turn,fix-24);steer(roll.resume,roll.aligned)
-    steer(roll.last,roll.exit,10)
+    steer(roll.leave,roll.exit,10)
     if(out){
       steer(origin+75,GET.clearance-24,12)
       steer(GET.loi-2700,GET.loi-280,12)

@@ -48,6 +48,8 @@ function jacket(d){
   d.ring('blanket',[0,.598,-.003],.084,.011,34,7)
   d.rod('mic',[.091,.583,.06],[.113,.534,.122],.003,7)
 }
+// First person only: closes the collar under the wearer's own chin.
+function collarCap(d){d.ball('cloth',[0,.552,-.004],[.137,.077,.13],32,16)}
 function flightSleeve(d){
   const contour=patterns.shirt.map(([s,r])=>[r,-s]).reverse()
   contour.at(-1)[1]=.009
@@ -86,13 +88,15 @@ function footwear(d,suit=false){
 // Local hand frame is attached at the wrist. +Z is the palm normal,
 // -Y is extension along the metacarpals. Mirror about X for the left hand.
 function hand(d,closed,glove=false){
-  const skin=glove?'cloth':'handSkin',fold=glove?'blanket':'knuckle',nail=glove?'boot':'nail'
+  // The gloves worn inside Columbia were black, under white cuffs with dark
+  // stripes (KSC-69PC-399, KSC-69P-639).
+  const skin=glove?'rubber':'handSkin',fold=glove?'black':'knuckle',nail=glove?'rubber':'nail'
   const allowance=glove?.0038:0
   if(glove){
-    d.cyl('iron',[0,.006,0],.068,.057,24)
-    d.cyl('blue',[0,.005,0],.07,.019,30)
-    d.ring('aluminium',[0,-.02,0],.067,.0068,28,7)
-    d.cyl('blanket',[0,-.028,.002],.052,.029,26)
+    d.cyl('cloth',[0,.03,0],.069,.104,30)
+    for(const y of [-.012,.056])d.cyl('rubber',[0,y,0],.0705,.017,30)
+    d.ring('aluminium',[0,.076,0],.066,.005,28,7)
+    d.cyl('rubber',[0,-.028,.002],.052,.029,26)
   }else{
     d.ball(skin,[0,.003,0],[.036,.058,.026],26,14)
     d.ball(fold,[.029,-.003,-.008],[.011,.015,.012],14,9)
@@ -128,7 +132,7 @@ function hand(d,closed,glove=false){
   digit([-.036,-.037,.021],closed?[1.34,1.11,.728]:[.86,.573,.525],[.033,.031,.026],.0152+allowance,closed?-.177:-.359)
 }
 export const flightWear={
-  jacket,headset,headsetClip:d=>headset(d,true),headsetAlt:d=>headset(d,false,true),flightSleeve,flightLeg,
+  jacket,collarCap,headset,headsetClip:d=>headset(d,true),headsetAlt:d=>headset(d,false,true),flightSleeve,flightLeg,
   bootie:d=>footwear(d),cabinBoot:d=>footwear(d,true),
   hand:d=>hand(d,false),handGrip:d=>hand(d,true),ivaGlove:d=>hand(d,false,true),ivaGrip:d=>hand(d,true,true)
 }

@@ -168,9 +168,11 @@ export function returnShot(s:State,mode:number,aspect:number,height:number,cm:Ma
   if(!water)return descending
   const wash=smooth(0,8.74,t),clear=smooth(9.66,25.86,t)
   const upright=b.stableAt<0?0:smooth(0,9.33,t-b.stableAt)
+  // Step back and look up for the helicopter that brings the swimmers.
+  const team=b.stableAt<0?0:smooth(1.5,8,t-b.stableAt)
   const yaw=(chase?1.56:1.174)-.974*wash-.718*clear+1.042*upright
-  const el=(chase?.337:.218)+.276*wash-.308*clear+.119*upright
-  const distance=(chase?8.08:14.04)-(chase?.68:3.96)*wash-1.13*clear+1.75*upright
-  const focus=1.39-.675*wash+.23*clear+.469*upright+.43*clamp(y-.54,-.84,.92)*wash
+  const el=(chase?.337:.218)+.276*wash-.308*clear+.119*upright-.19*team
+  const distance=(chase?8.08:14.04)-(chase?.68:3.96)*wash-1.13*clear+1.75*upright+(chase?3:5.5)*team
+  const focus=1.39-.675*wash+.23*clear+.469*upright+1.25*team+.43*clamp(y-.54,-.84,.92)*wash
   return shot(yaw,el,distance*compressed,focus,46,-.524*wash+.36*clear)
 }

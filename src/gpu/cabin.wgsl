@@ -20,15 +20,20 @@ fn electrodes(p:vec2f,code:u32,px:f32)->f32{
   let lower=dot(vec3f((vec3u(bits)>>vec3u(4u,5u,6u))&vec3u(1u)),vec3f(e,f,g1));
   return sat(upper+lower+select(0.,vertical,code==11u));
 }
-fn fdai(p:vec3f,pitch:f32,roll:f32,px:f32)->vec3f{
+// Columbia's ball (shade above 1) adds yaw about the middle axis, light above the horizon
+// and dark below it, as drawn in the handbook.
+fn fdai(p:vec3f,pitch:f32,roll:f32,shade:f32,px:f32)->vec3f{
   let face=normalize(vec3f(p.x/.087,p.y/.087,(p.z-.018)/.056));
-  let q=vec3f(rotate(face.xy,roll),face.z);
+  let columbia=shade>1.2;
+  let turned=vec3f(rotate(face.xy,roll),face.z);
+  let yawed=rotate(turned.zx,select(0.,shade-3.,columbia));
+  let q=vec3f(yawed.y,turned.y,yawed.x);
   let r=rotate(q.yz,pitch);
   let phi=atan2(r.x,r.y)/TAU;
   let beta=asin(clamp(q.x,-1.,1.))/TAU;
   let bright=vec3f(.905,.889,.801);
   let dark=vec3f(.058,.068,.079);
-  let light=r.x<0.;
+  let light=(r.x<0.)!=columbia;
   let base=select(dark,bright,light);
   let ink=select(bright,dark,light);
   let aa=clamp(px/.087,.003,.034);
@@ -39,7 +44,21 @@ fn fdai(p:vec3f,pitch:f32,roll:f32,px:f32)->vec3f{
   let grid=min(min(u,v)-.005,ticks);
   let trace=1.-smoothstep(-aa,aa,grid);
   let line=1.-smoothstep(.013,.013+aa,abs(r.x));
-  return mix(mix(base,ink,trace),vec3f(.89,.514,.125),line);
+  // The roll index rides round the edge of Columbia's ball.
+  let index=max(abs(turned.x)-.62*(.93-turned.y),.79-turned.y);
+  let bug=select(0.,1.-smoothstep(-aa,aa,index),columbia&&face.z>0.);
+  return mix(mix(mix(base,ink,trace),vec3f(.89,.514,.125),line),vec3f(.86,.2,.07),bug);
+}
+// A lit lamp. Its words stay dark, read from the panel picture at the same spot.
+fn litLens(p:vec2f,size:f32,spot:f32,colour:f32,px:f32,face:ptr<function,vec3f>)->vec3f{
+  let dims=vec2f(floor(size/64.),size%64.)*.001;
+  let at=vec2f(floor(spot/1024.)-1060.,spot%1024.-460.)*.001+p*dims;
+  *face=textureSampleLevel(panelMap,linearS,vec2f(.5+at.x/2.12,.5-at.y/.92),max(0.,log2(px*2700.))).rgb;
+  let word=smoothstep(.2,.42,(*face).g);
+  let glow=select(select(vec3f(2.3,2.2,2.),vec3f(3.1,1.75,.13),colour<2.5),vec3f(3.4,.19,.1),colour<1.5);
+  let round=dims.x==dims.y&&dims.x<.016;
+  let inside=select(1.,1.-smoothstep(.46,.5,length(p)),round);
+  return glow*inside*(1.-.94*word)*(1.-.35*dot(p,p));
 }
 fn workLamp(pos:vec3f,n:vec3f,v:vec3f,light:vec3f,extent:vec3f,rough:f32)->vec2f {
   let rel=pos-light;

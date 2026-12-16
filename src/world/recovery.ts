@@ -10,6 +10,7 @@ import {bagState,bagAzimuth} from '../flight/flotation.ts'
 import {type Chute,opening,mainRiser,drogueRiser,mainLines,riserHeight,riserOffset,pilotHeight} from '../flight/cluster.ts'
 import {lee} from '../flight/sea.ts'
 import {hatch} from './launcher.ts'
+import {RecoveryForce} from './recoveryForce.ts'
 
 /** Align a Sculta cylinder or flat strap at its physical endpoints. */
 export function line(f:Frame,from:Vector3,to:Vector3,radius:number,shade=1,shadow=false,strap=false){
@@ -35,6 +36,7 @@ const skirt=(shape:Canopy,i:number,local:Matrix4)=>V().fromArray(shape.p,((shape
 export class Recovery{
   readonly panels=new Map<number,Panel>()
   readonly bags:{shape:FloatBag,mesh:Mesh}[]=[]
+  readonly force=new RecoveryForce()
   constructor(readonly device:GPUDevice){}
   panel(main:boolean,i:number,pilot=false){
     const key=pilot?i+5:main?i:i+3
@@ -226,6 +228,7 @@ export class Recovery{
   }
   draw(f:Frame,s:State,cm:Matrix4,elapsed:number,onboard=false){
     this.equipment(f,s,cm,elapsed,onboard)
+    this.force.draw(f,s,cm)
     if(s.heat.drogue>=0)for(let i=0;i<2;i++)this.drogue(f,s,cm,i)
     if(s.heat.mains>=0)for(let i=0;i<3;i++)this.main(f,s,cm,i,elapsed)
   }

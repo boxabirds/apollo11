@@ -58,7 +58,7 @@ export const making:Library={
     ],
     technical:[
       'Burn directions, engine efficiency and the landing guidance were fitted so that the assisted flight reaches the recorded states. Agreement with the record is therefore partly by design. It is not independent proof of the model.',
-      'The cockpit shows a selected part of the real panels and computer programs. It does not run the Apollo Guidance Computer software.'
+      'Columbia’s main panel follows the handbook drawing, but its side panels are simplified and its switches do not work. The cockpits run a selected part of the real computer programs. They do not run the Apollo Guidance Computer software.'
     ],
     model:'Engine plumes are drawn more visible than they would be in a vacuum.',
     photo:frame(5847,'The surface seen from Eagle after landing. The game’s landing is compared with the recorded one.'),
@@ -114,11 +114,13 @@ export const making:Library={
     title:'What is missing',category,
     plain:[
       'On the Moon, the game leaves out the plaque, moving the television camera, the crew’s test of ways to walk, and most of their photography. It plays two short cuts of the call from the President, his opening words and the commander’s answer, once the flag is up. It draws no scene for them: the two men do not stand together facing the camera, and nobody salutes. It collects one large rock where the crew gathered about twenty.',
-      'On the pad, the closeout team and the crew’s portable oxygen units are missing. At the end no helicopters or swimmers are shown, though a few of their radio calls are heard, and the story stops before the crew leave the capsule.',
+      'On the pad, Columbia’s hatch stays open until the crew report, and you do not see the closeout team change the crew’s hoses or close it. At the end the helicopters and three swimmers secure the capsule, and the story stops there. The life rafts, the fourth swimmer with the protective suits, the open hatch, the lift to the helicopter and the aircraft carrier are not shown.',
       'On the long coasts the crew stay in their seats. In reality they floated, ate, slept, cleaned and made television broadcasts.'
     ],
     technical:[
       tex`The game’s samples come to about $16\,\mathrm{kg}$. Apollo 11 returned about $21.6\,\mathrm{kg}$.`,
+      'The numbers, call signs and times of the recovery helicopters come from the record. Where each one hovered is an estimate.',
+      'The stars are scattered by a rule, so you cannot find the constellations that Armstrong recognised in the Moon’s shadow.',
       'The quarantine after recovery, the mission’s preparation and the work of Mission Control are outside the game. So is most of the work that the command module pilot did alone in lunar orbit.'
     ],
     model:'This list gives the larger omissions. It does not name every small one.',

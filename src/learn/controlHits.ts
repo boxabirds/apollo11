@@ -1,7 +1,7 @@
 import {Matrix4,Vector3} from 'three'
 import type {Hit} from '../gpu/picker.ts'
 import type {Frame} from '../gpu/geometry.ts'
-import cm from '../../models/console-layout.json' with {type:'json'}
+import * as desk from '../../models/console.mjs'
 import lm from '../../models/lm-layout.json' with {type:'json'}
 
 // A switch is a separate Sculta instance. Its own local coordinates only
@@ -14,28 +14,6 @@ function centres(layout:(string|number)[][],labels:string[]){
     return row.map((_,i)=>({x:+x+(i+.5-row.length/2)*+step,y:+y,topic:keys[i]??keys[0]}))
   })
 }
-const cmKeys=centres(cm.switches,[
-  'scs thrust-control launch-controls',
-  'launch-controls launch-controls rcs-controls rcs-controls',
-  'scs','scs scs scs thrust-control thrust-control thrust-control',
-  'sps-controls sps-controls sps-controls launch-controls sps-controls',
-  'gdc gdc rcs-controls cabin-lights annunciator',
-  'agc imu imu sextant',
-  'imu imu sextant sextant',
-  'cabin-lights',
-  'inverter inverter inverter scs scs rcs-controls',
-  'sps-controls sps-controls cryogenics cryogenics cryogenics',
-  'sps-controls',
-  'glycol suit-loop suit-loop cabin-pressure suit-loop',
-  'rcs-controls','rcs-controls','rcs-controls','rcs-controls',
-  'glycol cryogenics cryogenics glycol glycol glycol suit-loop annunciator',
-  'fuel-cell fuel-cell fuel-cell dc-bus dc-bus inverter inverter inverter',
-  'dc-bus dc-bus dc-bus dc-bus dc-bus battery battery battery',
-  'intercom intercom intercom vhf s-band vhf telemetry',
-  'vhf vhf s-band s-band telemetry telemetry intercom',
-  'cryogenics cryogenics cabin-water',
-  'fuel-cell cryogenics cryogenics','fuel-cell'
-])
 const lmKeys=centres(lm.switches,[
   'ags lm-programs lm-tape lm-pointer fdai',
   'fdai fdai fdai lm-radar glycol',
@@ -48,13 +26,6 @@ const lmKeys=centres(lm.switches,[
   'scs','intercom intercom intercom vhf',
   'lm-stick lm-stick thrust-control lm-stick lm-stick thrust-control',
   'suit-loop suit-loop cabin-pressure suit-loop glycol cabin-pressure'
-])
-const meters=['sps-controls','scs','rcs-controls','cabin-pressure','cryogenics','cryogenics','dc-bus','dc-bus']
-const cmLamps=centres(cm.annunciators.map(([x,y,r])=>[x,+y+8,63,r]),[
-  'launch-controls',
-  'sps-controls thrust-control agc imu gdc glycol',
-  'rcs-controls rcs-controls suit-loop cabin-pressure glycol cryogenics',
-  'dc-bus dc-bus inverter inverter fuel-cell battery'
 ])
 const lmLamps=centres(lm.alerts.map(([x,y,r])=>[x,+y-8,47,r]),[
   'annunciator imu agc ags rcs-controls rcs-controls',
@@ -70,18 +41,24 @@ function nearest(list:Face[],x:number,y:number,r:number){
   }
   return key
 }
-function cmMeter(x:number){
-  const j=cm.meters.findIndex(([u,,w])=>Math.abs(x-Number(u))<=Number(w)/2+4)
-  return meters[j]??'meters'
-}
+// Columbia's face in mm, from the same table that draws it. Instruments with an
+// edge come first. A switch, its two legends and its moving lever share one topic.
+const within=({x,y,w,h}:{x:number,y:number,w:number,h:number},u:number,v:number,edge=2)=>
+  Math.abs(u-x)<=w/2+edge&&Math.abs(v-y)<=h/2+edge
+const ballRadius=92,dskySize={w:177,h:206},legendReach=14,switchReach=21
+const counters:Record<keyof typeof desk.readouts,string>={mission:'cm-console',event:'launch-controls',deltaV:'sps-controls',oxid:'sps-controls',fuel:'sps-controls'}
 function commandPanel(x:number,y:number){
-  if(Math.abs(x+337)<105&&Math.abs(y-92)<126)return 'dsky'
-  if(Math.abs(y-274)<12)return x<-476?'launch-controls':x<-217?'agc':x<333?'scs':x<824?'dc-bus':'fuel-cell'
-  if(y>=206&&y<248&&cm.fdai.some(([u])=>Math.abs(x-u)<116))return 'fdai'
-  if(y>=302&&y<370)return nearest(cmLamps,x,y-13,38)??'annunciator'
-  if(cm.fdai.some(([u,v])=>Math.hypot(x-u,y-v)<116))return 'fdai'
-  if(cm.meters.some(([u,v,w])=>Math.abs(x-Number(u))<Number(w)/2+3&&Math.abs(y-Number(v))<72))return cmMeter(x)
-  return nearest(cmKeys,x,y,35)??'cm-console'
+  if(within({...desk.dsky,...dskySize},x,y))return 'dsky'
+  if(desk.fdai.some(p=>Math.hypot(x-p.x,y-p.y)<ballRadius))return 'fdai'
+  const lamp=desk.lamps.find(p=>within(p,x,y,1))
+  if(lamp)return lamp.topic
+  for(const [id,box] of Object.entries(desk.readouts))if(within(box,x,y))return counters[id as keyof typeof counters]
+  const tape=desk.tapes.find(p=>within(p,x,y))
+  if(tape)return tape.topic
+  const round=[...desk.dials,...desk.knobs].find(p=>Math.hypot(x-p.x,y-p.y)<p.r+2)
+  if(round)return round.topic
+  const key=desk.switches.find(p=>Math.abs(x-p.x)<=legendReach&&y<=p.top+4&&y>=p.bottom-4)
+  return key?.topic??nearest([...desk.poles,...desk.wheels,...desk.switches],x,y,switchReach)??'cm-console'
 }
 function lunarPanel(x:number,y:number,z:number){
   const a=Math.abs(x)
@@ -106,7 +83,7 @@ const direct:Record<string,string>={
   lmGimbal:'lm-stick',lmCuff:'lm-stick',lmThrottleGlove:'lm-stick',lmStickGlove:'lm-stick',
   lmContact:'lunar-contact'
 }
-const dynamic=['toggle','selector','guard','meterNeedle','warningLight']
+const dynamic=['toggle','selector','guard','meterNeedle','warningLight','cmToggle','cmCentre','cmCover','cmStripedCover','cmKnob','cmNeedle','cmPointer','lens']
 export function controlTopic(hit:Hit,frame:Frame):string|undefined{
   const key=direct[hit.id]
   if(key)return key
@@ -133,9 +110,9 @@ export function controlTopic(hit:Hit,frame:Frame):string|undefined{
     if(id!=='instrumentPanel'&&id!=='consoleLM')continue
     const inv=new Matrix4().fromArray(frame.instances,24*j).invert()
     const p=new Vector3().fromArray(frame.instances,24*hit.index+12).applyMatrix4(inv).multiplyScalar(1000)
-    const eagle=id==='consoleLM'
-    if(hit.id==='meterNeedle')return eagle?'thrust-control':cmMeter(p.x)
-    if(hit.id==='warningLight')return nearest(eagle?lmLamps:cmLamps,p.x,p.y,19)??'annunciator'
-    return nearest(eagle?lmKeys:cmKeys,p.x,p.y,23)??(eagle?'lm-console':'cm-console')
+    if(id==='instrumentPanel')return commandPanel(p.x,p.y)
+    if(hit.id==='meterNeedle')return 'thrust-control'
+    if(hit.id==='warningLight')return nearest(lmLamps,p.x,p.y,19)??'annunciator'
+    return nearest(lmKeys,p.x,p.y,23)??'lm-console'
   }
 }

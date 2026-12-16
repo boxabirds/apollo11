@@ -56,7 +56,10 @@ export function rollTimes(out:boolean,origin:number){
     stop:out?get(24,2,13)+spinUp:fix-1120,
     turn:fix-1080,resume:fix+48,aligned:out?get(27,7,35):get(150,43,43),
     second:(out?get(27,35,59):get(153,39,47))-spinUp,
-    last:out?GET.loi-4300:GET.sm-12600,exit:out?GET.loi-2700:GET.sm-10800
+    // Houston at 071:07:05: "At 73 hours, 00 minutes, stop PTC" (Flight Journal).
+    // The crew turned away at 073:09:14. Here the ship holds still until the Sun is back, so that it
+    // frames the view of the Moon.
+    last:out?get(73):GET.sm-12600,leave:out?get(73,40):GET.sm-12600,exit:out?get(74,30):GET.sm-10800
   }
 }
 // At the estimated AS11-36-5355 epoch a constant 1,200 s period
@@ -92,7 +95,7 @@ export function coastOrientation(s:State,t:number){
   const fix=out?GET.outboundFix:GET.inboundFix
   const clear=out&&t<=r.settled
   const spin=coastRoll(s,t)
-  const blend=Math.min(smoother(r.align,r.settled,t),1-smoother(r.last,r.exit,t),
+  const blend=Math.min(smoother(r.align,r.settled,t),1-smoother(r.leave,r.exit,t),
     1-smoother(r.turn,fix-24,t)+smoother(r.resume,r.aligned,t))
   let hold
   if(s.path&&blend>0){
@@ -111,7 +114,7 @@ export function coastOrientation(s:State,t:number){
     yaw=mix(yaw,command.yaw,aim)
   }
   pitch=out?mix(pitch,capturePitch,loi):mix(pitch,retro,smooth(GET.sm-2700,GET.sm-315,t))
-  const root=rootOrientation(pitch,yaw,t>r.last?(out?.91:Math.PI):0)
+  const root=rootOrientation(pitch,yaw,t>r.leave?(out?.91:Math.PI):0)
   if(!hold)return root
   const q=new Quaternion().setFromRotationMatrix(root)
   return root.makeRotationFromQuaternion(q.slerp(new Quaternion().setFromRotationMatrix(hold),blend))

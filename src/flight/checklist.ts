@@ -1,3 +1,5 @@
+import {recoveryDone} from './recoveryForce.ts'
+import {crewRelease} from './flotation.ts'
 import type {Mission} from './mission.ts'
 import {isDock,type Phase,type State} from './state.ts'
 import {firstView,testAt} from './firstStep.ts'
@@ -31,7 +33,8 @@ export function request(m:Mission):Request|undefined{
   }
   switch(p){
     case 'arm':return s.walk?undefined:'confirm'
-    case 'hatch':case 'ready':case 'loi':case 'pdi':case 'service':return 'confirm'
+    case 'hatch':return m.boarding?undefined:'confirm'
+    case 'ready':case 'loi':case 'pdi':case 'service':return 'confirm'
     case 'separate':case 'extract':case 'landed':case 'return':case 'link':
       return !s.order?'confirm':undefined
     case 'tei':return !s.order&&(!s.running||s.age>=2.2)?'confirm':undefined
@@ -91,7 +94,7 @@ export function crewCommand(m:Mission){
     case 'align':case 'confirm':
       if(p==='splash'){
         const b=s.sea
-        if(b.stableAt>=0?b.elapsed-b.stableAt<4.5:b.released<0&&b.elapsed<1.3)return
+        if(b.stableAt>=0?!recoveryDone(b):b.released<0&&b.elapsed<crewRelease)return
       }
       if(p==='ready')s.power.stacks.fill(true)
       m.proceed()

@@ -73,6 +73,36 @@ export function pitchProgram(t:number,table=PITCH,injection=INJECTION){
   }
   return mix(table[i],table[i+1],u*u*(3-2*u))+duration*u*(1-u)*((1-u)*rate(i)-u*rate(i+1))
 }
+// Tower clearance. The program commanded 1.25 degrees of yaw from 1.7 to 9.7 s
+// (AS-506 table 2-2, SA-507 manual p. 2-20). These are readings of the measured
+// attitude in AS-506 figure 11-2, good to about a tenth of a degree.
+const yawTimes=[1.7,4,7,10,12.5,15.5,21],yawAngles=[0,.5,1.45,1.05,0,-.4,0]
+/** Lean of the stack away from the tower, degrees. */
+export function towerYaw(t:number){
+  let i=yawTimes.length-1
+  if(t<=yawTimes[0]||t>=yawTimes[i])return 0
+  while(yawTimes[i]>t)i--
+  return mix(yawAngles[i],yawAngles[i+1],smooth(yawTimes[i],yawTimes[i+1],t))
+}
+// The lean also points the thrust. Integrate its sideways part over the manoeuvre,
+// then coast. Crossrange is outside the planar orbit solver, so this only moves the pad.
+const driftStep=.1,liftoffThrust=11.8 // m/s², 33.6 MN on 2,850 t
+const drift=(()=>{
+  const track=[0]
+  let speed=0
+  for(let t=0;t<yawTimes[yawTimes.length-1];t+=driftStep){
+    speed+=liftoffThrust*Math.sin(DEG*towerYaw(t))*driftStep
+    track.push(track[track.length-1]+speed*driftStep)
+  }
+  return {track,speed}
+})()
+/** Distance moved away from the tower by the lean, metres. */
+export function towerDrift(t:number){
+  const x=Math.max(0,t)/driftStep,last=drift.track.length-1
+  if(x>=last)return drift.track[last]+drift.speed*(x-last)*driftStep
+  const i=Math.floor(x)
+  return mix(drift.track[i],drift.track[i+1],x-i)
+}
 // AS-506 tables 4-2, 4-3 and 4-5. Radius above a mean sphere is
 // the common flight-state altitude convention. For map distance use
 // the measured cross-track component and the local geocentric radius.

@@ -1,7 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
-import {Mission,sequenced} from '../src/flight/mission.ts'
+import {Mission,seatingTime,sequenced} from '../src/flight/mission.ts'
 import {neutral,type Phase} from '../src/flight/state.ts'
 import {setTerrain} from '../src/flight/terrain.ts'
 setTerrain(readFileSync('public/assets/world/tranquility.bin').buffer as ArrayBuffer)
@@ -74,5 +74,7 @@ test('automatic play sits down before leaving the cabin checks',()=>{
   const m=Mission.start('hatch','easy');m.setAutoPlay(true)
   let wall=0
   while(m.s.phase==='hatch'&&wall<20){m.advance(1/hz,neutral());wall+=1/hz}
-  assert(wall>4&&wall<5.5,String(wall))
+  // Long enough for Collins and then Aldrin to climb in (white-room.test.ts).
+  assert(wall>=seatingTime&&wall<seatingTime+.5,String(wall))
+  assert.equal(m.s.log.filter(v=>v.line==='boarded').length,1)
 })

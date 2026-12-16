@@ -6,7 +6,7 @@ import {DEG,clamp} from '../src/flight/math.ts'
 import {armPhase,walkArm,liftAt,landAt} from '../src/flight/gantry.ts'
 import {hatchDistance} from '../src/flight/state.ts'
 import {limits} from '../src/flight/locomotion.ts'
-import {gantryWalk} from '../src/world/gantryWalk.ts'
+import {gantryWalk,walker} from '../src/world/gantryWalk.ts'
 import {armLevel} from '../src/world/access.ts'
 import {solvePose} from '../src/world/body.ts'
 import {M,V} from '../src/gpu/geometry.ts'
@@ -87,6 +87,24 @@ test('three walkers negotiate the ramp and the 256 mm stairs with grounded soles
   assert(min>=-.0001,'lowest boot '+min)
   assert(worstGap<.0031,'sole separation '+worstGap)
   assert(maxDorsi<=-limits.ankle_angle[0],'peak dorsiflexion '+maxDorsi/DEG)
+})
+
+test('only the commander and the command module pilot cross, with a suit technician, and nobody else reaches the hatch',()=>{
+  // Flight Journal T−2:40 and KSC-69PC-399: Armstrong, then Collins, then the
+  // technician at his side. Aldrin stayed by the lift until he was called.
+  assert.deepEqual(Object.keys(walker),['commander','pilot','technician'])
+  let last=[Infinity,Infinity,Infinity]
+  for(let p=0;p<=hatchDistance;p+=.05){
+    const [a,b,c]=[0,1,2].map(id=>gantryWalk(p,1,id))
+    if(p<11)assert(b.x-a.x>3&&b.x-a.x<4.5,'gap '+(b.x-a.x))
+    assert(b.x-a.x>1.8&&c.x>b.x+.2,'order at '+p)
+    assert(Math.abs(b.base.elements[14]-c.base.elements[14])>.4||c.x-b.x>.9,'abreast at '+p)
+    const now=[a,b,c].map(w=>w.x)
+    now.forEach((x,i)=>assert(x<=last[i]+1e-9))
+    last=now
+  }
+  // The pilot waits inside the door, and the technician outside it.
+  assert(last[1]>4&&last[1]<5&&last[2]>6)
 })
 
 test('the helmet clears the CSM placard as the crew member bows, and the carrier stays inside the bubble',()=>{

@@ -10,6 +10,21 @@ struct Billboard{
   let pos=e.p.xyz+uv.x*e.u.xyz+uv.y*e.v.xyz;
   return Billboard(g.vp*vec4f(pos,1.),uv,vec4f(e.rgb.xyz,e.p.w),vec4f(e.u.w,e.v.w,e.rgb.w,e.params.x));
 }
+// Five blades of a turning rotor, smeared over one exposure. The sprite lies in
+// the plane of the rotor. Each blade covers a radius for its chord's share of the sweep.
+const blades=5.;
+fn rotorDisk(p:vec2f,color:vec3f,alpha:f32,smear:f32,turn:f32,chord:f32)->vec4f{
+  let r=length(p);
+  let pitch=TAU/blades;
+  let x=(fract((atan2(p.y,p.x)-turn)/pitch+.5)-.5)*pitch;
+  let blade=.5*chord/max(r,.02);
+  let sweep=.5*min(smear,pitch);
+  let edge=sat((blade+sweep-abs(x))/(2.*min(blade,sweep)))*min(1.,blade/sweep);
+  // The eye keeps some of the mean shade of the whole disk.
+  let mean=blades*2.*blade/TAU;
+  let cover=alpha*sat(.72*edge+.4*mean)*smoothstep(.05,.09,r)*(1.-smoothstep(.985,1.,r));
+  return vec4f(color*cover,cover);
+}
 fn particle(in:Billboard)->vec4f{
   let p=in.coords;
   let k=i32(in.prop.x);
@@ -20,6 +35,7 @@ fn particle(in:Billboard)->vec4f{
   let alpha=in.color.a;
   let rad=dot(p,p);
   if(rad>1.){discard;}
+  if(k==9){return rotorDisk(p,color,alpha,seed,a,b);}
   if(k==1||k==5||k==6){
     // Advected optical depth. Offsets on each octave avoid the repeating
     // puff silhouette when the cryogenic vents intersect.

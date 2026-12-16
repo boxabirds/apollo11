@@ -15,7 +15,7 @@ import {gearTime} from '../flight/gear.ts'
 import {horizontalRate,rateCommand} from '../flight/pilot.ts'
 import {driftLimit} from '../flight/landing.ts'
 import {pitchProgram} from '../flight/saturn.ts'
-import {firstLight,firstEarthrise,lastSunset,ridgeSunrise} from '../flight/pace.ts'
+import {firstLight,firstEarthrise,lastSunset,ridgeSunrise,shadowStart,shadowEnd} from '../flight/pace.ts'
 import {entryPropellant,mainSwitch,drogueAlt,pressureAltitude} from '../flight/entry.ts'
 import {surfaceWind} from '../flight/entryMotion.ts'
 import {serviceMotion} from '../flight/service.ts'
@@ -44,6 +44,7 @@ import {cameras} from '../world/world.ts'
 import {originLabel,type Transmission} from '../sound/missionVoices.ts'
 import './radio.css'
 import {approachAt,earthsetAt} from '../flight/journey.ts'
+import {recoveryNews} from '../flight/recoveryForce.ts'
 import {playbackBar} from './playback.ts'
 import {MissionTimeNotice,RateNotice,rateText} from './rateNotice.ts'
 
@@ -78,6 +79,7 @@ export function stepAction(m:Mission):[string,string,boolean?]{
   if(p==='low')return [m.fast?'Go faster':'Advance to descent',s.time<ridgeSunrise?
     'Coasting in lunar shadow. Sunrise in '+duration(ridgeSunrise-s.time)+'.':'Eagle is flying feet first. Braking starts in '+when+'.']
   if(p==='outward'&&s.time>=approachAt)return ['',s.time<earthsetAt?'Earth is setting behind the Moon.':'Flying behind the Moon. Preparing for lunar orbit insertion.']
+  if(p==='outward'&&s.leg&&s.time>shadowStart-60&&s.time<shadowEnd+600)return ['','In the Moon’s shadow. Earthlight shows the dark side, and the Sun’s corona glows behind it.']
   if((p==='outward'||p==='inward')&&s.leg&&m.travelling)return ['',p==='outward'?'The midcourse correction is complete. Closing on the Moon.':'Returning to Earth after the midcourse correction.']
   if((p==='outward'||p==='inward')&&s.order&&!m.rate&&!m.hard)return [m.fast?'Correction armed':'Advance to crossing','Correction armed. Following the transfer to '+(p==='outward'?'the Moon.':'Earth.'),m.fast]
   if(p==='outward'&&s.age<12&&!s.order)return ['Approve correction',s.age<9?'Eagle is leaving the adapter. Watch the engine bell clear the rim.':'The third stage is clear. Confirm the midcourse burn.']
@@ -203,7 +205,7 @@ export function stepAction(m:Mission):[string,string,boolean?]{
     }
     case 'splash':{
       const b=s.sea
-      if(b.stableAt>=0)return ['Flight report','Stable I. Radio contact with recovery.']
+      if(b.stableAt>=0)return ['Flight report',recoveryNews(b)]
       if(b.released<0)return ['Release parachutes',b.inverted?'The mains have pulled us over.':b.pull>1620?'The wind has filled the mains.':'Cut the lines to prevent a rollover.']
       if(!b.inverted)return ['','Mains free. Check flotation.']
       if(b.pumpAt<0)return ['Inflate bags','Stable II. Start both compressors to bring the hatch upright.']
@@ -242,8 +244,8 @@ export function measurements(s:State){
   const h=isMoon(p)?lunarHeight(s):o.r-EARTH.radius
   const v=between(p,'arm','sivb')?Math.hypot(o.u,o.v-ROT*o.r):speed(o)
   // The hatch was closed and tightened at about T−2:07 (Flight Journal, launch), so it reads open until then.
-  if(p==='hatch')return [['Hatch',s.time<hatchClose?'Open':'Sealed'],['Main bus',s.power.main.toFixed(1)+' V'],['Crew','3 / 3']]
-  if(p==='arm')return [['Deck','320 ft'],['Hatch',distance(hatchDistance-s.armPosition)],['Crew','3 / 3']]
+  if(p==='hatch')return [['Hatch',s.time<hatchClose?'Open':'Sealed'],['Main bus',s.power.main.toFixed(1)+' V'],['Order','CDR, CMP, LMP']]
+  if(p==='arm')return [['Deck','320 ft'],['Hatch',distance(hatchDistance-s.armPosition)],['Order','CDR, CMP, LMP']]
   if(p==="park"||p==="tli"||p==="separate"){
     const readings=[["Altitude",distance(h)],["Velocity",number(v)+" m/s"],["Ground track",coordinates(groundTrack(s))]]
     if(p==="tli")readings.push(["Pitch",e.pitch.toFixed(1)+"°"],s.manualInjection&&s.level!=='hard'?['Target pitch',pitchProgram(s.time).toFixed(1)+'°']:["Thrust",number(e.thrust/1000)+" kN"])
@@ -575,8 +577,8 @@ export class Hud{
     const task=brief(m,next)
     // A step the crew is about to do needs no button. Say only what the
     // player would want to know about.
-    const own=!m.autoPlay&&routine(m)
-    const label=own?'':next[0],tip=own&&p!=='landed'&&p!=='final'?'':next[1],off=next[2]
+    const own=!m.autoPlay&&(m.boarding||routine(m))
+    const label=own?'':next[0],tip=m.boarding?'The other two are climbing in.':own&&p!=='landed'&&p!=='final'?'':next[1],off=next[2]
     const inspect=inspecting(s)
     const field=p==='eva'&&s.astronaut.work!==0
     app.classList.toggle('examine',inspect)

@@ -831,7 +831,7 @@ function draw(now:number){
       if(now-lastHud>60){
         syncHud(Math.min(.15,(now-lastHud)*.001))
         lastHud=now
-        if(m.s.phase!=='complete')audio.tick(m.s,!world||inCabin(m.s,world.mode)||inEagle(m.s,world.mode),r.frame.cam.eye.distanceTo(r.frame.cam.target))
+        if(m.s.phase!=='complete')audio.tick(m.s,!world||inCabin(m.s,world.mode)||inEagle(m.s,world.mode),r.frame.cam.eye.distanceTo(r.frame.cam.target),world?.recovery.force.heard)
       }
       if(clock-saved>3){saved=clock;save()}
       finish()

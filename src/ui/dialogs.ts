@@ -126,7 +126,7 @@ export function pause(s:State){
 export function report(s:State,origin?:number,playingMusic=false){
   const st=s.stats
   dialog(s.failure?'Flight ended':'Mission complete',
-    '<p class="result">'+(s.failure?esc(s.failure):'The crew of Apollo 11 is safely back on Earth.')+'</p>'+(s.failure?'':'<p>The game ends once Columbia floats upright. The real hatch opened at 195:49 and the crew reached the recovery ship at 196:21.</p>')+
+    '<p class="result">'+(s.failure?esc(s.failure):'The crew of Apollo 11 is safely back on Earth.')+'</p>'+(s.failure?'':'<p>The game ends with Columbia afloat and the helicopters beside it. The real hatch opened at 195:49 and the crew reached the recovery ship at 196:21.</p>')+
     data('Start',phases[s.start])+(s.flags.includes('auto-play')?data('Crew assistance','Auto play used'):'')+data('Mission elapsed time',met(s.time))+data('Peak acceleration',st.g.toFixed(2)+' g')+data('Touchdown speed',Math.abs(st.landingV).toFixed(2)+' m/s')+data('Lunar traverse',st.walked.toFixed(1)+' m')+data('Samples stowed',s.astronaut.sampleMass.toFixed(3)+' kg · record '+recordSampleMass+' kg')+data('Peak heat flux',(st.maxHeat/1e6).toFixed(2)+' MW/m²')+data('Splashdown',st.splash.toFixed(2)+' m/s')+
     (st.waterAt?data('Water contact',met(st.waterAt))+data('Flotation',s.sea.inverted?s.sea.stableAt>=0?'Upright in '+duration(s.sea.stableTime):'Stable II':'Stable I'):'')+
     (s.failure?'':'<p>Apollo 11 returned '+recordSampleMass+' kg of lunar samples. The route leaves out some documented samples, so the total stowed here is lower.</p>')+

@@ -2,9 +2,9 @@ import {portFrames,commandPanes,hatchDoor,boostMasks} from './ports.mjs'
 import {lmCabin} from './lmCabin.mjs'
 // Apollo CSM, Spacecraft News Reference, vol. H, pp. 71–73, 83–96.
 // The main console is almost 7 ft wide x 3 ft high. Its plane is separate
-// from the couches and cabin, and has its own millimetre layout.
+// from the couches and cabin, and has its own millimetre layout in console.mjs.
 import {sides,around,arc} from './kit.mjs'
-import layout from './console-layout.json' with {type:'json'}
+import {place,scale,outlines,bolts,dials,tapes,wheels,readouts,lamps,dsky} from './console.mjs'
 const normal=[90,0,0],lateral=normal,across=[0,0,90]
 function fastener(d,x,y,z,r=.0045){
   d.cyl('aluminium',[x,y,z],r,.0042,9,normal)
@@ -49,66 +49,98 @@ function meterNeedle(d){
   d.box('cream',[0,.002,.009],[.021,.003,.002])
   d.box('orange',[.007,.002,.011],[.006,.003,.002])
 }
+// Columbia's own switches. The guards between neighbours are part of each switch,
+// so a row of them reads as the continuous run of loops in photograph S67-23078.
+const pitch=33.5*scale/1000 // spacing of neighbouring switches
+function switchMount(d){
+  d.cyl('darkMetal',[0,0,.0025],.0098,.005,6,normal)
+  d.cyl('chrome',[0,0,.0065],.0062,.004,10,normal)
+  for(const k of sides)d.tube('aluminium',[[k*pitch/2,-.0145,0],[k*pitch/2,-.0145,.019],[k*pitch/2,-.0115,.0225],[k*pitch/2,.0115,.0225],[k*pitch/2,.0145,.019],[k*pitch/2,.0145,0]],.0013,5)
+}
+const lever=(d,lean)=>{
+  const tip=.021*Math.cos(lean),side=.021*Math.sin(lean)
+  d.rod('chrome',[0,0,.006],[0,side*.7,.006+tip*.7],.0022,7)
+  d.box('pearl',[0,side*.88,.006+tip*.88],[.0088,.0034,.0105],.0012,[-lean*180/Math.PI,0,0],1)
+}
+function cmToggle(d){switchMount(d);lever(d,.44)}
+function cmCentre(d){switchMount(d);lever(d,0)}
+// Hinged covers keep the pyrotechnic and engine switches from being knocked.
+function cover(d,striped){
+  d.box('consoleRim',[0,.0045,.0115],[.0205,.027,.023],.002,undefined,1)
+  for(const k of sides)d.box('consoleRim',[k*.0092,-.014,.008],[.0022,.014,.016])
+  d.box('dark',[0,-.0105,.0125],[.0135,.005,.012])
+  d.box('aluminium',[0,-.0135,.0165],[.011,.0022,.004])
+  if(striped)for(let i=0;i<4;i++)d.box(i%2?'black':'caution',[0,-.0055+i*.0066,.0232],[.0205,.0066,.0008])
+}
+function cmCover(d){cover(d,false)}
+function cmStripedCover(d){cover(d,true)}
+function cmKnob(d){
+  d.cyl('consoleRim',[0,0,.0015],.0255,.003,32,normal)
+  d.panel('interior',[[-.0035,.0215],[.0035,.0215],[.0088,.004],[.0058,-.024],[-.0058,-.024],[-.0088,.004]],.011,.016)
+  d.box('black',[0,.0145,.0193],[.0013,.012,.0008])
+}
+function cmNeedle(d){
+  d.panel('pearl',[[-.0012,-.006],[.0012,-.006],[.0007,.0205],[-.0007,.0205]],.0022,.0012)
+  d.cyl('black',[0,0,.002],.0036,.004,12,normal)
+}
+// Two pointers meet in each vertical meter, one from either side.
+function cmPointer(d){d.panel('orange',[[-.004,-.0028],[.0035,0],[-.004,.0028]],.0016,.0014)}
+function lens(d){d.box('lens',[0,0,.0012],[1,1,.0016])}
+// Figure 3-1 of the Apollo Operations Handbook. Legends come from scripts/panel.mjs.
 function instrumentPanel(d){
-  const w=2.12
-  d.box('dark',[0,0,-.066],[w,.92,.119],.016)
-  d.box('face',[0,0,-.008],[2.105,.908,.016],.005)
-  for(const k of sides){
-    d.box('consoleRim',[0,k*.441,.005],[2.108,.023,.017],.004)
-    d.box('consoleRim',[1.036*k,0,.011],[.024,.867,.028],.006)
-    for(let i=0;i<15;i++)fastener(d,(i-7)*.144,.441*k,.015)
-    d.tube('aluminium',[[.769*k,-.409,0],[.769*k,-.409,.065],[.774*k,-.409,.073],[.967*k,-.409,.073],[.975*k,-.409,.066],[.975*k,-.409,0]],.008,12)
+  const mm=v=>v/1000
+  const at=(panel,x,y)=>place(panel,x,y).map(mm)
+  for(const ring of outlines){
+    const xy=ring.map(p=>p.map(mm))
+    d.panel('face',xy,-.004,.008)
+    d.panel('rubber',xy,-.046,.076)
   }
-  for(const x of [-.476,-.217,.333,.824]){
-    d.box('steel',[x,0,.004],[.008,.91,.009])
-    for(let i=-4;i<=4;i++)fastener(d,x,i*.101,.01,.0034)
+  // Structure behind the seams between the three panels.
+  for(const x of [-.452,.448])d.box('rubber',[x,-.09,-.05],[.07,.66,.06])
+  for(const {x,y} of bolts){
+    d.cyl('aluminium',[mm(x),mm(y),.0012],.0058,.0024,10,normal)
+    d.cyl('black',[mm(x),mm(y),.0026],.0026,.0008,6,normal)
   }
-  for(const [X,Y] of layout.fdai) {
-    for(const k of sides)for(const j of sides)fastener(d,X/1000+.111*k,Y/1000+.109*j,.0035)
+  for(const {x,y,r} of dials)d.ring('consoleRim',[mm(x),mm(y),.002],mm(r+2),.0034,28,6,normal)
+  for(const {x,y,w,h} of tapes)for(const k of sides){
+    d.box('consoleRim',[mm(x+k*(w/2+1.6)),mm(y),.004],[.003,mm(h+6),.008],.0009,undefined,1)
+    d.box('consoleRim',[mm(x),mm(y+k*(h/2+1.6)),.004],[mm(w),.003,.008],.0009,undefined,1)
   }
-  for(const [X,Y,W] of layout.meters){
-    const x=X/1000,y=Y/1000,w=W/1000
+  for(const {x,y} of wheels)d.cyl('rubber',[mm(x),mm(y),-.004],.0115,.0105,20,[0,0,90])
+  for(const {x,y,w,h} of Object.values(readouts))for(const k of sides){
+    d.box('darkMetal',[mm(x),mm(y+k*(h/2+1.2)),.002],[mm(w+4),.0024,.004])
+    d.box('darkMetal',[mm(x+k*(w/2+1.2)),mm(y),.002],[.0024,mm(h),.004])
+  }
+  // Push-button lights stand proud of the panel. Their legends are printed on the caps.
+  for(const {x,y,w,h,round,id} of lamps)if(!round&&h>14&&id!=='NO AUTO ABORT')d.box('face',[mm(x),mm(y),.0025],[mm(w),mm(h),.005],.0008,undefined,1)
+  {
+    const x=mm(dsky.x),y=mm(dsky.y)
     for(const k of sides){
-      d.box('dark',[x+k*w*.49,y,.009],[.004,.134,.018])
-      d.box('consoleRim',[x,y+k*.065,.008],[w,.003,.016])
-      d.box('dark',[x,y+k*.046,.006],[w,.004,.012])
-      fastener(d,x+.004+k*w*.387,y-.054,.0024,.0031)
+      d.box('darkMetal',[x+k*.0885,y,.003],[.003,.206,.006])
+      d.box('darkMetal',[x,y+k*.1035,.003],[.18,.003,.006])
     }
-    d.box('consoleRim',[x,y,.005],[.005,.107,.011])
+    for(const [u,v] of [[1711,908],[1711,940],[1907,908],[1907,940],...[0,1,2].flatMap(j=>[0,1,2,3,4].map(i=>[1742+i*32.8,892+j*32.5]))]){
+      const [X,Y]=at(2,u,v);d.box('face',[X,Y,.0035],[.022,.0215,.007],.0012,undefined,1)
+    }
   }
-  // Vent slots and the two banks of recessed caution and warning lights.
-  for(let j=0;j<8;j++){
-    d.box('dark',[-.516,.001-j*.046,.004],[.045,.003,.009])
-    for(const k of sides)d.box('gap',[.904*k,.292+j*.012,.001],[.124,.005,.004])
-  }
-  for(const [x,y] of layout.annunciators){
-    for(const k of sides)d.box('aluminium',[x/1000,(y+22+30*k)/1000,.005],[.385,.003,.012])
-    for(let j=0;j<7;j++)d.box('dark',[(x+(j-3)*63)/1000,(y+22)/1000,.007],[.003,.054,.016])
-  }
-  for(const k of sides) {
-    const x=-.337,y=.092
-    d.box('darkMetal',[x+.101*k,y,.004],[.005,.243,.008])
-    d.box('darkMetal',[x,y+.123*k,.004],[.206,.006,.008])
-    for(const s of sides)fastener(d,x+.095*k,y+.116*s,.003)
-  }
-  for(let j=0;j<3;j++)for(let i=0;i<7;i++){
-    if(j===2&&(i===0||i===6))continue
-    const x=-.337+(i-3)*.026,y=.045-.026*j
+  { // Entry monitor: the scroll unit and its cover plate.
+    const [x,y]=at(1,1491,566)
     for(const k of sides){
-      d.box('darkMetal',[x+.012*k,y,.002],[.0015,.024,.004])
-      d.box('steel',[x,y+.012*k,.002],[.024,.0015,.004])
+      d.box('consoleRim',[x,y+k*.066,.003],[.114,.003,.006])
+      d.box('consoleRim',[x+k*.0565,y,.003],[.003,.132,.006])
     }
-    d.box('face',[x,y,.003],[.022,.021,.005],.0015)
+    const [u,v]=at(1,1592,532);d.box('face',[u,v,.004],[.031,.055,.008],.001,undefined,1)
   }
-  for(const [x,y] of [[-.928,-.168],[-.925,-.253],[.928,-.132],[.925,-.214],[.926,-.297]]){
-    d.box('face',[x,y-.004,.006],[.097,.035,.011],.003)
-    for(const k of sides)d.box('aluminium',[x+k*.051,y-.004,.01],[.003,.043,.024])
+  { // Post-landing vent valve handle.
+    const [x,y]=at(2,2490,385)
+    d.box('interior',[x,y,.018],[.019,.088,.02],.006);d.cyl('darkMetal',[x,y,.006],.011,.014,16,normal)
   }
-  for(let i=0;i<7;i++){
-    const x=-.401+i*.132
-    d.box('black',[x,.401,.005],[.108,.039,.015],.005)
-    d.box('darkMetal',[x,.401,.014],[.091,.024,.009])
-    d.box('aluminium',[x,.398,.02],[.088,.003,.003])
+  { // Large guarded lever of the direct-on engine switch.
+    const [x,y]=at(1,1113,1106)
+    for(const k of sides)d.tube('aluminium',[[x+k*.018,y-.022,0],[x+k*.018,y-.022,.026],[x+k*.018,y+.022,.026],[x+k*.018,y+.022,0]],.0017,6)
+    d.cyl('darkMetal',[x,y,.004],.0125,.008,6,normal)
+    d.rod('chrome',[x,y,.006],[x,y-.011,.026],.0036,10)
+    d.rod('pearl',[x,y-.009,.022],[x,y-.016,.035],.005,10,.0065)
   }
 }
 function dskyDigit(d){d.box('greenDigits',[0,0,0],[.012,.016,.002])}
@@ -242,4 +274,4 @@ function coverLiner(d) {
   d.add('interior','box(1.12,.359,1.055) | cut(box(.852,.51,.758))',[0,1.05,1.412],[-28.8,0,0])
   d.pipe('interior',[0,.282,0],1.832,1.661,.055,64)
 }
-export const cabin={...lmCabin,portFrames,commandPanes,hatchDoor,boostMasks,toggle,guard,selector,flightBall,meterNeedle,instrumentPanel,dskyDigit,warningLight,couch,armrests,harness,cabinHull,coverLiner}
+export const cabin={...lmCabin,portFrames,commandPanes,hatchDoor,boostMasks,toggle,guard,selector,flightBall,meterNeedle,instrumentPanel,cmToggle,cmCentre,cmCover,cmStripedCover,cmKnob,cmNeedle,cmPointer,lens,dskyDigit,warningLight,couch,armrests,harness,cabinHull,coverLiner}

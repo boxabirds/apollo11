@@ -9,12 +9,14 @@ import {drawCabin} from '../src/world/cabin.ts'
 import {lmReadings,lmView} from '../src/world/lmCabin.ts'
 import {GET} from '../src/flight/transfer.ts'
 import {controlTopic,controls} from '../src/learn/controls.ts'
-import cm from '../models/console-layout.json'
+import {library} from '../src/learn/library.ts'
+import * as cm from '../models/console.mjs'
 import lm from '../models/lm-layout.json'
 
 const knobs=['guard','toggle','selector']
 const ids=['instrumentPanel','consoleLM','lmFront','cabinHull','cabinLM','flightBall',
-  ...knobs,'meterNeedle','warningLight','lpd','lmPointer','lmTape','lmStick','lmGimbal','lmLever','lmThrottle','lmCuff','lmThrottleGlove','lmStickGlove','lmContact','dskyDigit']
+  ...knobs,'meterNeedle','warningLight','lpd','lmPointer','lmTape','lmStick','lmGimbal','lmLever','lmThrottle','lmCuff','lmThrottleGlove','lmStickGlove','lmContact','dskyDigit',
+  'cmToggle','cmCentre','cmCover','cmStripedCover','cmKnob','cmNeedle','cmPointer','lens']
 const hit=(id:string,index:number,local:Hit['local']=[0,0,0]):Hit=>({
   id,index,local,kind:0,position:[0,0,0],variant:0,u:.5,v:.5
 })
@@ -26,64 +28,78 @@ test('the separate lunar grips, pressure gloves and wrist disconnects all identi
   }
 })
 
-test('cockpit topics agree between engraved legends, moving switch instances and paired instruments',()=>{
+const placed=()=>M(7.6,-.042,21).multiply(X(.251)).multiply(Z(-1.17)).multiply(Y(Math.PI*.8))
+test('Eagle’s topics agree between engraved legends, moving switch instances and paired instruments',()=>{
   const f=new Frame(new Map(ids.map(id=>[id,{} as Mesh])))
   const crew=[0,1].map(()=>({render(){}})) as unknown as CrewMember[]
   const s=Mission.start('approach','easy').s
-  const m=M(7.6,-.042,21).multiply(X(.251)).multiply(Z(-1.17)).multiply(Y(Math.PI*.8))
   const at=(index:number,p?:Hit['local'])=>controlTopic(hit(f.names[index],index,p),f)
-  for(const lunar of [false,true]){
-    f.reset()
-    if(lunar)lmView(f,s,m,crew,1.7,0,.1,1,false)
-    else drawCabin(f,s,m)
-    const panel=f.names.indexOf(lunar?'consoleLM':'instrumentPanel')
-    const labels=(lunar?lm:cm).switches.flatMap(([x,y,step,row,type])=>{
-      const names=String(row).split('|')
-      const id=type==='knob'?'selector':type==='switch'?'toggle':String(type)
-      return names.map((label,i)=>({label,id,x:Number(x)+(i+.5-names.length/2)*Number(step),y:Number(y)}))
-    }).sort((a,b)=>a.id.localeCompare(b.id))
-    const lamps=lunar?lm.alerts:cm.annunciators
-    let knob=0,lamp=0,needle=0
-    const expected:Record<string,string>={
-      'FC 1':'fuel-cell','MAIN A':'dc-bus','AC 1':'inverter','BAT A':'battery','VHF B':'vhf',
-      'S-BAND':'s-band','EDS':'launch-controls','THR CONT':'lm-stick',
-      'BAT 3':'lm-power','X-POINTER':'lm-pointer','SXT':'sextant','AGS':'ags','RADAR':'lm-radar'
+  f.reset()
+  lmView(f,s,placed(),crew,1.7,0,.1,1,false)
+  const panel=f.names.indexOf('consoleLM')
+  const labels=lm.switches.flatMap(([x,y,step,row,type])=>{
+    const names=String(row).split('|')
+    const id=type==='knob'?'selector':type==='switch'?'toggle':String(type)
+    return names.map((label,i)=>({label,id,x:Number(x)+(i+.5-names.length/2)*Number(step),y:Number(y)}))
+  }).sort((a,b)=>a.id.localeCompare(b.id))
+  let knob=0,lamp=0,needle=0
+  const expected:Record<string,string>={'AC 1':'inverter','VHF B':'vhf','S-BAND':'s-band','THR CONT':'lm-stick',
+    'BAT 3':'lm-power','X-POINTER':'lm-pointer',AGS:'ags',RADAR:'lm-radar'}
+  for(let j=0;j<f.count;j++){
+    const id=f.names[j],k=at(j)
+    assert(k&&k in controls,'Missing '+id)
+    if(knobs.includes(id)){
+      const label=labels[knob++]
+      assert.equal(id,label.id)
+      assert.notEqual(k,'lm-console',label.label)
+      if(expected[label.label])assert.equal(k,expected[label.label],label.label)
+      assert.equal(at(panel,[label.x/1000,(label.y+24)/1000,lm.faceZ]),k,'label '+label.label)
     }
-    for(let j=0;j<f.count;j++){
-      const id=f.names[j],k=at(j)
-      assert(k&&k in controls,'Missing '+id)
-      if(knobs.includes(id)){
-        const label=labels[knob++]
-        assert.equal(id,label.id)
-        assert(!['lm-console','cm-console'].includes(k),label.label)
-        if(expected[label.label])assert.equal(k,expected[label.label],label.label)
-        const p:Hit['local']=[label.x/1000,(label.y+(lunar?24:30))/1000,lunar?lm.faceZ:0]
-        assert.equal(at(panel,p),k,'label '+label.label)
-      }
-      if(id==='warningLight'&&!lunar&&lamp>=lamps.length*6){
-        // After the annunciator rows come the two master alarm lamps, one on each side panel.
-        assert(lamp-lamps.length*6<2,'unexpected extra lamp')
-        lamp++
-      }else if(id==='warningLight'){
-        const [x,y,row]=lamps[Math.floor(lamp/6)],i=lamp%6
-        const p:Hit['local']=[(Number(x)+(i-2.5)*(lunar?47:63))/1e3,(Number(y)+(lunar?3:21))/1e3,lunar?lm.faceZ:0]
-        assert.equal(at(panel,p),k,'lamp '+String(row).split('|')[i])
-        lamp++
-      }
-      if(id==='meterNeedle'){
-        assert.equal(k,lunar?'thrust-control':['sps-controls','scs','rcs-controls','cabin-pressure',
-          'cryogenics','cryogenics','dc-bus','dc-bus'][Math.floor(needle/2)])
-        needle++
-      }
+    if(id==='warningLight'){
+      const [x,y,row]=lm.alerts[Math.floor(lamp/6)],i=lamp++%6
+      assert.equal(at(panel,[(Number(x)+(i-2.5)*47)/1e3,(Number(y)+3)/1e3,lm.faceZ]),k,'lamp '+String(row).split('|')[i])
     }
-    assert.equal(knob,labels.length)
-    assert.equal(lamp,lunar?24:26) // the command module adds two master alarm lamps
-    assert.equal(needle,lunar?1:16)
-    assert.equal(at(panel,lunar?[0,-.45,-.55]:[-.337,.092,0]),'dsky')
-    if(lunar)assert.equal(at(panel,[0,.068,-.379]),'sextant')
-    assert.equal(controlTopic(hit('toggle',f.count),f),undefined)
-    assert.equal(controlTopic(hit('toggle',-1),f),undefined)
+    if(id==='meterNeedle'){assert.equal(k,'thrust-control');needle++}
   }
+  assert.deepEqual([knob,lamp,needle],[labels.length,24,1])
+  assert.equal(at(panel,[0,-.45,-.55]),'dsky')
+  assert.equal(at(panel,[0,.068,-.379]),'sextant')
+  assert.equal(controlTopic(hit('toggle',f.count),f),undefined)
+  assert.equal(controlTopic(hit('toggle',-1),f),undefined)
+})
+// Switches with no name on the handbook drawing, and the clocks that no article covers.
+const general='cm-console'
+test('Columbia’s levers, legends, lamps and dials all lead to the same article from either side',()=>{
+  const f=new Frame(new Map(ids.map(id=>[id,{} as Mesh])))
+  const {s}=Mission.start('tli','easy')
+  s.power.stacks[1]=false
+  f.reset()
+  drawCabin(f,s,placed())
+  const at=(index:number,p?:Hit['local'])=>controlTopic(hit(f.names[index],index,p),f)
+  const panel=f.names.indexOf('instrumentPanel')
+  const mm=(x:number,y:number):Hit['local']=>[x/1000,y/1000,0]
+  const fittings=['cmToggle','cmCentre','cmCover','cmStripedCover']
+  const drawn:string[]=[]
+  for(let j=panel;j<f.count;j++){
+    const id=f.names[j],k=at(j)
+    if(fittings.includes(id))drawn.push(k!)
+    if([...fittings,'cmKnob','cmNeedle','cmPointer','lens','dskyDigit','flightBall'].includes(id))assert(k&&k in library,'Missing '+id)
+  }
+  const named=cm.switches.filter(v=>v.state!=='L')
+  assert.deepEqual(drawn.sort(),named.map(v=>v.topic).sort())
+  for(const v of cm.switches){
+    assert(v.topic in library,v.above+' '+v.topic)
+    assert.equal(at(panel,mm(v.x,v.y)),v.topic,'lever '+v.above+'/'+v.below)
+    if(v.above)assert.equal(at(panel,mm(v.x,v.top)),v.topic,'legend '+v.above)
+  }
+  for(const v of [...cm.lamps,...cm.dials,...cm.knobs,...cm.tapes,...cm.poles,...cm.wheels]){
+    assert(v.topic in library,v.topic)
+    assert.equal(at(panel,mm(v.x,v.y)),v.topic)
+  }
+  assert.equal(at(panel,mm(cm.dsky.x,cm.dsky.y)),'dsky')
+  for(const ball of cm.fdai)assert.equal(at(panel,mm(ball.x,ball.y)),'fdai')
+  assert(cm.switches.filter(v=>v.topic===general).every(v=>!v.above||/HOURS|MIN|SEC|MSN TIMER/.test(v.above)))
+  assert.equal(controlTopic(hit('cmToggle',f.count),f),undefined)
 })
 
 test('Eagle lamps reproduce the five executive alarms and two short radar losses in table 5-I',()=>{

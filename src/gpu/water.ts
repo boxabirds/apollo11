@@ -12,6 +12,8 @@ import type {Matrix4} from 'three'
 export type WaterFrame={
   seconds:number,contact:number,x:number,z:number,cm:Matrix4,
   trace:Crossing[]
+  // x, z, rotor radius and strength for each helicopter over the sea.
+  wash?:Float32Array
 }
 function bindings(d:GPUDevice,p:GPUComputePipeline|GPURenderPipeline,index:number,inputs:Record<number,GPUBindingResource>){
   return d.createBindGroup({layout:p.getBindGroupLayout(index),entries:Object.entries(inputs).map(([i,resource])=>({binding:+i,resource}))})
@@ -24,12 +26,13 @@ const size=256
 const layers=patches.length
 const levels=8
 const hdr='rgba16float'
+const washAt=40 // first float of the rotor wash in the uniform
 const buf=(buffer:GPUBuffer)=>({buffer})
 export class Water{
   private setup?:Resources
   private drawTime=-Infinity
   private stages=0
-  private inputs:Float32Array<ArrayBuffer>=new Float32Array(40)
+  private inputs:Float32Array<ArrayBuffer>=new Float32Array(washAt+16)
   private ran=false
   static async compile(device:GPUDevice,samples:number,frame:GPUBindGroupLayout){
     const d=device,frag=GPUShaderStage.FRAGMENT
@@ -138,6 +141,8 @@ export class Water{
     this.inputs.set(impact.offset,36)
     this.inputs.set(w.cm.clone().invert().elements,16)
     this.inputs.set([Math.hypot(f.cam.forward.x,f.cam.forward.z),Math.atan2(f.cam.forward.x,f.cam.forward.z),windSpeed,0],32)
+    if(w.wash)this.inputs.set(w.wash,washAt)
+    else this.inputs.fill(0,washAt)
     this.d.queue.writeBuffer(frame,0,this.inputs)
     this.ran=true
   }

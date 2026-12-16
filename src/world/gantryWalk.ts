@@ -8,22 +8,38 @@ const axis=Y(-Math.PI*.5)
 const ramp=16.3*DEG
 type Contact={x:number,y:number,z:number,tilt:number}
 type Footfall={base:Contact,pad:Contact}
+// Armstrong crossed first, Collins a few metres behind with a suit technician at
+// his side, and Aldrin waited by the lift (KSC-69PC-399, Flight Journal T−2:40).
+// The gap is read off the photograph, from the sizes of the two helmets.
+export const walker={commander:0,pilot:1,technician:2}
+const gap=3.4,behind=.6,abreast=.42
+const deckStride=(17.84-6.028)/17
+// Steps after the commander has left the level deck. The technician stops
+// outside the door, and Collins waits inside it for his turn.
+const tails=[[],[7.13,6.56,6.028,5.532,4.986,4.73,4.73],[8.02,7.48,7.03,6.71,6.71]]
+const follower=(id:number)=>{
+  const start=17.84+gap+(id-1)*behind,x=[start,start],[next]=tails[id]
+  const steps=id===1?20:19
+  for(let j=1;j<=steps;j++)x.push(start-j*deckStride*Math.min(1,(start-next)/((steps+1)*deckStride)))
+  return x.concat(tails[id])
+}
+// Collins starts on the other foot, or the three would march in step.
+const lead=(id:number)=>id===walker.pilot?1:0
+const ends=[0,1,2].map(id=>id?follower(id).length-1:0)
 const centres=(id:number)=>{
-  const first=17.84+id*1.53,level=17+id*2
+  const first=17.84,level=17
   // X increases away from the hatch. A cabin boot has a 208 mm toe and a
   // 77 mm heel behind its ankle. Leave the heel free over the nosing and
   // place the toe short of the following vertical face.
-  const x=[first,first,...Array.from({length:level},(_,j)=>mix(first,6.028,(j+1)/level)),5.532,4.986]
-  if(id===2)x.push(4.986)
-  else if(id===1)x.push(4.551,4.194,3.907,3.714,3.558,3.454,3.454)
-  else x.push(4.477,3.985,3.316,3.251,2.981,2.973,2.735,2.727,2.489,2.481,2.243,2.17)
+  const x=id?follower(id):[first,first,...Array.from({length:level},(_,j)=>mix(first,6.028,(j+1)/level)),5.532,4.986]
+  if(!id)x.push(4.477,3.985,3.316,3.251,2.981,2.973,2.735,2.727,2.489,2.481,2.243,2.17)
   while(x.length<armSteps.length)x.push(x[x.length-1])
-  const line=(p:number)=>(id===0?0:id===1?.22:-.215)*(1-smooth(8.69,5.96,p))
+  const line=(p:number)=>id===2?-abreast:(id?.16:0)*(1-smooth(8.69,5.96,p))
   const pads=x.map((p,j)=>{
     const y=p>=6?0:p>5?.074+.012/Math.cos(ramp)+(5.43-p)*Math.tan(ramp):
       j<25||id!==0 ? .1575 : .4595+.256*Math.floor((j-25)/2)
     const tilt=p<6&&p>5?-ramp:0
-    return {x:p,y:y+armLevel,z:line(p)+(j%2?1:-1)*.128,tilt}
+    return {x:p,y:y+armLevel,z:line(p)+((j+lead(id))%2?1:-1)*.128,tilt}
   })
   return pads.map((pad,i):Footfall=>{
     const other=pads[i-1]??pad
@@ -89,15 +105,15 @@ export function gantryWalk(position:number,speed:number,id=0){
   const x=centre(path,i,u,'x'),z=centre(path,i,u,'z')
   const rise=b.y-a.y,stairs=id?0:smooth(13.715,14.424,position)
   const y=a.y+rise*smooth(.064,.837,u)
-  const step=(i-1+u)*Math.PI
-  const sign=i%2?1:-1
-  const weight=smooth(0,.26,position)*(1-stairs)*(id===2?1-smooth(24.45,25,i+u):1)
+  const step=(i-1+u+lead(id))*Math.PI
+  const sign=(i+lead(id))%2?1:-1
+  const weight=smooth(0,.26,position)*(1-stairs)*(id?1-smooth(ends[id]-1.55,ends[id]-1,i+u):1)
   const roll=weight*arc(u)
   const support=rock(b,weight*(arc(u-1)+arc(u+1))),swing=advance(a,c,u,roll)
   const treads=sign===1?[swing,support]:[support,swing]
   const transition=sign*(2*smooth(0,.51,u)-1)
   const loading=smooth(0,.89,i-1+u)*(1-smooth(path.length-2,path.length-1,i+u))
-  const transfer=id===0?1:1-smooth(id===2?24:28,id===2?25:29,i+u)
+  const transfer=id===0?1:1-smooth(ends[id]-1,ends[id],i+u)
   const shift=transition*(.012+.049*stairs)*loading*transfer
   const fold=id?0:smooth(14.994,15.51,position)
   const seat=id?0:smooth(15.657,15.84,position)

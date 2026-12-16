@@ -17,6 +17,10 @@ fn stars(view:vec3f)->vec3f{
   let spark=step(.991,h)*exp(-58.*w*w)*(.08+.77*hash12(floor(p)-32.));
   return vec3f(.00065,.00135,.0034)+spark*vec3f(.8,.88,1.);
 }
+// Stars come back as the eye gives up its sunlit exposure.
+fn starlight()->f32{
+  return select(1.,2.2*(1.-sat(g.regolith.z)),moonEclipse()>0.);
+}
 fn moonColor(n:vec3f,eye:vec3f,dist:f32,lod:f32)->vec3f{
   // At transfer distances the projected grid is sub-pixel. Use
   // central differences on the same global height field as close orbit.
@@ -44,11 +48,12 @@ fn moonColor(n:vec3f,eye:vec3f,dist:f32,lod:f32)->vec3f{
   let ls=mu/max(.055,mu+dist);
   let day=dot(n,g.sun.xyz);
   let far=vec3f(1.03,1.,.96)*albedo*albedo*(.014+1.08*ls+mu*.49)*smoothstep(-.17,.02,day);
+  let shine=earthlitMoon(n,normal,dist,albedo);
   // At the last part of approach match lunarSurface's low-light
   // response on both sides of the terminator. The rays keep using
   // the global albedo map until the projected relief geometry takes over.
   let close=smoothstep(.17,.53,g.moon.w);
-  if(close<=0.){return far;}
+  if(close<=0.){return far+shine;}
   let view=max(.076,dot(eye,normal));
   let ph=clamp(dot(eye,g.sun.xyz),-1.,1.);
   let phase=1.1+.47*ph+.49*ph*ph+.52/(1.+13.*sqrt(1.-ph));
@@ -57,7 +62,40 @@ fn moonColor(n:vec3f,eye:vec3f,dist:f32,lod:f32)->vec3f{
   let map=(.028+.357*albedo*albedo+.074*albedo)*1.05;
   let night=map*(.37+.63*sqrt(view))*(1.-smoothstep(-.17,.023,day));
   let near=vec3f(1.04,1.014,.98)*map*(direct+bounce)+vec3f(.017,.023,.038)*night+vec3f(.00021,.00025,.00039);
-  return mix(far,near,close);
+  return mix(far,near,close)+shine;
+}
+// Earthlight on the Moon, from the Earth's place as seen from the Moon.
+const earthKm=6371.;
+const moonKm=1737.4;
+fn earthlitMoon(n:vec3f,normal:vec3f,view:f32,albedo:f32)->vec3f{
+  let dark=moonEclipse();
+  if(dark<=0.){return vec3f(0.);}
+  let earth=normalize(g.earth.xyz*(earthKm/g.earth.w)-g.moon.xyz*(moonKm/g.moon.w));
+  let mu=max(0.,dot(normal,earth));
+  let disk=mu/max(.055,mu+view);
+  return dark*vec3f(.84,.94,1.1)*albedo*albedo*(.5*disk+.08*mu)*smoothstep(-.02,.05,dot(n,earth));
+}
+// The solar corona by Baumbach's formula, in millionths of the Sun's surface
+// brightness at r solar radii. The K term is light scattered by electrons. The
+// F term is light from dust, which flattens towards the ecliptic as zodiacal
+// light. Earthlit highlands are about 2.5e-4 on this scale. The power of 3/4
+// squeezes the range the way a dark-adapted eye does.
+const eclipticPole=vec3f(0.,.917413,-.397936);
+const earthlit=2.5e-4;
+fn corona(v:vec3f)->vec3f{
+  let dark=moonEclipse();
+  if(dark<=0.||dot(v,g.sun.xyz)<0.){return vec3f(0.);}
+  // The chord stands for the angle. Powers are spelled out, since this runs
+  // for the whole sky.
+  let chord=max(1.e-4,length(v-g.sun.xyz));
+  let r=max(1.,chord/g.beam.w);
+  let up=dot(fixedSky(v),eclipticPole)/chord;
+  let flat=mix(.9,.52,smoothstep(3.,30.,r));
+  let q=r*sqrt(1.+min(1.,up*up)*(1./(flat*flat)-1.));
+  let i=1./q;
+  let i2=i*i;
+  let root=sqrt((1.425*i2*i2*i2*i+.0532*i2*sqrt(i))/earthlit);
+  return (dark*.215*root*sqrt(root))*vec3f(1.04,1.,.93);
 }
 fn body(v:vec3f,b:vec4f,earth:bool,bg:vec3f)->vec3f{
   let dotB=dot(b.xyz,v);
@@ -274,7 +312,7 @@ override survey:bool=false;
     let bright=(g.geo.x==1.||g.geo.x==2.||g.geo.x==7.)&&g.regolith.z==1.;
     // Neither the dazzled eye nor a short exposure records stars in the lunar day.
     let lunarDay=g.geo.x==3.&&g.sun.y>0.;
-    if(!blocked&&!bright&&!lunarDay){color=stars(v)*(.23+.23*g.screen.w);}
+    if(!blocked&&!bright&&!lunarDay){color=stars(v)*(.23+.23*g.screen.w)*starlight()+corona(v);}
     let earthNear=g.earth.w>3.667*g.moon.w;
     if(g.geo.x==2.||g.geo.x==3.){
       color=body(v,g.earth,true,color);

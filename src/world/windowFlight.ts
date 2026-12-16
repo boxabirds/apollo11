@@ -202,7 +202,7 @@ export class WindowFlight{
       const lm=move.vehicle==='lm'
       if(!lm){
         Object.assign(w,human)
-        cabinView(f,s,w.crew,aspect,human.yaw,human.pitch,human.zoom,w.shake)
+        cabinView(f,s,w.crew,aspect,human.yaw,human.pitch,human.zoom,w.shake,w.boardingNow(f,s))
         w.frameCamera(f,s)
       }
       const out=lm?f:f.beginOutside(),first=out.count
@@ -225,7 +225,7 @@ export class WindowFlight{
       const path=crossWindow(move.port,outside,inside,progress,move)
       project(f.cam,path,aspect,lm?pose:undefined)
       if(!lm){
-        if(s.phase==='outward'||s.phase==='inward')out.params[138]=smoother(.15,.66,progress)
+        if((s.phase==='outward'||s.phase==='inward')&&!out.params[139])out.params[138]=smoother(.15,.66,progress)
         f.exposure=mix(out.exposure,f.exposure,smoother(.40,.78,progress))
         f.finishOutside(pose)
       }

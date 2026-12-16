@@ -4,6 +4,7 @@ import {DEG,TAU,smooth} from '../flight/math.ts'
 import {lunarCoast} from '../flight/lunarGravity.ts'
 import {MOON,EARTH,elements,coast} from '../flight/dynamics.ts'
 import {approachAt,transferReady,transit,orbitMap,type Point} from '../flight/journey.ts'
+import {shadowStart} from '../flight/pace.ts'
 import {GET} from '../flight/transfer.ts'
 import type {Renderer} from '../gpu/renderer.ts'
 import {lunarCamera,transferCamera,projection,leavePort,type Controls} from '../world/navigation.ts'
@@ -96,7 +97,9 @@ export class FlightChart {
     const dt=f.clock-this.clock
     this.clock=f.clock
     const revolution=orbitMap(s)
-    const approach=s.phase==='outward'&&s.time>=approachAt
+    // The crossing is back at the ship for the Moon's shadow, and stays with it.
+    const shadow=m.travelling&&s.phase==='outward'&&s.time>=shadowStart&&transit(s,0,m.fast).eclipse
+    const approach=shadow||s.phase==='outward'&&s.time>=approachAt
     const wide=!!this.active&&this.active!=='departure'
     const automatic=m.travelling&&!approach
     if(automatic)this.fast=m.fast

@@ -1,13 +1,16 @@
-import type {Vector3} from 'three'
-import {type Frame,V} from '../gpu/geometry.ts'
+import {Quaternion,type Vector3} from 'three'
+import {type Frame,M,V} from '../gpu/geometry.ts'
 import type {State} from '../flight/state.ts'
 import {GET} from '../flight/transfer.ts'
 import {approachAt,earthsetAt} from '../flight/journey.ts'
-import {firstEarthrise,splitAt} from '../flight/pace.ts'
+import {firstEarthrise,shadowEnd,splitAt} from '../flight/pace.ts'
 import {DEG,mix,smoother as ease} from '../flight/math.ts'
 import {composeView,type Tracking} from './firstCamera.ts'
+import {capturePose,place} from './cameraPath.ts'
+import {adjust,lockArc,type Controls} from './navigation.ts'
 
 const up=V(0,1,0)
+const shadowIn=71.2*3600
 const scale=(lens:number)=>2*Math.tan(lens*DEG*.5)
 
 // All cues use the same parallax-corrected direction as the sky pass.
@@ -58,14 +61,40 @@ export function ascentEarth(view:Tracking,f:Frame,s:State,aspect:number,aim:Vect
 // crosses the lower field, then look across the bell for the LOI burn.
 export function arrivalEarth(view:Tracking,f:Frame,s:State,aspect:number){
   const t=s.time
-  const weight=ease(approachAt-1700,approachAt-20,t)*ease(GET.loi-8,earthsetAt-98,t)
+  // Already in place before the view of the Moon's shadow below, so that the
+  // camera leaves it in one turn.
+  const leave=ease(GET.loi-8,earthsetAt-98,t),weight=ease(shadowIn-1500,shadowIn,t)*leave
   if(!weight)return
   const lens=41
   const direction=projected(f,aspect,lens,-.274,.208)
   composeView(view,view.at,direction.multiplyScalar(-39),lens,weight)
   // The camera faces the night side of the Moon before the Sun clears
   // the far horizon. Open the lens by one stop while looking into shade.
-  f.exposure*=1+weight
+  f.exposure*=1+ease(approachAt-1700,approachAt-20,t)*leave
+}
+
+// Inside the Moon's shadow. Look past the ship at the Moon, with the hidden Sun
+// behind its limb. The disk is 14 degrees wide here and the lens shows 40.
+export function moonEclipse(f:Frame,s:State,aspect:number,at:Vector3,controls:Controls){
+  const t=s.time
+  const weight=ease(shadowIn,shadowIn+900,t)*ease(approachAt-20,shadowEnd+900,t)
+  if(!weight)return
+  const lens=40,side=-.23*Math.min(1.6,aspect)*scale(lens) // clear of the panel on the left
+  // On a narrow screen the Moon goes above the ship instead of beside it.
+  const above=mix(.27,.1,ease(.6,1.2,aspect))*scale(lens)
+  // The Moon is close to straight down, so lunar north is up in this view.
+  // Settle on the sightline that puts the disk in place.
+  const north=V(0,0,1),direction=f.moon.clone(),right=V(),top=V()
+  for(let i=0;i<4;i++){
+    right.crossVectors(direction,north).normalize();top.crossVectors(right,direction)
+    direction.copy(f.moon).addScaledVector(right,side).addScaledVector(top,-above).normalize()
+  }
+  right.crossVectors(direction,north).normalize();top.crossVectors(right,direction)
+  const near=capturePose(f.cam)
+  const pose=adjust({aim:at.clone(),rotation:new Quaternion().setFromRotationMatrix(M().makeBasis(right,top,direction.negate())),
+    distance:44,tangent:scale(lens)/2*Math.max(1,.78/aspect),near:f.cam.near,shift:0},controls)
+  // One turn about one axis. Bearings and elevations would swing round the nadir.
+  place(f.cam,weight<1?lockArc(near,pose,weight,at):pose,aspect)
 }
 
 // The first horizon crossing gets a longer lens. Continue tracking on

@@ -1,6 +1,7 @@
 struct WaterData{
   event:vec4f, wake:vec4f, resolution:vec4f, periods:vec4f,
-  inverse:mat4x4f, direction:vec4f, patchUV:vec4f
+  inverse:mat4x4f, direction:vec4f, patchUV:vec4f,
+  wash:array<vec4f,4>
 }
 @group(2) @binding(0) var displacement:texture_2d_array<f32>;
 @group(2) @binding(1) var facets:texture_2d_array<f32>;
@@ -111,6 +112,29 @@ fn hullLight(o:vec3f,d:vec3f,far:vec3f,under:bool,rough:f32)->vec3f{
   let transmission=exp(-distance*ext);
   return mix(far,color*.53,transmission*mask);
 }
+// Air driven down by a rotor runs out over the sea. It is fastest just outside
+// the disk, raises short steep ripples that travel outwards and tears foam into
+// radial streaks. Slope in xy, foam in z, extra roughness in w.
+const washReach=2.7;
+fn rotorWash(p:vec2f,time:f32)->vec4f{
+  var sum=vec4f(0.);
+  for(var i=0;i<4;i++){
+    let w=sea.wash[i];
+    if(w.w<=.01){continue;}
+    let d=p-w.xy;
+    let metres=length(d);
+    let r=metres/w.z;
+    if(r>washReach){continue;}
+    let ring=w.w*smoothstep(.18,.95,r)*exp(-1.7*max(0.,r-1.))*(1.-smoothstep(1.7,washReach,r));
+    let dir=d/max(metres,.01);
+    let torn=grain(p*.83-dir*time*3.1);
+    let phase=metres*3.4-time*13.+torn.x*7.;
+    let streak=grain(vec2f(atan2(d.y,d.x)*13.,metres*.9-time*4.)+torn.zw*1.6);
+    sum+=vec4f(dir*ring*(.15*sin(phase)+.07*sin(phase*2.3+torn.y*6.)),
+      ring*smoothstep(.5,.86,.55*streak.x+.45*torn.z),ring*.021);
+  }
+  return sum;
+}
 fn reflectSea(in:Vertex,inspect:bool)->vec4f{
   let p=in.p;
   let sight=p-g.eye.xyz;
@@ -132,6 +156,9 @@ fn reflectSea(in:Vertex,inspect:bool)->vec4f{
     let foam=select(select(.039,.573,l==1),1.,l==0);
     white+=foam*s.z*keep;
   }
+  let beaten=rotorWash(p.xz,sea.event.x);
+  slope+=beaten.xy*(1.-smoothstep(.25,1.1,footprint));
+  rough2+=beaten.w;
   let n=normalize(vec3f(slope.x+in.splash.y,1.,slope.y+in.splash.z));
   let scattered=clamp(sqrt(rough2),.018,.43);
   let ndv=sat(dot(-v,n));
@@ -161,7 +188,7 @@ fn reflectSea(in:Vertex,inspect:bool)->vec4f{
   upwell+=vec3f(.002,.038,.045)*(rim+thru*.9);
   upwell*=.88+.25*smoothstep(-.062,.061,slope.y);
   let ridge=white*(.31+foamBreak*1.34)*variation;
-  var foam=smoothstep(.057,.391,ridge);
+  var foam=max(smoothstep(.057,.391,ridge),.62*beaten.z);
   if(g.geo.y<8.&&length(p.xz)<14.){
     skyLight=hullLight(position,(sea.inverse*vec4f(reflected,0.)).xyz,skyLight,false,scattered);
     if(sea.event.y>=0.&&length(position)<6.){

@@ -1,5 +1,5 @@
 import {farthest,lensRange,nearest} from './lensLimits.ts'
-import {siteEarth,ascentEarth,arrivalEarth,lunarEarth,returnEarth} from './earthrise.ts'
+import {siteEarth,ascentEarth,arrivalEarth,moonEclipse,lunarEarth,returnEarth} from './earthrise.ts'
 import {SuitContact} from './clothContact.ts'
 import {FlagLiner} from '../cloth/flagLiner.ts'
 import {clearEagle,fieldCamera,SurveyLens} from './fieldCamera.ts'
@@ -26,14 +26,17 @@ import {shieldLight} from '../flight/shock.ts'
 import {returnPose,returnShot,serviceRemnant,plasmaLayer} from './reentry.ts'
 import {pacific} from '../flight/sea.ts'
 import {earthView,lunarView,transferView,sitePosition} from "./celestial.ts"
-import {armLevel} from './access.ts'
+import {armLevel,armPivot} from './access.ts'
 import {gantryWalk} from './gantryWalk.ts'
+import {leanFromTower} from './towerLean.ts'
+import {WhiteRoomCrew} from './whiteRoomCrew.ts'
+import {emblem} from './suitPatches.ts'
 import type { Matrix4,Vector3 } from 'three'
 import {Frame,M,V,Z,Y,X,child,Mesh,Vertices,gridIndices} from '../gpu/geometry.ts'
 import {between,isMoon,isDock,type State} from '../flight/state.ts'
 import {angle,DEG,TAU,mix,smooth,smoother as ease,clamp} from '../flight/math.ts'
 import {EARTH,MOON,MOON_G,ROT} from '../flight/dynamics.ts'
-import {SEP1,SEP2,ESCAPE,RING} from '../flight/saturn.ts'
+import {SEP1,SEP2,ESCAPE,RING,towerDrift} from '../flight/saturn.ts'
 import {complex,stack,hatch,engines,padLight,showroom} from './launcher.ts'
 import {boostPose,discardPose,discarded} from './discard.ts'
 import {sunrise} from './sunrise.ts'
@@ -97,9 +100,12 @@ export class World{
   private approachOrigin?:{yaw:number,pitch:number,zoom:number,panX:number,panY:number,settled:number}
   recovery:Recovery
   crew:CrewMember[]
+  readonly padCrew:WhiteRoomCrew
+  private seating?:{state:State,since:number}
   constructor(readonly device:GPUDevice){
     this.recovery=new Recovery(device)
-    this.crew=Array.from({length:3},()=>new CrewMember(device))
+    this.crew=[emblem.commander,emblem.aldrin,emblem.collins].map(name=>new CrewMember(device,name))
+    this.padCrew=new WhiteRoomCrew(device)
   }
   reset(full=true){
     this.lens.reset();this.lens.work.reset();this.lens.active=false
@@ -204,7 +210,7 @@ export class World{
     if(this.windows?.draw(this,f,s,aspect))return
     const entering=s.phase==='hatch'&&!this.mode?this.boarding?.progress(f,s):undefined
     if(inCabin(s,this.mode)){
-      cabinView(f,s,this.crew,aspect,this.yaw,this.pitch,this.zoom,this.shake)
+      cabinView(f,s,this.crew,aspect,this.yaw,this.pitch,this.zoom,this.shake,this.boardingNow(f,s))
       // Geometry behind the glazing follows the very same moving origin
       // and attitude used in the tracking shot. Keep the panel, crew and
       // onboard camera in pressure-vessel coordinates, in metres.
@@ -213,7 +219,7 @@ export class World{
         between(s.phase,'service','splash')?this.reentry(out,s,true):this.orbit(out,s,true)
       // Exposure for a sunlit disc through the CM window is too
       // short to record the background stars. The soil slot is free here.
-      if(s.phase==='outward'||s.phase==='inward')out.params[138]=1
+      if((s.phase==='outward'||s.phase==='inward')&&!out.params[139])out.params[138]=1
       if(s.time>=ESCAPE)out.draw(between(s.phase,'orient','splash')?'recovered':'command',cm!)
       f.finishOutside(cm!)
       if(entering!=null)this.enter(f,s,entering)
@@ -223,6 +229,12 @@ export class World{
     else if(between(s.phase,'pdi','rise'))this.descent(f,s)
     else this.orbit(f,s)
     if(!inCabin(s,this.mode))this.sunlitSky(f,s)
+  }
+  // Wall time since the commander climbed in. The flight clock stands still here.
+  boardingNow(f:Frame,s:State){
+    if(s.phase!=='hatch')return
+    if(this.seating?.state!==s||f.clock<this.seating.since)this.seating={state:s,since:f.clock}
+    return {waited:f.clock-this.seating.since,crew:this.padCrew}
   }
   // The exposure for sunlit hardware, Earth or Moon is too short to record stars. Armstrong first
   // recognised constellations on the trip at 071:59:20, with the craft clear of the glare (Flight Journal).
@@ -258,7 +270,8 @@ export class World{
     if(arm){
       padLight(f,t)
       const walking=Math.abs(s.armSpeed??0)
-      const {base:suit,pose:walker,x,y,duck:fraction}=gantryWalk(s.armPosition,walking)
+      const {base:suit,pose:gait,x,y,duck:fraction}=gantryWalk(s.armPosition,walking)
+      const walker=WhiteRoomCrew.commander(s.armPosition,suit,gait)
       f.mode=5;f.shadowAt.set(x-2.3,99,0);f.shadowWidth=17;f.shadowDepth=65
       const yaw=this.yaw+(this.mode===2?Math.PI:0)
       const dir=V(-1,-.119-.28*fraction,0).applyMatrix4(Z(-this.pitch)).applyMatrix4(Y(yaw))
@@ -282,12 +295,12 @@ export class World{
         cam.near=.022
         cam.build(this.aspect)
       }
-      for(let i=1;i<=2;i++){
-        const mate=gantryWalk(s.armPosition,walking,i)
-        this.crew[i].render(f,mate.base,{...mate.pose,variant:i===1?.12:.61,look:Math.sin(f.clock*.948+i)*.16})
-      }
+      this.padCrew.draw(f,s,walking,this.crew[0],this.crew[2],this.crew[1])
       stack(f,M(),t,true);complex(f,M(),t)
-      if(x<6.6)drawCabin(f,s,padCabin)
+      if(x<6.6){
+        drawCabin(f,s,padCabin)
+        this.padCrew.inside(f,s,padCabin,V(x,y+1.6,0))
+      }
       vents(f,M(),-30)
       if(s.phase==='arm')this.boarding?.watch(f,s)
       return
@@ -304,14 +317,15 @@ export class World{
     const t1=smooth(SEP1,SEP1+9,t),t2=smooth(SEP2,SEP2+9,t)
     const center=55+t1*18+t2*15.6
     const pitch=e.pitch*DEG
-    const base=Z(pitch-Math.PI/2).multiply(Y(azimuth+roll)).multiply(M(0,-center,0))
+    const base=leanFromTower(t,azimuth).multiply(Z(pitch-Math.PI/2)).multiply(Y(azimuth+roll)).multiply(M(0,-center,0))
     const downrange=(o.theta-ROT*Math.max(t-.3,0))*EARTH.radius
     f.params.set([downrange,center,azimuth,0],120)
-    const site=M(-downrange,-h-center,0).multiply(Y(azimuth))
+    const site=M(-downrange,-h-center,0).multiply(Y(azimuth)).multiply(M(towerDrift(t),0,0))
     // The outside cameras stay above the pad while it is near. The cabin view never leaves the stack.
     if(!windows&&h<padCameraCeiling)f.site=site
     if(windows){
       if(h<770)complex(f,site,t)
+      if(s.phase==='hatch')f.draw('whiteRoom',child(site,armPivot,armLevel,0))
       if(h<cloudCeiling)f.cloud={time:t,matrix:site}
       if(t<ESCAPE+discarded.escape.visible)f.draw('escape',boostPose(base,t-ESCAPE))
       return child(base,0,g.commandDatum,0,0,Math.PI*.5)
@@ -844,6 +858,7 @@ export class World{
       entry.settled=this.dockingGuard
     }
     this.look(f,at,eye,lens)
+    if(!this.mode&&p==='outward')moonEclipse(f,s,this.aspect,at,{yaw:this.yaw,pitch:this.pitch,zoom:this.zoom,panX:0,panY:0})
     f.shadowAt.copy(at);f.shadowWidth=span
     if(!lmOnly||visibleCM){
       this.csm(f,cm,true,Math.max(0,s.time-GET.csm))

@@ -31,9 +31,9 @@ const areas:Record<string,string>={
   probe:'probe pitchArms drogue stowed', alignment:'coas coasReticle', 's-band':'antenna', 'escape-tower':'cover',
   'lunar-hatch':'lunarHatch lunarLatch', 'lm-console':'lunarPanels', 'landing-gear':'strut piston truss strutPair',
   footpad:'shoe', ladder:'stair', 'lunar-contact':'probes feeler',
-  'cm-console':'selector toggle guard',annunciator:'warningLight',meters:'meterNeedle', 'access-arm':'placard',
-  helmet:'helmet pressureHelmet bubble', suit:'arm torso leg cabinBoot', plss:'lifeSupport', rcu:'rcu','oxygen-dial':'rcuNeedle',
-  'grip-test':'gripGauge', glove:'glove gripGlove ivaGlove ivaGrip', overshoe:'boot', 'cabin-clothes':'jacket flightSleeve flightLeg bootie hand handGrip',
+  'cm-console':'selector toggle guard cmToggle cmCentre cmCover cmStripedCover cmKnob',annunciator:'warningLight lens',meters:'meterNeedle cmNeedle cmPointer', 'access-arm':'placard',
+  helmet:'helmet pressureHelmet bubble', suit:'arm torso padTorso suitPatch suitTag leg cabinBoot','white-room':'airUnit airCoil hoseLink hoseJoint padHead padCap leadCap padShoe padChair', plss:'lifeSupport', rcu:'rcu','oxygen-dial':'rcuNeedle',
+  'grip-test':'gripGauge', glove:'glove gripGlove ivaGlove ivaGrip', overshoe:'boot', 'cabin-clothes':'jacket collarCap flightSleeve flightLeg bootie hand handGrip',
   intercom:'carrier headset headsetAlt headsetClip',
   flag:'flag', 'flag-staff':'flagpole flagTop flagHinge flagSlide',
   'flag-carrier':'flagWrap flagBracket flagSpring flagPin flagStrip flagLiner',
@@ -43,13 +43,13 @@ const areas:Record<string,string>={
   'bag-sample':'bagRim bagBase', 'bulk-scoop':'bulkPan bulkClamp bulkRim bulkBase bulkHook soilCharge looseGrain',
   'film-magazine':'filmBody filmBack filmLock filmSnap','sample-box':'rockBox rockLid srcBail rockCam',
   tongs:'tongs tongJaw tongSlide', hammer:'hammer', 'core-tube':'coreTube coreBit coreCoupling corePlug extension',
-  'drive-core':'coreSoil', 'tool-tether':'lecHook', 'sample-10072':'sample10072',basalt:'basalt boulder',breccia:'breccia',scoria:'scoria',
+  'drive-core':'coreSoil', 'tool-tether':'lecHook','sample-10072':'sample10072',basalt:'basalt boulder',breccia:'breccia',scoria:'scoria',
   seq:'seqSide seqUpper seqLower seqTape seqStripe foilSleeve seqSeal seqBlanket seqStop seqRail seqTraveller seqHook seqCarrier seqPin seqClip seqLoop seqDoorLoop', 'solar-panel':'solarWing',
   pallet:'scienceLever sciencePivot scienceTube sciencePin scienceBoom',
   retroreflector:'reflector laserPanel laserCover laserRing laserCrank laserTrigger',level:'laserBubble seismoBall','corner-cube':'laserCube',
   seismometer:'seismic seismoStrap seismoLink seismoCatch','antenna-pse':'seismoAntenna',
   'apex-cover':'apexCover', 'recovery-deck':'recoveryDeck','main-chute':'mainPack canopy',riser:'cable',bag:'bagTie',
-  beacon:'beacon',vhf:'whip'
+  beacon:'beacon',vhf:'whip','recovery-force':'seaKing sideStroke frogman frogmanArm collarPiece'
 }
 export const part=new Map(Object.entries(areas).flatMap(([slug,names])=>names.split(' ').map(id=>[id,slug] as const)))
 const material:Record<number,string>={
@@ -59,7 +59,7 @@ const material:Record<number,string>={
 const backdrop:Record<number,string>={
   1:'earth',2:'clouds',3:'atmosphere',4:'moon',5:'sun',6:'stars',7:'pacific',8:'terminator',
   9:'wave',10:'dye',11:'spray',12:'pad-39a',102:'plume',103:'plume',104:'plume',105:'plasma',106:'ejecta',107:'ullage',
-  201:'umbilicals',202:'clouds',203:'plume',204:'plume',205:'plume',206:'clouds',207:'sun',208:'dust'
+  201:'umbilicals',202:'clouds',203:'plume',204:'plume',205:'plume',206:'clouds',207:'sun',208:'dust',209:'recovery-force'
 }
 function soil(f:Frame,x:number,z:number){
   const tracks=f.tracks

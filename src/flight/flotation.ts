@@ -4,6 +4,7 @@ import {seaDensity,approachSupport,passage,immersion,waterReaction,firstContact,
 import {type Chute,chuteStep,initialChute,riserHeight,riserOffset} from './cluster.ts'
 import {LB} from './transfer.ts'
 import {lee,pacific,windSpeed} from './sea.ts'
+import {recoveryRate} from './recoveryForce.ts'
 
 // Body axes in the renderer are +Y to the apex and +Z through the side
 // hatch. The flight report gives X relative to station 1000 and Z away
@@ -191,14 +192,18 @@ export function inflate(b:RecoveryState,dt:number,bus:number){
   b.pressure=outside+1250+19000*smooth(.849,1.016,b.filled)-atm
 }
 
-// The assisted director compresses just the post-landing checklist and
-// pumping time. Give waves and parachutes their own continuous clock.
+// The assisted director compresses just the post-landing checklist, the
+// pumping time and the wait for the swimmers. Give waves and parachutes their own continuous clock.
 // At 1×, all three clocks advance together.
 export function clockRatio(b:RecoveryState,assist:boolean){
-  if(!assist||b.stableAt>=0||!b.inverted||b.released<0)return 1
+  if(!assist||b.released<0)return 1
+  if(b.stableAt>=0)return recoveryRate(b)
+  if(!b.inverted)return 1
   if(b.pumpAt<0)return 1+32*smooth(6.8,10.1,b.elapsed)*(1-smooth(150,165,b.clock))
   return 1+26*smooth(0,1.8,b.elapsed-b.pumpAt)*smooth(77,109,b.pitch/DEG)*(1-.921*smooth(.605,.881,b.filled))
 }
+// The crew let go of the parachutes after the rollover (mission report 4.20).
+export const crewRelease=7.1
 export function flotationStep(b:RecoveryState,dt:number,automatic:boolean,assist:boolean,bus:number){
   const hz=b.elapsed<3?120:60
   if(dt>1/hz+1e-9){
@@ -223,7 +228,7 @@ export function flotationStep(b:RecoveryState,dt:number,automatic:boolean,assist
   const wet=smooth(0,.61,depth)*smooth(0,.4,t)
   // Crew reaction and checklist time is an estimate. A player can
   // always release from first contact, independently of the attitude.
-  if(automatic&&t>=7.1)cutMains(b)
+  if(automatic&&t>=crewRelease)cutMains(b)
   if(b.pitch>97*DEG)b.inverted=true
   if(b.released>=0&&t>6&&b.marker<0)b.marker=b.clock
   if(automatic&&b.inverted&&b.clock>=160&&b.pumpAt<0)b.pumpAt=t

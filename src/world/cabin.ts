@@ -1,35 +1,75 @@
 import {lensRange} from './lensLimits.ts'
 import type {Matrix4} from 'three'
 import {Frame, M, V, X, Z, child} from '../gpu/geometry.ts'
-import {DEG, clamp, mix, smooth, smoother} from '../flight/math.ts'
+import {DEG, TAU, clamp, mix, smooth, smoother} from '../flight/math.ts'
 import {EARTH, MOON, speed} from '../flight/dynamics.ts'
 import {GET, LB, SPS} from '../flight/transfer.ts'
 import {entryPropellant} from '../flight/entry.ts'
 import {recoveryAir} from '../flight/entryMotion.ts'
 import {between, isMoon, type State} from '../flight/state.ts'
 import {smRcs,turnEnd} from '../flight/docking.ts'
-import {cabinSeats,columbiaClothes, type Seat} from '../flight/clothing.ts'
-import {ESCAPE} from '../flight/saturn.ts'
+import {cabinSeats,columbiaClothes} from '../flight/clothing.ts'
+import {ESCAPE,PERFORMANCE,stack} from '../flight/saturn.ts'
+import {OECO1,RELEASE,RING,SEP1,SEP2,ignition,launchPropulsion} from '../flight/launchPropulsion.ts'
 import {boostPose} from './discard.ts'
-import {coastRoll} from './coastAttitude.ts'
+import {coastOrientation,portAxes} from './coastAttitude.ts'
 import geometry from '../data/spacecraft.json'
 import type {CrewMember} from './astronaut.ts'
-import layout from '../../models/console-layout.json' with {type:'json'}
+import {CoastCrew} from './coastCrew.ts'
+import {climbIn,seated} from './ingressOrder.ts'
+import {hatchClose} from '../flight/missionTime.ts'
+import type {WhiteRoomCrew} from './whiteRoomCrew.ts'
+import * as desk from '../../models/console.mjs'
+import type {Lamp,Switch} from '../../models/console.mjs'
 
-// All dimensions in this table are in mm on the face of the console.
 // Group consecutive instances by fitting to avoid a draw per switch.
-const selectors=layout.switches.flatMap(([x,y,dx,names,kind])=>{
-  const row=String(names).split('|')
-  return row.map((name,i)=>({
-    x:(+x+(i+.5-row.length*.5)*(+dx))*.001, y:+y*.001,
-    mesh:({guard:'guard',knob:'selector',switch:'toggle'} as Record<string,string>)[kind],
-    name
-  }))
-}).sort((a,b)=>a.mesh.localeCompare(b.mesh))
-const warnings=layout.annunciators.flatMap(([x,y,names])=>String(names).split('|').map((name,i)=>({
-  x:(+x+(i-2.5)*63)*.001, y:(+y+8)*.001,name
-})))
+const fitting:Record<Switch['state'],string>={u:'cmToggle',c:'cmCentre',d:'cmToggle',g:'cmCover',s:'cmStripedCover',L:''}
+const fittings=desk.switches.filter(v=>fitting[v.state]).map(v=>({...v,mesh:fitting[v.state]})).sort((a,b)=>a.mesh.localeCompare(b.mesh))
+const lampAt=new Map(desk.lamps.map(v=>[v.id,v]))
+const tapeAt=Object.fromEntries(desk.tapes.map(v=>[v.kind,v]))
+const dialAt=Object.fromEntries(desk.dials.map(v=>[v.kind,v]))
 
+// All five lamps came on at T−4 min 10 s, as the test conductor told Armstrong at
+// T−6:20 (Flight Journal). EDS power was off in orbit until 001:55:13.
+const lampsOn=-250,edsPower=6913
+// A lamp goes out above 90% thrust (CSM News Reference, p. 86A). The J-2 reference is
+// its lowest steady setting in this flight, after the late mixture change on the S-II.
+const engineReady=.9,f1Force=6.7e6,j2Force=765e3,seaLevel=101325
+/** Thrust of engines 1 to 5 as a fraction of rated thrust, from the propulsion model. */
+export function engineLevels(t:number){
+  if(t>=edsPower)return [stack(t,0).thrust/j2Force]
+  if(t<RELEASE)return [1,2,3,4,0].map(i=>ignition(t,i))
+  const {inner,outer}=launchPropulsion(t,seaLevel,PERFORMANCE)
+  if(t>=SEP2)return [inner/j2Force]
+  const rated=t<SEP1?f1Force:j2Force,side=outer/4/rated
+  return [side,side,side,side,inner/rated]
+}
+/** Launch vehicle lamps beside the commander's attitude ball. LV RATE, LV GUID and
+ * NO AUTO ABORT report faults that this flight never has. */
+export function launchLamps(s:State){
+  const t=s.time,p=s.phase,lit=new Set<string>()
+  const powered=between(p,'arm','sivb')?t>=lampsOn:between(p,'park','tli')&&t>=edsPower
+  if(!powered)return lit
+  engineLevels(t).forEach((level,i)=>{if(level<engineReady)lit.add('engine'+(i+1))})
+  if(t>=RELEASE&&t<OECO1)lit.add('LIFT OFF')
+  if(t>=SEP1&&t<RING)lit.add('S-II SEP')
+  return lit
+}
+
+// Roll 261°, pitch 90°, yaw 0° faced the left window to Earth for the broadcast of
+// 033:59 (Flight Journal, 032:25:48). That reading fixes the platform axes: pitch 90° puts
+// the long axis along the ecliptic pole. Earth then lay 157.94° round the pole frame of
+// coastAttitude.ts. No such reading was found for the way home, which uses the same axes.
+const televised=261,earthBearing=157.94
+const platformTurn=(earthBearing+televised-270)*DEG
+const cabinBody=M().makeBasis(V(0,1,0),V(1,0,0),V(0,0,-1))
+/** Ball angles (radians) for a spacecraft attitude, in the order pitch, yaw, roll.
+ * Both matrices turn body axes (X nose, Y right, Z feet) into one common frame. */
+export function ballAngles(body:Matrix4,platform:Matrix4){
+  const e=platform.clone().transpose().multiply(body).elements
+  // Rows of the product R = Ry(pitch) Rz(yaw) Rx(roll).
+  return {pitch:Math.atan2(-e[2],e[0]),yaw:Math.asin(clamp(e[1],-1,1)),roll:Math.atan2(-e[9],e[5])}
+}
 const rcsWarning=32 // kg left in the service module tanks
 export function panelReadings(s:State) {
   const t=s.time,p=s.phase,o=s.orbit,e=s.telemetry,w=s.power
@@ -46,36 +86,70 @@ export function panelReadings(s:State) {
   const outside=afterSeparation?recoveryAir(height).p/101325:0
   const pressure=Math.max(mix(.99,.335,smooth(2,172,t)),outside)
   const pitch=between(p,'arm','count')?90:e.pitch
-  const meters:Record<string,number[]>={
-    SPS:afterSeparation?[0,0]:[s.sps/SPS.load,s.sps/SPS.load],
-    RATE:[.5+s.trim/30,.5+s.trimTarget/30],
-    RCS:[remaining,remaining],
-    CABIN:[pressure,.51],
-    'H₂':afterSeparation?[0,0]:[w.hydrogen/(54.1*LB),w.hydrogen/(54.1*LB)],
-    'O₂':afterSeparation?[0,0]:[w.oxygen/(615*LB),w.oxygen/(615*LB)],
-    'DC AMPS':[w.amps/200,w.amps/200],
-    'DC VOLTS':[volts/40,volts/40]
+  const sps=afterSeparation?0:s.sps/SPS.load
+  const reserve=(kg:number,full:number)=>afterSeparation?0:kg/(full*LB)
+  const working=w.stacks.filter(Boolean).length
+  // Pointers as a fraction of each vertical scale, left then right.
+  const pointers:Record<string,[number,number]>={
+    rcsQty:[remaining,remaining],cabinPress:[pressure,pressure],
+    h2Qty:[reserve(w.hydrogen,54.1),reserve(w.hydrogen,54.1)],o2Qty:[reserve(w.oxygen,615),reserve(w.oxygen,615)]
   }
+  // The DC selector rests on fuel cell 1, or on a battery bus after separation.
+  const dials={altimeter:isMoon(p)?planet.radius:height/.3048,g:e.g,pc:e.stage===4&&e.thrust>0&&!afterSeparation?spsPressure:0,
+    amps:afterSeparation?w.amps:w.stacks[0]?w.amps/Math.max(1,working):0,volts,ac:powered?115:90}
   const warnings=new Set<string>()
-  if(!afterSeparation&&w.stacks.some(v=>!v))warnings.add('FUEL CELL')
-  if(w.main<25.5){warnings.add('MAIN A');warnings.add('MAIN B')}
-  if(!afterSeparation&&w.oxygen<.08*615*LB)warnings.add('OXYGEN')
-  if(s.heat.bank>100)warnings.add('GIMBAL')
-  if(s.smRcs<rcsWarning)warnings.add('SM RCS')
+  if(!afterSeparation)w.stacks.forEach((on,i)=>{if(!on)warnings.add('FC '+(i+1))})
+  if(w.main<25.5){warnings.add('MN BUS A UNDERVOLT');warnings.add('MN BUS B UNDERVOLT')}
+  if(!afterSeparation&&w.oxygen<.08*615*LB)warnings.add('CRYO PRESS')
+  if(!afterSeparation&&s.smRcs<rcsWarning)for(const quad of 'ABCD')warnings.add('SM RCS '+quad)
+  const lamps=launchLamps(s)
+  // The caution system was set to BOOST for the climb, which kept the commander's
+  // red lamp dark so that it could not be taken for ABORT (handbook, panel 2).
+  const boost=between(p,'count','sivb')
+  if(powered){
+    for(const id of warnings)lamps.add(id)
+    if(warnings.size)lamps.add('alarm3')
+    if(warnings.size&&!boost)lamps.add('alarm')
+    if(e.thrust>0&&e.stage===4&&!afterSeparation&&!s.path?.pulse)lamps.add('SPS THRUST')
+    if(afterSeparation&&between(p,'entry','drogue')&&e.g>.05)lamps.add('.05 G')
+  }
   // Display 62 (inertial speed, altitude rate, altitude) is the boost monitor, so the data rows
   // stay blank in coast, in entry and before launch. The crew read their splash fix from the display on the drogues.
   const display=between(p,'sic','sivb')||p==='tli'?'boost':p==='drogue'||p==='mains'?'position':'blank'
-  // The coasts are a slow roll about the long axis (0.3 deg/s, mission report p. 32), which the ball shows as roll.
-  const roll=p==='outward'||p==='inward'?-coastRoll(s,s.time):0
-  return {program,display,velocity,vertical:o.u,height,pitch,roll,meters,powered,warnings}
+  // In the coasts the balls follow the real attitude, including the turns for corrections.
+  const ball=(p==='outward'||p==='inward')&&s.path?coastBall(s):{pitch:pitch*DEG,yaw:0,roll:0}
+  return {program,display,velocity,vertical:o.u,height,pitch,ball,sps,pointers,dials,powered,warnings,lamps}
 }
+const spsPressure=100 // per cent chamber pressure at rated thrust
 
+function coastBall(s:State){
+  const body=coastOrientation(s,s.time).multiply(X(-TAU/4)).multiply(cabinBody)
+  return ballAngles(body,portAxes(s).multiply(Z(platformTurn)))
+}
+// Degrees clockwise from the top of a round dial.
+function bearing(kind:keyof typeof desk.dialScale,value:number){
+  const scale=desk.dialScale[kind]
+  let j=1
+  while(j<scale.length-1&&scale[j][0]<value)j++
+  const [a,p]=scale[j-1],[b,q]=scale[j]
+  return mix(p,q,clamp((value-a)/(b-a)))
+}
 // Armstrong read 13.30 and 169.15 west from the display at 195:12:53 (Flight Journal, day 9).
 const splashFix={lat:13.30,lon:-169.15}
-// Lens centres of the two master alarm lamps on the panel (m), and the stretch that fills the lens with the annunciator strip.
-const lensTop=.0115 // height of the lens box above the panel face in models/cabin.mjs
-const masterAlarm=[[-.928,-.172],[.928,-.136]],lampWidth=1.5,lampHeight=3
+// Tapes and dials that the flight model does not drive rest at these readings.
+const steady:Record<string,[number,number]>={sii:[.6,.6],sivb:[.6,.6],rcsTemp:[.45,.8],h2Press:[.6,.6],o2Press:[.85,.85],
+  cabinTemp:[.4,.4],co2:[.05,.05],spsTemp:[.35,.7],spsPress:[.7,.7],fcFlow:[.35,.35],fcTemp:[.55,.5]}
+const needles=['altimeter','g','pc','amps','volts','ac'] as const
+const lensColour={red:1,yellow:2,white:3},capHeight=.005 // push-button lamps stand 5 mm proud
+const panelEdge=[1060,460] // half width and height of the legend layer, mm
+// The lens shader cuts its legend out of the panel picture. Pack its size and place as whole mm.
+const lensSize=(v:Lamp)=>v.w*64+v.h,lensSpot=(v:Lamp)=>(v.x+panelEdge[0])*1024+v.y+panelEdge[1]
+const ballFit=.86,ballDepth=.5 // the housing on the drawing is 177 mm across
+const cmBall=3 // marks Columbia's ball for the shader, plus yaw
+const scaleSpan=.9 // printed part of a vertical scale
 const seats=[-.61,0,.61]
+const coastCrew=new CoastCrew()
+const couchTop=.545,looseStrap=.08 // metres above the couch datum, and the height left in a loose strap
 /** How far the pilot has leaned up to the docking sight: during the last of
  * the turn toward Eagle, for the whole lunar docking, and until the latches. */
 export function atSight(s:State){
@@ -83,7 +157,10 @@ export function atSight(s:State){
   return p==='dock'?1:p==='transpose'?smoother(turnEnd-50,turnEnd-8,s.age):
     p==='extract'||p==='link'?smoother(45,.3,s.age):0
 }
-export function drawCabin(f:Frame,s:State,m:Matrix4,crew?:CrewMember[]){
+/** The crew still climbing in, and the backup pilot who helps them. */
+export type Boarding={waited:number,crew:WhiteRoomCrew}
+const hatchSwing=-118*DEG // open on the pad, as in launcher.ts
+export function drawCabin(f:Frame,s:State,m:Matrix4,crew?:CrewMember[],boarding?:Boarding){
   const r=panelReadings(s),w=s.power
   const postSM=s.time>=GET.sm
   f.params.set([r.pitch*DEG,r.velocity,r.height,s.time,
@@ -101,47 +178,55 @@ export function drawCabin(f:Frame,s:State,m:Matrix4,crew?:CrewMember[]){
   for(const x of [-.61,.61])f.draw('armrests',child(m,x,0,0),1,0,false)
   const b=child(m,0,1.57,.038,60*DEG)
   f.draw('instrumentPanel',b,1,0,false)
-  for(const [x,y] of layout.fdai)f.draw('flightBall',child(b,x/1000,y/1000,0),1,r.pitch*DEG,false,r.roll)
-  for(const {name,mesh,x,y} of selectors){
-    let setting= !['START','STOP','TEST','ABORT','SXT','SPS','VENT','PURGE','FREE','DIRECT','MAN','OPT','DIR'].includes(name)
-    if(name.startsWith('FC '))setting=!postSM&&w.stacks[+name.slice(-1)-1]
-    if(name==='CMC'||name==='IMU')setting=!!r.powered
-    if(name==='LAMP'||name==='FLOOD')setting=w.cabinLight
-    if(name==='LV'||name==='TVC')setting=between(s.phase,'arm','separate')
-    if(name==='SPS')setting=between(s.phase,'capture','depart')
-    const rotation=mesh==='selector'?(setting?(.497+Math.sin(x*93)*.912):-2.28):setting?0:Math.PI
-    f.draw(mesh,child(b,x,y,0,0,0,rotation),1,0,false)
+  const put=(x:number,y:number,z=0,turn=0)=>child(b,x/1000,y/1000,z,0,0,turn)
+  for(const {x,y} of desk.fdai)f.draw('flightBall',put(x,y).scale(V(ballFit,ballFit,ballDepth)),cmBall+r.ball.yaw,-r.ball.pitch,false,-r.ball.roll)
+  for(const {x,y,mesh,state,id} of fittings){
+    // Main bus switches show a fuel cell taken off the line.
+    const down=id?.startsWith('FC')?!w.stacks[+id.slice(-1)-1]||postSM:state==='d'
+    f.draw(id&&down?'cmToggle':mesh,put(x,y,0,down?Math.PI:0),1,0,false)
   }
-  for(const [x,y,width,title] of layout.meters) {
-    const data=r.meters[title]
-    for(const i of [0,1]){
-      const offset=(i?1:-1)*.211*(+width)
-      f.draw('meterNeedle',child(b,(+x+offset)/1000,+y/1000+.078*(clamp(data[i])*r.powered-.5),0),1,0,false)
+  for(const {x,y,angle} of desk.knobs)f.draw('cmKnob',put(x,y,0,-angle*DEG),1,0,false)
+  for(const kind of needles){
+    const {x,y,r:radius}=dialAt[kind],size=radius/25
+    f.draw('cmNeedle',put(x,y,.001,-bearing(kind,r.dials[kind])*DEG).scale(V(size,size,1)),1,0,false)
+  }
+  for(const [kind,at] of Object.entries(tapeAt)){
+    const [left,right]=r.pointers[kind]??steady[kind]
+    for(const k of [-1,1]){
+      const value=clamp(k<0?left:right)*r.powered
+      f.draw('cmPointer',put(at.x+k*at.w*.4,at.y+at.h*scaleSpan*(value-.5),.001,k<0?0:Math.PI),1,0,false)
     }
   }
-  for(const {x,y,name} of warnings)f.draw('warningLight',child(b,x,y,0),1,r.powered*Number(r.warnings.has(name)),false)
-  // Master alarm glows with any caution lamp. The abort lens stays dark: no abort is flown.
-  for(const [x,y] of masterAlarm)f.draw('warningLight',child(b,x,y,lensTop).scale(V(lampWidth,lampHeight,1)),1,r.powered*Number(r.warnings.size>0),false)
-  const dsky=child(b,-.337,.092,0)
-  function digit(u:number,v:number,code:number){
-    f.draw('dskyDigit',child(dsky,u/1000,v/1000,.003),r.powered,code,false)
+  // Steering input and its target, either side of the commander's ball.
+  const [first]=desk.fdai
+  for(const [k,value] of [[-1,s.trim],[1,s.trimTarget]])f.draw('cmPointer',put(first.x+k*68,first.y+value*2.2,.031,k<0?0:Math.PI).scale(V(1.5,1.5,1)),1,0,false)
+  for(const id of r.lamps){
+    const v=lampAt.get(id)
+    if(v)f.draw('lens',put(v.x,v.y,!v.round&&v.h>14?capHeight:0).scale(V(v.w/1000,v.h/1000,1)),lensSize(v),lensColour[v.colour],false,lensSpot(v))
   }
-  function pair(u:number,v:number,n:number) {
-    digit(u-7,v,Math.floor(n/10)%10)
-    digit(u+7,v,n%10)
+  // Figures are placed on the handbook drawing, in its own pixels.
+  function digit(panel:number,u:number,v:number,code:number,size=.75){
+    const [x,y]=desk.place(panel,u,v)
+    f.draw('dskyDigit',put(x,y,.001).scale(V(size,size,1)),r.powered,code,false)
   }
-  pair(59,85,r.program)
+  const figures=(panel:number,places:number[],v:number,n:number,size?:number)=>
+    places.forEach((u,i)=>digit(panel,u,v,Math.floor(n/10**(places.length-1-i))%10,size))
+  figures(2,[1883,1897],743,r.program)
   if(r.display!=='blank'){
-    pair(5,54,6); pair(59,54,r.display==='boost'?62:43)
+    figures(2,[1835,1849],775,6);figures(2,[1883,1897],775,r.display==='boost'?62:43)
     // Boost: speed and altitude rate in ft/s, altitude in tenths of a nautical mile. Position: latitude and longitude in hundredths of a degree.
     const registers=r.display==='boost'?[r.velocity/.3048,r.vertical/.3048,r.height/185.2]:[splashFix.lat*100,splashFix.lon*100,r.height/185.2]
     registers.forEach((value,j)=>{
-      const v=34-22*j
-      const n=clamp(Math.round(Math.abs(value)),0,99999)
-      digit(-7,v,value<0?10:11)
-      for(let i=0;i<5;i++)digit(7+14*i,v,Math.floor(n/10**(4-i))%10)
+      const v=799+26*j
+      digit(2,1830,v,value<0?10:11)
+      figures(2,[1843,1856.5,1870,1883.5,1897],v,clamp(Math.round(Math.abs(value)),0,99999))
     })
   }
+  const clock=Math.floor(Math.max(0,s.time)),minutes=Math.floor(clock/60)
+  figures(2,[2303,2317,2331],511,Math.floor(minutes/60),.8);figures(2,[2352,2366],511,minutes%60,.8);figures(2,[2387,2401],511,clock%60,.8)
+  // This timer started itself at liftoff.
+  figures(1,[1551,1563],797,minutes%60,.65);figures(1,[1578,1590],797,clock%60,.65)
+  if(!postSM)for(const v of [768,792])figures(3,[233,242,251],v,Math.min(999,Math.round(r.sps*100)),.42)
   if(between(s.phase,'park','link')){
     // Collins fitted the sight in Earth orbit (debrief 4.8). Its mark shows
     // only to an eye close to the line through the glass.
@@ -152,27 +237,34 @@ export function drawCabin(f:Frame,s:State,m:Matrix4,crew?:CrewMember[]){
   if(!crew)return
   const door=child(m,0,1.125,1.521,-28.8*DEG)
   f.draw('hatchFrame',door,1,0,false)
-  f.draw('hatchDoor',door,1,0,false)
-  const {solo,pilot}=cabinSeats(s)
-  const assignment:readonly Seat[]=pilot?[2,1,0]:[0,1,2]
+  const open=boarding&&s.time<hatchClose
+  f.draw('hatchDoor',open?child(door,-.445,0,.061,0,hatchSwing).multiply(M(.445,0,-.061)):door,1,0,false)
+  boarding?.crew.inside(f,s,m,V(0,1,1.2).applyMatrix4(m))
+  const {solo}=cabinSeats(s)
+  coastCrew.update(s,f.clock)
   for(const i of [0,1,2]){
-    const role=assignment[i]
+    const role=coastCrew.roles[i]
     if(solo&&role!==2)continue
     const clothing=columbiaClothes(s.time,role)
-    const seat=child(m,seats[i],0,0)
+    const entry=boarding?seated(role,s.phase,s.time,boarding.waited):1
+    if(!entry)continue
+    const seat=climbIn(child(m,seats[i],0,0),seats[i],entry)
     const light=clothing==='coveralls'
     // Take up the slack over the much thinner flight clothing.
     const belt=light?child(seat,0,.086,0).scale(V(.871,.861,1)):seat
-    f.draw('harness',belt,1,0,false)
+    const held=coastCrew.belts(),drift=coastCrew.drift(i)
+    // Undone straps settle on the couch.
+    if(held<1)belt.premultiply(child(seat,0,couchTop*(1-held),0).scale(V(1,mix(looseStrap,1,held),1)).multiply(seat.clone().invert()))
+    if(entry===1)f.draw('harness',belt,1,0,false)
     crew[role].render(f,seat,{
-      direct:i===0,seated:true,centerSeat:i===1,clothing,clipMic:role===2,
-      variant:[.453,.088,.61][role],step:0,move:0,eva:false,phase:role*2.3
+      direct:i===0,seated:true,drift,centerSeat:i===1,clothing,clipMic:role===2,
+      variant:coastCrew.variant(i),step:0,move:0,eva:false,phase:role*2.3
     })
   }
 }
 
 const sightField=.44 // half the view angle at the docking sight, in radians
-export function cabinView(f:Frame,s:State,crew:CrewMember[],aspect:number,yaw:number,pitch:number,zoom:number,shake:boolean){
+export function cabinView(f:Frame,s:State,crew:CrewMember[],aspect:number,yaw:number,pitch:number,zoom:number,shake:boolean,boarding?:Boarding){
   f.air=0; f.mode=6; f.light=0
   f.sun.set(.15,-.61,.77).normalize()
   f.shadowAt.set(0,1,0);f.shadowWidth=3.5;f.shadowDepth=6
@@ -200,7 +292,7 @@ export function cabinView(f:Frame,s:State,crew:CrewMember[],aspect:number,yaw:nu
   cam.fov=2*Math.atan(Math.tan(mix(.506+.091*opening+.067*glance,sightField,sight))*clamp(zoom,...lensRange)*fit)/DEG
   cam.near=.012
   cam.build(aspect)
-  drawCabin(f,s,M(),crew)
+  drawCabin(f,s,M(),crew,boarding)
 }
 
 export function inCabin(s:State,mode:number){

@@ -10,6 +10,7 @@ import {clamp} from './flight/math.ts'
 import {EARTH} from './flight/dynamics.ts'
 import {isMoon} from './flight/state.ts'
 import {EngineSound} from './sound/engineSound.ts'
+import {RotorSound} from './sound/rotorSound.ts'
 
 type Call=Transmission&{offset?:number,prepared?:AudioBuffer,caption:(message:Transmission,seconds:number)=>void}
 const release=.009,jumpDeadlineMs=400
@@ -21,6 +22,7 @@ export class AudioSystem{
   music?:Music
   master!:GainNode
   engine!:EngineSound
+  rotors!:RotorSound
   private previewSource?:AudioBufferSourceNode
   private previewId=0
   clips=new Map<string,Promise<AudioBuffer>>()
@@ -54,6 +56,7 @@ export class AudioSystem{
     this.engine=new EngineSound(c,n,this.master)
     n.start()
     this.recovery=new RecoverySound(c,n,this.master)
+    this.rotors=new RotorSound(c,this.master)
     this.configure()
     void this.load(selectCall('count','us',prefs)).catch(()=>undefined)
   }
@@ -284,13 +287,15 @@ export class AudioSystem{
     this.clearRadio()
     if(this.ctx){
       this.engine.silence()
+      this.rotors.play([],{inside:false,realistic:false})
     }
   }
-  tick(s:State,inside=true,distance=0){
+  tick(s:State,inside=true,distance=0,helicopters:readonly number[]=[]){
     const c=this.ctx
     if(!c)return
     if(s.phase!=='eva')this.pendingJump=undefined
     this.recovery?.tick(s)
+    this.rotors.play(s.phase==='mains'||s.phase==='splash'?helicopters:[],{inside,realistic:prefs.realisticSound})
     if(prefs.music&&(s.phase==='mains'||s.phase==='final'&&s.descent.h<40))this.music?.prepareLanding()
     this.music?.play(prefs.music?musicCue(s.phase):undefined,!!this.current,s.flags)
     if(!s.signal){

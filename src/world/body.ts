@@ -6,6 +6,7 @@ import {clearance,type Panel,type Lift} from './gloveContact.ts'
 import {closeFingers,type Shaft} from './glove.ts'
 import {supportTrunk} from './trunk.ts'
 import {armFloor} from './access.ts'
+import {adrift,type Drift} from './float.ts'
 import {supportLimit} from '../flight/soleSupport.ts'
 import {ground} from '../flight/terrain.ts'
 import {body as B,limits,mass,legPhase,markers,footWidth,EARTH_WALK,EVA_WALK} from '../flight/locomotion.ts'
@@ -77,9 +78,13 @@ export interface Pose{
   direct?:boolean
   seated?:boolean
   clothing?:Clothing
+  /** Pad crew: white coveralls, black shoes and a cloth cap. */
+  team?:'member'|'leader'
   clipMic?:boolean
   variant?:number
   centerSeat?:boolean
+  /** Unbelted and floating off the couch. */
+  drift?:Drift
   deck?:boolean
   deckLean?:number
   deckSetback?:number
@@ -135,7 +140,7 @@ function gravityCentre(pelvis:Matrix4,chest:Matrix4,arms:{basis:Matrix4,elbow:Ma
 /** Hinge chain with an anatomical pole vector. Solve the elbow or knee
  * from the desired endpoint and the angle bounds of the reference model.
  * Local bones both descend along -Y at zero flexion. */
-function chain(root:Vector3,goal:Vector3,pole:Vector3,proximal:number,distal:number,leg:boolean){
+export function chain(root:Vector3,goal:Vector3,pole:Vector3,proximal:number,distal:number,leg:boolean){
   const u=goal.clone().sub(root)
   const length=u.length()
   if(length<1e-7)u.set(0,-1,0)
@@ -236,11 +241,16 @@ function seated(base:Matrix4, time:number,center=false) {
   return {pelvis,lumbar,chest,helmet,limbs}
 }
 
+export type Seated=ReturnType<typeof seated>
+
 /** Retarget the measured marker curves to the fitted astronaut. All limbs
  * use one hierarchy. The head and pack attach to the thorax, which rotates
  * about the lumbar joint relative to the load-bearing pelvis. */
 type PreviousArms=Prior
-export function solvePose(base:Matrix4,pose:Pose,time:number,previous?:PreviousArms,dt=0){
+/** Feet, pelvis and thorax, before either arm is solved. A carried object
+ * takes its motion from this trunk. `held` selects the loaded gait before
+ * any hand target has been set. */
+export function solveTrunk(base:Matrix4,pose:Pose,time:number,held=false){
   const {eva}=pose
   const walking=eva&&pose.stride&&!pose.work&&!pose.climb&&!pose.rail&&!pose.crawl&&!pose.departure&&!pose.stroke?pose.stride:undefined
   // Ground speed changes abruptly at an obstacle, while the torso retains
@@ -248,7 +258,6 @@ export function solvePose(base:Matrix4,pose:Pose,time:number,previous?:PreviousA
   const inertial=walking?.vertical?.lean
   const move=inertial?.speed??pose.move
   const idle=time+(pose.phase??0)
-  if(pose.seated)return seated(base,idle,pose.centerSeat)
   const air=pose.airborne??0,crouch=pose.crouch??0,reach=pose.reach??0
   const ladder=pose.climb??0
   const m=smooth(.018,eva?.478:EARTH_WALK*.74,move)*(1-air)
@@ -264,7 +273,7 @@ export function solvePose(base:Matrix4,pose:Pose,time:number,previous?:PreviousA
   // leaves a shared tool. Let its support fade with grip pressure.
   const carried=pose.sharedLoad??Number(!!pose.rightAxis&&!!pose.leftAxis)
   const free=eva&&!pose.work&&!pose.rail&&!pose.climb&&!pose.crawl&&
-    !pose.right&&!pose.left
+    !pose.right&&!pose.left&&!held
   const travelWeight=free?1:pose.gaitRelease??0
   const motion=travelWeight?g?.vertical:undefined,stroke=travelWeight?pose.stroke:undefined
   const transfer=stroke?.weight??0
@@ -471,6 +480,14 @@ export function solvePose(base:Matrix4,pose:Pose,time:number,previous?:PreviousA
       legs=lowerBody()
     }
   }
+  return {eva,m,air,pelvis,lumbar,chest,helmet,boots,legs,plans}
+}
+export function solvePose(base:Matrix4,pose:Pose,time:number,previous?:PreviousArms,dt=0){
+  if(pose.seated){
+    const rest=seated(base,time+(pose.phase??0),pose.centerSeat)
+    return pose.drift?adrift(rest,base,pose.drift,time+(pose.phase??0)):rest
+  }
+  const {eva,m,air,pelvis,lumbar,chest,helmet,boots,legs,plans}=solveTrunk(base,pose,time)
   const space=eva?new SuitSpace(chest,legs,previous,dt,pose):undefined
   const limbs=boots.map(({sole,ankle,k,signal:track},index)=>{
     const {hip,leg}=legs[index]

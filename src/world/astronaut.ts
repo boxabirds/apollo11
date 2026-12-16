@@ -6,6 +6,7 @@ import {clamp,mix} from '../flight/math.ts'
 import {drawHand} from './glove.ts'
 import {PressureCover} from '../cloth/cover.ts'
 import {PocketBinding} from '../cloth/pocketBinding.ts'
+import {SuitPatches,drawTeamBadge,emblem} from './suitPatches.ts'
 import {solvePose,type Pose,type Skeleton} from './body.ts'
 export type {Pose} from './body.ts'
 import {MOON_G} from '../flight/dynamics.ts'
@@ -27,6 +28,8 @@ export function drawPack(f:Frame,chest:Matrix4,pilot:boolean,pack?:Pack,exterior
   drawController(f,chest,pilot,pack,exterior)
 }
 
+// The pressure suit's neck ring is wider than the jacket collar (m, and a ratio).
+const suitCollar=-.14,suitNeck=1.3
 type Piece={shape:Garment,mesh:Mesh}
 export class CrewMember{
   pieces=new Map<string,Piece>()
@@ -35,7 +38,8 @@ export class CrewMember{
   lastTime=-100
   motion=0
   skeleton?:Skeleton
-  constructor(readonly device:GPUDevice){}
+  patches?:SuitPatches
+  constructor(readonly device:GPUDevice,readonly name=emblem.commander){}
   panel(type:Part,side:number){
     const key=type+side
     let fabric=this.pieces.get(key)
@@ -59,6 +63,7 @@ export class CrewMember{
     const {chest,helmet,limbs}=skeleton
     const light=pose.clothing==='coveralls'
     const sealed=!pose.clothing||pose.clothing==='sealed'
+    const flown=!pose.eva&&!pose.controls // the suit without its lunar control unit
     const gravity=pose.controls?.specificForce??(pose.seated?0:pose.eva?MOON_G:9.807)
     if(pose.direct&&pose.eva){
       // Keep the pilot's silhouette in the shadow map and in the other
@@ -70,16 +75,22 @@ export class CrewMember{
       f.draw('torso',chest)
       f.draw('pressureHelmet',child(chest,0,.624,0))
     }else if(!pose.direct||pose.seated){
-      f.draw(light?'jacket':'torso',chest)
+      f.draw(light?'jacket':flown?'padTorso':'torso',chest)
       const origin=V(0,.162,.021).applyMatrix4(helmet)
       const range=origin.distanceTo(f.cam.eye)
       if(pose.direct){
         // The eye is inside the head. Keep the clothed shoulders and
         // pressure collar in the downward view, clear of the sight line.
+        // The wearer cannot see down his own neck, so close the collar.
+        f.draw('collarCap',light?chest:child(chest,0,suitCollar,0).scale(V(suitNeck,suitNeck,suitNeck)))
       }else if(pose.eva){
         const reflect=range<13?f.probe(origin):0
         f.draw('helmet',helmet,1,reflect)
         drawPack(f,chest,pilot,pack)
+      }else if(pose.team){
+        f.draw('padHead',helmet)
+        f.draw(pose.team==='leader'?'leadCap':'padCap',helmet)
+        drawTeamBadge(f,chest)
       }else if(light){
         f.draw(pose.clipMic?'headsetClip':(pose.variant??0)>.27?'headsetAlt':'headset',helmet,1,pose.variant??0)
       }else{
@@ -112,6 +123,7 @@ export class CrewMember{
         gusset.fabric.update(fabric.p,chest,pose.pocketFrame,elapsed,gravity)
         f.cloth(gusset.mesh,pose.pocketFrame,gusset.fabric)
       }
+      if(flown&&!pose.direct)(this.patches??=new SuitPatches()).draw(f,chest,fabric,this.name)
       const start=f.count
       f.cloth(mesh,chest,fabric,1,Number(!!pose.pocketFrame))
       if(f.count>start){
@@ -129,7 +141,7 @@ export class CrewMember{
       if(light){
         const sleeve=this.panel('arm',k)
         sleeve.shape.update(arm.flex,dt,gravity,Math.atan2(arm.upper.elements[6],arm.upper.elements[5]))
-        f.cloth(sleeve.mesh,arm.upper,sleeve.shape,1,k===1?1:0)
+        f.cloth(sleeve.mesh,arm.upper,sleeve.shape,1,k===1&&!pose.team?1:0)
       }
       if(pose.eva)drawHand(f,hand,pilot)
       else if(pose.controls){
@@ -146,7 +158,7 @@ export class CrewMember{
         cover.shape.update(leg.flex,dt,gravity,Math.atan2(leg.upper.elements[6],leg.upper.elements[5]))
         f.cloth(cover.mesh,leg.upper,cover.shape,1,0,true,'leg')
       }
-      f.draw(pose.eva?'boot':light?'bootie':'cabinBoot',sole)
+      f.draw(pose.eva?'boot':pose.team?'padShoe':light?'bootie':'cabinBoot',sole)
       if(soil&&pose.eva)coating(f,first,2*Number(pilot)+Number(k>0),soil)
     }
   }

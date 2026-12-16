@@ -25,13 +25,16 @@ for(const letter of 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'){
   const width=letter==='W'?.756:letter==='M'?.818:letter==='I'?1.35:.973
   items.push(type(letter,601,width,479))
 }
+// Cloth name tape on a pressure suit (KSC-69PC-399, NASA 69-H-1131). The
+// commander is the player's own character, so his tape carries his post.
+const tape=name=>'<rect y="128" width="512" height="256" fill="#f1efe8"/><rect x="8" y="136" width="496" height="240" fill="none" stroke="#c9c5b8" stroke-width="6"/>'+type(name,190,Math.min(.82,3.4/name.length),322,'#1d1c20')
 // Safety placards on the access arm. Keep stencils vector-authored so
 // unrelated decals can share one filtered texture on mobile.
 function sign(title,detail,bottom,warning='#b22b20'){
   return '<rect width="512" height="512" fill="#e6e2d7"/><path d="M18 18H494V494H18Z" fill="none" stroke="#16191c" stroke-width="10"/><rect x="28" y="28" width="456" height="174" fill="'+warning+'"/>'+type(title,146,Math.min(.98,5/title.length),168,'white')+type(detail,121,Math.min(.98,5.8/detail.length),335,'#18202b')+type(bottom,108,Math.min(1.03,6.41/bottom.length),453,'#18202b')
 }
 items.push(sign('CAUTION','MIND THE','STEP','#c99119'),sign('WHITE ROOM','AUTHORIZED','PERSONNEL','#233a51'),sign('OXYGEN','NO OIL','OR GREASE'),
-  sign('LEVEL 320','ARM 9','LC 39A','#223647'),sign('CAUTION','HIGH','VOLTAGE','#c99119'),sign('EXIT','TO','TOWER','#306848'),
+  sign('LEVEL 320','ARM 9','LC 39A','#223647'),sign('CAUTION','HIGH','VOLTAGE','#c99119'),tape('COMMANDER'),
   sign('INTERCOM','CREW','ACCESS','#223647'),sign('LM 5','EAGLE','AS 506','#101b25'),
   sign('PAD 39A','APOLLO','11','#253e57'),sign('CSM 107','COLUMBIA','AS 506','#273544'))
 function dial(clock){
@@ -67,6 +70,10 @@ const mode=['B','A','AR','O'].map((str,i)=>{
 }).join('')
 const bottom=legend('VOL',-59,256,7)+legend('INCR',-59,248,6)
 items.push(top,talk,mode,bottom,type('CDR',348,.59,384,'#862122'),type('LMP',348,.59,384,black))
+// The crew patch, worn on the left breast.
+const patch=execFileSync('magick',['public/assets/patch.webp','-resize','448x448','png:-'],{maxBuffer:1<<24}).toString('base64')
+items.push('<image x="32" y="32" width="448" height="448" href="data:image/png;base64,'+patch+'"/>',tape('COLLINS'),tape('ALDRIN'))
+if(items.length>64)throw Error('The marking atlas holds 64 tiles')
 for(let i=0;i<items.length;i++)atlas+='<g transform="translate('+(i%8*512)+' '+Math.floor(i/8)*512+')">'+items[i]+'</g>'
 atlas+='</svg>'
 writeFileSync('artifacts/models/stencils.svg',atlas)

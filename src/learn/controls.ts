@@ -17,6 +17,8 @@ const ntrs=(title:string,id:number,page=1)=>ref(title,
   'https://ntrs.nasa.gov/api/citations/'+id+'/downloads/'+id+'.pdf#page='+page)
 const land=(title:string,page:number)=>ref('NASA, Apollo Lunar Landing Experience, '+title,
   'https://www.nasa.gov/wp-content/uploads/2023/06/eppler-slides-apollo-lunar-landing-experience-report-20070-r4.pdf#page='+page)
+const handbook=ref('Apollo Operations Handbook, Block II, figure 3-1 (controls and displays)',
+  'https://www.apollojournals.org/afj/aoh/aoh-v1-3-cont-disp.pdf#page=293')
 const main=csm('main console and panel groups',94)
 const gear=csm('crew couches and restraints',81)
 const gnc=csm('guidance and control',235)
@@ -68,15 +70,15 @@ export const controls:Library={
   'cm-console':{
     title:'Finding your way around Columbia',category:flight,
     plain:[
-      'Look left for the launch vehicle lights and steering controls. The two round attitude indicators bracket the green computer display. The needles farther right tell you how much propellant, oxygen and electrical power you have.',
+      'Panel 1 faces the left couch. It holds the steering controls, the altimeter, the entry monitor and the lights for the Saturn V. Panel 2, in the middle, has the computer display under the second attitude ball, then the warning lights and the tank gauges. Panel 3, on the right, has the fuel cells, the electrical meters and the radios.',
       'Three people could reach different parts of this panel while strapped in. During a burn one could watch the clock and read numbers while another checked the direction of thrust. A checklist kept them on the same step.'
     ],
     technical:[
-      'The main display grouped controls by task. The left station concentrated flight control and abort functions, the centre included guidance, navigation and propulsion, and the right included environmental control, power and communications. Auxiliary and lower equipment bays extended the working area.',
-      tex`In the reconstruction the main face is about $2.12\times0.92\,\mathrm m$. The three couch centrelines are $0.61\,\mathrm m$ apart. The two attitude displays share a common pitch input. Their agreement here is no independent navigation check.`
+      'The main display grouped controls by task. Metal loops between the switches stopped a knee or a glove from moving them. Hinged covers guarded the ones that fired explosives or armed the main engine. Panels 4 to 10 wrapped round the outer couches, and more controls filled the lower equipment bay.',
+      tex`In the reconstruction the main face is about $2.12\times0.88\,\mathrm m$. The three couch centrelines are $0.61\,\mathrm m$ apart. The two attitude balls share one input. Their agreement here is no independent navigation check.`
     ],
-    model:'The panel groups a selection of controls from several stations. Use flight commands and the systems panel to operate the simulation. Individual switch faces are for inspection.',
-    photo:panel,sources:[main,csm('flight data file',93)],related:['launch-controls','fdai','dsky','meters','couch']
+    model:'Panels 1, 2 and 3 follow the handbook drawing for Columbia and its sister ships. The side panels and the lower bay are simplified. Some gauges rest at fixed readings. Use flight commands and the systems panel to operate the simulation. The switches are for inspection.',
+    photo:panel,sources:[handbook,main,csm('flight data file',93)],related:['launch-controls','fdai','dsky','meters','couch']
   },
   'lm-console':{
     title:'Standing at Eagle’s windows',category:flight,
@@ -101,7 +103,7 @@ export const controls:Library={
       tex`Take a crew member and equipment with total mass $m=95\,\mathrm{kg}$ at an indicated load $n=4$. The couch must supply about $F=mng_0=3.73\,\mathrm{kN}$ with $g_0=9.80665\,\mathrm{m/s^2}$. Weightlessness corresponds to very little supporting force, even in a strong gravitational field.`,
       tex`At a hypothetical contact area of $0.35\,\mathrm{m^2}$ the mean pressure is $10.6\,\mathrm{kPa}$. The real load is uneven. Head support, strap geometry, the seat pan and the couch struts all change it.`
     ],
-    model:'The crew move between assigned stations at mission milestones. The couch frames stay fixed. Pressure distribution and impact stroke are illustrative.',
+    model:'The crew trade the outer couches for the dockings and the entry. On the long coasts they float free, in places chosen for the game. The couch frames stay fixed. Pressure distribution and impact stroke are illustrative.',
     photo:{...drawing('couch',81,'P-84',
       'The hinge at the knee changes the angle of the leg support. Follow the support beams out to the struts that carry loads into the cabin.'),label:'Supports'},
     alternatives:[{...seats,label:'Trainer'}],sources:[gear,csm('folding positions',82)],related:['harness','loads','rcs-controls','cm-console']
@@ -116,7 +118,7 @@ export const controls:Library={
       tex`For a symmetric pair of straps each at angle $\theta$ to the direction of restraint, $2T\cos\theta=F$. A forward force of $600\,\mathrm N$ would require about $346\,\mathrm N$ per strap at $30^\circ$, rising to $600\,\mathrm N$ at $60^\circ$.`,
       'This isolated balance neglects load shared by the lap belt, friction and stretching. The acceleration pressing the back into the couch acts in the opposite direction to the example.'
     ],
-    model:'The webbing follows the assigned clothing. The simulation does not compute strap tension or injury loads.',
+    model:'The webbing follows the assigned clothing. The belts are fastened for burns, dockings and entry, and undone on the long coasts. The simulation does not compute strap tension or injury loads.',
     photo:{file:'controls/harness.png',caption:'Pulling one buckle released the hip and shoulder straps. Apollo’s folding couches kept the harness design shown here for the earlier fixed couch.',
       credit:'NASA · TN D-7440, figure 5',url:ntrs('Crew restraints',19730023036,11).url},sources:[gear,csm('three-point release',82),ntrs('NASA TN D-7440, restraint system on the folding couches',19730023036,16)],related:['couch','suit','loads']
   },
@@ -143,7 +145,7 @@ export const controls:Library={
       tex`The flight director attitude indicator combined an attitude sphere with attitude-error and body-rate indications. Pointing error is an angle. Rate is its change per second. At $2^\circ/\mathrm s$, correcting a $12^\circ$ error takes at least 6 s if acceleration and braking time are ignored.`,
       tex`The angle between the velocity and thrust directions is $\alpha=\cos^{-1}(\hat{\mathbf v}\cdot\hat{\mathbf T})$. The contribution to speed change is $(T/m)\cos\alpha$. At $\alpha=180^\circ$ the entire thrust opposes the motion.`
     ],
-    model:'Columbia’s balls display pitch. Eagle’s also rotate with roll. Full selectable reference frames, error needles and rate scales are omitted.',
+    model:'On the crossings Columbia’s balls follow the true attitude on all three axes, measured as for the slow thermal roll: pitch 90°, yaw 0°. The small triangle at the edge marks roll. In other phases they show pitch. Eagle’s show pitch and roll. The two markers beside the left ball show steering trim. Selectable reference frames and the rate scales are omitted.',
     photo:drawing('fdai',242,'P-245',
       'The ball gives the attitude. The short pointers at the rim show how fast it changes. The longer needles show how far the crew should turn.'),sources:[csm('attitude indicators',238),csm('display sources',242),lm('reference axes',8)],related:['imu','gdc','scs','burn','lm-programs']
   },
@@ -248,7 +250,7 @@ export const controls:Library={
     title:'Turn in place or slide sideways',category:nav,
     plain:[
       'Put a hand on Columbia’s rotation controller to turn the nose. Move the translation controller to slide the whole spacecraft. At docking, pointing the probe at the target and stopping a sideways slide are separate jobs.',
-      'The guarded switches group the small engines by their clusters on the service module. Once that module is gone, a different set of jets on the capsule controls the bank during entry.'
+      'On panel 2, the rows marked A to D group the small engines by their four clusters on the service module. Once that module is gone, a different set of jets on the capsule controls the bank during entry.'
     ],
     technical:[
       tex`Two opposed parallel forces $F$ separated by perpendicular distance $d$ form a couple. The resultant force vanishes and the torque is $Fd$. Two equal forces in the same direction give $2F$ of translation if their moments cancel.`,
@@ -261,28 +263,28 @@ export const controls:Library={
   'launch-controls':{
     title:'Watching the Saturn V from the left couch',category:flight,
     plain:[
-      'The LV labels stand for launch vehicle. Before liftoff the crew could check engine lights, watch the count and verify the emergency detection settings. Once moving, unexpected engine shutdown or a growing turn could demand a quick decision.',
+      'The LV labels stand for launch vehicle. The five engine lights came on about four minutes before liftoff. Each went out as its engine passed 90% of full thrust, and came on again if the thrust fell. Watch number 5 at 2 minutes 15 seconds, when the centre engine shuts down early.',
       'The Saturn’s own guidance equipment steered the climb. The crew followed its progress with instruments in Columbia and looked for agreement between the timer, the change in acceleration and the engine indications.'
     ],
     technical:[
       tex`The apparent load during a nearly vertical climb is roughly $n=(T-D)/(mg_0)$, with thrust $T$, drag $D$ and mass $m$. At $n=1.2$, the ground-relative acceleration is only about $0.2g_0$ near the surface. The remaining support force balances weight.`,
       'At staging the thrust drops briefly. The vehicle retains its velocity while the load through the couch falls. The launch vehicle, emergency detection system and command module used distinct logic to steer, identify faults and separate the crew if necessary.'
     ],
-    model:'Checklist actions represent crew decisions. The guards and engine labels give their location. The simulation does not reproduce the full abort logic or every lamp sequence. The game panel does not model the five engine lamps.',
+    model:'Checklist actions represent crew decisions. The guards and engine labels give their location. The simulation does not reproduce the full abort logic or every lamp sequence. The five engine lamps follow the thrust of each engine in the flight model. LV RATE and LV GUID stay dark because nothing fails.',
     photo:drawing('launch-controls',97,'P-103',
-      'On the right of the attitude ball, five numbered lamps repeat the layout of the five F-1 engines. The centre lamp is number 5.'),sources:[csm('launch indicators',98),csm('emergency detection system',185),gnc],related:['emergency-detection','cm-console','annunciator','loads']
+      'On the right of the attitude ball, five numbered lamps repeat the layout of the five F-1 engines. The centre lamp is number 5.'),sources:[csm('launch indicators',98),handbook,ref('Apollo 11 Flight Journal, engine lights at T−4 min 10 s','https://www.apollojournals.org/afj/ap11fj/01launch.html'),csm('emergency detection system',185),gnc],related:['emergency-detection','cm-console','annunciator','loads']
   },
   annunciator:{
     title:'What a warning light can tell you',category:flight,
     plain:[
       'A master alarm drew attention to a problem. The smaller named light helped locate it. A crewman could silence the alarm and still have a fault to investigate.',
-      'For a safe check during a launch hold, switch off one fuel cell in the systems panel. Look for the FUEL CELL light and a lower bus voltage. Restore all three before the countdown.'
+      'For a safe check during a launch hold, switch off one fuel cell in the systems panel. Look for the FC light with the same number, high in the middle of the panel, and a lower bus voltage. Restore all three before the countdown.'
     ],
     technical:[
-      tex`Columbia’s simulated MAIN A and MAIN B indications use $V<25.5\,\mathrm V$. The panel itself needs more than $22\,\mathrm V$ for illuminated indications. With all supplies dead the lamps go dark too. A dark panel cannot establish that every system is healthy.`,
+      tex`Columbia’s simulated MN BUS A and MN BUS B UNDERVOLT lights use $V<25.5\,\mathrm V$. The panel itself needs more than $22\,\mathrm V$ for illuminated indications. With all supplies dead the lamps go dark too. A dark panel cannot establish that every system is healthy.`,
       'Eagle has distinct landing radar, computer and power indications. The same master warning may accompany quite different causes. In particular a programme alarm during descent can coexist with valid control commands.'
     ],
-    model:'The alert groups show selected conditions. Master reset, audio latching, test circuits and hardware voting are omitted.',
+    model:'The lights show selected conditions. During the climb the left MASTER ALARM stays dark, as it did with the caution system set to BOOST, so that it could not be mistaken for ABORT. Master reset, audio latching, test circuits and hardware voting are omitted.',
     photo:drawing('annunciator',101,'P-106',
       'Two banks of labelled warning lights above the switches. A lit square narrowed the search for the fault when the master alarm sounded.'),sources:[main,csm('caution and warning indications',102),report('lunar descent events',62)],related:['dc-bus','fuel-cell','lm-alarm','lm-radar']
   },
@@ -290,13 +292,13 @@ export const controls:Library={
     title:'Reading pairs of needles',category:flight,
     plain:[
       'First read the label, then the scale, then the two pointers. A pair might compare a command with its response or let the crew check related quantities together. A pointer near the bottom can mean almost empty, almost zero or simply no electrical power.',
-      'Watch the RATE pair during a steering correction. One indicates where the trim is being sent. The second takes time to catch up.'
+      'Watch the two markers beside the left attitude ball during a steering correction. The right one shows where the trim is being sent. The left one takes time to catch up.'
     ],
     technical:[
-      tex`The reconstruction maps each value to a fraction $u$ of full scale and moves the needle $78(u-0.5)\,\mathrm{mm}$ from centre. Values saturate at the ends. The electrical displays use $u=I/(200\,\mathrm A)$ and $u=V/(40\,\mathrm V)$. At $29.4\,\mathrm V$ the needle is 73.5% of the way up.`,
+      tex`The reconstruction maps each value to a fraction $u$ of a vertical scale. Values saturate at the ends. The round DC VOLTS meter reads from 20 to 45 V over $238^\circ$, so $29.4\,\mathrm V$ puts its needle $29^\circ$ left of the top. DC AMPS reads fuel cell 1, a third of the total when all three share the load.`,
       'Propellant and cryogenic gauges use fractions of their simulated initial loads. On this panel both needles then show one shared quantity. A disagreement between two actual tank transmitters cannot be inferred here.'
     ],
-    model:'The simulated RATE pair represents requested and achieved trim. Several other pairs duplicate a combined reading. Gauge ranges and labels are condensed for this view.',
+    model:'Most pairs show one combined reading twice. Live gauges are cabin pressure, propellant, hydrogen, oxygen, volts, amps, load, engine pressure and altitude. Temperatures, flows, tank pressures and carbon dioxide rest at fixed readings.',
     photo:drawing('meters',241,'P-244',
       'This instrument did two jobs. It showed tank pressures during launch and later how far the service engine tilted in pitch and yaw.'),sources:[main,csm('propulsion and quantity meters',106),csm('electrical meters',111)],related:['sps-controls','rcs-controls','cabin-pressure','dc-bus']
   },
@@ -308,9 +310,9 @@ export const controls:Library={
     ],
     technical:[
       tex`The simulated engine has thrust $T=91.19\,\mathrm{kN}$ and specific impulse $I_\mathrm{sp}=314.5\,\mathrm s$. Its mass flow at steady thrust is $\dot m=T/(I_\mathrm{sp}g_0)=29.57\,\mathrm{kg/s}$. A 20 s burn would consume about 591 kg, before start and stop transients.`,
-      tex`Dividing by the initial model load of $18{,}400\,\mathrm{kg}$ gives a change of about 3.2 percentage points on the quantity meter. A fuel or oxidiser shortage in a real tank could limit a burn earlier than this combined reading suggests.`
+      tex`Dividing by the initial model load of $18{,}400\,\mathrm{kg}$ gives a change of about 3.2 percentage points on the two counters. A fuel or oxidiser shortage in a real tank could limit a burn earlier than this combined reading suggests.`
     ],
-    model:'The game uses a common propellant mass for this engine. The paired pointers do not resolve individual tank pressures or mixture imbalance.',
+    model:'The game uses a common propellant mass for this engine. Both counters show that one figure. Individual tank pressures and mixture imbalance are not resolved.',
     photo:drawing('sps-controls',110,'Panel 3A',
       'Panel 3A on the right side of the command module. Look for the two rows of digits below the pressure meters showing how much propellant remains.'),sources:[csm('SPS panel',110),csm('service propulsion',205)],related:['sps','burn','thrust-control','capture']
   },
@@ -575,7 +577,7 @@ export const controls:Library={
       tex`The pad cabin mixture was about 60% oxygen and 40% nitrogen at $14.7\,\mathrm{psia}$. The spaceflight target was about $5\,\mathrm{psia}=34.5\,\mathrm{kPa}$ with an oxygen-rich atmosphere. The “a” denotes pressure measured from vacuum. For an ideal mixture $p_{\mathrm{O_2}}=x_{\mathrm{O_2}}p$ with mole fraction $x$.`,
       tex`A difference of just $1\,\mathrm{psi}=6.895\,\mathrm{kPa}$ across $0.5\,\mathrm{m^2}$ gives $F=\Delta p A\simeq3.45\,\mathrm{kN}$. Pressure equalisation changes the force far more than an astronaut’s grip can.`
     ],
-    model:'The cabin gauge follows a smooth 0.99 to 0.335 atmosphere profile and ambient pressure on return. Its companion needle is a reference. No individual leak or regulator flow is solved.',
+    model:'The cabin gauge follows a smooth 0.99 to 0.335 atmosphere profile and ambient pressure on return. Its companion needle, for the suits, repeats it. No individual leak or regulator flow is solved.',
     photo:{...drawing('cabin-pressure',168,'P-167',
       'Inside Columbia’s pressure regulator, the flexible capsule at the top responds to cabin pressure and acts on the oxygen valve below.'),label:'Regulator'},
     alternatives:[{...hatch,label:'Eagle’s hatch'}],sources:[csm('atmosphere control',164),lmCabin,ref('Apollo 11 Lunar Surface Journal, preparations for EVA',journal+'a11/a11.evaprep.html')],related:['suit-loop','cryogenics','helmet','eva']

@@ -30,6 +30,22 @@ function spaceLight(f:Frame,distance:number){
   return radius
 }
 
+// How far an observer has gone into the Moon's shadow, as seen from the frame's
+// own position. The eye needs the Sun well behind the limb before it adapts.
+const adaptation=2.6 // solar radii
+export function moonShadow(f:Frame){
+  if(f.moonSize<=0||f.moonSize>=1)return 0
+  const radius=f.params[131]||solarAngle(au)
+  const hidden=Math.asin(f.moonSize)-f.moon.angleTo(f.sun)
+  return smooth(0,adaptation*radius,hidden)
+}
+/** Open the exposure in the Moon's shadow. Earthlight, the corona and the stars
+ * come up together, in sky.wgsl, as the sunlit exposure is given up. */
+export function eclipseLight(f:Frame){
+  const dark=f.params[139]=moonShadow(f)
+  if(dark>0)f.params[138]=1-dark
+}
+
 export function earthView(f:Frame,s:State){
   earthSky(f,groundTrack(s),s.time,s.orbit.r,s.path?magnitude(s.path):s.orbit.r)
 }
@@ -175,6 +191,7 @@ export function transferView(f:Frame,s:State){
   if(geocentric.length()>39e6)spaceLight(f,d)
   f.params[135]=earthshine(-f.earth.dot(f.sun),f.earthSize)
   lightDeparture(f,s)
+  eclipseLight(f)
 }
 export function sitePosition(s:State){
   const q=lunarTrack(s)

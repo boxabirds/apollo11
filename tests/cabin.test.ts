@@ -57,7 +57,7 @@ test('scheduled hold updates the instruments without consuming reactants',()=>{
   assert.equal(panelReadings(s).velocity,0)
   w.stacks[0]=false
   loadPower(w,s.time)
-  assert(w.main<volts&&panelReadings(s).warnings.has('FUEL CELL'))
+  assert(w.main<volts&&panelReadings(s).warnings.has('FC 1'))
   w.stacks.fill(false)
   loadPower(w,s.time)
   assert.equal(w.main,0)

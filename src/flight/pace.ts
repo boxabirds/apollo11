@@ -32,6 +32,13 @@ export const descentSunrise=365913.5 // Mean-radius horizon.
 // ridge. Pacing remains independent of device detail and map loading.
 export const ridgeSunrise=365927.5
 export const splitAt=362392.9
+// In the Moon's shadow on the way out. Armstrong at 073:17:24 called this view
+// "worth the price of the trip" (Flight Journal). The crossing slows to a
+// fixed rate for a fixed time there, then closes on the Moon in view of the ship.
+export const shadowAt=73*3600+17*60+24
+export const shadowRate=24,shadowSeconds=6,closingSeconds=5
+export const shadowStart=shadowAt-shadowRate*shadowSeconds/4
+export const shadowEnd=shadowStart+shadowRate*shadowSeconds
 
 // Estimate flight time to the solar limb from the actual orbit. Keep
 // several display frames across the Sun's 0.53° diameter even on a

@@ -77,8 +77,9 @@ const failures={stage:'Stage sequencer was not armed at cutoff',escape:'Escape t
 const hastenGain=3,rushGain=4
 // Closing speed on an open decision, in seconds of flight per second left.
 const decisionPace=2
-// The camera needs 3.2 s from the hatch to the couch. Pause there a moment.
-const seatingTime=4.5
+// The camera needs 3.2 s from the hatch to the couch. Then the command module
+// pilot and last the lunar module pilot climb in (src/world/ingressOrder.ts).
+export const seatingTime=8
 // Collins, not the commander, flew the second docking (Flight Journal 127:57:34).
 const roleNotice='You now fly Columbia as command module pilot. Eagle holds still for you.',roleTime=12
 const copy = (s:State):State=>structuredClone(s)
@@ -243,7 +244,8 @@ export class Mission {
     this.rate=realTime?1:0;this.fast=false
     this.accum=0
     const line=queues[next]
-    if(line)this.say(line)
+    // The report that the crew is aboard waits until it is true.
+    if(line&&next!=='hatch')this.say(line)
     const own=scripted[next]
     if(own)this.call(own,own+':script')
     // Houston cleared the crew for takeoff at 124:04:51. The game spends the intervening hours at once.
@@ -353,7 +355,12 @@ export class Mission {
     if(selected&&!this.hard&&((p==='entry'&&h<9500&&!s.order)||(p==='drogue'&&h<3900&&!s.order)||(p==='mains'&&h<55)))rate=Math.min(rate,1)
     return rate
   }
+  /** Collins and Aldrin are still climbing in. Nobody has to act yet. */
+  get boarding(){return this.s.phase==='hatch'&&this.seated<seatingTime}
   advance(wall:number,controls:Input) {
+    const boarding=this.boarding
+    this.seated=this.s.phase==='hatch'?this.seated+wall:0
+    if(boarding&&!this.boarding)this.call('boarded')
     if(!this.autoPlay){
       const busy=controls.x||controls.y||controls.z||controls.turn||controls.jump
       this.settled=routine(this)&&!busy?this.settled+wall:0
@@ -364,10 +371,7 @@ export class Mission {
     if(!s.flags.includes('auto-play'))s.flags.push('auto-play')
     if(aligning(s))crewAlignment(s,wall)
     // Let the crew take their seats before they report the cabin ready.
-    if(s.phase==='hatch'){
-      this.seated+=wall
-      if(this.seated<seatingTime)return
-    }else this.seated=0
+    if(this.boarding)return
     crewCommand(this)
     this.advanceClock(wall,neutral())
     // Complete any gate reached on this tick before exposing the frame.
@@ -560,7 +564,7 @@ export class Mission {
     }
     switch(p){
       case 'arm': s.walk=!s.walk;if(s.walk)this.call('cross');break
-      case 'hatch':s.hatch=true;this.transition('ready');break
+      case 'hatch':this.call('boarded');s.hatch=true;this.transition('ready');break
       case 'ready':
         if(s.power.stacks.some(x=>!x)){s.notice='Connect all three fuel cells in Systems.';break}
         this.transition('count');break

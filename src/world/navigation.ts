@@ -8,7 +8,7 @@ import type {State} from '../flight/state.ts'
 import type {Point,transit} from '../flight/journey.ts'
 import {earthPhotos} from '../data/earthPhotos.ts'
 import {arc,capturePose,logMix,place,type Handover,type Pose} from './cameraPath.ts'
-import {transferOrientation} from './celestial.ts'
+import {eclipseLight,transferOrientation} from './celestial.ts'
 import {portAxes} from './coastAttitude.ts'
 import {lightDeparture} from './marble.ts'
 
@@ -51,6 +51,7 @@ function observe(f:Frame,s:State,b:Centres){
   f.mode=7
   f.altitude=range-EARTH.radius
   lightDeparture(f,s)
+  if(f.params[138]===1)eclipseLight(f)
 }
 
 // Move through the side window. The exterior pass already shares this
@@ -105,7 +106,7 @@ export function lockArc(a:Pose,b:Pose,t:number,pivot=origin,turn=t,facing?:Quate
   return pose
 }
 
-function adjust(p:Pose,input:Controls){
+export function adjust(p:Pose,input:Controls){
   const turn=new Quaternion().setFromAxisAngle(V(0,1,0),input.yaw)
   turn.multiply(new Quaternion().setFromAxisAngle(V(1,0,0),-input.pitch))
   p.rotation.multiply(turn)
@@ -135,11 +136,12 @@ export function transferCamera(f:Frame,s:State,q:Journey,controls:Controls,amoun
     // Acquire the tracking direction while the body is still behind the
     // vehicle. Leaving the turn until close range loses the limb entirely.
     const t=smoother(0,1,q.arrive)
-    pose=lockArc(map,near,t,origin,smoother(0,.76,q.arrive))
+    pose=lockArc(map,near,t,origin,smoother(0,q.eclipse?.5:.76,q.arrive))
     const eye=V(0,0,pose.distance).applyQuaternion(pose.rotation).add(pose.aim).normalize()
     const zenith=(out?b.moon:b.earth).clone().normalize().negate()
     const track=smoother(.12,.49,q.arrive)*smoother(.93,.64,q.arrive)
-    const tip=new Quaternion().slerp(new Quaternion().setFromUnitVectors(eye,zenith),.41*track)
+    // The view of the Moon's shadow already faces the Moon.
+    const tip=new Quaternion().slerp(new Quaternion().setFromUnitVectors(eye,zenith),q.eclipse?0:.41*track)
     pose.rotation.premultiply(tip)
     pose.aim.applyQuaternion(tip)
   }

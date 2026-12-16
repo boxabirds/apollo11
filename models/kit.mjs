@@ -25,7 +25,7 @@ export const finishes={
   copperFilm:['c15f33',3],blanketBlack:['34353c',4],heatShield:['4e4e58',1],
   gauge:['efe7d4',44],webbing:['756f61',12],cap:['e2ddd4',12],collar:['232525',12],complexion:['d29676',42],eyelid:['af7158',42],
   sclera:['b6aea2',0],iris:['503f2e',2],brow:['523927',12],nostril:['522d20',4],lip:['a46456',42],
-  face:["839194",35],scaleBall:["d9d7c9",36],greenDigits:["7dffb9",37],dialGlass:["a2d7ce",38],
+  face:["839194",35],lens:["2b2421",79],scaleBall:["d9d7c9",36],greenDigits:["7dffb9",37],dialGlass:["a2d7ce",38],
   consoleRim:["838d8f",0],interior:["bbbfb8",0],cabinCloth:["687272",12],response:["99ffb2",39],
   annunciator:["b3bbca",40],mic:["30363d",4],helmetShell:["5b686d",41],
   armPaint:["dd4824",30],armWeb:["a22711",30],armRed:["b3391a",30],meshRed:["982d10",30],

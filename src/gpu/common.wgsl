@@ -67,6 +67,11 @@ fn ray(uv:vec2f)->vec3f{
 @vertex fn fullscreen(@builtin(vertex_index) i:u32)->@builtin(position) vec4f {
   return vec4f(select(-1.,3.,i==1u),select(-1.,3.,i==2u),0.,1.);
 }
+// Adaptation to the Moon's shadow in open space, from celestial.ts. Elsewhere
+// the slot belongs to other passes.
+fn moonEclipse()->f32{
+  return select(0.,sat(g.regolith.w),(g.geo.x==1.||g.geo.x==7.)&&g.eq0.w>.5);
+}
 fn earthLight()->f32{return sat(g.env.x);}
 fn weatherScreen(uv:vec2f,index:i32)->vec4f{
   let texel=.5/vec2f(textureDimensions(weatherMap));
