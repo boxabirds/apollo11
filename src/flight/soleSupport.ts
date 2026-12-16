@@ -3,6 +3,7 @@ import {clamp,smooth} from './math.ts'
 import type {Placement} from './steps.ts'
 import {ground,terrainRevision} from './terrain.ts'
 import {lunarSurface} from './rocks.ts'
+import {discContact} from './surfaceSweep.ts'
 import {SupportVolume} from './surfaceContact.ts'
 
 type Position={x:number,z:number}
@@ -67,7 +68,7 @@ function supportPlane(site:Position,p:Placement):Plane{
     const slopeX=Math.tan(side)-horizontal,slopeZ=-Math.tan(toe)/cos(side)-forward
     const bedHeight=height-.05*slopeZ+.0889*Math.abs(slopeZ)+.0762*Math.hypot(slopeX,slopeZ)
     const fit=supportLimit(soleFrame(ox,height,oz,p.yaw,side,toe),bedHeight)
-    if(fit+.05*slopeZ<high)return {height:fit,pitch:toe,roll:side,solidRise:deflection}
+    if(fit+.05*slopeZ<high)return {height:fit,pitch:toe,roll:side,solidRise:Math.max(.00001,fit+.05*slopeZ-height)}
     return {height:high,pitch,roll,solidRise:deflection}
   }
   return soil
@@ -100,6 +101,7 @@ export function obstacleLift(site:Position,from:Placement,to:Placement,start:num
     const t=clamp(((s.x-x)*dx+(s.z-z)*dz)/Math.max(.000001,den))
     const distance=Math.hypot(s.x-x-t*dx,s.z-z-t*dz)-s.radius
     if(distance>.401)continue
+    if(s.top-mid>.28&&discContact(s,x+t*dx,z+t*dz,.283).gap>0)continue
     const k=1-smooth(.052,.401,distance)
     lift=Math.max(lift,k*(s.top-mid-.056))
   }

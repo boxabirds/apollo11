@@ -44,3 +44,9 @@ The [disc sweep](../../src/flight/surfaceSweep.ts) takes a surface, a displaceme
 
 The horizontal hull is conservative in a concave recess. Vertical foot contact instead retains individual facets. [Tests](../../tests/surfaceSweep.test.ts) include tunnelling through a 0.2 mm wall, a glancing corner, repeated pushes into a two-wall pocket, a saved overlap and 664 oblique approaches verified against an independent distance function.
 
+## Moving, steering and jumping
+
+The [walking constraints](../../src/flight/surfaceWalk.ts) use a 0.465 m turning envelope around a walking suit. The free boot's desired touchdown and intervening swing have a separate 0.283 m bound, measured from the corresponding neutral ankle. These vertical cylinders are clearance allowances. A step is accepted when the highest point of the local object rises at most 183 mm above its base. Both the user and a walking crewmate may stop, back away or slide along a face. Approaching from a distance, the guide also uses the local barriers as waypoints with extra margin. A 4.84 m look-ahead keeps a cluster in the same decision while a suited walker turns. These distances are modelling choices.
+
+A grounded suit takes up the mean support rise through its legs. A jumping suit has to clear an obstacle in the fixed lunar frame. Translate the height coordinate from the initial support pair to the landing pair while advancing the same free-flight trajectory under lunar gravity. A landing already on top permits a step down. [Tests](../../tests/surfaceWalk.test.ts) check a running collision, a stationary push and a retreat, both assisted routes, a previously oscillating cluster, a successful jump onto a 32 cm crest and a blocked jump into a 55 cm face. At 30, 60 and 120 Hz the absolute flight follows the gravity equation and a mid-air JSON save restores the same landing and impressions. Walking saves without the optional support rise start at the existing grade.
+

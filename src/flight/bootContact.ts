@@ -32,7 +32,7 @@ export function bootContact(s:State,p:Support,i:number,g?:Stride,air=0){
   }
   if(air>0){
     const tuck=smooth(0,.235,air)
-    h=mix(h,ground(d.x+s.astronaut.x,d.z+s.astronaut.z),tuck)+air
+    h=mix(h,ground(d.x+s.astronaut.x,d.z+s.astronaut.z)+(g?.relief??0),tuck)+air
     b*=1-tuck;r*=1-tuck
   }
   const m=soleFrame(x,h+p.clearance,z,p.yaw,r,b+(p.pitch??0),p.bank)

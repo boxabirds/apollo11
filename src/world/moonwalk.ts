@@ -280,7 +280,7 @@ export function lead(s:State):Actor{
   const jump=smooth(0,.406,a.h)
   const stroke=jumpStroke(a.jumpDelay,a.h,a.landedAgo,Math.hypot(a.dx,a.dz))
   const crouch=stroke?.crouch??0
-  const frame=M(d.x+a.x,ground(d.x+a.x,d.z+a.z)+a.h,d.z+a.z).multiply(Y(a.heading))
+  const frame=M(d.x+a.x,ground(d.x+a.x,d.z+a.z)+(a.feet?.relief??0)+a.h,d.z+a.z).multiply(Y(a.heading))
   const speed=(a.work===job.contingency||a.work===job.station||a.work===job.fetch||a.work===job.reflector||a.work===job.bulk||a.work===job.seal||a.work===job.board)&&!a.staging?a.sweepSpeed:Math.hypot(a.dx,a.dz)
   const pose:Pose={step:a.step,move:speed,eva:true,stride:a.feet??undefined,work:!!a.work&&!a.staging,treads:walkingTreads(s,false),contacts:{marks:a.prints,id:0,x:d.x,z:d.z},crouch,stroke,airborne:jump}
   pose.taskSway=taskSway(a,false)
@@ -337,7 +337,7 @@ export function assistant(s:State):Actor|undefined{
   if(s.age<a.pilotAt+ladderTime)return exitLadder(s,s.age-a.pilotAt,true,firstDescent)
   if(a.work===job.board&&!a.staging)return boardActor(s,true,ladder,walkingTreads(s,true))
   const x=d.x+a.partnerX,z=d.z+a.partnerZ
-  const frame=M(x,ground(x,z),z).multiply(Y(a.partnerAngle))
+  const frame=M(x,ground(x,z)+(a.partnerFeet?.relief??0),z).multiply(Y(a.partnerAngle))
   // Once the second core is ready the pilot follows the collector’s
   // own clock. Putting the basalt away and sealing the box must not
   // move the pilot's pelvis from a walking stance to a tool stance.

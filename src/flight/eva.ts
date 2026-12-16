@@ -17,6 +17,7 @@ import {egress,facingEagle,firstView,firstClearance,footSite,offAt,testAt,padAt,
 import { angle,clamp,approach,smooth,TAU } from './math.ts'
 import {gaitParameters,EVA_WALK,EVA_LOPE,footWidth} from './locomotion.ts'
 import {ground} from './terrain.ts'
+import {barriers,landingRise,travel as surfaceStep} from './surfaceWalk.ts'
 import {footing} from './soleSupport.ts'
 import {MOON_G} from './dynamics.ts'
 import type {State,Input} from './state.ts'
@@ -273,7 +274,7 @@ function footprints(s:State,id:number,dt:number){
   }
   advanceStep(feet,c,dt,s.age,id,print=>{
     a.prints.push(print)
-  },id?0:carriedSamples(s),startMarks(a,pilot))
+  },id?0:carriedSamples(s),startMarks(a,pilot),s.descent)
   const keyStep=pilot?'partnerStep':'step'
   a[keyStep]=feet.phase
 }
@@ -450,6 +451,16 @@ function partner(s:State,dt:number){
     const angle=Math.atan2(a.partnerX-staff.x,a.partnerZ-staff.z)
     tx=staff.x+.521*Math.sin(angle);tz=staff.z+.521*Math.cos(angle)
   }
+  const start={x:a.partnerX,z:a.partnerZ}
+  const obstacles=barriers(s.descent,start)
+  // A free following position can also land inside a boulder. Project
+  // the goal onto its approach side, leaving the real pilot continuous.
+  if(!assigned)for(const o of obstacles){
+    const x=start.x-o.x,z=start.z-o.z
+    if((tx-o.x)**2+(tz-o.z)**2>=o.r**2)continue
+    const gain=o.r/Math.max(1e-8,Math.hypot(x,z))
+    tx=o.x+x*gain;tz=o.z+z*gain
+  }
   const dx=tx-a.partnerX,dz=tz-a.partnerZ,r=Math.hypot(dx,dz)
   const left=Math.max(0,r-(assigned?0:.12))
   const targetSpeed=Math.min(.57+.35*smooth(.52,3.3,r)+.43*smooth(3.83,6.18,r),Math.sqrt(2*1.087*left),left*(assigned?4.17:1.97))
@@ -457,7 +468,8 @@ function partner(s:State,dt:number){
   const disks=[{x:0,z:0,r:exclusion},{x:a.x,z:a.z,r:station?tableSpace:radius+.079}]
   if(staff)disks.push({...staff,r:.473})
   if(a.flag&&Math.hypot(a.partnerX-a.flagX,a.partnerZ-a.flagZ)<3.1)disks.push({x:a.flagX,z:a.flagZ,r:.52})
-  const drive=navigate({x:a.partnerX,z:a.partnerZ},{x:tx,z:tz},disks)
+  disks.push(...obstacles)
+  const drive=navigate(start,{x:tx,z:tz},disks)
   const course=Math.atan2(drive.x,drive.z)
   const turn=Math.abs(angle(course-a.partnerAngle))
   // Don't run sideways to catch up after rounding the gear. Gather
@@ -473,7 +485,8 @@ function partner(s:State,dt:number){
   // Release the working stance before turning under the backpack.
   const release=a.work===job.seal&&!a.staging?smooth(0,.41,a.workAt):1
   const q=Math.min(1,release*turnSpeed*dt/Math.max(1e-8,Math.hypot(drive.x,drive.z)))
-  const delta=avoidOverlap(a.partnerX-a.x,a.partnerZ-a.z,drive.x*q,drive.z*q,radius)
+  const step=avoidOverlap(a.partnerX-a.x,a.partnerZ-a.z,drive.x*q,drive.z*q,radius)
+  const delta=surfaceStep(s.descent,start,step.x,step.z,a.partnerFeet?.relief)
   const move=Math.hypot(delta.x,delta.z)
   a.partnerSpeed=move/dt
   const desired=left>.138?course:meet?meet.heading:board?facingEagle:station?tableYaw:Math.atan2(a.x-a.partnerX,a.z-a.partnerZ)
@@ -639,6 +652,17 @@ export function walk(s:State,i:Input,dt:number,call:Callout) {
       const velocity=Math.min(.643,Math.sqrt(3.3*r),r*6.14)/Math.max(.001,r)
       tx=u*velocity;tz=v*velocity
     }
+    if(a.move||a.staging){
+      const obstacles=barriers(d,a)
+      if(obstacles.length){
+        const goal=wait?observerHold:a.staging?{x:a.stanceX,z:a.stanceZ}:objective(s).target
+        const path=navigate(a,goal,obstacles)
+        if(path.x!==goal.x-a.x||path.z!==goal.z-a.z){
+          const gain=Math.hypot(tx,tz)/Math.max(.01,Math.hypot(path.x,path.z))
+          tx=path.x*gain;tz=path.z*gain
+        }
+      }
+    }
     if(a.pilotAt>=0&&s.age>=a.pilotAt+ladderTime&&(a.move||a.staging)){
       const staff=staffSite(a)
       if(carrier){
@@ -680,16 +704,19 @@ export function walk(s:State,i:Input,dt:number,call:Callout) {
     const delta=avoidOverlap(u-cx,v-cz,a.dx*dt,a.dz*dt,clearance)
     a.dx=delta.x/dt;a.dz=delta.z/dt
   }
-  const nextX=u+a.dx*dt,nextZ=v+a.dz*dt
+  const step=surfaceStep(d,a,a.dx*dt,a.dz*dt,a.feet?.relief,a.h)
+  if(step.blocked){a.dx=step.x/dt;a.dz=step.z/dt}
+  const nextX=u+step.x,nextZ=v+step.z
   if(!solid(s,nextX,nextZ)){a.x=nextX;a.z=nextZ}
   else{
     // Dropping either component of the slide against equipment can
     // undo the suit constraint. Check the actually accepted segment.
     const limit=contact?Math.min(clearance,Math.hypot(u-cx,v-cz)):0
     const open=(x:number,z:number)=>!solid(s,x,z)&&(!contact||Math.hypot(x-cx,z-cz)>=limit-1e-10)
-    if(open(nextX,v))a.x=nextX
+    const clear=(x:number,z:number)=>open(x,z)&&!surfaceStep(d,a,x-a.x,z-a.z,a.feet?.relief,a.h).blocked
+    if(clear(nextX,v))a.x=nextX
     else a.dx=0
-    if(open(a.x,nextZ))a.z=nextZ
+    if(clear(a.x,nextZ))a.z=nextZ
     else a.dz=0
   }
   const travel=Math.hypot(a.x-u,a.z-v)
@@ -703,9 +730,21 @@ export function walk(s:State,i:Input,dt:number,call:Callout) {
     a.heading+=clamp(error*(1-Math.exp(-9*dt)),-2.36*dt,2.36*dt)
   }
   if(a.h>0||a.dy!==0){
-    const dy=ground(d.x+u,d.z+v)-ground(d.x+a.x,d.z+a.z)
-    a.h+=a.dy*dt-.5*MOON_G*dt*dt+dy
+    // Integrate the free-flight arc in the fixed lunar frame. Height
+    // above support is a local coordinate. Transfer its origin from
+    // launch to the intended pair of landing soles without an impulse.
+    const start=a.feet?.relief??0
+    const bed=ground(d.x+u,d.z+v)-ground(d.x+a.x,d.z+a.z)
+    const free=a.h+a.dy*dt-.5*MOON_G*dt*dt+bed+start
     a.dy-=MOON_G*dt
+    const rise=a.dy>0?0:landingRise(d,{x:a.x,z:a.z,yaw:a.heading})
+    const level=a.dy>0?start*Math.exp(-dt*13):rise*(1-smooth(.009,.204,free-rise))
+    const dy=bed+start-level
+    a.h=free-level
+    if(a.feet){
+      if(level>0)a.feet.relief=level
+      else delete a.feet.relief
+    }
     if(a.h<=0){
       const impact=Math.max(.5,-a.dy)
       const contact=jumpLanding(s.age,a.h,(a.x-u)/dt,(a.z-v)/dt,-a.dy-dy/dt)

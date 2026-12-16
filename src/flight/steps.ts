@@ -1,3 +1,5 @@
+import {reachFoot,settleStride} from './surfaceWalk.ts'
+import type {Horizontal} from './staticSurface.ts'
 import {advanceSupport,type SupportMotion} from './support.ts'
 import {trace,touchdown,type Trace} from './bootSoil.ts'
 import {carryStep,packedBoxMass,supported,type Suspension} from './carry.ts'
@@ -31,6 +33,7 @@ export interface Stride{
   carriage:Suspension
   tool?:ToolMotion
   vertical?:SupportMotion
+  relief?:number
   liftoff?:Liftoff
   pads:[Step,Step]
   previous:Placement
@@ -151,7 +154,7 @@ function lift(g:Stride,pad:Step,k:number,c:Placement,pace:ReturnType<typeof paci
   g.since=0
 }
 // Integrate once per physics tick, never per camera or rendered frame.
-export function advanceStep(g:Stride,c:Placement,dt:number,now:number,id:number,print:(p:Print)=>void,sampleMass=0,marks?:Placement[]){
+export function advanceStep(g:Stride,c:Placement,dt:number,now:number,id:number,print:(p:Print)=>void,sampleMass=0,marks?:Placement[],site?:Horizontal){
   if(!(dt>0))return
   const prev=g.previous
   const a=1-Math.exp(-dt*16)
@@ -242,6 +245,7 @@ export function advanceStep(g:Stride,c:Placement,dt:number,now:number,id:number,
     const follow=close&&pad.elapsed<=dt+1e-8?1:(1-smooth(.49,.897,u))*Math.min(1,dt*18)
     const d=pad.target
     d.x=mix(d.x,where.x,follow);d.z=mix(d.z,where.z,follow);d.yaw=lerpAngle(d.yaw,where.yaw,follow)
+    if(site)reachFoot(site,c,d,k,g.relief)
     const a0=pad.origin,b=pad.sole
     if(pad.trail)Object.assign(pad.trail,b)
     else pad.trail={...b}
@@ -254,6 +258,7 @@ export function advanceStep(g:Stride,c:Placement,dt:number,now:number,id:number,
     b.bank=k*lift*.061
     b.clearance=lift*pad.lift*(1+.211*Math.sin(TAU*u))+.127*Math.abs(b.pitch)
     separate(b,g.pads[1-i].sole,k)
+    if(site)reachFoot(site,c,b,k,g.relief)
     // The terminal point has zero velocity. Measure the downward
     // crossing before it, using lug clearance without the ankle rocker.
     if(u>.351)trace(pad.trace??={},b,b.clearance-.127*Math.abs(b.pitch),now)
@@ -288,6 +293,7 @@ export function advanceStep(g:Stride,c:Placement,dt:number,now:number,id:number,
   }else{
     g.flight=0;g.rise=0
   }
+  if(site)settleStride(site,g,dt)
   advanceSupport(g,p,dt)
   carryStep(g,dt,packedBoxMass+sampleMass)
   g.previous=c
