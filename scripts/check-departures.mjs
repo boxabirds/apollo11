@@ -57,15 +57,34 @@ try{
       assert(d.size>.11&&d.size<.62,JSON.stringify(d))
       if(i)assert(d.size<stats[i-1].size)
     }
-    await wait(()=>document.querySelector('.flight-chart')&&world.mode===0)
-    await pg.waitForTimeout(1200)
-    await shot(phase+'-chart')
     if(earth){
-      await wait(()=>r.frame.mode===9)
-      await wait(()=>r.frame.params[137]>.98&&flight.s.time>82970)
+      await wait(()=>document.querySelector('.earth-pass')&&flight.s.time>=82970)
+      const portrait=await pg.evaluate(()=>{
+        const f=r.frame,c=f.cam
+        return [f.mode,f.params[201],f.params[203],c.forward.angleTo(f.earth),
+          Math.tan(Math.asin(f.earthSize))/(Math.tan(c.fov*Math.PI/360)*Math.min(c.aspect,1))]
+      })
+      assert.equal(portrait[0],7)
+      assert.equal(portrait[1],11)
+      assert(portrait[2]>.98&&portrait[3]<1e-5&&Math.abs(portrait[4]-.304)<.004,JSON.stringify(portrait))
       await shot('portrait')
-      await wait(()=>document.querySelector('.flight-chart')&&r.frame.mode!==9)
     }
+    await wait(()=>document.querySelector('.flight-chart')&&world.mode===0)
+    await pg.waitForTimeout(1350)
+    await shot(phase+'-pull')
+    await wait(()=>r.frame.cam.eye.length()>3e8&&document.querySelector('.travelled')?.getAttribute('d')?.length>100)
+    await pg.waitForTimeout(1550)
+    await shot(phase+'-chart')
+    const view=await pg.evaluate(()=>{
+      const f=r.frame,c=f.cam
+      return {range:c.eye.length(),disk:f.earthSize,moon:f.moonSize,
+        line:document.querySelector('.travelled').getAttribute('d'),
+        marker:document.querySelector('.pointer').getAttribute('transform')}
+    })
+    assert(view.range>3e8&&view.disk<.026&&view.moon<.008)
+    assert(view.line.endsWith(view.marker.slice(10,-1)),view.marker)
+    await wait(()=>r.frame.cam.eye.length()<10000)
+    await shot(phase+'-return')
     await wait(p=>flight.s.phase!==p,phase)
     assert.equal(await pg.evaluate(()=>flight.s.phase),earth?'loi':'service')
     assert.equal(await pg.evaluate(()=>flight.s.failure),'')
