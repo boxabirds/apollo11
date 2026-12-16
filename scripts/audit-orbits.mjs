@@ -153,14 +153,16 @@ for(const phase of ['outward','inward']){
     q.proceed()
     q.step(phase==='outward'?14:2.7)
     assert(q.travelling)
-    let count=0,chartFrames=0,photoFrames=0
-    while(q.s.phase===phase&&count<24*hz){
-      if(transit(q.s).portrait!==undefined)photoFrames++
+    let count=0,chartFrames=0,photoFrames=0,portFrames=0
+    while(q.s.phase===phase&&count<25*hz){
+      const current=transit(q.s)
+      if(current.departure!==undefined)portFrames++
+      else if(current.portrait!==undefined)photoFrames++
       else if(phase==='inward'||q.s.time<approachAt)chartFrames++
       q.advance(1/hz,neutral());count++
     }
     assert.equal(q.s.phase,phase==='outward'?'loi':'service')
-    samples.push({hz,portraitSeconds:photoFrames/hz,chartSeconds:chartFrames/hz,seconds:count/hz,arrival:q.s.time})
+    samples.push({hz,departureSeconds:portFrames/hz,portraitSeconds:photoFrames/hz,chartSeconds:chartFrames/hz,seconds:count/hz,arrival:q.s.time})
   }
   pacing[phase]=samples
 }

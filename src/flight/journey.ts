@@ -55,37 +55,53 @@ const approach=leg(earthsetAt,GET.loi,toBurn,limbRate,1)
 // the outgoing trajectory. This is an estimated epoch, not an EXIF time.
 // The map resumes at the same zoom while the trajectory keeps advancing.
 export const earthPhotoAt=23*3600+2*60+50
-export const portraitSeconds=9.6
-export const firstMapSeconds=2.2
-const cruiseRate=90
-export const portraitStart=earthPhotoAt-portraitSeconds*cruiseRate/2
-export const portraitEnd=earthPhotoAt+portraitSeconds*cruiseRate/2
-const portrait=leg(portraitStart,portraitEnd,portraitSeconds,cruiseRate,cruiseRate)
-const farMap=leg(portraitEnd,approachAt,transitSeconds-firstMapSeconds,cruiseRate,mapExitRate)
+export const portraitSeconds=4.6
+export const firstMapSeconds=2.85
+// Keep the full Hasselblad exposure interval inside the side port, even
+// as passive thermal control rotates the spacecraft through 0.3°/s.
+export const portraitRate=12
+export const portraitStart=earthPhotoAt-portraitSeconds*portraitRate/2
+export const portraitEnd=earthPhotoAt+portraitSeconds*portraitRate/2
+const portrait=leg(portraitStart,portraitEnd,portraitSeconds,portraitRate,portraitRate)
+const farMap=leg(portraitEnd,approachAt,transitSeconds-firstMapSeconds,portraitRate,mapExitRate)
 
-export function transit(s:State,wall=0,skipPortrait=false){
+// A short clock ramp under the turn to the window, followed by the
+// departure arc itself. Both lines of sight clear the left side port
+// while Columbia holds attitude, before the first thermal roll.
+const rampSeconds=.35
+export const departureSeconds=6
+function departure(start:number,end:number,rate:number){
+  return {start,end,rate,view:leg(start,end,departureSeconds-rampSeconds,rate,rate)}
+}
+export const fromEarth=departure(5*3600+6*60,10*3600+43*60,2870)
+export const fromMoon=departure(136*3600+17*60,137*3600+34*60,690)
+
+export function transit(s:State,wall=0,fast=false){
   const outbound=s.phase==='outward'
   const start=travelStart(s),end=travelEnd(s)
-  const photo=outbound&&!skipPortrait&&start<portraitStart-500
+  const shot=outbound?fromEarth:fromMoon
+  const window=!fast&&start<shot.start-600
+  const ramp=window?leg(start,shot.start,rampSeconds,1,shot.rate):undefined
+  const mapStart=window?shot.end:start,initialRate=window?shot.rate:1
+  const photo=outbound&&!fast&&mapStart<portraitStart-500
   const parts=photo?
-    [leg(start,portraitStart,firstMapSeconds,1,cruiseRate),portrait,farMap]:
-    [leg(start,outbound?approachAt:end,transitSeconds,1,outbound?mapExitRate:1)]
+    [leg(mapStart,portraitStart,firstMapSeconds,initialRate,portraitRate),portrait,farMap]:
+    [leg(mapStart,outbound?approachAt:end,transitSeconds,initialRate,outbound?mapExitRate:1)]
+  if(ramp)parts.unshift(ramp,shot.view)
   if(outbound)parts.push(closing,approach)
+  const mapTime=(part:typeof portrait)=>part===portrait||part===ramp||part===shot.view?0:part.seconds
   let i=0,chart=0
-  while(i+1<parts.length&&s.time>=parts[i].end-1e-8){
-    if(parts[i]!==portrait)chart+=parts[i].seconds
-    i++
-  }
+  while(i+1<parts.length&&s.time>=parts[i].end-1e-8)chart+=mapTime(parts[i++])
   const current=parts[i],u=current.position(s.time),rate=current.rate(u)
-  if(current!==portrait)chart+=u*current.seconds
-  const position=clamp(chart/transitSeconds)
+  const position=clamp((chart+u*mapTime(current))/transitSeconds)
+  const departure=current===ramp?0:current===shot.view?u:undefined
   // Carry sub-frame time across any number of joins, including during a
   // restored approach. Mission still applies impulses at their exact epochs.
   let left=u*current.seconds+wall
   while(i+1<parts.length&&left>=parts[i].seconds-1e-8)left-=parts[i++].seconds
   const part=parts[i]
   const stop=left>=part.seconds-1e-8?end:part.time(clamp(left/part.seconds))
-  return {position,rate,start,end,stop,portrait:current===portrait?u:undefined}
+  return {position,rate,start,end,stop,departure,portrait:current===portrait?u:undefined}
 }
 
 // A synodic projection keeps both planetary centres stationary. Each

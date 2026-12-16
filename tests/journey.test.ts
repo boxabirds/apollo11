@@ -7,7 +7,7 @@ import {GET,moonAt,relative} from '../src/flight/transfer.ts'
 import {lunarTrack,skyPositions} from '../src/flight/lunar.ts'
 import {DEG} from '../src/flight/math.ts'
 import {MOON,EARTH} from '../src/flight/dynamics.ts'
-import {approachAt,earthsetAt,approachSeconds,portraitStart,portraitEnd,earthPhotoAt,portraitSeconds,firstMapSeconds,transit,transitSeconds,chartPoint,orbitMap,clearanceSeconds} from '../src/flight/journey.ts'
+import {approachAt,earthsetAt,approachSeconds,departureSeconds,fromEarth,fromMoon,portraitRate,portraitStart,portraitEnd,earthPhotoAt,portraitSeconds,firstMapSeconds,transit,transitSeconds,chartPoint,orbitMap,clearanceSeconds} from '../src/flight/journey.ts'
 import {captureTime} from '../src/flight/docking.ts'
 import {activePulse,events,dockPitch} from '../src/flight/rendezvous.ts'
 import {setTerrain} from '../src/flight/terrain.ts'
@@ -42,14 +42,18 @@ for(const p of ['outward','inward'] as const){
       m.step(early)
       assert(m.travelling)
       let n=0,crossings=0,frames=0
-      while(s.phase===p&&n<=24*hz&&!s.failure){
+      while(s.phase===p&&n<=25*hz&&!s.failure){
         const last=s.leg
-        const {position,portrait}=transit(s)
-        const inset=outbound?Math.min(portraitSeconds,Math.max(0,n/hz-firstMapSeconds)):0
-        close(position,Math.min(1,(n/hz-inset)/transitSeconds),1e-6)
-        if(portrait!==undefined){
+        const {position,portrait,departure}=transit(s)
+        const elapsed=Math.max(0,n/hz-departureSeconds)
+        const inset=outbound?Math.min(portraitSeconds,Math.max(0,elapsed-firstMapSeconds)):0
+        close(position,Math.min(1,(elapsed-inset)/transitSeconds),1e-6)
+        if(departure!==undefined){
+          assert(n/hz<departureSeconds+1e-6)
+          assert(departure>=0&&departure<1)
+        }else if(portrait!==undefined){
           close(portrait,inset/portraitSeconds,1e-6)
-          close(s.time,portraitStart+90*inset,.0001)
+          close(s.time,portraitStart+portraitRate*inset,.0001)
         }else if(!outbound||s.time<approachAt)frames++
         m.advance(1/hz,neutral());n++
         if(!last&&s.leg)crossings++
@@ -57,7 +61,7 @@ for(const p of ['outward','inward'] as const){
       assert.equal(s.failure,'')
       assert.equal(crossings,1)
       assert(Math.abs(frames-Math.ceil(5.85*hz))<=1)
-      assert.equal(n,Math.ceil((outbound?23:5.85)*hz))
+      assert.equal(n,Math.ceil((outbound?24:11.85)*hz))
       assert.equal(s.time,end)
       assert.equal(s.phase,outbound?'loi':'service')
       goal??=s
@@ -67,6 +71,30 @@ for(const p of ['outward','inward'] as const){
       close(s.mcc,goal.mcc,.00002)
       close(s.smRcs,goal.smRcs,.00003)
     }
+  })
+
+  test(p+' departure gives way to the chart without a time jump and respects Fast',()=>{
+    const m=flight(p),s=m.s
+    m.proceed();m.step(early)
+    const shot=outbound?fromEarth:fromMoon
+    close(transit(s,departureSeconds).stop,shot.end,.00001)
+    close(transit(s,transitSeconds,true).stop,outbound?approachAt:end,.00001)
+    assert.equal(transit(s,0,true).departure,undefined)
+    for(const knot of [shot.start,shot.end]){
+      const at=(t:number)=>transit({...s,time:knot+t,age:s.age+knot+t-s.time})
+      close(at(-.0001).rate,at(0).rate,.0001)
+      close(at(.0001).rate,at(0).rate,.0001)
+      close(at(0).rate,shot.rate,.00001)
+    }
+    // Resume inside the viewing interval, without replaying its entrance.
+    m.step((shot.start+shot.end)*.5-s.time)
+    close(transit(s).departure!,.5)
+    const timing=transit(s,.2)
+    const resumed=new Mission('easy')
+    resumed.s=structuredClone(s)
+    resumed.advance(.2,neutral())
+    close(resumed.s.time,timing.stop,1e-6)
+    assert(transit(resumed.s).departure!>.5)
   })
 
   test(p+' route survives manual playback and restoration without spending fuel twice',()=>{
@@ -151,23 +179,23 @@ test('map, Earthset and insertion carry the current clock rate and acceleration 
   assert(s.order)
   m.step(t+14-s.time)
   assert(m.travelling)
-  const chartEnd=transitSeconds+portraitSeconds
+  const chartEnd=departureSeconds+transitSeconds+portraitSeconds
   close(transit(s,transitSeconds,true).stop,approachAt)
-  close(transit(s,firstMapSeconds).stop,portraitStart)
-  close(transit(s,firstMapSeconds+portraitSeconds/2).stop,earthPhotoAt)
-  close(transit(s,firstMapSeconds+portraitSeconds).stop,portraitEnd)
+  close(transit(s,departureSeconds+firstMapSeconds).stop,portraitStart)
+  close(transit(s,departureSeconds+firstMapSeconds+portraitSeconds/2).stop,earthPhotoAt)
+  close(transit(s,departureSeconds+firstMapSeconds+portraitSeconds).stop,portraitEnd)
   close(transit(s,chartEnd).stop,approachAt)
   close(transit(s,chartEnd+3.45).stop,earthsetAt)
   close(transit(s,chartEnd+approachSeconds).stop,GET.loi)
   const epsilon=.0001
-  for(const knot of [portraitStart,portraitEnd,approachAt,earthsetAt,GET.loi]){
+  for(const knot of [fromEarth.start,fromEarth.end,portraitStart,portraitEnd,approachAt,earthsetAt,GET.loi]){
     const rate=(dt:number)=>transit({...s,time:knot+dt,age:s.age+knot+dt-s.time}).rate
     close(rate(-epsilon),rate(0),.00002)
     close(rate(epsilon),rate(0),.00002)
     if(knot===earthsetAt)close(rate(0),39)
     if(knot===GET.loi)close(rate(0),1)
   }
-  for(let i=0;i<958;i++)m.advance(1/60,neutral())
+  for(let i=0;i<1018;i++)m.advance(1/60,neutral())
   assert(s.time>approachAt&&s.time<earthsetAt)
   const restore=flight('outward')
   restore.s=structuredClone(s)
@@ -178,7 +206,7 @@ test('map, Earthset and insertion carry the current clock rate and acceleration 
   close(restore.s.time,now+.05)
   restore.rate=0
   restore.s=structuredClone(s)
-  for(let i=958;i<1380;i++){
+  for(let i=1018;i<1440;i++){
     m.advance(1/60,neutral())
     restore.advance(1/60,neutral())
     close(restore.s.time,s.time,1e-8)
