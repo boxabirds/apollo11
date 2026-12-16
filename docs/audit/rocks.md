@@ -38,3 +38,9 @@ The landing and take-off planes set the swing endpoints. A look ahead over the s
 
 Walking, equipment work, take-off and landing all pass new foot placements through the same support test. When a rigid facet takes the load, the foot makes no new regolith impression or dust fan. At mixed contacts this is conservative. The model cannot yet resolve individual lugs on a partially buried fragment. Old prints from previous saves are retained. Dust uses the [same swing and contact pose](../../src/flight/bootContact.ts) as the visible boot, before final knee reach adjustment. Its trajectories stop on the highest intercepted facet or the underlying terrain at the existing 120 Hz sampling interval.
 
+## Continuous horizontal collisions
+
+The [disc sweep](../../src/flight/surfaceSweep.ts) takes a surface, a displacement, a radius and a function selecting barriers over the object's vertical interval. It caches a convex outline for each local obstacle and computes the earliest entering time along each straight edge and rounded corner. At contact it removes only inward normal travel and sweeps the remaining displacement again. Four impacts are allowed in a tick, after which any unresolved remainder is dropped. A reach query can stop at first contact. Starting in contact permits motion away from the surface.
+
+The horizontal hull is conservative in a concave recess. Vertical foot contact instead retains individual facets. [Tests](../../tests/surfaceSweep.test.ts) include tunnelling through a 0.2 mm wall, a glancing corner, repeated pushes into a two-wall pocket, a saved overlap and 664 oblique approaches verified against an independent distance function.
+
