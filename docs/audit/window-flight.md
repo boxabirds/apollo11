@@ -1,0 +1,8 @@
+# Flying the camera through the windows
+
+The [camera](../../src/world/windowFlight.ts) follows a path in metres, relative to the live spacecraft transform. An exterior orbit aligns with the chosen opening. The lens moves along the sight through the pressure pane at 62% of the travel time, swings toward the panel to clear the pilot's face, then takes up the current cockpit view. Reversing the view control reverses travel along the same route. The 1.93 s parking shot, 2.86 s boost-cover shot and 2.20 s other moves are directing choices. The virtual eye can pass through solid glass.
+
+- Columbia uses the left rendezvous window through the round opening in the boost protective cover, then the left side window after the cover clears. The [new shield cuts and returns](../../models/portReveals.mjs) follow the [Block II pressure-port model](../../models/ports.mjs). The tapered surrounds are a reconstruction.
+- Eagle uses the commander's triangular window, avoiding the physical Landing Point Designator marks. The [LM handbook, §1.2.2.1.3](https://web.mit.edu/digitalapollo/Documents/Chapter8/lemhandbook.pdf#page=23) shows the window assembly. The [procedural model](../../models/lmCabin.mjs) keeps the 26 mm scale-plane spacing used for the [landing sight](lm-controls.md). Its 6.35 and 4.76 mm glass thicknesses are estimates. The renderer approximates the optical coatings and omits multiple internal reflections.
+
+Run `node --import tsx --test tests/{windows,windowFlight}.test.ts` to check the actual packed triangles, optical axes, pane crossings, lens travel and reversals. These checks cover the three primary sight lines and selected approaches. They cannot guarantee clearance for every manually offset viewing angle or nearby vehicle.
