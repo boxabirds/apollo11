@@ -5,6 +5,7 @@ import assert from 'node:assert/strict'
 import {createHash} from 'node:crypto'
 import {readFileSync} from 'node:fs'
 import {Matrix3,Quaternion} from 'three'
+import {departurePhoto,departureGeometry} from '../src/data/departurePhoto.ts'
 import {earthPhotos} from '../src/data/earthPhotos.ts'
 import {EARTH,MOON} from '../src/flight/dynamics.ts'
 import {dot,magnitude,moonAt,plus,sunAt,unit} from '../src/flight/ephemeris.ts'
@@ -103,12 +104,45 @@ for(const id of [11,17]){
     'solar check °',fixed(difference),'max round trip px',Math.max(worst,portrait.worst).toExponential(2))
 }
 
+// This is a separate western-hemisphere plate for the cabin. It must
+// remain independent of the two photographs selected in the gallery.
+function checkPacific(sightline,range,solar,phase){
+  const p=departurePhoto,g=departureGeometry
+  assert.equal(createHash('sha256').update(readFileSync('public/assets/'+p.src)).digest('hex'),
+    '59601ddf27a32962d7d67f3c8086059149426e28508d50c182422a5e6e5d8502')
+  const [left,top,size]=p.crop
+  assert(left>=0&&top>=0&&left+size<=4240&&top+size<=4240)
+  assert(Math.min(p.x,p.y,size-p.x,size-p.y)>p.r+20,'Pacific atmospheric limb margin')
+  const sun=polar(g.sunLat*DEG,g.sunLon*DEG)
+  const observer=polar(p.lat*DEG,p.lon*DEG),k=equator/p.distance
+  const east=polar(0,(p.lon+90)*DEG),north=observer.clone().cross(east)
+  const roll=p.roll*DEG
+  const right=east.clone().multiplyScalar(Math.cos(roll)).addScaledVector(north,Math.sin(roll))
+  const up=observer.clone().cross(right)
+  const filmSun=V(right.dot(sun),up.dot(sun),observer.dot(sun))
+  near(filmSun.distanceTo(V(...g.filmSun)),0,1e-6,'Pacific film Sun')
+  near(diameter(k),g.diameter,.001,'Pacific diameter °')
+  near(observer.angleTo(sun)/DEG,g.phase,.001,'Pacific film phase °')
+  const independent=solarCheck('1969-07-16T23:32:12Z')
+  near(independent.angleTo(sun)/DEG,0,.05,'Pacific solar angle °')
+  near(solar.angleTo(sun)/DEG,0,.005,'Pacific subsolar point °')
+  const offset=sightline.angleTo(observer)/DEG
+  near(offset,0,.25,'Pacific registration °')
+  near(Math.atan2(sightline.y,sightline.x)/DEG,p.lon,.01,'Pacific fitted longitude °')
+  near(range/1000,p.distance/1000,2,'Pacific flight range km')
+  near(phase/DEG,g.flightPhase,.005,'Pacific flight phase °')
+  console.log('  Pacific axis offset °, solar check °, lit %, projected diameter mm',
+    fixed(offset,independent.angleTo(sun)/DEG,illuminated(k,g.phase*DEG),500*Math.tan(Math.asin(k))))
+}
+
 // AFJ still times and heights are rounded estimates. Retain both because
 // range alone can miss a sign error in body rotation. Dashes in the log
 // identify boundary frames with no corresponding photograph.
 const outward=[
   ['005:06:00'],['006:16:00','PAO',51741],['009:42:19','36-5330…33',87000],
-  ['010:32:24','TV'],['010:41:10','TV'],['010:43:00'],
+  // Journal height relates to the group. The GET for 5337 comes from
+  // longitude fitting, so the discrepancy is recorded separately below.
+  ['010:00:12','36-5337',91000],['010:32:24','TV'],['010:41:10','TV'],['010:43:00'],
   ['023:02:50','36-5355',182500],['023:22:00','PAO',183918]
 ]
 const inbound=[
@@ -168,7 +202,10 @@ for(const rows of [outward,inbound]){
     near(ray.angleTo(polar(lat,lon))/DEG,0,.0001,'sky sightline °')
     assert(k<last,'receding limb')
     last=k
-    if(h0)near(h,h0,moon?Math.max(150,h0*.015):500,'AFJ altitude km')
+    if(h0){
+      const bound=moon?Math.max(150,h0*.015):id==='36-5337'?h0*.025:500
+      near(h,h0,bound,'AFJ altitude km')
+    }
     console.log(get,fixed(h,lat/DEG,lon/DEG,diameter(k),phase/DEG),id??'—',h0?fixed(h-h0):'')
     if(get==='005:06:00')assert(lat>10*DEG&&lat<25*DEG&&lon> -80*DEG&&lon< -60*DEG,'Caribbean')
     if(id==='TV'||id==='36-5330…33'){
@@ -176,6 +213,13 @@ for(const rows of [outward,inbound]){
       assert(ray.dot(polar(34*DEG,-118*DEG))>k,'southern California in view')
     }
     if(crisium[id])landmark(id,k,lat,lon)
+    if(id==='36-5337'){
+      assert.equal(t,departureGeometry.get)
+      const fixedSun=V(solar.x,solar.y,solar.z).normalize()
+      const spin=Math.atan2(pos.y,pos.x)-lon
+      fixedSun.applyAxisAngle(V(0,0,1),-spin)
+      checkPacific(ray,range,fixedSun,phase)
+    }
     if(id==='36-5355'){
       const photo=earthPhotos[11]
       assert.equal(t,earthPhotoAt)
