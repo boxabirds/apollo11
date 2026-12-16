@@ -273,7 +273,7 @@ for(const phase of ['outward','inward'] as const){
     let prev=new Quaternion().setFromRotationMatrix(ships(s).cm)
     while(s.phase===phase&&!s.failure){
       m.step(4)
-      const q=new Quaternion().setFromRotationMatrix(s.phase==='service'?serviceAttitude(s):ships(s).cm)
+      const q=new Quaternion().setFromRotationMatrix(m.s.phase==='service'?serviceAttitude(s):ships(s).cm)
       assert(q.angleTo(prev)/DEG<4*.36,'attitude jump at '+s.time)
       prev=q
     }
