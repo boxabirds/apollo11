@@ -8,7 +8,8 @@ import type {Line,State} from './flight/state.ts'
 import {download} from './gpu/geometry.ts'
 import {clamp} from './flight/math.ts'
 
-type Call=Transmission&{offset?:number,caption:(message:Transmission,seconds:number)=>void}
+type Call=Transmission&{offset?:number,prepared?:AudioBuffer,caption:(message:Transmission,seconds:number)=>void}
+const release=.009,jumpDeadlineMs=400
 const urgent=new Set<Line>(['count','lift','abort','terminal','low','landed','water','alarm','entry','eva','smallStep'])
 
 export class AudioSystem{
@@ -28,6 +29,7 @@ export class AudioSystem{
   serial=0
   private voiceStart=0
   private lastReaction=-Infinity
+  private pendingJump?:Transmission
   private audible=true
   onRadioCleared?:()=>void
   enable(){
@@ -98,27 +100,47 @@ export class AudioSystem{
   }
   prepareJump(count:number){
     if(!this.ctx||!prefs.audio||!prefs.radio||!prefs.volume)return
-    const cue=jumpReaction(count,prefs)
-    if(cue)void this.load(cue).catch(()=>undefined)
+    const cue=count===2?selectCall('jump',prefs.flag,prefs):jumpReaction(count,prefs)
+    if(cue?.file)void this.load(cue).catch(()=>undefined)
   }
   jump(count:number,caption:Call['caption']){
-    const c=this.ctx
-    if(!c||!prefs.audio||!prefs.radio||!prefs.volume)return
     const call=jumpReaction(count,prefs)
-    if(!call)return
-    // Never queue an interjection behind speech long after the landing.
-    // Only the first replay may briefly pause ordinary commentary. Resume
-    // the interrupted recording at the exact offset with a short crossfade.
-    if(count>1&&(this.current||this.queue.length||c.currentTime-this.lastReaction<4))return
-    if(this.current){
-      if(urgent.has(this.current.line))return
-      const paused=this.current
-      const offset=this.playing?Math.max(0,c.currentTime-this.voiceStart):paused.offset??0
-      if(!this.playing?.buffer||offset+.115<this.playing.buffer.duration)this.queue.unshift({...paused,offset})
-      this.cutVoice()
+    if(call)return this.interject(call,caption)
+  }
+  private async interject(call:Transmission,caption:Call['caption']){
+    this.pendingJump=undefined
+    const c=this.ctx
+    if(!c||!prefs.audio||!prefs.radio||!prefs.volume||this.previewSource)return
+    // Only the first replay may briefly pause ordinary commentary. Wait
+    // for its audio before touching the current source. A slow or missing
+    // file must leave the running tape and the player's music alone.
+    const current=this.current
+    if(current&&(current.reaction||urgent.has(current.line)))return
+    if(call.reaction&&c.currentTime-this.lastReaction<4)return
+    if(call.tape!=='jumpLaugh'&&(current||this.queue.length))return
+    if(!call.file)return caption(call,0)
+    const takeoff=performance.now()
+    this.pendingJump=call
+    const prepared=await this.load(call).catch(()=>undefined)
+    if(this.pendingJump!==call)return
+    this.pendingJump=undefined
+    if(performance.now()-takeoff>jumpDeadlineMs||c.state!=='running'||this.previewSource)return
+    if(!prepared){
+      if(!call.reaction&&!this.current)caption(call,0)
+      return
     }
-    this.lastReaction=c.currentTime
-    this.queue.unshift({...call,caption})
+    if(this.current){
+      if(this.current!==current)return
+      const buffer=this.playing?.buffer
+      const offset=buffer?Math.max(0,c.currentTime+release-this.voiceStart):current.offset??0
+      // Protect the last syllable. Keep the actual keyed buffer and its
+      // playhead so resuming cannot repeat the leading radio tone.
+      if(buffer&&buffer.duration-offset<.115)return
+      this.queue.unshift({...current,offset,prepared:buffer??undefined})
+      this.cutVoice(release)
+    }
+    if(call.reaction)this.lastReaction=c.currentTime
+    this.queue.unshift({...call,caption,prepared})
     void this.playNext()
   }
   say(line:Line,flag:string,signal:boolean,caption:Call['caption']){
@@ -127,6 +149,12 @@ export class AudioSystem{
     if(urgent.has(line))this.clearRadio()
     if(!this.ctx||!prefs.audio||!prefs.radio||!prefs.volume){
       caption(calls[0],0)
+      return
+    }
+    // The pilot's comment belongs to the second hop. Never leave it
+    // behind a long description of the boots or a science call.
+    if(line==='jump'){
+      void this.interject(calls[0],caption)
       return
     }
     // Preserve the three voices of the landing exchange until another
@@ -149,10 +177,10 @@ export class AudioSystem{
     const {caption}=this.current=call
     const id=++this.serial
     try{
-      const voice=await this.load(call)
+      const voice=call.prepared??await this.load(call)
       if(id!==this.serial)return
       const source=this.playing=c.createBufferSource()
-      const buffer=prefs.tones&&call.tones?withTones(c,voice):voice
+      const buffer=!call.prepared&&prefs.tones&&call.tones?withTones(c,voice):voice
       const gate=this.closing=c.createGain()
       const begin=c.currentTime+.013
       const offset=call.offset??0,duration=buffer.duration-offset
@@ -203,17 +231,24 @@ export class AudioSystem{
     source.start()
   }
   clearRadio(){
+    this.pendingJump=undefined
     this.queue.length=0
     this.cutVoice()
     this.onRadioCleared?.()
   }
-  private cutVoice(){
+  private cutVoice(fade=0){
     this.serial++
     if(this.ctx&&this.playing){
       const now=this.ctx.currentTime
-      this.closing?.gain.cancelScheduledValues(now)
-      this.closing?.gain.setTargetAtTime(0,now,.012)
-      this.playing.stop(now+.062)
+      // A seek may suspend the audio clock in this very frame. Do not
+      // leave a tail to play when it resumes at another mission time.
+      if(fade&&this.closing){
+        const gain=this.closing.gain,value=gain.value
+        gain.cancelScheduledValues(now)
+        gain.setValueAtTime(value,now)
+        gain.linearRampToValueAtTime(0,now+fade)
+      }
+      this.playing.stop(now+fade)
     }
     this.playing=this.current=this.closing=undefined
   }
@@ -235,6 +270,7 @@ export class AudioSystem{
   tick(s:State){
     const c=this.ctx
     if(!c)return
+    if(s.phase!=='eva')this.pendingJump=undefined
     this.recovery?.tick(s)
     if(prefs.music&&(s.phase==='mains'||s.phase==='final'&&s.descent.h<40))this.music?.prepareLanding()
     this.music?.play(prefs.music?musicCue(s.phase):undefined,!!this.current,s.flags)
