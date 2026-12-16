@@ -13,6 +13,8 @@ import {EarthDetail} from "./earth.ts"
 import {missionMarkings} from '../data/markings.ts'
 import {Tracks} from './tracks.ts'
 import {earthPhotos,type EarthPhoto} from '../data/earthPhotos.ts'
+import {departurePhoto} from '../data/departurePhoto.ts'
+import {transferPacket,transferTag} from '../world/marble.ts'
 import marble from './marble.wgsl?raw'
 import {startSurvey} from './survey.ts'
 import {Land} from './land.ts'
@@ -133,13 +135,16 @@ export class Renderer {
   probeMoon!:GPUBindGroup
   surfaces!:GPUBindGroup
   private portraits!:GPUBindGroup
+  private departures!:GPUBindGroup
   private photoStart=new Map<number,number>()
-  // Only Columbia's small negative is needed in normal flight.
-  // Allocate the larger Apollo 17 texture on demand.
-  loadPortrait(id:EarthPhoto){
-    if(this.photoStart.has(id))return
+  // Apollo 17 is a gallery choice. During flight the same texture slots
+  // can carry both Apollo 11 scans without extending the mobile layout.
+  loadPortrait(id:EarthPhoto|37){
+    const started=this.photoStart.get(id)
+    if(started!==undefined&&(this.tex.views.has('portrait'+id)||performance.now()<started))return
     this.photoStart.set(id,Infinity)
-    const p=earthPhotos[id],width=this.samples===1&&id===17?1536:0
+    const p=id===37?departurePhoto:earthPhotos[id]
+    const width=this.samples===1&&id!==11?p.crop[2]/2:0
     void this.tex.load('portrait'+id,p.src,true,width,p.crop).then(()=>{
       this.refresh()
       this.photoStart.set(id,performance.now())
@@ -147,6 +152,25 @@ export class Renderer {
       this.photoStart.set(id,performance.now()+30000)
       console.warn('Earth photograph unavailable',e)
     })
+  }
+  skyImages(f:Frame){
+    if(f.mode===9)return this.portraits
+    if((f.mode===1||f.mode===7)&&f.params[transferPacket]===transferTag)return this.departures
+    return undefined
+  }
+  private prepareSky(f:Frame){
+    if(f.mode===9){
+      const id=f.params[136] as EarthPhoto
+      this.loadPortrait(id)
+      const elapsed=performance.now()-this.photoStart.get(id)!
+      f.params[137]=Math.max(0,Math.min(1,elapsed/400))
+      return
+    }
+    if(!this.skyImages(f))return
+    const id=f.params[201]
+    if(id!==11&&id!==37)return
+    this.loadPortrait(id)
+    f.params[215]=Number(this.tex.views.has('portrait'+id))
   }
   private splashdown!:GPUBindGroup
   shaders!:{fg:GPUShaderModule,fx:GPUShaderModule,bg:GPUShaderModule,noise:GPUBindGroupLayout}
@@ -281,6 +305,7 @@ export class Renderer {
     this.refresh()
     this.ready=true
     this.loadPortrait(11)
+    this.loadPortrait(37)
   }
   private flagLoads=new Map<string,Promise<void>>()
   async country(code:string){
@@ -332,6 +357,8 @@ export class Renderer {
     photos[5]=t.get('portrait11')
     photos[6]=t.get('portrait17')
     this.portraits=group(this.device,this.renderLayout,[...inputs,this.probeCube.createView({dimension:'cube-array'}),...photos])
+    photos[6]=t.get('portrait37')
+    this.departures=group(this.device,this.renderLayout,[...inputs,this.probeCube.createView({dimension:'cube-array'}),...photos])
     // Slots used by regolith on the Moon hold the water film at recovery.
     if(this.water)this.splashdown=group(this.device,this.renderLayout,[...inputs,this.probeCube.createView({dimension:'cube-array'}),this.water.wet.createView(),...materials.slice(1)])
     this.probeImages=group(this.device,this.renderLayout,[...inputs,this.blankProbe.createView({dimension:'cube-array'}),...materials])
@@ -528,19 +555,12 @@ export class Renderer {
     if(f.outside)f.syncOutside()
     this.detail.update(world)
     this.scour.update(world)
+    this.prepareSky(world)
     if(f.outside){
       world.pack(t.width,t.height,this.quality)
       q.writeBuffer(this.exteriorGlobals,0,world.params)
     }
     if(f.tracks)this.land.follow(f.cam.target.x,f.cam.target.z)
-    if(f.mode===9){
-      const id=f.params[136] as EarthPhoto
-      const now=performance.now()
-      if(!this.tex.views.has('portrait'+id)&&now>=(this.photoStart.get(id)??0))this.photoStart.delete(id)
-      this.loadPortrait(id)
-      const elapsed=now-this.photoStart.get(id)!
-      f.params[137]=Math.max(0,Math.min(1,elapsed/400))
-    }
     f.pack(t.width,t.height,this.quality)
     q.writeBuffer(this.globals,0,f.params)
     if(f.texels)q.writeBuffer(this.fabric,0,f.fabrics,0,f.texels*3)
@@ -599,6 +619,8 @@ export class Renderer {
       scene.setBindGroup(0,commands)
     }else{
       scene.setPipeline(this.background)
+      const photos=this.skyImages(world)
+      if(photos)scene.setBindGroup(1,photos)
       scene.draw(3)
     }
     if(f.domes.length){
