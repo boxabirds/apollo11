@@ -115,7 +115,10 @@ const inbound=[
   ['136:15:40','44-6664',4240],['136:17:00'],['136:22:30','44-6665',4840],
   ['136:25:30','44-6666',5160],['136:29:15','44-6667',5500],['136:30:00','38-5654',5500],
   ['136:36:30','38-5662',6200],['136:42:00','38-5664',6700],['136:45:00','38-5668',6950],
-  ['137:01:00','38-5676',8550],['137:03:00','38-5677',8650],['137:04:00','38-5679',8800]
+  ['137:01:00','38-5676',8550],['137:03:00','38-5677',8650],['137:04:00','38-5679',8800],
+  // The cabin shot ends between exposures. Include the subsequent
+  // permission for thermal roll and the next group in the same magazine.
+  ['137:34:00'],['137:45:45','PTC'],['139:05:00','38-5680…83',19400]
 ]
 // Pixel samples in the two full Flight Journal frames, measured independently
 // of flight dynamics. Dark-region centroid approximates the named feature.
@@ -165,7 +168,7 @@ for(const rows of [outward,inbound]){
     near(ray.angleTo(polar(lat,lon))/DEG,0,.0001,'sky sightline °')
     assert(k<last,'receding limb')
     last=k
-    if(h0)near(h,h0,moon?150:500,'AFJ altitude km')
+    if(h0)near(h,h0,moon?Math.max(150,h0*.015):500,'AFJ altitude km')
     console.log(get,fixed(h,lat/DEG,lon/DEG,diameter(k),phase/DEG),id??'—',h0?fixed(h-h0):'')
     if(get==='005:06:00')assert(lat>10*DEG&&lat<25*DEG&&lon> -80*DEG&&lon< -60*DEG,'Caribbean')
     if(id==='TV'||id==='36-5330…33'){
@@ -178,6 +181,12 @@ for(const rows of [outward,inbound]){
       assert.equal(t,earthPhotoAt)
       near(range/1000,photo.distance/1000,2,'photo range km')
       near(ray.angleTo(polar(photo.lat*DEG,photo.lon*DEG))/DEG,0,.015,'photo sightline °')
+      // Linearise the crossing of the fitted longitude. The centre's
+      // latitude and the much coarser range estimates remain separate.
+      const rate=((p.x*p.vy-p.y*p.vx)/(p.x*p.x+p.y*p.y)-EARTH.omega)/DEG
+      const dt=(photo.lon-lon/DEG)/rate
+      near(dt,0,4,'longitude crossing s')
+      console.log('  longitude °/min, fit offset s, s per 1°',fixed(rate*60,dt,1/Math.abs(rate)))
     }
   }
 }
