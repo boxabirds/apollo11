@@ -1,0 +1,754 @@
+{
+  "kind": "Synthetic game dialogue. These masters are not historical recordings.",
+  "sampleRate": 24000,
+  "channels": 1,
+  "model": "guidance in ../speech-models.json",
+  "temperature": 0.65,
+  "topP": 0.91,
+  "repetitionPenalty": 1.075,
+  "maxTokens": 145,
+  "referenceCuts": {
+    "CMP": {
+      "reel": "a11_1353310",
+      "start": 199.41,
+      "end": 203.555,
+      "transcript": "Hey, Charlie boy. Looking good here. That was a beautiful burn. They don't come any finer."
+    },
+    "CDR": {
+      "reel": "a11a1091545-1101226",
+      "start": 541.15,
+      "end": 550.62,
+      "transcript": "Yes, the surface is fine and powdery. I can kick it up loosely with my toe."
+    },
+    "Houston": {
+      "reel": "a11_0022500",
+      "start": 97.2,
+      "end": 101.225,
+      "transcript": "Apollo Eleven, this is Houston. You are go for T L I. Over."
+    },
+    "LMP": {
+      "reel": "a11a1105253-1113910",
+      "start": 1341.36,
+      "end": 1348.17,
+      "transcript": "I hope you're watching how hard I have to hit this into the ground, to the tune of about five inches, Houston."
+    },
+    "Recovery": {
+      "reel": "a11_1951503",
+      "start": 45.0,
+      "end": 50.99,
+      "transcript": "Eleven, this is Hornet. What's your error of splashdown and condition of crew? Over."
+    }
+  },
+  "originalComparisonCuts": {
+    "stepOff-a": {
+      "reel": "a11a1091545-1101226",
+      "start": 506.91,
+      "end": 508.93
+    },
+    "height-a": {
+      "reel": "a11a1023114-4746",
+      "start": 817.89,
+      "end": 822.91
+    },
+    "window-a": {
+      "reel": "a11_0000000ag",
+      "start": 226.34,
+      "end": 228.89
+    },
+    "moon-a": {
+      "reel": "a11_0752600",
+      "start": 264.916,
+      "end": 268.14
+    }
+  },
+  "extraReel": {
+    "url": "https://www.apollojournals.org/afj/ap11fj/audio/a11_1951503.mp3",
+    "sha256": "a5c3a62ab3ece54361f0450282b52d9b4ad970e2351fe8c93de73f7c22193257"
+  },
+  "takes": {
+    "welcome": {
+      "line": "welcome",
+      "role": "CMP",
+      "group": "game",
+      "seed": 1077483619,
+      "text": "Commander, we're at the white room. I'll follow you in.",
+      "trimSamples": [
+        0,
+        76801
+      ],
+      "output": "public/assets/radio/guidance/welcome.mp3"
+    },
+    "cross": {
+      "line": "cross",
+      "role": "LMP",
+      "group": "game",
+      "seed": 1130070751,
+      "text": "Watch your step on the swing arm.",
+      "trimSamples": [
+        4783,
+        78720
+      ],
+      "output": "public/assets/radio/guidance/cross.mp3"
+    },
+    "boarded": {
+      "line": "boarded",
+      "role": "CMP",
+      "group": "game",
+      "seed": 3862065104,
+      "text": "Crew aboard. Hatch is locked. Check your headset.",
+      "trimSamples": [
+        0,
+        71040
+      ],
+      "output": "public/assets/radio/guidance/boarded.mp3"
+    },
+    "check": {
+      "line": "check",
+      "role": "Houston",
+      "group": "game",
+      "seed": 2187771171,
+      "text": "Columbia, Houston. Loud and clear on all three suits.",
+      "trimSamples": [
+        0,
+        82561
+      ],
+      "output": "public/assets/radio/guidance/check.mp3"
+    },
+    "ready": {
+      "line": "ready",
+      "role": "LMP",
+      "group": "game",
+      "seed": 344191431,
+      "text": "Guidance is internal. All systems go.",
+      "trimSamples": [
+        5517,
+        84143
+      ],
+      "output": "public/assets/radio/guidance/ready.mp3"
+    },
+    "maxq": {
+      "line": "maxq",
+      "role": "Houston",
+      "group": "game",
+      "seed": 911073680,
+      "text": "You are past peak dynamic pressure. Looking good.",
+      "trimSamples": [
+        0,
+        86400
+      ],
+      "output": "public/assets/radio/guidance/maxq.mp3"
+    },
+    "dockSpeed": {
+      "line": "dockSpeed",
+      "role": "CMP",
+      "group": "game",
+      "seed": 855567288,
+      "text": "Closing too fast. Back it down.",
+      "trimSamples": [
+        0,
+        46080
+      ],
+      "output": "public/assets/radio/guidance/dockSpeed.mp3"
+    },
+    "dockOffset": {
+      "line": "dockOffset",
+      "role": "CMP",
+      "group": "game",
+      "seed": 3560248197,
+      "text": "We're off center. Check your alignment.",
+      "trimSamples": [
+        0,
+        42240
+      ],
+      "output": "public/assets/radio/guidance/dockOffset.mp3"
+    },
+    "approach": {
+      "line": "approach",
+      "role": "CMP",
+      "group": "game",
+      "seed": 3544977812,
+      "text": "Closing on Eagle. Keep the crosshairs centered.",
+      "trimSamples": [
+        0,
+        55680
+      ],
+      "output": "public/assets/radio/guidance/approach.mp3"
+    },
+    "fix": {
+      "line": "fix",
+      "role": "Houston",
+      "group": "game",
+      "seed": 534790993,
+      "text": "New coordinates are aboard. Ready for the midcourse correction.",
+      "trimSamples": [
+        4074,
+        86400
+      ],
+      "output": "public/assets/radio/guidance/fix.mp3"
+    },
+    "fixed": {
+      "line": "fixed",
+      "role": "CMP",
+      "group": "again",
+      "seed": 3187330067,
+      "text": "Correction complete. Residuals look good.",
+      "trimSamples": [
+        0,
+        76801
+      ],
+      "output": "public/assets/radio/guidance/fixed.mp3"
+    },
+    "loi": {
+      "line": "loi",
+      "role": "CMP",
+      "group": "game",
+      "seed": 2557881952,
+      "text": "Service engine is on. Deceleration looks good.",
+      "trimSamples": [
+        0,
+        78721
+      ],
+      "output": "public/assets/radio/guidance/loi.mp3"
+    },
+    "capture": {
+      "line": "capture",
+      "role": "LMP",
+      "group": "game",
+      "seed": 3304873183,
+      "text": "We've got a bound orbit. Look at those craters.",
+      "trimSamples": [
+        4834,
+        78720
+      ],
+      "output": "public/assets/radio/guidance/capture.mp3"
+    },
+    "loi2": {
+      "line": "loi2",
+      "role": "CMP",
+      "group": "again",
+      "seed": 1666660183,
+      "text": "Second burn complete. Orbit is nearly circular.",
+      "trimSamples": [
+        0,
+        69120
+      ],
+      "output": "public/assets/radio/guidance/loi2.mp3"
+    },
+    "gear": {
+      "line": "gear",
+      "role": "LMP",
+      "group": "game",
+      "seed": 2329598349,
+      "text": "Four legs down and locked. Descent engine armed.",
+      "trimSamples": [
+        5565,
+        90240
+      ],
+      "output": "public/assets/radio/guidance/gear.mp3"
+    },
+    "ignition": {
+      "line": "ignition",
+      "role": "LMP",
+      "group": "again",
+      "seed": 2783311898,
+      "text": "Descent engine is running. Good pressure.",
+      "trimSamples": [
+        5852,
+        76800
+      ],
+      "output": "public/assets/radio/guidance/ignition.mp3"
+    },
+    "full": {
+      "line": "full",
+      "role": "LMP",
+      "group": "again",
+      "seed": 1084227701,
+      "text": "Full power. Our speed is dropping.",
+      "trimSamples": [
+        5003,
+        80640
+      ],
+      "output": "public/assets/radio/guidance/full.mp3"
+    },
+    "low": {
+      "line": "low",
+      "role": "LMP",
+      "group": "game",
+      "seed": 118455696,
+      "text": "Ten feet. Easy does it.",
+      "trimSamples": [
+        5803,
+        59520
+      ],
+      "output": "public/assets/radio/guidance/low.mp3"
+    },
+    "fast": {
+      "line": "fast",
+      "role": "LMP",
+      "group": "game",
+      "seed": 115787079,
+      "text": "Rate of descent is high.",
+      "trimSamples": [
+        5387,
+        63279
+      ],
+      "output": "public/assets/radio/guidance/fast.mp3"
+    },
+    "drift": {
+      "line": "drift",
+      "role": "LMP",
+      "group": "game",
+      "seed": 3595506992,
+      "text": "Watch that horizontal drift.",
+      "trimSamples": [
+        4576,
+        46080
+      ],
+      "output": "public/assets/radio/guidance/drift.mp3"
+    },
+    "oxygen": {
+      "line": "oxygen",
+      "role": "LMP",
+      "group": "game",
+      "seed": 1801559066,
+      "text": "Watch your oxygen. Time to head back.",
+      "trimSamples": [
+        4832,
+        57600
+      ],
+      "output": "public/assets/radio/guidance/oxygen.mp3"
+    },
+    "insert": {
+      "line": "insert",
+      "role": "CMP",
+      "group": "again",
+      "seed": 4047635683,
+      "text": "Eagle, I have you on radar. Let's get you aboard.",
+      "trimSamples": [
+        0,
+        57600
+      ],
+      "output": "public/assets/radio/guidance/insert.mp3"
+    },
+    "returnDock": {
+      "line": "returnDock",
+      "role": "CMP",
+      "group": "game",
+      "seed": 2433976503,
+      "text": "I see you now. Bring it in slowly.",
+      "trimSamples": [
+        0,
+        53760
+      ],
+      "output": "public/assets/radio/guidance/returnDock.mp3"
+    },
+    "rejoin": {
+      "line": "rejoin",
+      "role": "CMP",
+      "group": "game",
+      "seed": 1044567919,
+      "text": "Hard dock. Welcome back, both of you.",
+      "trimSamples": [
+        0,
+        57600
+      ],
+      "output": "public/assets/radio/guidance/rejoin.mp3"
+    },
+    "discard": {
+      "line": "discard",
+      "role": "LMP",
+      "group": "game",
+      "seed": 3918399430,
+      "text": "Eagle is clear. The service engine is ready.",
+      "trimSamples": [
+        6223,
+        84603
+      ],
+      "output": "public/assets/radio/guidance/discard.mp3"
+    },
+    "home": {
+      "line": "home",
+      "role": "Houston",
+      "group": "game",
+      "seed": 1751632337,
+      "text": "Columbia, the return corridor looks good. Prepare for separation.",
+      "trimSamples": [
+        3837,
+        124800
+      ],
+      "output": "public/assets/radio/guidance/home.mp3"
+    },
+    "sm": {
+      "line": "sm",
+      "role": "CMP",
+      "group": "game",
+      "seed": 2559576537,
+      "text": "Service module is clear. Bring the heat shield forward.",
+      "trimSamples": [
+        0,
+        76801
+      ],
+      "output": "public/assets/radio/guidance/sm.mp3"
+    },
+    "hot": {
+      "line": "hot",
+      "role": "CMP",
+      "group": "game",
+      "seed": 1982048992,
+      "text": "We're seeing plasma outside. Keep an eye on the load.",
+      "trimSamples": [
+        0,
+        71040
+      ],
+      "output": "public/assets/radio/guidance/hot.mp3"
+    },
+    "reacquire": {
+      "line": "reacquire",
+      "role": "Houston",
+      "group": "game",
+      "seed": 1784344096,
+      "text": "Columbia, Houston. We read you again.",
+      "trimSamples": [
+        3425,
+        82561
+      ],
+      "output": "public/assets/radio/guidance/reacquire.mp3"
+    },
+    "mains": {
+      "line": "mains",
+      "role": "LMP",
+      "group": "game",
+      "seed": 3455002218,
+      "text": "Three good mains. There's the Pacific.",
+      "trimSamples": [
+        5910,
+        76800
+      ],
+      "output": "public/assets/radio/guidance/mains.mp3"
+    },
+    "clearCover": {
+      "line": "clearCover",
+      "role": "CMP",
+      "group": "game",
+      "seed": 3060664490,
+      "text": "Forward cover's gone.",
+      "trimSamples": [
+        0,
+        28800
+      ],
+      "output": "public/assets/radio/guidance/clearCover.mp3"
+    },
+    "pilotOut": {
+      "line": "pilotOut",
+      "role": "CDR",
+      "group": "game",
+      "seed": 796461303,
+      "text": "Drogues away. Here come the pilots.",
+      "trimSamples": [
+        0,
+        72960
+      ],
+      "output": "public/assets/radio/guidance/pilotOut.mp3"
+    },
+    "reefed": {
+      "line": "reefed",
+      "role": "CMP",
+      "group": "again",
+      "seed": 745818684,
+      "text": "All three are out. Still reefed.",
+      "trimSamples": [
+        0,
+        51840
+      ],
+      "output": "public/assets/radio/guidance/reefed.mp3"
+    },
+    "impact": {
+      "line": "impact",
+      "role": "CMP",
+      "group": "game",
+      "seed": 1095086953,
+      "text": "We're in the water.",
+      "trimSamples": [
+        0,
+        21120
+      ],
+      "output": "public/assets/radio/guidance/impact.mp3"
+    },
+    "freeMains": {
+      "line": "freeMains",
+      "role": "CDR",
+      "group": "game",
+      "seed": 916391358,
+      "text": "Mains released.",
+      "trimSamples": [
+        0,
+        42240
+      ],
+      "output": "public/assets/radio/guidance/freeMains.mp3"
+    },
+    "inverted": {
+      "line": "inverted",
+      "role": "CMP",
+      "group": "again",
+      "seed": 3451211779,
+      "text": "We're upside down. Check the vent valve.",
+      "trimSamples": [
+        0,
+        48000
+      ],
+      "output": "public/assets/radio/guidance/inverted.mp3"
+    },
+    "compressors": {
+      "line": "compressors",
+      "role": "CDR",
+      "group": "game",
+      "seed": 3093276157,
+      "text": "Both compressors are on.",
+      "trimSamples": [
+        0,
+        48000
+      ],
+      "output": "public/assets/radio/guidance/compressors.mp3"
+    },
+    "rolling": {
+      "line": "rolling",
+      "role": "CMP",
+      "group": "game",
+      "seed": 462139153,
+      "text": "There she goes. We're coming up.",
+      "trimSamples": [
+        0,
+        38400
+      ],
+      "output": "public/assets/radio/guidance/rolling.mp3"
+    },
+    "water": {
+      "line": "water",
+      "role": "Recovery",
+      "group": "again",
+      "seed": 3823611326,
+      "text": "Columbia, this is Recovery. We have you upright. Welcome home.",
+      "trimSamples": [
+        1033,
+        109440
+      ],
+      "output": "public/assets/radio/guidance/water.mp3"
+    },
+    "aid": {
+      "line": "aid",
+      "role": "LMP",
+      "group": "game",
+      "seed": 1944041826,
+      "text": "I have the controls.",
+      "trimSamples": [
+        5690,
+        48000
+      ],
+      "output": "public/assets/radio/guidance/aid.mp3"
+    },
+    "manual": {
+      "line": "manual",
+      "role": "LMP",
+      "group": "game",
+      "seed": 567486672,
+      "text": "You have the controls.",
+      "trimSamples": [
+        4819,
+        40320
+      ],
+      "output": "public/assets/radio/guidance/manual.mp3"
+    },
+    "drive": {
+      "line": "drive",
+      "role": "LMP",
+      "group": "game",
+      "seed": 3399378676,
+      "text": "I've got the hammer and the core tube. Watch how far it'll go in.",
+      "trimSamples": [
+        2928,
+        94080
+      ],
+      "output": "public/assets/radio/guidance/drive.mp3"
+    },
+    "secondCore": {
+      "line": "secondCore",
+      "role": "LMP",
+      "group": "game",
+      "seed": 3365659516,
+      "text": "That's one core. I'll take the next one about fifteen feet away.",
+      "trimSamples": [
+        5486,
+        96000
+      ],
+      "output": "public/assets/radio/guidance/secondCore.mp3"
+    },
+    "rockJob": {
+      "line": "rockJob",
+      "role": "LMP",
+      "group": "game",
+      "seed": 1302198270,
+      "text": "See that dark rock? Let's take a closer look at those little holes.",
+      "trimSamples": [
+        922,
+        107520
+      ],
+      "output": "public/assets/radio/guidance/rockJob.mp3"
+    },
+    "rockTaken": {
+      "line": "rockTaken",
+      "role": "LMP",
+      "group": "game",
+      "seed": 3857257172,
+      "text": "I see the rock in the bag. Bring it back to the sample box.",
+      "trimSamples": [
+        2,
+        103680
+      ],
+      "output": "public/assets/radio/guidance/rockTaken.mp3"
+    },
+    "coreTaken": {
+      "line": "coreTaken",
+      "role": "LMP",
+      "group": "game",
+      "seed": 2902289521,
+      "text": "Both tubes are capped. The cores are in the box.",
+      "trimSamples": [
+        5881,
+        80640
+      ],
+      "output": "public/assets/radio/guidance/coreTaken.mp3"
+    },
+    "laserReady": {
+      "line": "laserReady",
+      "role": "Houston",
+      "group": "game",
+      "seed": 2117800320,
+      "text": "That looks good, Eagle. Get the reflector pointed back at Earth.",
+      "trimSamples": [
+        0,
+        120960
+      ],
+      "output": "public/assets/radio/guidance/laserReady.mp3"
+    },
+    "jump": {
+      "line": "jump",
+      "role": "LMP",
+      "group": "game",
+      "seed": 3270631691,
+      "text": "Easy there. Takes a second to come back down, doesn't it?",
+      "trimSamples": [
+        1082,
+        69120
+      ],
+      "output": "public/assets/radio/guidance/jump.mp3"
+    },
+    "rise": {
+      "line": "rise",
+      "role": "Houston",
+      "group": "again",
+      "seed": 460784609,
+      "text": "Tranquility Base, Houston. You are cleared for liftoff.",
+      "trimSamples": [
+        0,
+        103680
+      ],
+      "output": "public/assets/radio/guidance/rise.mp3"
+    },
+    "listen/stepOff-b": {
+      "line": "stepOff",
+      "role": "CDR",
+      "group": "pairs",
+      "seed": 231506057,
+      "text": "Okay. I'm going to step off the Lem now.",
+      "trimSamples": [
+        0,
+        88320
+      ],
+      "output": "public/listen/stepOff-b.mp3"
+    },
+    "listen/stepOff-c": {
+      "line": "contingency",
+      "role": "CDR",
+      "group": "try1",
+      "seed": 1193841249,
+      "text": "The contingency sample is secure in my thigh pocket.",
+      "trimSamples": [
+        0,
+        99840
+      ],
+      "output": "public/listen/stepOff-c.mp3"
+    },
+    "listen/height-b": {
+      "line": "height",
+      "role": "LMP",
+      "group": "pairs",
+      "seed": 1621357298,
+      "text": "Okay. Seventy-five feet. And it's looking good. Down a half, six forward.",
+      "trimSamples": [
+        1804,
+        138240
+      ],
+      "output": "public/listen/height-b.mp3"
+    },
+    "listen/height-c": {
+      "line": "jump",
+      "role": "LMP",
+      "group": "try2",
+      "seed": 1167857489,
+      "text": "Easy there. Takes a second to come back down, doesn't it?",
+      "trimSamples": [
+        770,
+        69120
+      ],
+      "output": "public/listen/height-c.mp3"
+    },
+    "listen/window-b": {
+      "line": "window",
+      "role": "CMP",
+      "group": "pairs",
+      "seed": 624195853,
+      "text": "Yeah, they finally gave me a window to look out.",
+      "trimSamples": [
+        0,
+        55680
+      ],
+      "output": "public/listen/window-b.mp3"
+    },
+    "listen/window-c": {
+      "line": "dockSpeed",
+      "role": "CMP",
+      "group": "try1",
+      "seed": 748309592,
+      "text": "Closing too fast. Back it down.",
+      "trimSamples": [
+        0,
+        46080
+      ],
+      "output": "public/listen/window-c.mp3"
+    },
+    "listen/moon-b": {
+      "line": "moon",
+      "role": "Houston",
+      "group": "pairs",
+      "seed": 1174833984,
+      "text": "Eleven, this is Houston. You are go for L O I. Over.",
+      "trimSamples": [
+        24394,
+        107918
+      ],
+      "output": "public/listen/moon-b.mp3"
+    },
+    "listen/moon-c": {
+      "line": "laserReady",
+      "role": "Houston",
+      "group": "try1",
+      "seed": 1616885344,
+      "text": "That looks good, Eagle. Get the reflector pointed back at Earth.",
+      "trimSamples": [
+        0,
+        120960
+      ],
+      "output": "public/listen/moon-c.mp3"
+    }
+  }
+}

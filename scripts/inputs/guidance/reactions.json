@@ -1,0 +1,74 @@
+[
+  {
+    "file": "ai-cdr-woo.mp3",
+    "source": "AI-generated game reaction",
+    "speaker": "CDR",
+    "caption": "Woo!",
+    "prompt": "Woo!",
+    "seed": 3652971852,
+    "temperature": 0.65,
+    "model": "Qwen3-TTS-12Hz-1.7B-Base-8bit",
+    "reference": [
+      "a11a1091545-1101226",
+      541.15,
+      550.62
+    ],
+    "cutSeconds": [
+      0.353,
+      1.12
+    ],
+    "seconds": 0.767,
+    "peakDBFS": -8.13,
+    "rmsDBFS": -20.53,
+    "bytes": 6943,
+    "sha256": "7502310a922a50cb0e2b9dd276ecb780e39a34fd5ce32f2be9aebc575fa91ed5"
+  },
+  {
+    "file": "ai-cdr-chuckle.mp3",
+    "source": "AI-generated game reaction",
+    "speaker": "CDR",
+    "caption": "[chuckles]",
+    "prompt": "Heh, heh!",
+    "seed": 2857006120,
+    "temperature": 0.65,
+    "model": "Qwen3-TTS-12Hz-1.7B-Base-8bit",
+    "reference": [
+      "a11a1091545-1101226",
+      541.15,
+      550.62
+    ],
+    "cutSeconds": [
+      0.252,
+      0.945
+    ],
+    "seconds": 0.693,
+    "peakDBFS": -4.01,
+    "rmsDBFS": -20.53,
+    "bytes": 6371,
+    "sha256": "f1f91919f47dbafe43b2708c74dd287948d1d9680906746764702f84b6af53e5"
+  },
+  {
+    "file": "ai-cdr-whoa.mp3",
+    "source": "AI-generated game reaction",
+    "speaker": "CDR",
+    "caption": "Whoa!",
+    "prompt": "Whoa!",
+    "seed": 2454396560,
+    "temperature": 0.65,
+    "model": "Qwen3-TTS-12Hz-1.7B-Base-8bit",
+    "reference": [
+      "a11a1091545-1101226",
+      541.15,
+      550.62
+    ],
+    "cutSeconds": [
+      0.315,
+      0.89
+    ],
+    "seconds": 0.575,
+    "peakDBFS": -8.47,
+    "rmsDBFS": -20.54,
+    "bytes": 5408,
+    "sha256": "b5759195b51fef1ca6973da8a53fcb317a92c2cb16340ac0666b2b43bd0a7018"
+  }
+]
