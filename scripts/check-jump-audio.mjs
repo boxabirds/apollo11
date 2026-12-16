@@ -26,6 +26,13 @@ async function check(width,height,captions){
     await context.setOffline(true)
     await p.reload()
     await ready()
+    if(mobile){
+      await act('sound')
+      assert.match(await p.locator('.sound .voice-note').innerText(),/Tape replay.+first jump.+AI voices/i)
+      assert(await p.locator('.sound .panel-main').evaluate(panel=>
+        panel.clientWidth>=panel.scrollWidth&&panel.clientHeight+2>=panel.scrollHeight))
+      await act('close')
+    }
     await act('start')
     await wait(()=>window.flight?.s.phase==='eva'&&mixer.ctx.state==='running'&&mixer.music?.current)
     await grounded()
