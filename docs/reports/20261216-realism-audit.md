@@ -32,6 +32,39 @@ Some faults appear in two sections, because the radio recordings were checked bo
 - The fast gait (E87 and E88) was rebuilt after this build was audited. Those two rows need rating again.
 - Screenshot names refer to temporary captures that are not kept in the repository.
 
+## Who can do each fix
+
+Simple means Sonnet 5.5 should be able to do it: the change is small, the report says what it should be, and a test or screenshot can check it. Complex means it needs Opus or Fable: new scenes, crew movement, flight guidance, shaders, detailed models or terrain. This is a judgement from the size and risk of each change. No fix has been tried on either model to confirm it.
+
+| | Rows | Separate fixes after merging duplicates | From "unacceptable" | From "mostly acceptable" |
+|---|---:|---:|---:|---:|
+| Simple | 130 | 113 | 31 | 99 |
+| Complex | 95 | 89 | 44 | 51 |
+| Done | 3 | 3 | 2 | 1 |
+
+| Class | Kind of work | Rows | Separate fixes | IDs |
+|---|---|---:|---:|---|
+| Simple | Wording or label | 39 | 35 | L03, L04, L06†, L15, L46, L80, L81, L84, L108, L109, L110, L111, C22, C31, C71, M40, M50, M96, M99, M105, M108, M109, E29, E84, E112†, R48, R71, R72, R76, R77†, R85, R86, R87, R88, R89, R90, R92, R93†, R96 |
+| Simple | Radio moved to the right moment | 23 | 17 | L94, L95, L96, C15, C27, C42, C53, C66, C78, C84†, M23, M37, M47, M82, E61, E62, E105, R60†, R61†, R62†, R63†, R64†, R69 |
+| Simple | Real tape clip to add | 17 | 17 | L56, L90, L93, L97, L98, M04, M18, M28, M33, M54, M81, M95, E25, E37, R17, R49, R50 |
+| Simple | Scripted line to reword and re-voice | 7 | 5 | L91†, C55, C95, M16, M84, R73†, R74 |
+| Simple | Timeline, Learn or report content | 10 | 10 | C46, C63, C64, C65, C87, C88, C104, E115, R51, R84 |
+| Simple | Small display or sound rule | 19 | 15 | L36, L37, L43, L100, C09, C23, C58, C59, C73, C91, C97†, M12†, M14†, E10, E60, E67, E96†, R23, R26 |
+| Simple | Small colour or model tweak | 15 | 14 | L08, L24, L25, L32, L53, L72, C05, C19, C35, M65, M68†, E55, E78, E81, E82 |
+| Complex | New scene, object or event | 24 | 23 | L13, L20, L28, L30, L57, L64, L71, C29, M79, M80, E04, E05, E07, E20, E21, E22, E23, E24, E28, E49†, E72, R3, R45, R46 |
+| Complex | Crew movement or staging | 9 | 9 | L26, L31, C32, C90, E26, E27, E43, E44, E66 |
+| Complex | Flight, guidance or physics | 20 | 18 | L54, C02, C79, M15, M19, M20, M29, M30, M39, M41, M43, M44, M46†, M57, M61, M89, M90, M92, E93†, R39 |
+| Complex | Graphics or shaders | 20 | 18 | L02†, L19, L49†, L51, L52, L66, C10, C20, C62, C93, M10, M67, E15, E100, E103, R6, R20, R21, R30, R43 |
+| Complex | Detailed modelling | 14 | 13 | L29, L34, L35, L39, L41, L61, L88†, C36, M38, M49, M64, M66, M76, E33 |
+| Complex | Landscape and terrain | 5 | 5 | L14, L16, E16, E97, E98 |
+| Complex | Camera work | 3 | 3 | L76, C86, R27 |
+
+† Duplicate of another row: L02 of L52, L49 of L52, L88 of L34, C97 of L100, M14 of L100, M12 of C09, E96 of C09, M68 of C35, M46 of M44, E93 of M61, R60 of C78, R61 of M23, R62 of C42, R63 of C15, R64 of L95, R73 of C95, L91 of C95, R93 of L04, L06 of R89, E112 of R89, R77 of L110, C84 of C53, E49 of E24.
+
+Two kinds of simple fix need a person at the end. Added tape clips must be listened to, because nobody has checked the audio. Reworded lines need their AI voices generated again. R72 also raises the rights to imitate real crew voices, which only the owner can settle.
+
+M61 (turning Eagle 13.3°) moves the ladder, the equipment and the crew paths, so it should be done before the other moonwalk fixes.
+
 ## Changes required
 
 | ID | Detail | Change required |
