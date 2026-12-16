@@ -3,7 +3,7 @@
 import {existsSync,mkdirSync,statSync,renameSync} from 'node:fs'
 import {execFileSync} from 'node:child_process'
 const base='https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/export?'
-const dir='.source/cape'
+const dir='scripts/inputs/world'
 mkdirSync(dir,{recursive:true})
 mkdirSync('public/assets/world',{recursive:true})
 for(const [name,r,n] of [['pad',3072,4096],['coast',40960,3072]]){
@@ -17,5 +17,5 @@ for(const [name,r,n] of [['pad',3072,4096],['coast',40960,3072]]){
     renameSync(input+'.tmp',input)
   }
   console.log(input,statSync(input).size,bounds)
-  execFileSync('gdal_translate',['-q','-of','WEBP','-co','QUALITY=90',input,'public/assets/world/'+name+'.webp'])
+  execFileSync('gdal_translate',['--config','GDAL_PAM_ENABLED','NO','-q','-of','WEBP','-co','QUALITY=90',input,'public/assets/world/'+name+'.webp'])
 }

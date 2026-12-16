@@ -2,17 +2,22 @@
 // Coastlines wrap across the date line. A three-pixel overlap at each edge
 // keeps bilinear samples continuous. Only +/-60 deg is needed in low orbit.
 // Source https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/base-topography/
-import {mkdirSync,readFileSync,copyFileSync} from 'node:fs'
+import {mkdirSync,readFileSync,mkdtempSync,rmSync} from 'node:fs'
 import {execFileSync} from 'node:child_process'
-const src='.source/blue-marble.jpg'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
+const src='scripts/inputs/world/blue-marble.jpg'
 const out='public/assets/world'
-const tmp='.source/world'
 mkdirSync(out+'/detail',{recursive:true})
-mkdirSync(tmp,{recursive:true})
 function run(...args){execFileSync('gdal_translate',['-q',...args],{env:{...process.env,GDAL_PAM_ENABLED:'NO'}})}
 run('-outsize','4096','2048','-r','lanczos','-of','WEBP','-co','QUALITY=94',src,out+'/earth.webp')
-run('-of','ENVI','-co','INTERLEAVE=BIP',src,tmp+'/marble.bin')
-const rgb=readFileSync(tmp+'/marble.bin')
+// The decoded image is 700 MB. Discard it as soon as its pixels are in memory.
+const tmp=mkdtempSync(join(tmpdir(),'apollo-earth-'))
+let rgb
+try{
+  run('-of','ENVI','-co','INTERLEAVE=BIP',src,tmp+'/marble.bin')
+  rgb=readFileSync(tmp+'/marble.bin')
+}finally{rmSync(tmp,{recursive:true,force:true})}
 if(rgb.length!==21600*10800*3)throw Error('Use world.topo.200407.3x21600x10800.jpg')
 const P=3,N=1800,D=N+2*P,W=21600
 const slab=Buffer.alloc(D*D*3)
