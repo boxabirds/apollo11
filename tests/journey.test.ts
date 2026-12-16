@@ -14,7 +14,9 @@ import {setTerrain} from '../src/flight/terrain.ts'
 import {porchTime} from '../src/flight/firstStep.ts'
 import {Frame,V} from '../src/gpu/geometry.ts'
 import {ships,serviceAttitude,serviceView} from '../src/world/vehicles.ts'
-import {transferView,chartSky,lunarView} from '../src/world/celestial.ts'
+import {lunarCamera,transferCamera,projection} from '../src/world/navigation.ts'
+import {capturePose} from '../src/world/cameraPath.ts'
+import {transferView,transferOrientation,lunarView} from '../src/world/celestial.ts'
 import {World} from '../src/world/world.ts'
 import {sightLine} from './sight-line.ts'
 import {Quaternion,type Matrix4} from 'three'
@@ -341,11 +343,15 @@ test('the transfer, release and four-jet clearance advance on the same orbit as 
 
 // Record the transforms submitted by the real directors. Mesh buffers
 // are CPU stand-ins so the same regression runs on a headless test host.
-function cameras(){
+function testWorld(){
   if(!globalThis.GPUBufferUsage)Object.assign(globalThis,{GPUBufferUsage:{INDEX:16,VERTEX:32,COPY_DST:8}})
   const device={createBuffer:({size}:GPUBufferDescriptor)=>({getMappedRange:()=>new ArrayBuffer(size),unmap(){}})}
   const w=new World(device as unknown as GPUDevice)
   w.shake=false
+  return w
+}
+function cameras(){
+  const w=testWorld()
   const frame=new Frame(new Map())
   frame.cloth=()=>{}
   const shot=(s:State,mode:number,aspect:number,part:string)=>{
@@ -467,32 +473,65 @@ test('the hatch, ascent cabin, orbiting Eagle and departing Columbia stay in fra
   change(m,'command','service',()=>m.step(1/60))
 })
 
-test('the map uses the same subsolar point, pole and sub-spacecraft longitude as the tracking view',()=>{
+test('the actual lunar overview retains the subsolar point, pole, and spacecraft under its marker',()=>{
   const m=flight('orbit'),s=m.s
   const direction=(p:{lat:number,lon:number})=>V(Math.cos(p.lat)*Math.cos(p.lon),Math.cos(p.lat)*Math.sin(p.lon),Math.sin(p.lat))
   m.proceed()
+  const w={yaw:0,pitch:0,panX:0,panY:0,zoom:1}
   for(let j=0;j<100;j++){
     m.step(125)
     const sky=skyPositions(s.time)
-    chartSky(f,s,0,true)
-    const local=new Quaternion().fromArray(f.params,124)
-    const a=s.orbit.theta
-    const v=V(Math.cos(a),-Math.sin(a),0).applyQuaternion(local)
-    assert(v.angleTo(direction({lon:lunarTrack(s).lon,lat:0}))<1e-6)
-    assert(f.sun.clone().applyQuaternion(local).angleTo(direction(sky.sun))<1e-6)
-    const overhead=direction(lunarTrack(s)).dot(direction(sky.sun))
+    f.reset()
     lunarView(f,s,false)
-    close(f.sun.y,overhead)
-    for(const tilt of [0,.865]){
-      chartSky(f,s,tilt,false)
-      const moonToChart=local.fromArray(f.params,124).invert()
-      const sun=direction(sky.sun).applyQuaternion(moonToChart)
-      const earth=direction(sky.earth).applyQuaternion(moonToChart)
-      assert(sun.angleTo(f.sun)<1e-6)
-      close(earth.x,-Math.cos(tilt))
-      close(earth.y,-Math.sin(tilt))
-      close(earth.z,0)
+    f.cam.eye.set(8,5,24);f.cam.target.set(0,0,0);f.cam.build(16/9)
+    close(f.sun.y,direction(lunarTrack(s)).dot(direction(sky.sun)))
+    const {point,b}=lunarCamera(f,s,1,w)
+    assert.equal(f.mode,7)
+    const local=new Quaternion().fromArray(f.params,124).normalize()
+    assert(V(0,1,0).applyQuaternion(local).angleTo(direction(lunarTrack(s)))<1e-6)
+    assert(f.sun.clone().applyQuaternion(local).angleTo(direction(sky.sun))<1e-6)
+    close(point(s.orbit.theta,s.orbit.r).length(),0)
+    const p=projection(f.cam,1600,900),marker=p(V())!,centre=p(b.moon)!
+    close(Math.cos(s.orbit.theta),Math.cos(Math.atan2(marker.y-centre.y,marker.x-centre.x)))
+    close(Math.sin(s.orbit.theta),Math.sin(Math.atan2(marker.y-centre.y,marker.x-centre.x)))
+  }
+})
+
+test('both transfer arcs keep the departure in view, keep the ship on arrival, and avoid orientation flips',()=>{
+  const w=testWorld()
+  const f=new Frame(new Map());f.draw=()=>{};f.cloth=()=>{}
+  for(const phase of ['outward','inward'] as const)for(const fast of [true,false]){
+    const m=flight(phase),s=m.s,out=phase==='outward'
+    m.proceed();m.step(out?14:2.7)
+    m.fast=fast
+    w.reset()
+    const previous=new Map<number,Quaternion>()
+    let count=0
+    while(s.phase===phase&&(!out||s.time<approachAt)&&count++<1900){
+      const q=transit(s,0,fast)
+      if(q.departure===undefined)for(const aspect of [16/9,390/844]){
+        f.reset()
+        w.draw(f,s,aspect,s.age)
+        const c=f.cam
+        const {b}=transferCamera(f,s,q,w)
+        const view=projection(c,aspect,1)
+        const subject=view(q.full&&q.pull<1?(out?b.earth:b.moon):V())
+        assert(subject&&subject.x>0&&subject.x<aspect&&subject.y>0&&subject.y<1,phase+' '+s.time)
+        assert(c.eye.distanceTo(b.earth)>EARTH.radius&&c.eye.distanceTo(b.moon)>MOON.radius)
+        const next=transferOrientation(s).local.invert().multiply(capturePose(c).rotation)
+        const last=previous.get(aspect)
+        if(last)assert(next.angleTo(last)<5*DEG,phase+' turn at '+s.time)
+        previous.set(aspect,next)
+        if(q.arrive>0){
+          const v=out?f.moon:f.earth,r=Math.asin(out?f.moonSize:f.earthSize)
+          const half=c.fov*DEG*.5
+          assert(Math.abs(Math.atan2(v.dot(c.up),v.dot(c.forward)))<half+r)
+          assert(Math.abs(Math.atan2(v.dot(c.right),v.dot(c.forward)))<Math.atan(Math.tan(half)*aspect)+r)
+        }
+      }
+      m.advance(1/60,neutral())
     }
+    assert(count<1900&&previous.size===2)
   }
 })
 

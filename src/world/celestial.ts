@@ -1,4 +1,4 @@
-import {M,V,Z,type Frame} from '../gpu/geometry.ts'
+import {M,V,type Frame} from '../gpu/geometry.ts'
 import {between,type State} from '../flight/state.ts'
 import {DEG,clamp,mix,smooth} from '../flight/math.ts'
 import {EARTH,MOON,PAD_LAT} from '../flight/dynamics.ts'
@@ -111,25 +111,6 @@ export function lunarView(f:Frame,s?:State,local=true,siteMix=Number(local)){
   const reach=Math.min(1500000,Math.sqrt(2*MOON.radius*h)+196000)
   f.params.set([zero+h*(1-siteMix),scale,Math.log1p(reach/scale),0],120)
   if(!local)f.draw('lunarRelief',M(),1,0,false)
-}
-// View the orbital plane from lunar north. In transfer the projected
-// Earth–Moon line fixes the chart bearing. In lunar orbit place the
-// actual sub-spacecraft longitude under its marker at every revolution.
-export function chartSky(f:Frame,s:State,tilt:number,orbit:boolean){
-  f.weatherTime=s.time
-  const sky=skyPositions(s.time)
-  const fromMoon=vector(sky.earth)
-  const pole=V(0,0,1)
-  const local=orbit?Z(-s.orbit.theta-lunarTrack(s).lon):
-    triad(V(-Math.cos(tilt),-Math.sin(tilt),0),pole).multiply(triad(fromMoon,pole).transpose())
-  f.sun.copy(vector(sky.sun)).applyMatrix4(local)
-  const towardMoon=fromMoon.applyMatrix4(local).negate()
-  const terrestrial=triad(towardMoon,f.sun)
-    .multiply(triad(vector(sky.moon),vector(sky.terrestrialSun)).transpose())
-  const a=terrestrial.elements
-  f.basis=[...a.slice(0,3),...a.slice(4,7),...a.slice(8,11)]
-  const q=new Quaternion().setFromRotationMatrix(local).invert()
-  f.params.set([0,0,0,12,...q.toArray()],120)
 }
 function axes(b:number[]){
   return new Quaternion().setFromRotationMatrix(M().makeBasis(V().fromArray(b),V().fromArray(b,3),V().fromArray(b,6)))
