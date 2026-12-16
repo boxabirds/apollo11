@@ -1,6 +1,5 @@
 .flight-chart,.flight-chart svg{position:absolute;inset:0;overflow:hidden;pointer-events:none}
 .flight-chart{font:500 13px/1 var(--mono);color:#d7e5f5}
-.chart-grid{mask-image:radial-gradient(ellipse at center,black,transparent 88%)}
 .epos,.mpos,.plot-caption{position:absolute;letter-spacing:.16em;text-transform:uppercase}
 .epos,.mpos{left:0;top:0;font-size:clamp(11px,1.2vw,16px);color:white}
 .plot-caption{bottom:calc(var(--space) + var(--safeB));left:50%;transform:translateX(-50%);display:grid;text-align:center;gap:9px;white-space:nowrap}

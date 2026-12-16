@@ -15,13 +15,6 @@ import './chart.css'
 const km=(d:number)=>Math.round(Math.max(0,d)*.001).toLocaleString('en-US')+' km'
 const layout=`
 <svg width="100%" height="100%" fill="none">
-  <defs>
-    <pattern id="plot-grid" width="54" height="54" patternUnits="userSpaceOnUse">
-      <path stroke="#abcbe4" stroke-opacity=".11" d="M54 0H0V54"/>
-      <path stroke="#abcbe4" stroke-opacity=".2" d="M0 4V0H4"/>
-    </pattern>
-  </defs>
-  <rect width="100%" height="100%" fill="url(#plot-grid)" class="chart-grid"/>
   <g stroke="#99bad5" stroke-opacity=".34" stroke-width=".8">
     <circle class="earth-rim"/><circle class="moon-rim"/>
   </g>
@@ -190,7 +183,7 @@ export class FlightChart {
     const detail=(travel?Math.min(smooth(.52,.82,travel.pull),smooth(.43,.13,travel.arrive)):smooth(.82,.98,orbit!))*smooth(.82,.98,share)
     const visible=smooth(140,3400,f.cam.eye.length())
     node('.pointer').style.opacity=String(visible)
-    for(const q of ['.plot','.chart-grid','.plot-caption'])node(q).style.opacity=String(detail)
+    for(const q of ['.plot','.plot-caption'])node(q).style.opacity=String(detail)
     const caption=node('.plot-caption span'),value=node('.plot-caption b')
     const label=(earth:boolean,p?:Pixel)=>{
       const rim=node(earth?'.earth-rim':'.moon-rim')
