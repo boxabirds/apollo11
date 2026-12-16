@@ -2,7 +2,7 @@
 
 At five hours into Apollo 11 the spacecraft looked back towards the Caribbean. The familiar view across Africa to Antarctica belongs to Apollo 17. **Apollo 11's own photograph of Africa fits about 23 hours and 3 minutes after launch.** Keeping those views separate preserves the ground track, seasons and lighting on both journeys.
 
-The [mission clock](../../src/flight/journey.ts) uses ground elapsed time (GET) from [Apollo 11 liftoff](https://www.nasa.gov/wp-content/uploads/static/history/SP-4029/Apollo_11a_Summary.htm) at 13:32 UTC on 16 July 1969. Each automatic crossing has 5.85 seconds of route map plus separate cabin views. The clock accelerates between observations. The planet continues to rotate during those intervals.
+The [mission clock](../../src/flight/journey.ts) uses ground elapsed time (GET) from [Apollo 11 liftoff](https://www.nasa.gov/wp-content/uploads/static/history/SP-4029/Apollo_11a_Summary.htm) at 13:32 UTC on 16 July 1969. A full crossing includes a 5.85 second wide view between camera moves. The clock accelerates between observations. The planet continues to rotate during those intervals.
 
 ## What the photographs constrain
 
@@ -69,11 +69,11 @@ The Node check casts an independent quadratic ray against the ellipsoid and proj
 
 ## The two departure views
 
-The [transfer sky](../../src/world/celestial.ts) draws the receding body from the simulated trajectory. The early Earth view uses a modern map and illustrative clouds. The Moon uses [LRO geography and relief](https://svs.gsfc.nasa.gov/4720/). The historical frames below test angular size, orientation and timing. The cabin's framing, exposure, lens movement and choice of window are reconstructions.
+The [transfer sky](../../src/world/celestial.ts) draws the receding body from the simulated trajectory. The first view uses a modern Earth map and illustrative clouds. The later view can resolve detail from the Apollo 11 photographs. The Moon uses [LRO geography and relief](https://svs.gsfc.nasa.gov/4720/). The historical frames below test angular size, orientation and timing. The cabin's framing, exposure, lens movement and choice of window are reconstructions.
 
 The Node audit seeks 24 instants through the same [flight archive](../../src/flight/seek.ts) used by the clock. It checks the camera's Earth basis or lunar quaternion against the body-fixed direction of the spacecraft. The tolerance is 0.0001° for this coordinate transformation. The sky's phase can differ from the Sun–body–observer angle by up to 0.08° in this test because the sky uses the Sun seen from the vehicle. These numerical tolerances concern internal agreement. The photographs constrain the flight much more loosely.
 
-Tables use geocentric or selenocentric latitude and east-positive longitude. Earth altitude is geodetic. The spherical size estimate uses $2\arcsin(R/D)$ with the flight radii of 6,371 km and 1,737.4 km. The transfer shader uses $R+h$ for Earth, which changes these diameters by less than 0.004°. The small difference from the photographic Earth's 3.880° comes chiefly from the equatorial radius used in the portrait. Screen size also depends on the lens.
+Tables use geocentric or selenocentric latitude and east-positive longitude. Earth altitude is geodetic. The spherical size estimate uses $2\arcsin(R/D)$ with the flight radii of 6,371 km and 1,737.4 km. The transfer shader uses the range to the selected observer and resolves the reference ellipsoid at distance. The small difference from the photographic Earth's 3.880° comes chiefly from using the equatorial radius. Screen size also depends on the lens.
 
 ### First departure from Earth
 
@@ -146,3 +146,22 @@ The script verifies both hashes. It uses the rounded flight positions above, rec
 | AS11-38-5676 | −156.4° | 0.914 | 0.397 / 0.409 | +5.369°, +50.807° | 0.699° |
 
 The score is the mean product of contrast values after band filtering, clipping and normalisation to unit RMS. It tests feature alignment and handedness. It cannot independently measure range or precise exposure time. The 0.699° discrepancy in the later frame is worth retaining. Unmeasured lens and scan offsets, lighting, approximate dates and trajectory error all contribute. These angles describe the two archived images. Changing cameras or rotating a hand-held camera changes them even if the spacecraft holds attitude. The flight keeps its integrated position and uses its own camera direction.
+
+## Projection in flight and checks at the lunar approach
+
+The [flight camera](../../src/world/marble.ts) transforms the observer and Sun into Earth-fixed directions after any change of viewpoint. For a visible surface point the [shader](../../src/gpu/marble.wgsl) projects its ellipsoid position into the registered scan. It uses a second, higher surface for the approximate parallax of bright clouds. Changes in solar incidence and atmospheric slant path modify the photographed light. Cloud cover in unresolved pixels and distant ocean highlights are approximations. The pictures have no absolute radiometric calibration.
+
+Film weight depends on both viewing angle and lighting. For angular offsets $v$ from the fitted camera and $s$ from the Sun at exposure, the two factors rise smoothly from zero to one over $0.57$ to $0.986$ in $\cos v$ and $0.72$ to $0.987$ in $\cos s$. A time factor falls from one to zero at three to five hours from exposure to prevent the same clouds returning on the next rotation. These are rendering choices. The two exposures cannot contribute simultaneously. The globe supplies all uncovered areas, including the limb and any terrain that was dark in the photograph. The player can move the camera continuously without playing back a pre-rendered transition.
+
+To repeat the [WebGPU check](../../scripts/check-transfer-earth.mjs), start a local Vite development server. From a second terminal pass its URL, for example `node scripts/check-transfer-earth.mjs http://127.0.0.1:5173/`. Chrome loads the local resources and Playwright then disables network access before the 34 measurements. The check uses the flight archive, camera transforms, renderer and Learn picker. It isolates the sky from spacecraft geometry and the player interface. The touch run emulates the viewport and sample count on the same computer. Physical phone performance remains untested here.
+
+| Same camera, alternate rendering path | Mean absolute RGB difference at 1080 × 720 | At 400 × 848 touch |
+|---|---:|---:|
+| Pacific into rotated transfer axes | 0.0004 | 0.0003 |
+| Pacific through the cabin exterior pass | 0.0000 | 0.0000 |
+| Gallery 11 against the registered transfer camera | 0.0000 | 0.0000 |
+| Lunar globe against terrain at GET 075:33:20 | 0.7514 | 0.4131 |
+
+Differences are full-frame averages in 8-bit counts. The registration comparison holds the observer at the fitted position. A separate check at the simulated position verifies the selected plate and picked longitude. Gallery picks anywhere on the disk identify Earth and return the geodetic surface normal. Flight picks can also identify clouds, with bright neutral pixels acting as a proxy when film dominates.
+
+At GET 075:33:20 the Moon's radius divided by range is about 0.592. In this test the near globe shares the terrain's phase law, limb darkening and low-light response. Before the adjustment the desktop difference was 3.7626 counts and the night side appeared markedly darker. Small discrepancies remain where the projected relief mesh resolves craters, local elevations and shadows absent from the spherical disk.
