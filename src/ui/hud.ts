@@ -62,13 +62,13 @@ export function stepAction(m:Mission):[string,string,boolean?]{
     if(!s.running)return ['Extract Eagle','Pull the lunar module clear of the third stage.']
     return [s.order?'Extraction armed':'Arm extraction','Docking rings locked. Release Eagle from the stage in '+when+'.',s.order]
   }
-  if(p==='park'&&s.order)return [m.fast?'Skip to restart':'Advance to restart',
+  if(p==='park'&&s.order)return [m.fast?'Go faster':'Advance to restart',
     s.time<lastSunset?'Coasting over Earth. Restart in '+when+'.':'S-IVB restart in Earth’s shadow in '+when+'.']
   if(p==='orbit'&&s.leg===0&&s.time<firstEarthrise+80){
     const lens=s.time<firstEarthrise?'Earthrise in '+duration(firstEarthrise-s.time)+'. Houston is behind the Moon.':'Earth in view. Houston has the signal again.'
-    return [s.order?m.fast?'Skip to burn':'Advance to burn':'Arm circularization',lens]
+    return [s.order?m.fast?'Go faster':'Advance to burn':'Arm circularization',lens]
   }
-  if(p==='low')return [m.fast?'Skip to descent':'Advance to descent',s.time<ridgeSunrise?
+  if(p==='low')return [m.fast?'Go faster':'Advance to descent',s.time<ridgeSunrise?
     'Coasting in lunar shadow. Sunrise in '+duration(ridgeSunrise-s.time)+'.':'Eagle is flying feet first. Braking starts in '+when+'.']
   if(p==='outward'&&s.time>=approachAt)return ['',s.time<earthsetAt?'Earth is setting behind the Moon.':'Flying behind the Moon. Preparing for lunar orbit insertion.']
   if((p==='outward'||p==='inward')&&s.leg&&m.travelling)return ['',p==='outward'?'The midcourse correction is complete. Closing on the Moon.':'Returning to Earth after the midcourse correction.']
@@ -81,21 +81,21 @@ export function stepAction(m:Mission):[string,string,boolean?]{
     const turn=rendezvousTurn(s)
     const hint=pulse?'Firing two jets for '+(pulse.end-s.time).toFixed(1)+' s.':
       turn?turn.roll?'Eagle’s jets turn the docking port toward Columbia.':'Short jet pulses turn Eagle for the next burn.':s.leg===5?'Both spacecraft are holding position. Move in for capture.':'In '+when+', '+maneuver[s.leg]+'.'
-    return [m.fast?'Skip to next event':action,hint]
+    return [m.fast?'Go faster':action,hint]
   }
-  if(p==='landed'&&s.order)return [m.fast?'Skip to moonwalk':'Advance to moonwalk','Preparing for EVA. Hatch opens in '+when+'.']
-  if(p==='return'&&s.order)return [m.fast?'Skip to liftoff':'Advance to liftoff','Crew rest and ascent checks. Liftoff in '+when+'.']
-  if(p==='link'&&s.order)return [m.fast?'Skip to release':'Advance to release','Crew and samples aboard Columbia. Releasing Eagle in '+when+'.']
+  if(p==='landed'&&s.order)return [m.fast?'Go faster':'Advance to moonwalk','Preparing for EVA. Hatch opens in '+when+'.']
+  if(p==='return'&&s.order)return [m.fast?'Go faster':'Advance to liftoff','Crew rest and ascent checks. Liftoff in '+when+'.']
+  if(p==='link'&&s.order)return [m.fast?'Go faster':'Advance to release','Crew and samples aboard Columbia. Releasing Eagle in '+when+'.']
   if(p==='tei'&&s.order){
     const cue=['Separating from Eagle.',s.time<GET.finalSep-803?'Coasting clear of Eagle.':
       s.time<GET.finalSep-90?'Jet pulses turn Columbia for clearance.':'Holding clearance attitude.',
       'Firing four service module jets.',s.time>GET.tei-450&&s.time<GET.tei-27?'Jet pulses align the main engine.':'Coasting to the return burn.'][s.leg]
     const next=['Clearance coast','Thruster firing','Cutoff','Ignition'][s.leg]
-    return [m.fast?'Skip to next event':'Advance to '+next.toLowerCase(),cue+' '+next+' in '+when+'.']
+    return [m.fast?'Go faster':'Advance to '+next.toLowerCase(),cue+' '+next+' in '+when+'.']
   }
   if(coastJump(m)){
     const label=s.leg?'Advance to arrival':'Coast to burn'
-    return [m.fast?'Skip to next event':label,'Next maneuver in '+when+'.']
+    return [m.fast?'Go faster':label,'Next maneuver in '+when+'.']
   }
   if(sequenced.includes(p)){
     if(s.leg)return ['','Coasting to the next maneuver.']

@@ -603,16 +603,9 @@ async function action(id:string){
   if(m&&!modal){refresh();save();finish()}
 }
 function advanceEvent(m:Mission){
-  const s=m.s,p=s.phase
-  if((p==='outward'||p==='inward')&&(s.leg||s.order)&&!m.travelling&&!m.fast){
-    m.fast=true;m.rate=0
-    return
-  }
-  const supported=['sic','sii','sivb','park','tli','separate','extract','capture','orbit','undock','doi','low','brake','approach','depart','rise','rendezvous','link','tei','landed','return','orient','entry','drogue','mains','splash'].includes(p)
-    ||p==='transpose'&&s.docking.roll>0
-  if(!m.hard&&!m.fast&&supported&&!s.manualInjection&&
-    (m.guided||s.order||!['sic','sii','sivb','park','orbit'].includes(p))){
-    m.fast=true;m.rate=0
+  // Only the empty crossing between the Earth and the Moon is cut short.
+  // Everything else plays through, however quickly.
+  if(m.hasten()){
     if(world)world.riseView=false
     return
   }

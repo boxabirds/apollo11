@@ -141,6 +141,8 @@ function exterior(w:World,f:Frame,s:State){
   w.frameCamera(f,s)
 }
 
+const aboard=(s:State,mode:number)=>mode===2||s.phase==='hatch'&&!mode
+
 export class WindowFlight{
   bypass=false
   private last?:{vehicle:Vehicle,lens:Lens,state:State}
@@ -159,14 +161,15 @@ export class WindowFlight{
   draw(w:World,f:Frame,s:State,aspect:number){
     this.rendered=undefined
     if(this.bypass)return false
-    const vehicle=s.phase==='hatch'?undefined:inCabin(s,2)?'cm':inEagle(s,2)?'lm':undefined
+    const vehicle=inCabin(s,2)?'cm':inEagle(s,2)?'lm':undefined
     if(!vehicle){this.reset();return false}
     if(this.last?.vehicle!==vehicle||this.last.state!==s)this.reset()
-    const was=this.last?.lens,onboard=w.mode===2
+    const chosen=lens(w),was=this.last?.lens,onboard=aboard(s,w.mode)
     const now=performance.now(),time=f.clock-this.clock
     const dt=time>0?time:(now-this.tick)*.001
     this.clock=f.clock;this.tick=now
-    const current=lens(w)
+    // Before launch the normal view is already from the couch.
+    const current=onboard?{...lens(w),mode:2}:lens(w)
     this.last={vehicle,lens:current,state:s}
     if(!this.motion&&was&&onboard!==(was.mode===2)){
       const port=vehicle==='lm'?'eagle':s.time<ESCAPE+.56?'forward':'left'
@@ -231,7 +234,7 @@ export class WindowFlight{
         }
       }
       this.rendered=f
-    }finally{Object.assign(w,current)}
+    }finally{Object.assign(w,chosen)}
     return true
   }
 }

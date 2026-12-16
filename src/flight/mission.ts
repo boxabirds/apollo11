@@ -63,6 +63,13 @@ const crossed=(from:number,to:number,at:number)=>from<at&&to>=at
 // without tapes. Their tapes belong to the times above.
 const scripted:Partial<Record<Phase,Line>>={transpose:'extract',approach:'approachMoon',doi:'doi',depart:'tei'}
 const failures={stage:'Stage sequencer was not armed at cutoff',escape:'Escape tower still attached',fuel:'Insufficient propulsion reserve',entry:'Heat shield was not aligned at entry interface'}
+// How much quicker an event passes when asked once, where the automatic
+// clock has no pace of its own, and again when asked twice.
+const hastenGain=3,rushGain=4
+// Closing speed on an open decision, in seconds of flight per second left.
+const decisionPace=2
+// The camera needs 3.2 s from the hatch to the couch. Pause there a moment.
+const seatingTime=4.5
 const copy = (s:State):State=>structuredClone(s)
 const endAt:Partial<Record<Phase,number>>={
   count:0,sic:SEP1,sii:SEP2,sivb:SECO,park:TLI,tli:TLI_END,separate:GET.csm,extract:GET.extract,
@@ -107,6 +114,9 @@ export class Mission {
   accum=0
   rate=0
   fast=false
+  /** A second request to hurry. Only has an effect together with fast. */
+  rush=false
+  private seated=0
   autoPlay=false
   setAutoPlay(value:boolean){
     if(value===this.autoPlay)return
@@ -309,10 +319,17 @@ export class Mission {
     if(this.travelling)return transit(s,0,this.fast).rate
     const coastSpeed=coastRate[p]
     const selected=this.rate
-    const automatic=!selected&&(!this.hard||this.autoPlay)? entryPace(s,this.fast)||adaptive(s,this.fast,this.autoPlay):0
+    const hurried=!selected&&this.fast
+    const automatic=!selected&&(!this.hard||this.autoPlay||hurried)? entryPace(s,this.fast)||adaptive(s,this.fast,this.autoPlay):0
     let rate=selected||automatic||coastSpeed||(p==='count'||p==='tli'||p==='arm'||isDock(p)||p==='eva'||p==='splash'||isMoon(p)?1:
       p==='mains'?24:p==='drogue'?5:10)
-    if(this.hard&&!this.autoPlay&&!selected)rate=Math.min(rate,coastSpeed||3)
+    if(hurried){
+      if(!automatic)rate*=hastenGain
+      if(this.rush)rate*=rushGain
+      // Slow down again in time for a decision that is still the player's.
+      if(!this.guided&&!s.order&&!s.leg&&sequenced.includes(p))rate=Math.min(rate,Math.max(1,(this.pending-stageWindow)*decisionPace))
+    }
+    if(this.hard&&!this.autoPlay&&!selected&&!hurried)rate=Math.min(rate,coastSpeed||3)
     if(coastSpeed&&this.pending<50&&!s.order&&p!=='low'&&p!=='rendezvous'&&s.leg===0&&this.medium)rate=Math.min(rate,5)
     if(!this.hard&&['sic','sii','sivb'].includes(p)&&this.pending<18&&!s.order)rate=Math.min(rate,1.5)
     if(!selected&&this.hard&&((p==='sic'&&s.time<14)||(['sii','sivb','tli','rise','depart'].includes(p)&&s.age<4)))rate=1
@@ -326,6 +343,11 @@ export class Mission {
     const s=this.s
     if(!s.flags.includes('auto-play'))s.flags.push('auto-play')
     if(aligning(s))crewAlignment(s,wall)
+    // Let the crew take their seats before they report the cabin ready.
+    if(s.phase==='hatch'){
+      this.seated+=wall
+      if(this.seated<seatingTime)return
+    }else this.seated=0
     crewCommand(this)
     this.advanceClock(wall,neutral())
     // Complete any gate reached on this tick before exposing the frame.
@@ -1039,6 +1061,22 @@ export class Mission {
     s.stats.highest=Math.max(s.stats.highest,s.orbit.r-EARTH.radius)
     s.stats.maxHeat=Math.max(s.stats.maxHeat,s.heat.peakFlux)
     if((s.target||p==='count')&&s.time>=s.target-1e-6){s.time=s.target;this.event()}
+  }
+  /** Hurry toward the next event without leaving out anything on the way.
+   * Asking again hurries more. False where only a jump is available. */
+  hasten(){
+    const s=this.s,p=s.phase
+    if(!s.running||s.hold||s.failure||this.travelling)return false
+    if(p==='splash'&&s.sea.pumpAt<0||isDock(p)&&!s.docking.auto&&!s.docking.roll&&!this.guided)return true
+    if(isDock(p)&&!s.docking.roll)s.docking.auto=true
+    if(p==='outward'||p==='inward'){
+      if(this.guided)s.order=true
+      if(!s.order&&!s.leg)return false
+    }
+    if(p==='arm')s.walk=true
+    this.rush=this.fast
+    this.fast=true;this.rate=0
+    return true
   }
   /** Integrate forward to the next procedural boundary. This same method
    * generates the playable starting states for later chapters. */

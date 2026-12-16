@@ -7,6 +7,7 @@ interface Slice {
   initial:State
   accum:number
   fast:boolean
+  rush:boolean
   rate:number
   auto:boolean
   frames:{stop:number,control:Input,wall:number}[]
@@ -47,9 +48,9 @@ export class FlightRecording{
       if(!s.hold&&s.running)this.boundary()
       return
     }
-    if(!this.current||this.elapsed-this.current.t>=2||this.current.rate!==m.rate||this.current.fast!==m.fast||
+    if(!this.current||this.elapsed-this.current.t>=2||this.current.rate!==m.rate||this.current.fast!==m.fast||this.current.rush!==m.rush||
       this.current.auto!==m.autoPlay||this.current.initial.phase!==s.phase||this.current.initial.flags.length!==s.flags.length){
-      this.current={initial:capture(s),t:this.elapsed,accum:m.accum,fast:m.fast,rate:m.rate,auto:m.autoPlay,frames:[]}
+      this.current={initial:capture(s),t:this.elapsed,accum:m.accum,fast:m.fast,rush:m.rush,rate:m.rate,auto:m.autoPlay,frames:[]}
       this.clips.push(this.current)
       while(this.clips.length>90||this.elapsed-this.clips[0].t>124)this.clips.shift()
     }
@@ -65,10 +66,10 @@ export class FlightRecording{
     this.selected=t
     if(t>=this.elapsed-1e-6)return structuredClone(this.live)
     const clip=this.clips.findLast(c=>c.t<=t+1e-6)!
-    const {initial,rate,auto,fast,accum}=clip
+    const {initial,rate,auto,fast,rush,accum}=clip
     const m=new Mission(initial.level,initial.flag)
     m.s=capture(initial)
-    m.rate=rate;m.fast=fast;m.accum=accum;m.autoPlay=auto
+    m.rate=rate;m.fast=fast;m.rush=rush;m.accum=accum;m.autoPlay=auto
     for(const frame of clip.frames){
       if(frame.stop>t+1e-6)break
       m.advance(frame.wall,frame.control)
