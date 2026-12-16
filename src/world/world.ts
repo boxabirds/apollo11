@@ -38,7 +38,8 @@ import {frameLaunch} from './launchFrame.ts'
 import {launchAir} from '../flight/launchAir.ts'
 import {jet,padCloud,stageVfx,vents} from './plumes.ts'
 import {bedView} from '../flight/scour.ts'
-import {ground,rocks,SITE,footprint} from '../flight/terrain.ts'
+import {rockField} from '../flight/rocks.ts'
+import {ground,SITE,footprint} from '../flight/terrain.ts'
 import {EARTH_WALK} from '../flight/locomotion.ts'
 import {bayView} from './mesaRelease.ts'
 import {approachView,DustTrail} from './approach.ts'
@@ -70,7 +71,6 @@ export class World{
   mode=0
   visorHeading?:number
   shake=true
-  stones?:{kind:string,matrix:Matrix4,shade:number}[]
   flag?:Mesh
   nylon?:LunarFlag
   private bannerContact=new SuitContact(49,31)
@@ -373,21 +373,7 @@ export class World{
   }
   terrain(f:Frame){
     f.draw('terrain',M())
-    if(!this.stones){
-      this.stones=[]
-      const field=[...rocks(963,61,419),...rocks(816,175,129),...rocks(916,790,922)]
-      for(const [id,rock] of field.entries()){
-        const {x,z,size,angle}=rock
-        if(Math.hypot(x,z)<4.8)continue
-        const kind=['basalt','breccia','scoria'][id%3]
-        const r=size*(.64+.22*Math.cos(.493*id))
-        const adjacent=Math.min(1,Math.hypot(x,z)/21)
-        const matrix=M(x,ground(x,z)-r*.11,z).multiply(Y(angle*2)).multiply(X(.33*Math.sin(3*id))).scale(V(1,.65+.59*adjacent,1.35).multiplyScalar(r))
-        this.stones.push({kind,matrix,shade:.82+.24*Math.sin(3.7*id)})
-      }
-      this.stones.sort((a,b)=>a.kind.localeCompare(b.kind))
-    }
-    for(const r of this.stones)f.draw(r.kind,r.matrix,r.shade)
+    for(const r of rockField())f.draw(r.kind,r.matrix,r.shade)
   }
   descent(f:Frame,s:State){
     const d=s.descent,a=s.astronaut,ascent=s.phase==='rise'
