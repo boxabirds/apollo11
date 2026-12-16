@@ -128,6 +128,8 @@ export class Picker{
         scene.setBindGroup(1,r.surfaces)
       }
       scene.setPipeline(pipes.sky)
+      const photos=r.skyImages(world)
+      if(photos)scene.setBindGroup(1,photos)
       scene.draw(3)
       if(world.water)r.water.drawSpray(scene,pipes.spray)
       if(f.particles){
