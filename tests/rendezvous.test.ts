@@ -7,7 +7,7 @@ import {elements,MOON,speed} from '../src/flight/dynamics.ts'
 import {jetIsp,jetThrust,reach} from '../src/flight/docking.ts'
 import {G0,DEG} from '../src/flight/math.ts'
 import {GET,LB} from '../src/flight/transfer.ts'
-import {releaseTime,relativePosition,planEncounter,driftAfterRelease} from '../src/flight/rendezvous.ts'
+import {releaseTime,relativePosition,planEncounter,driftAfterRelease,trimFlow} from '../src/flight/rendezvous.ts'
 import {discardedRing,ships} from '../src/world/vehicles.ts'
 import {V} from '../src/gpu/geometry.ts'
 import g from '../src/data/spacecraft.json'
@@ -41,7 +41,7 @@ test('APS insertion and a finite rendezvous with an independently propagated tar
   const atIgnition=s.rcs,v=s.orbit.v
   m.step(1)
   assert.equal(s.telemetry.count,2)
-  near(atIgnition-s.rcs,2*jetThrust/(G0*jetIsp)+60*LB/(GET.station-GET.csi))
+  near(atIgnition-s.rcs,2*jetThrust/(G0*jetIsp)+trimFlow)
   near(s.orbit.v-v,.33,.02)
   m.expedite();m.expedite()
   near(s.time,GET.tpi)
@@ -91,10 +91,12 @@ test('capture yaw damps before latching. The collar stays on Eagle during jettis
   m.act()
   for(let i=0;i<10000&&s.docking.contactAge<0;i++)m.step(1/60)
   near(s.time,GET.dock,.1)
-  m.step(.82)
+  m.step(2.9)
+  near(V(0,1,0).transformDirection(ships(s).lm).angleTo(V(0,-1,0).transformDirection(ships(s).cm)),0,.0001)
+  m.step(1.1)
   let q=ships(s)
   const yaw=V(0,1,0).transformDirection(q.lm).angleTo(V(0,-1,0).transformDirection(q.cm))
-  near(yaw/DEG,15,.01)
+  near(yaw/DEG,15,.05)
   m.expedite()
   assert.equal(s.phase,'link')
   q=ships(s)
@@ -114,5 +116,5 @@ test('capture yaw damps before latching. The collar stays on Eagle during jettis
   near(s.time,GET.tei)
   assert.equal(s.phase,'depart')
   near(sps,s.sps)
-  near(rcs-s.smRcs,34.91,.1) // clearance and a further five hours of attitude control
+  near(rcs-s.smRcs,34.02,.1) // clearance and a further five hours of attitude control
 })

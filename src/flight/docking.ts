@@ -1,25 +1,31 @@
 import g from '../data/spacecraft.json'
 import {clamp, DEG, G0, smooth} from './math.ts'
-import type {Input,Line,State} from './state.ts'
+import type {Input,Line,Phase,State} from './state.ts'
 import {LB} from './transfer.ts'
 
 export const reach=g.commandRing+g.landerRing
 export const soft=reach+g.extension
 export const separationOffset=g.commandDatum-g.landerDatum-2*g.csmCentre-soft
 export const turnEnd=156
-// Mission Report §8.1 gives 6–8 seconds of gas retraction for
-// each rendezvous. Leave a short interval for capture and latch proof.
-export const retractStart=.62
+// Mission Report §8.1 gives 6–8 seconds of gas retraction for each
+// docking. In lunar orbit Collins fired the bottle about 3 s after contact,
+// with both ships still (technical debrief 12.36). No delay is on record
+// for the first docking, so leave a short interval for capture there.
 export const retractTime=6.5
-export const captureTime=retractStart+retractTime+.35
+export const retractStart=(p:Phase)=>p==='dock'?3:.62
+export const captureTime=(p:Phase)=>retractStart(p)+retractTime+.35
 export const inspectTime=222
 export const smRcs=1340*LB
 export const lmRcs=634*LB
 export const jetThrust=444.82
 export const jetIsp=289
+// Mission Report table A-I, Columbia at the lunar docking. The approach
+// uses about this much SM propellant on the guided path, so start above it.
+export const approachFuel=14.23*LB
+export const commandMass=36847.4*LB+approachFuel
 export function port(extraction:boolean) {
   return {x:extraction?0:-2.45,y:extraction?0:1.66,range:extraction?separationOffset:18,roll:extraction?Math.PI:0,
-    dx:0,dy:0,closing:0,auto:false,locked:false,contactAge:-1,ax:0,ay:0,az:0}
+    dx:0,dy:0,closing:0,auto:false,locked:false,contactAge:-1,ax:0,ay:0,az:0,held:0}
 }
 
 /** Symmetric finite acceleration at both ends of the back-away. */
@@ -47,15 +53,37 @@ export function inspection(t:number){
   const gap=drift(t-3,104,4,40*.3048).x
   return {gap,angle:drift(t-111,105,8,2*Math.PI).x}
 }
-export const retract=(capture:number)=>smooth(retractStart,retractStart+retractTime,capture)
+export const retract=(capture:number,p:Phase)=>smooth(retractStart(p),retractStart(p)+retractTime,capture)
 
-function consume(s:State,impulse:number,sm:boolean) {
+// Report §5.7. Armstrong fired +X on feeling contact and, with no sign of
+// capture, kept it on until the swing had developed. The minimum deadband
+// is half a degree (debrief 12.36). The drift rate inside it is an estimate.
+export const push={start:.25,stop:4}
+export const deadband=.5*DEG
+const holdFlow=.0004 // kg/s, the mean of the small reversals in holdError()
+
+function consume(s:State,impulse:number) {
   const spent=impulse/(G0*jetIsp)
-  if(sm)s.smRcs-=spent
-  else s.rcs-=spent
+  s.smRcs-=spent
   s.telemetry.mass-=spent
-  s.telemetry.prop=sm?s.smRcs:s.rcs
-  return s.telemetry.prop<0?'RCS propellant exhausted':''
+  s.telemetry.prop=s.smRcs
+  return s.smRcs<0?'RCS propellant exhausted':''
+}
+// Eagle's own tanks while it holds attitude for Columbia.
+function hold(s:State,spent:number){
+  s.docking.held-=spent;s.rcs-=spent
+}
+/** Hand the controls from Eagle to Columbia at the end of the rendezvous. */
+export function takeColumbia(s:State){
+  s.docking.held=s.telemetry.mass
+  Object.assign(s.telemetry,{mass:commandMass,stage:4,flow:0,thrust:0,count:0,prop:s.smRcs,capacity:smRcs,g:0,q:0,mach:0,drag:0})
+}
+/** Eagle flew this approach in earlier builds. Keep the relative motion and
+ * put the player's hand on Columbia's jets. */
+export function migrateDocking(s:State){
+  if(s.phase!=='dock'||s.docking?.held)return
+  s.docking??=port(false)
+  takeColumbia(s)
 }
 
 export const assistedCap=.58
@@ -80,17 +108,19 @@ export function closingTarget(s:State){
 }
 
 type Callout = (line:Line,tag?:string)=>void
-/** Relative motion in the local port frame. Columbia flies the first
- * approach and the lunar ascent stage flies the second. */
+/** Relative motion in the local port frame. Columbia is the active ship
+ * in both dockings. In lunar orbit Eagle holds attitude for it. */
 export function translate(s:State,i:Input,dt:number,call:Callout) {
-  const d=s.docking,first=s.phase==='transpose'
+  const d=s.docking,lunar=s.phase==='dock'
   const easy=s.level==='easy', guard=s.level!=='hard',mass=s.telemetry.mass
+  if(lunar)hold(s,holdFlow*dt)
   if(d.contactAge>=0){
+    if(lunar&&d.contactAge>=push.start&&d.contactAge<push.stop)hold(s,4*jetThrust*dt/(G0*jetIsp))
     d.contactAge+=dt
     const damping=Math.exp(-dt*4.28)
     d.x*=damping;d.y*=damping
     d.dx=d.dy=d.closing=d.ax=d.ay=d.az=0
-    if(d.contactAge>=captureTime){d.locked=true;d.x=d.y=0}
+    if(d.contactAge>=captureTime(s.phase)){d.locked=true;d.x=d.y=0}
     return ''
   }
   if(d.roll>0){
@@ -107,7 +137,7 @@ export function translate(s:State,i:Input,dt:number,call:Callout) {
     // and two opposed jets. Include intermittent attitude corrections.
     const alpha=(turnover(t)-2*turnover(t-dt)+turnover(t-2*dt))/(dt*dt)
     const steering=Math.abs(alpha)*130000/1.97+smRcs*.000072*jetIsp*G0
-    return consume(s,(mass*(Math.abs(d.ax)+Math.abs(d.ay)+Math.abs(d.az))+steering)*dt,true)
+    return consume(s,(mass*(Math.abs(d.ax)+Math.abs(d.ay)+Math.abs(d.az))+steering)*dt)
   }
   if(d.auto&&(i.x||i.y||i.z))d.auto=false
   const a=jetThrust*2/mass,azLimit=2*a
@@ -131,7 +161,7 @@ export function translate(s:State,i:Input,dt:number,call:Callout) {
     d.az=Math.max(-azLimit,Math.min(d.az,maximum))
   }
   const impulse=(Math.abs(d.ax)+Math.abs(d.ay)+Math.abs(d.az))*dt*mass
-  const error=consume(s,impulse,first)
+  const error=consume(s,impulse)
   if(error)return error
   d.x+=dt*(d.dx+d.ax*dt*.5);d.dx+=d.ax*dt
   d.y+=dt*(d.dy+d.ay*dt*.5);d.dy+=d.ay*dt

@@ -9,7 +9,7 @@ import {coastOrientation,capturePitch,rootOrientation,platform} from './coastAtt
 import {MOON} from '../flight/dynamics.ts'
 import {landingYaw} from '../flight/eagle.ts'
 import {inspection,reach,retract,pullback} from '../flight/docking.ts'
-import {contactYaw,departureOrientation,rendezvousOrientation,returnPitch} from './rcs.ts'
+import {contactYaw,departureOrientation,holdRotation,rendezvousOrientation,returnPitch} from './rcs.ts'
 import {dockPitch,driftAfterRelease,relativePosition,releaseSpeed} from '../flight/rendezvous.ts'
 import {splitAt} from '../flight/pace.ts'
 import {jet} from './plumes.ts'
@@ -90,7 +90,7 @@ export function ships(s:State){
   const docking=isDock(p),first=p==='transpose'
   const pull=p==='outward'?pullback(s.age):0
   const release=p==='undock'&&s.gear?inspection(s.age):{gap:0,angle:0}
-  const compression=docking?retract(d.contactAge):p==='undock'?1-smooth(1.48,3,s.age):1
+  const compression=docking?retract(d.contactAge,p):p==='undock'?1-smooth(1.48,3,s.age):1
   const gap=p==='tei'?driftAfterRelease(s.age):docking?d.range+g.extension*(1-compression):release.gap+g.extension*(1-compression)
   const hull=between(p,'loi','orbit')
   // A local +Y nozzle axis expressed in the orbital tangent plane.
@@ -149,6 +149,12 @@ export function ships(s:State){
     const normal=-2.45*smooth(GET.station-85,GET.station,t)
     cm.setPosition(ahead,above,normal)
     lm=rendezvousOrientation(s,t).multiply(M(0,-4.7,0))
+  }
+  if(p==='dock'){
+    // Eagle drifts inside its deadband about its own centre of mass. The
+    // captured probe takes the last of that error out.
+    const free=d.contactAge<0?1:1-smooth(0,.6,d.contactAge)
+    lm.multiply(M(0,4.7,0)).multiply(holdRotation(t,free)).multiply(M(0,-4.7,0))
   }
   if(p==='dock'&&d.contactAge>=0){
     // The short right yaw excursion reported in §4.16 is damped by

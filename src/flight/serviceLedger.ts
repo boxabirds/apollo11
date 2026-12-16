@@ -1,6 +1,6 @@
 import {GET,LB} from './transfer.ts'
 import {G0} from './math.ts'
-import {jetIsp} from './docking.ts'
+import {approachFuel,jetIsp} from './docking.ts'
 
 // Report A-I. Estimated non-main-engine gross mass losses in pounds,
 // bounded by event times. While Eagle flies separately only Columbia
@@ -19,7 +19,7 @@ const intervals=[
   [GET.finalSep+7.2,GET.tei,37100.5-36965.7-separationLb],
   [GET.tei+151.4,GET.sm,26792.7-26656.5-homewardLb],
 ]
-const resolved=47.59+separationLb+homewardLb
+const resolved=47.59+approachFuel/LB+separationLb+homewardLb
 export const rcsShare=(560-resolved)/intervals.reduce((sum,q)=>sum+q[2],0)
 export function serviceLoss(start:number,end:number){
   if(end<=GET.clearance||start>=GET.sm)return 0

@@ -10,7 +10,7 @@ import {job,aligning} from './fieldwork.ts'
 import {trimLaser} from './science.ts'
 import {ascentCutoff,dockPitch,events,flyEncounter,planEncounter,releaseTime,separationMass,recoil,activePulse} from './rendezvous.ts'
 import {gearTime} from './gear.ts'
-import {translate,port,lmRcs,smRcs,inspectTime,turnEnd,jetIsp} from './docking.ts'
+import {translate,port,takeColumbia,lmRcs,smRcs,inspectTime,turnEnd,jetIsp} from './docking.ts'
 import {earthVisible,lunarViews,PDI_RANGE} from './lunar.ts'
 import { EARTH, MOON, coast, elements, fly, padOrbit, speed, type Orbit } from './dynamics.ts'
 import { entryPace } from './entryPace.ts'
@@ -42,10 +42,10 @@ import { ground } from './terrain.ts'
 
 const queues:Partial<Record<Phase,Line>>={
   arm:'welcome',hatch:'boarded',ready:'check',count:'count',sic:'lift',
-  park:'park',tli:'restart',separate:'escape',extract:'contact',
+  tli:'restart',separate:'escape',extract:'contact',
   capture:'loi',orbit:'capture',pdi:'pdi',brake:'ignition',
   final:'terminal',landed:'landed',return:'back',
-  rendezvous:'insert',dock:'returnDock',link:'rejoin',service:'home',
+  rendezvous:'insert',link:'rejoin',service:'home',
   orient:'sm',entry:'entry',mains:'pilotOut',splash:'impact'
 }
 // Calls that the transcript places at a clock time rather than at a phase
@@ -56,13 +56,21 @@ const heard={
   stage:met(0,2,55),guidance:met(0,3,44),second:met(0,9,15),tli:met(2,26,38),extract:met(3,14,8),
   detach:met(4,16,45),moon:met(75,30,46),doi:met(101,18,0),approachMoon:met(102,42,8),
   tei:met(135,36,28),
+  // Calls that exist only as tapes, or whose tape comes later than the scripted line.
+  seco:met(0,11,42),park:met(0,11,51),separated:met(4,17,13),undock:met(100,18,1),wings:met(100,18,4),
+  alarm1201:met(102,42,19),desolation:met(109,43,16),president:met(110,16,30),honor:met(110,17,44),
   // The ascent call is tied to the liftoff, which the player's start can shift.
   apsAfterLiftoff:met(124,22,9)-GET.liftoff
 }
 const crossed=(from:number,to:number,at:number)=>from<at&&to>=at
 // The scripted lines that describe these phase changes, for a flight
 // without tapes. Their tapes belong to the times above.
-const scripted:Partial<Record<Phase,Line>>={transpose:'extract',approach:'approachMoon',doi:'doi',depart:'tei'}
+const scripted:Partial<Record<Phase,Line>>={transpose:'extract',approach:'approachMoon',doi:'doi',depart:'tei',park:'park'}
+// Calls on tape during the climb and the descent to the sea, in ground elapsed time (seconds).
+// Each plays once as its own tape. The commentary on the tower and on maximum dynamic pressure has no
+// journal time, so those two are measured on the reel against Armstrong's roll call at 13 s.
+const ascentTapes:[Line,number][]=[['clock',4],['towerClear',11.3],['maxq',94],['staging',met(0,2,44)],['skirt',met(0,3,13)],['visual',met(0,3,28)],['goStaging',met(0,8,52)]]
+const entryTapes:[Line,number][]=[['aria',met(195,7,15)],['dsky',met(195,12,22)],['hornet',met(195,15,3)],['feet1500',met(195,17,24)]]
 const failures={stage:'Stage sequencer was not armed at cutoff',escape:'Escape tower still attached',fuel:'Insufficient propulsion reserve',entry:'Heat shield was not aligned at entry interface'}
 // How much quicker an event passes when asked once, where the automatic
 // clock has no pace of its own, and again when asked twice.
@@ -71,6 +79,8 @@ const hastenGain=3,rushGain=4
 const decisionPace=2
 // The camera needs 3.2 s from the hatch to the couch. Pause there a moment.
 const seatingTime=4.5
+// Collins, not the commander, flew the second docking (Flight Journal 127:57:34).
+const roleNotice='You now fly Columbia as command module pilot. Eagle holds still for you.',roleTime=12
 const copy = (s:State):State=>structuredClone(s)
 const endAt:Partial<Record<Phase,number>>={
   count:0,sic:SEP1,sii:SEP2,sivb:SECO,park:TLI,tli:TLI_END,separate:GET.csm,extract:GET.extract,
@@ -234,6 +244,8 @@ export class Mission {
     if(line)this.say(line)
     const own=scripted[next]
     if(own)this.call(own,own+':script')
+    // Houston cleared the crew for takeoff at 124:04:51. The game spends the intervening hours at once.
+    if(next==='return'){this.call('rise','rise:tape');this.call('rise','rise:script')}
     this.checkpoint=copy(s)
     this.onPhase?.(s)
   }
@@ -255,7 +267,7 @@ export class Mission {
         {time:459206,label:'Second course correction'},
         {time:460195,label:'Columbia in sight'},
         {time:460278,label:'Final braking'},
-        {time:460432,label:'Docking attitude'}
+        {time:460530,label:'Docking attitude'}
       ]
       return windows.filter(v=>v.time>s.time+1&&v.time<s.target)
     }
@@ -558,7 +570,9 @@ export class Mission {
         if(s.docking.roll>0||s.docking.contactAge>=0)break
         if(this.hard){s.notice='RCS under manual control.';break}
         s.docking.auto=!s.docking.auto
-        this.say(s.docking.auto?'aid':'manual')
+        // Collins was alone in Columbia for the second docking, and the two
+        // lines about the controls belong to the lunar module pilot.
+        if(p==='transpose')this.say(s.docking.auto?'aid':'manual')
         break
       case 'extract':
         this.coastTo(Math.max(s.time,GET.extract),false)
@@ -583,6 +597,7 @@ export class Mission {
         if(s.running&&s.age<inspectTime){this.step(inspectTime-s.age)}
         if(s.failure)break
         this.coastTo(Math.max(s.time,GET.doi))
+        this.owed('undock',heard.undock);this.owed('wings',heard.wings)
         this.owed('doi',heard.doi)
         this.scalarMass(DPS.beforeDOI,5,DPS.fuel,DPS.fuel)
         this.program(descentOrbitBurn(s.orbit,s.telemetry.mass),s.telemetry.mass)
@@ -602,6 +617,8 @@ export class Mission {
       case 'eva':evaAction(s);break
       case 'return':{
         this.clock(Math.max(s.time,GET.liftoff))
+        // The last five seconds of the count, as the burn begins.
+        this.call('abortStage','abortStage:tape')
         const target=ascentCutoff
         s.orbit={r:s.orbit.r,v:-MOON.omega*MOON.radius,u:0,theta:s.orbit.theta}
         s.descent.launchTheta=s.orbit.theta
@@ -800,7 +817,9 @@ export class Mission {
           // with the translation controls. Keep the reference orbit moving.
           s.orbit=s.encounter!.columbia
           s.encounter=null
+          takeColumbia(s)
           this.transition('dock')
+          s.notice=roleNotice
         }
         break
       case 'landed':case 'return':case 'link':
@@ -881,6 +900,10 @@ export class Mission {
       })
       advanceSoil(s)
       this.clock(outside?Math.max(next,fieldClock(s)):Math.max(s.time,initialClock(s.astronaut.exitTime)))
+      // Each tape is heard as the clock crosses it. The President's call needs the flag.
+      if(outside&&crossed(t,s.time,heard.desolation))this.call('desolation','desolation:tape')
+      if(s.astronaut.flag&&crossed(t,s.time,heard.president))this.call('president','president:tape')
+      if(s.astronaut.flag&&crossed(t,s.time,heard.honor))this.call('honor','honor:tape')
       const fault=supportStep(s,t,dt,s.astronaut.jumps-jumps)
       if(fault)this.fail(fault)
       else if(s.astronaut.work===job.board&&s.astronaut.workAt>=boardTime){
@@ -899,13 +922,15 @@ export class Mission {
     if(p==='undock'){
       this.coastTo(next)
       if(crossed(t,next,heard.doi))this.call('doi','doi:tape')
+      if(crossed(t,next,heard.undock))this.call('undock','undock:tape')
+      if(crossed(t,next,heard.wings))this.call('wings','wings:tape')
       s.signal=earthVisible(s)
       if(s.leg===1){
         if(next>=GET.doi-1e-6){s.running=false;this.act()}
         return
       }
       if(s.age>=gearTime)this.call('gear')
-      if(s.age>=6)this.call('undock')
+      if(s.age>=6)this.call('undock','undock:script')
       if(s.age>=inspectTime-1e-6){
         s.age=inspectTime;s.running=false
         if(s.order)this.leaveFormation()
@@ -915,10 +940,11 @@ export class Mission {
     if (isDock(p)){
       this.coastTo(next,p==='dock')
       const error=translate(s,i,dt,this.call)
+      if(s.notice===roleNotice&&s.age>roleTime)s.notice=''
       if(error){this.fail(error);return}
       if(s.docking.locked){
         if(p==='transpose')this.scalarMass(e.mass)
-        else this.scalarMass(e.mass+36847.4*LB)
+        else this.scalarMass(e.mass+s.docking.held)
         this.transition(p==='dock'?'link':'extract')
       }
       return
@@ -936,6 +962,9 @@ export class Mission {
       const pulsing=!!s.path?.pulse
       this.coastTo(next,p!=='park')
       if(p==='park'&&crossed(t,next,heard.tli))this.call('tli')
+      if(p==='park'&&crossed(t,next,heard.seco))this.call('seco','seco:tape')
+      if(p==='park'&&crossed(t,next,heard.park))this.call('park','park:tape')
+      if(p==='outward'&&crossed(t,next,heard.separated))this.call('separated','separated:tape')
       if(p==='separate'&&crossed(t,next,heard.extract))this.call('extract','extract:tape')
       if(p==='extract'&&crossed(t,next,heard.detach))this.call('detach','detach:tape')
       if(p==='outward'&&s.age>10)this.call('detach','detach:script')
@@ -978,7 +1007,8 @@ export class Mission {
           }
           Object.assign(e,ascent(o,t,dt,s.trim))
           if(next>=13.2)this.call('roll')
-          if(next>=83.4)this.call('maxq')
+          if(next>=83.4)this.call('maxq','maxq:script')
+          for(const [line,at] of ascentTapes)if(crossed(t,next,at))this.call(line,line+':tape')
           if(next>=135.2)this.call('cut')
           if(next>=ESCAPE&&this.guided&&!s.tower){s.tower=true;this.call('tower')}
           if(p==='sii'&&crossed(t,next,heard.stage))this.call('stage')
@@ -1014,6 +1044,7 @@ export class Mission {
         if(tgo>=339)this.call('goalarm')
         if(tgo>=386)this.call('throttle')
         if(crossed(tgo,tgo+dt,heard.approachMoon-GET.pdi))this.call('approachMoon','approachMoon:tape')
+        if(crossed(tgo,tgo+dt,heard.alarm1201-GET.pdi))this.call('alarm1201','alarm1201:tape')
         const error=lunarStep(s,i,tgo,dt,this.call,this.autoPlay)
         if(error){this.fail(error);return}
         if(s.descent.h<=0){this.transition('landed');return}
@@ -1029,7 +1060,8 @@ export class Mission {
         Object.assign(e,{mass:h.mass,g:h.g,mach:h.mach,q:h.q,pitch:180+h.gamma/DEG})
         s.signal=!h.blackout
         if(h.blackout)this.call('hot')
-        else if(s.flags.includes('hot'))this.call('reacquire')
+        // Houston called through the aircraft after blackout and nobody answered until the drogues.
+        for(const [line,at] of entryTapes)if(crossed(t,next,at))this.call(line,line+':tape')
         if(h.g>12||h.ablated>.03){this.fail('Excessive entry load');return}
         if(alt>EI+1e4||s.time-s.entryAt>1600){this.fail('Skipped out of the atmosphere');return}
         const deploy=recoveryEvent(h,s.order||this.guided)

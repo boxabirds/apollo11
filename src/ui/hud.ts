@@ -1,4 +1,4 @@
-import {brief,dismissible} from './task.ts'
+import {brief,dismissible,ringGoal,sightGoal} from './task.ts'
 import {lunarHeight} from '../flight/lunar.ts'
 import {aimError,tolerance,seismicDeployment} from '../flight/science.ts'
 import {job,route as fieldRoute,fieldGuide,inspecting,isCore,aligning} from '../flight/fieldwork.ts'
@@ -7,7 +7,7 @@ import {tubeDrive} from '../flight/coring.ts'
 import {egressGuide,firstFocus,firstView} from '../flight/firstStep.ts'
 import {splitMotion} from '../world/vehicles.ts'
 import {rendezvousTurn} from '../world/rcs.ts'
-import {activePulse,driftAfterRelease,maneuver,relativePosition} from '../flight/rendezvous.ts'
+import {activePulse,driftAfterRelease,maneuver,reboardingStep,relativePosition,turning} from '../flight/rendezvous.ts'
 import {turnEnd,inspection,pullback,retract,retractStart,jetThrust,assistedCap,closingTarget,contactLimit} from '../flight/docking.ts'
 import {gearTime} from '../flight/gear.ts'
 import {horizontalRate,rateCommand} from '../flight/pilot.ts'
@@ -44,6 +44,9 @@ import {approachAt,earthsetAt} from '../flight/journey.ts'
 import {playbackBar} from './playback.ts'
 import {MissionTimeNotice,RateNotice,rateText} from './rateNotice.ts'
 
+// Flight Journal 127:50 to 127:55. Armstrong rolled first to keep the Sun out of the windows.
+const dockingTurnHint={roll:'Eagle rolls first, to keep the Sun out of its windows.',pitch:'Eagle pitches over to point its docking port at Columbia.',trim:'Eagle turns a little more, until its target lines up for Columbia.'}
+const yawCorrected=retractStart('dock')+4.5 // seconds after contact, when the swing has almost gone
 export const touch=()=>matchMedia('(pointer: coarse)').matches||navigator.maxTouchPoints>0
 export function coastJump(m:Mission){
   const s=m.s
@@ -78,15 +81,16 @@ export function stepAction(m:Mission):[string,string,boolean?]{
   if(p==="orbit"&&s.leg===1)return ["","Circularization burn. Engine cutoff in "+when+"."]
   if(p==='rendezvous'){
     const pulse=activePulse(s)
-    const action=['Coast to first burn','Coast to orbit match','Coast to intercept','Advance to braking','Hold formation','Approach Columbia'][s.leg]
+    const action=['Coast to first burn','Coast to orbit match','Coast to intercept','Advance to braking','Hold formation','Take Columbia’s controls'][s.leg]
     const turn=rendezvousTurn(s)
     const hint=pulse?'Firing two jets for '+(pulse.end-s.time).toFixed(1)+' s.':
-      turn?turn.roll?'Eagle’s jets turn the docking port toward Columbia.':'Short jet pulses turn Eagle for the next burn.':s.leg===5?'Both spacecraft are holding position. Move in for capture.':'In '+when+', '+maneuver[s.leg]+'.'
+      turn?turn.stage?dockingTurnHint[turn.stage]:'Short jet pulses turn Eagle for the next burn.':
+      s.leg===5?s.time<turning.pitched?'Both spacecraft are holding position.':s.time<turning.trim?'Eagle’s guidance platform has locked up. The crew hold attitude on the backup system.':'Eagle holds still. Next, you fly Columbia.':'In '+when+', '+maneuver[s.leg]+'.'
     return [m.fast?'Go faster':action,hint]
   }
   if(p==='landed'&&s.order)return [m.fast?'Go faster':'Advance to moonwalk','Preparing for EVA. Hatch opens in '+when+'.']
   if(p==='return'&&s.order)return [m.fast?'Go faster':'Advance to liftoff','Crew rest and ascent checks. Liftoff in '+when+'.']
-  if(p==='link'&&s.order)return [m.fast?'Go faster':'Advance to release','Crew and samples aboard Columbia. Releasing Eagle in '+when+'.']
+  if(p==='link'&&s.order)return [m.fast?'Go faster':'Advance to release',reboardingStep(s.time)+' Releasing Eagle in '+when+'.']
   if(p==='tei'&&s.order){
     const cue=['Separating from Eagle.',s.time<GET.finalSep-803?'Coasting clear of Eagle.':
       s.time<GET.finalSep-90?'Jet pulses turn Columbia for clearance.':'Holding clearance attitude.',
@@ -118,7 +122,7 @@ export function stepAction(m:Mission):[string,string,boolean?]{
     }
     case 'dock':case 'transpose':
       if(s.docking.roll>0)return ['',s.age<2?'Watch the four adapter panels release.':s.age<20?'Columbia is backing away from the third stage.':'The command module pilot is turning Columbia.']
-      if(s.docking.contactAge>=0)return ['',s.docking.contactAge<retractStart?'Soft capture. Hold translation.':p==='dock'&&s.docking.contactAge<2.6?'Both crews are correcting the yaw.':'Probe retracting. Waiting for all twelve latches.']
+      if(s.docking.contactAge>=0)return ['',s.docking.contactAge<retractStart(p)?'Soft capture. Hold translation.':p==='dock'&&s.docking.contactAge<yawCorrected?'Eagle has swung out of line. Both crews are correcting it.':'Probe retracting. Waiting for all twelve latches.']
       if(!m.hard&&!s.docking.auto){
         const d=s.docking
         if(d.az<-.001&&d.closing>.005){
@@ -252,7 +256,7 @@ export function measurements(s:State){
   if(isDock(p)){
     const q=s.docking
     if(q.roll>0)return [['Turn',(180-q.roll*180/Math.PI).toFixed(1)+'°'],['Time left',duration(turnEnd-s.age)],['Drift',(-q.closing).toFixed(2)+' m/s']]
-    if(q.contactAge>=0)return [['Probe','Captured'],['Retraction',Math.round(retract(q.contactAge)*100)+'%'],['Contact',s.stats.dockRate.toFixed(3)+' m/s']]
+    if(q.contactAge>=0)return [['Probe','Captured'],['Retraction',Math.round(retract(q.contactAge,p)*100)+'%'],['Contact',s.stats.dockRate.toFixed(3)+' m/s']]
     const signed=(v:number)=>(Math.abs(v)<.005?0:v).toFixed(2)
     return [['Range',distance(q.range)],['Closing',signed(q.closing)+' m/s'],['Target speed',signed(closingTarget(s))+' m/s'],['Lateral',signed(q.x)+' m'],['Vertical',signed(q.y)+' m']]
   }
@@ -612,7 +616,7 @@ export class Hud{
       const a=s.astronaut
       const intro=p==='eva'&&task.kind==='walk'&&a.done===0&&a.printAt>=0&&s.age-a.printAt<24
       $('.walk-intro').hidden=!intro
-      put($('#task-goal'),intro?'Try moving before you collect the first sample.':task.goal)
+      put($('#task-goal'),intro?'Try moving before you collect the first sample.':isDock(p)&&inCabin(s,mode)?task.goal.replace(ringGoal,sightGoal):task.goal)
     }
     put($('#objective'),task||m.autoPlay&&label||m.hard&&!inspect?'':guide)
     const act=$<HTMLButtonElement>('#act')
@@ -661,13 +665,13 @@ export class Hud{
     const gauge=$('.fuel')
     gauge.hidden=!e.capacity||p==='eva'||p==='arm'||p==='hatch'
     if(!gauge.hidden){
-      const part=p==='return'?'Ascent':isDock(p)?(p==='dock'?'LM RCS':'SM RCS'):p==='rendezvous'?'LM RCS':['','S-IC','S-II','S-IVB','SPS','Descent','Ascent','CM'][e.stage]
+      const part=p==='return'?'Ascent':isDock(p)?'SM RCS':p==='rendezvous'?'LM RCS':['','S-IC','S-II','S-IVB','SPS','Descent','Ascent','CM'][e.stage]
       const fuel=p==='return'?APS.fuel:e.prop
       const percent=p==='return'?100:100*clamp(e.prop/e.capacity)
       markup(gauge,'<div>'+part+(usable.has(part)?' · Usable propellant':' · Propellant')+'</div><b>'+number(Math.round(fuel))+' kg</b><div class="tank"><i style="width:'+percent.toFixed(2)+'%"></i></div>')
     }
     const target=$('.target')
-    target.hidden=!isDock(p)||s.docking.roll>0||s.docking.contactAge>=0
+    target.hidden=!isDock(p)||s.docking.roll>0||s.docking.contactAge>=0||inCabin(s,mode)
     if(!target.hidden){
       const d=s.docking,scale=76/Math.max(1,d.range*.27)
       const k=Math.min(scale,84/Math.max(.001,Math.hypot(d.x,d.y)))

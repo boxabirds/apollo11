@@ -10,7 +10,7 @@ export function accent(flag:string,preference:string='auto'):Exclude<Voice,'auto
 /** Only the crew members change. Mission Control and the launch team
  * remain on their own English-language nets for all flag selections. */
 export function clip(line:Line,flag:string,pref:string){
-  const who=lines[line][0]
+  const who=(lines as Record<string,string[]>)[line]?.[0]
   const voice=accent(flag,pref)
   return 'radio/'+(voice!=='us'&&(who==='LMP'||(who==='CMP'&&voice==='gb'))?voice+'/':'')+line+'.mp3'
 }

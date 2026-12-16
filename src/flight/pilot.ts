@@ -6,6 +6,7 @@ import { DPS, descend, descentProgram, dpsAuxiliary, hoverThrottle, P64, P66, SU
 import { MOON, MOON_G } from './dynamics.ts'
 import {sweepBed} from './scour.ts'
 import {localDatum} from './lunarGravity.ts'
+import {altitudeTapes} from './tapeCalls.ts'
 
 // Seconds of high sink under the player's control before the crew says so.
 const sinkNotice=3
@@ -132,6 +133,7 @@ export function lunarStep(s:State,i:Input,t:number,dt:number,call:Callout,crew=f
     if(decision<60)call('sixty')
     if(decision<30)call('thirty')
     if(d.h<30.48)call('hundred')
+    altitudeTapes(d.h,call)
     if(d.h<3.05)call('low')
     // Only a sink that the player's own flying sustains is worth a call.
     const sinking=assist&&(d.pilot||d.manual)&&p.u<-Math.max(2,-verticalSpeedFor(d.h)*1.6)

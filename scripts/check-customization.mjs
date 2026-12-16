@@ -48,7 +48,7 @@ try{
   await click('start')
   await acceptBriefing(p)
   await click('act')
-  for(const [phase,cue,track] of [['count','launch','tardigraves'],['park','orbit','lapping in the fog'],['orbit','orbit','lapping in the fog'],['final','orbit','lapping in the fog'],['landed','landing','amen'],['eva','moon-walk','ebb-and-flow']]){
+  for(const [phase,cue,track] of [['count','launch','tardigraves'],['park','orbit','Ebb and flow Extended'],['orbit','orbit','Ebb and flow Extended'],['final','orbit','Ebb and flow Extended'],['landed','landing','amen'],['eva','moon-walk','Lapping in the fog extended']]){
     if(phase!=='count')await p.evaluate(id=>{
       const s=flight.constructor.start(id,'easy',flight.s.flag).s
       flight.s=s;flight.onPhase(s)

@@ -17,13 +17,13 @@ test('cockpit switch restores a manual exterior lens and is absent where the cam
   const {m,w,director}=create('park')
   Object.assign(w,{mode:1,yaw:1.3,pitch:.73,panX:.4,panY:.24,zoom:.65})
   const outside={...w}
-  for(const phase of ['arm','hatch','transpose','eva','dock','complete'] as const){
+  for(const phase of ['arm','hatch','eva','complete'] as const){
     m.s.phase=phase
     assert.equal(hasCockpit(m.s),false,phase)
     assert(!director.toggle(w,m.s))
     assert.deepEqual(w,outside)
   }
-  for(const phase of ['sic','park','loi','low','final','return','rise','link','tei','entry','mains'] as const){
+  for(const phase of ['sic','park','transpose','dock','loi','low','final','return','rise','link','tei','entry','mains'] as const){
     m.s.phase=phase
     assert(director.toggle(w,m.s))
     assert.equal(w.mode,2)

@@ -113,8 +113,8 @@ export const making:Library={
   'making-omissions':{
     title:'What is missing',category,
     plain:[
-      'On the Moon, the game leaves out the plaque, moving the television camera, the call from the President, the crew’s test of ways to walk, and most of their photography. It collects one large rock where the crew gathered about twenty.',
-      'On the pad, the closeout team and the crew’s portable oxygen units are missing. At the end there are no helicopters or swimmers, and the story stops before the crew leave the capsule.',
+      'On the Moon, the game leaves out the plaque, moving the television camera, the crew’s test of ways to walk, and most of their photography. It plays two short cuts of the call from the President, his opening words and the commander’s answer, once the flag is up. It draws no scene for them: the two men do not stand together facing the camera, and nobody salutes. It collects one large rock where the crew gathered about twenty.',
+      'On the pad, the closeout team and the crew’s portable oxygen units are missing. At the end no helicopters or swimmers are shown, though a few of their radio calls are heard, and the story stops before the crew leave the capsule.',
       'On the long coasts the crew stay in their seats. In reality they floated, ate, slept, cleaned and made television broadcasts.'
     ],
     technical:[
@@ -130,7 +130,7 @@ export const making:Library={
     plain:[
       'You play an invented commander, and you can choose the flag. Apollo 11 carried United States markings and was commanded by Neil Armstrong.',
       'Some tasks give you control that the crew did not have. The Saturn rocket steered itself and separated its own stages. Here you approve those events.',
-      'You fly Eagle in to dock after leaving the Moon. On the real mission Michael Collins flew Columbia in while Eagle held still.'
+      'You change places for the dockings. Michael Collins flew both of them from Columbia, so the game hands you his controls. After leaving the Moon you are first in Eagle and then, for the last 18 metres, in Columbia.'
     ],
     technical:[
       'On the real landing the computer was heading for a field of boulders, and Armstrong flew farther to reach clear ground. The game’s guidance aims at the final landing place from the start.',

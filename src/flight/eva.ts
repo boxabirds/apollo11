@@ -368,7 +368,7 @@ function work(s:State,dt:number,call:Callout){
   if(id===job.reflector&&last<seismicFlipAt&&a.workAt>=seismicFlipAt)call('seismic','seismic:tape')
   // Armstrong reported the reflector level at 111:03:57, once the bubble was accepted.
   if(id===job.reflector&&last<=levelAt&&a.workAt>levelAt)call('laserSet','laserSet:tape')
-  if(id===job.reflector&&last<30.731&&a.workAt>=30.731){a.seismic=true;call('seismic','seismic:script')}
+  if(id===job.reflector&&last<30.731&&a.workAt>=30.731){a.seismic=true;call('seismic','seismic:script');call('arrays','arrays:tape')}
   if(id===job.station&&last<kickAt&&a.workAt>=kickAt)a.knockedAt=s.age-a.workAt+kickAt
   if(id===job.coreA&&last<pullAt&&a.workAt>=pullAt)call('resist')
   if(a.workAt>=target.seconds&&id!==job.board){

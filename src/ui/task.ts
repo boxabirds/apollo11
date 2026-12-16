@@ -2,6 +2,8 @@ import {isDock,type Phase} from '../flight/state.ts'
 import type {Mission} from '../flight/mission.ts'
 import {request,type Request} from '../flight/checklist.ts'
 
+// The cockpit has the real sight in place of the ring on the display.
+export const ringGoal='Center the orange ring.',sightGoal='Fly toward Eagle’s target until it is in the middle of the sight.'
 export interface Brief {
   kind:Request
   held:boolean
@@ -29,7 +31,7 @@ const explanation:Partial<Record<Phase,string>>={
   pdi:'Start the long braking burn. Eagle initially flies feet first, then pitches upright for the landing.',
   landed:'Begin the moonwalk preparations. The clock advances during cabin preparation. At the foot of the ladder you will test the climb back up before stepping onto the surface.',
   return:'Authorize liftoff after the crew has rested and checked the cabin. Eagle’s lower half stays on the Moon.',
-  link:'The crew and samples must be aboard Columbia before Eagle can be released. Confirm the transfer to schedule separation. The real crew spent about two hours on it: clearing the tunnel, stowing the probe and drogue in Eagle, vacuuming items and passing boxes across.',
+  link:'The crew and samples must be aboard Columbia before Eagle can be released. Confirm the transfer to schedule separation. It takes about two hours: opening the tunnel, cleaning off Moon dust, stowing the probe and drogue in Eagle and passing the boxes across.',
   tei:'Authorize the return sequence. Columbia first moves clear of Eagle, then fires its main engine to leave lunar orbit.',
   inward:'Approve the trajectory correction for the narrow atmospheric entry corridor.',
   service:'Separate the service module to uncover Columbia’s heat shield. The crew must then turn the capsule shield first.',
@@ -62,13 +64,15 @@ export function brief(m:Mission,[button,hint,off]:[string,string,boolean?]):Brie
   let title=button,goal=hint,detail=explanation[p]??''
   let action=off?'':button
   if(isDock(p)){
-    title=p==='dock'?'Dock with Columbia':'Dock with Eagle'
-    goal=d.auto?'The crew is flying the approach. Use any translation control to take over.':
+    const lunar=p==='dock'
+    title=lunar?'Fly Columbia to Eagle':'Dock with Eagle'
+    goal=d.auto?(lunar?'Assisted approach. Use any translation control to fly Columbia yourself.':'The crew is flying the approach. Use any translation control to take over.'):
       d.closing>.25||d.az<-.001?hint+' Aim below 0.25 m/s at contact.':
-      'Center the orange ring. Use Close to move in and Brake to slow below 0.25 m/s.'
+      ringGoal+' Use Close to move in and Brake to slow below 0.25 m/s.'
     detail='Use Left and Right for the horizontal offset, Up and Down for the vertical offset. Keep the moving orange ring inside the crosshairs. Pulse Close and Brake. At contact stay within 0.18 m of center with less than 0.12 m/s of sideways motion.'
-    if(!m.hard&&!d.auto)detail+=' Assist docking hands the approach to the crew.'
-    if(p==='transpose')detail+=' On Apollo 11 Mike Collins flew this from the left seat.'
+    detail+=' The Cockpit view has the real sight: fly toward Eagle’s target until it fills the middle of the mark.'
+    if(!m.hard&&!d.auto)detail+=lunar?' Assist docking flies the approach for you.':' Assist docking hands the approach to the crew.'
+    detail+=lunar?' You are now the command module pilot, alone in Columbia, as Mike Collins was. Eagle holds its attitude and does not come toward you.':' On Apollo 11 Mike Collins flew this from the left seat.'
   }else if(p==='tli'){
     title='Control the departure burn'
     goal=s.manualInjection?hint:'The computer is steering toward the Moon. Take over to fly the pitch program yourself.'

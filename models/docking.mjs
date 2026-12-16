@@ -14,23 +14,22 @@ function collar(d,y,r,lm){
   d.band('chrome',y-.041,.005,r+.002,112)
   d.band('steel',y-.141,.014,r+.003,112)
   d.band('aluminium',y-.172,.019,r-.003,112)
-  d.circle(36,()=>{
+  if(lm)d.circle(36,()=>{
     d.cyl('iron',[0,y-.09,r+.001],.012,.005,12,[90,0,0])
     d.cyl('chrome',[0,y-.09,r+.006],.009,.007,6,[90,0,0])
     d.cyl('darkMetal',[0,y-.09,r+.01],.004,.002,6,[90,0,0])
   })
-  // Only the command module ring carries the twelve latches. Eagle's ring is a plain flange the hooks grip (CSM News Reference p. 136).
-  if(!lm)d.circle(12,i=>{
-    d.box('aluminium',[0,y-.072,r],[.073,.101,.073],.012)
-    d.box('steel',[0,y-.074,r+.036],[.059,.049,.006],.002)
-    d.box('darkMetal',[0,y-.074,r+.039],[.029,.03,.004],.001)
-    d.cyl('chrome',[0,y-.074,r+.042],.011,.009,8,[90,0,0])
-    for(const k of sides)d.cyl('iron',[k*.019,y-.038,r+.036],.005,.006,6,[90,0,0])
-    d.cyl('brass',[0,y-.019,r-.047],.012,.028,8)
-    d.box('titanium',[0,y-.079,r-.111],[.089,.119,.089],.012)
-    d.box('iron',[0,y-.019,r-.117],[.093,.031,.103])
-    d.rod('chrome',[-.055,y-.044,r-.147],[.055,y-.044,r-.147],.016,8)
-    if(i%3===0)d.box('black',[0,y-.152,r+.023],[.067,.053,.033])
+  // Only the command module ring carries the twelve latches, spaced around its inner face. Eagle's ring is a plain
+  // flange the hooks grip (CSM News Reference p. 136, latch drawing p. 138). Nothing stands on the outside.
+  if(!lm)d.circle(12,()=>{
+    d.box('aluminium',[0,y-.079,r-.099],[.078,.119,.046],.006)
+    for(const k of sides)d.box('steel',[k*.042,y-.083,r-.113],[.006,.126,.068],.002)
+    d.box('iron',[0,y-.019,r-.099],[.034,.029,.058],.004)
+    d.cyl('brass',[0,y-.04,r-.129],.009,.074,10,[0,0,90])
+    d.box('titanium',[.011,y-.102,r-.139],[.05,.104,.012],.003)
+    d.rod('chrome',[-.016,y-.156,r-.141],[.061,y-.156,r-.141],.022,12)
+    d.box('darkMetal',[-.062,y-.088,r-.104],[.028,.079,.05],.004)
+    for(const j of sides)d.cyl('chrome',[-.062,y-.088+j*.022,r-.13],.004,.004,6,[90,0,0])
   },15)
 }
 function releaseRing(d){
@@ -120,4 +119,28 @@ function drogue(d){
     d.cyl('iron',[0,l-.024,.531],.011,.025,6)
   })
 }
-export const docking={ringAssembly,probe,pitchArms,drogue,stowed,forwardHatch,releaseRing}
+// Crew optical alignment sight at the left rendezvous window (Operations
+// Handbook 2.12.4.1.3, News Reference p. 138). The 8-inch barrel hangs from the
+// window clamp and throws a mark, parallel to the long axis and focused far
+// away, on a small glass in front of the pilot's eye. Origin on the
+// sight line at that glass, axes as in the command module.
+function coas(d){
+  d.frame([0,0,0],[0,45,0],()=>{
+    d.pipe('darkMetal',[0,0,0],.034,.0302,.006,40)
+    for(const k of sides)d.rod('iron',[.031,0,k*.015],[.064,0,k*.015],.005,8)
+    d.cyl('iron',[.087,0,0],.0225,.056,28,[0,0,90])
+    d.cyl('black',[.142,0,0],.019,.06,28,[0,0,90])
+    d.cyl('darkMetal',[.119,0,0],.0245,.012,28,[0,0,90])
+    d.cyl('aluminium',[.1,-.025,0],.0095,.012,12)
+  })
+}
+// A ten-degree circle at the glass, seen from the eye, with one-degree marks.
+function coasReticle(d){
+  const degree=Math.tan(Math.PI/180)*g.sightRange,line=.0006
+  d.ring('amber',[0,0,0],5*degree,line*.5,72,5)
+  d.circle(4,()=>{
+    d.box('amber',[0,0,2.9*degree],[line,line,3.2*degree])
+    for(const a of [1.5,2.5,3.5])d.box('amber',[0,0,a*degree],[degree*.55,line,line])
+  })
+}
+export const docking={coas,coasReticle,ringAssembly,probe,pitchArms,drogue,stowed,forwardHatch,releaseRing}

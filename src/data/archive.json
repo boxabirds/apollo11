@@ -386,5 +386,209 @@
     "reel": "a11_1950336",
     "start": 515.901,
     "end": 516.621
+  },
+  "clock": {
+    "voice": "Armstrong",
+    "met": "000:00:04",
+    "words": "Roger. Clock.",
+    "reel": "a11_0000000ag",
+    "start": 14.45,
+    "end": 15.7
+  },
+  "towerClear": {
+    "voice": "Public affairs",
+    "met": "000:00:11",
+    "words": "Tower cleared.",
+    "reel": "a11_0000000",
+    "start": 28.0,
+    "end": 29.8
+  },
+  "maxq": {
+    "voice": "Public affairs",
+    "met": "000:01:34",
+    "words": "We’re through the region of maximum dynamic pressure now.",
+    "reel": "a11_0000000",
+    "start": 110.35,
+    "end": 114.2
+  },
+  "staging": {
+    "voice": "Armstrong",
+    "met": "000:02:44",
+    "words": "Staging. And ignition.",
+    "reel": "a11_0000000ag",
+    "start": 174.25,
+    "end": 178.0
+  },
+  "skirt": {
+    "voice": "Armstrong & McCandless",
+    "met": "000:03:13",
+    "words": "We got skirt sep. Roger. We confirm skirt sep.",
+    "reel": "a11_0000000ag",
+    "start": 202.65,
+    "end": 207.2
+  },
+  "visual": {
+    "voice": "Armstrong, McCandless & Collins",
+    "met": "000:03:28",
+    "words": "Houston, be advised the visual is Go today. This is Houston. Roger. Out. Yeah, they finally gave me a window to look out.",
+    "reel": "a11_0000000ag",
+    "start": 217.8,
+    "end": 228.7
+  },
+  "goStaging": {
+    "voice": "McCandless & Armstrong",
+    "met": "000:08:52",
+    "words": "11, this is Houston. You are Go for staging. Over. Understand, Go for staging. And...",
+    "reel": "a11_0000000ag",
+    "start": 540.55,
+    "end": 546.0
+  },
+  "seco": {
+    "voice": "Armstrong & Collins",
+    "met": "000:11:42",
+    "words": "Shutdown. [SECO.] We are showing 101.4 by 103.6.",
+    "reel": "a11_0000000ag",
+    "start": 709.7,
+    "end": 718.3
+  },
+  "separated": {
+    "voice": "Armstrong",
+    "met": "004:17:13",
+    "words": "Houston, we are Sep[arat]ed. We have a Cryo Press light.",
+    "reel": "a11_0041638",
+    "start": 37.55,
+    "end": 40.9
+  },
+  "wings": {
+    "voice": "Armstrong",
+    "met": "100:18:04",
+    "words": "The Eagle has wings.",
+    "reel": "a11_1001400",
+    "start": 226.7,
+    "end": 228.15
+  },
+  "alarm1201": {
+    "voice": "Eagle & Houston",
+    "met": "102:42:19",
+    "words": "Program Alarm. 1201. 1201. Roger. 1201 alarm. We’re Go. Same type. We’re Go.",
+    "reel": "a11a1023114-4746",
+    "start": 662.8,
+    "end": 673.5
+  },
+  "dust": {
+    "voice": "Aldrin",
+    "met": "102:45:17",
+    "words": "40 feet, down 2 1/2. Picking up some dust.",
+    "reel": "a11a1023114-4746",
+    "start": 839.6,
+    "end": 843.4
+  },
+  "desolation": {
+    "voice": "Aldrin & Armstrong",
+    "met": "109:43:16",
+    "words": "Beautiful view! Isn’t that something! Magnificent sight out here. Magnificent desolation.",
+    "reel": "a11a1091545-1101226",
+    "start": 1651.3,
+    "end": 1660.5
+  },
+  "president": {
+    "voice": "Nixon",
+    "met": "110:16:30",
+    "words": "Hello, Neil and Buzz. I’m talking to you by telephone from the Oval Room at the White House, and this certainly has to be the most historic telephone call ever made.",
+    "reel": "a11a1101216-1105300",
+    "start": 252.0,
+    "end": 263.0
+  },
+  "honor": {
+    "voice": "Armstrong",
+    "met": "110:17:44",
+    "words": "Thank you, Mr. President. It’s a great honor and privilege for us to be here representing not only the United States but men of peace of all nations,",
+    "reel": "a11a1101216-1105300",
+    "start": 326.45,
+    "end": 341.1
+  },
+  "arrays": {
+    "voice": "Aldrin",
+    "met": "111:06:34",
+    "words": "Houston, as I was facing the PSE, the right-hand solar array deployed automatically.",
+    "reel": "a11a1105253-1113910",
+    "start": 823.6,
+    "end": 832.7
+  },
+  "rise": {
+    "voice": "Evans & Aldrin",
+    "met": "124:04:51",
+    "words": "Roger. Our guidance recommendation is PGNS, and you’re cleared for takeoff. Roger. Understand. We’re number 1 on the runway.",
+    "reel": "a11a1234747-1243113",
+    "start": 1017.8,
+    "end": 1031.0,
+    "pause": [
+      1024.2,
+      1027.6
+    ]
+  },
+  "abortStage": {
+    "voice": "Aldrin",
+    "met": "124:21:54",
+    "words": "5, Abort Stage, Engine Arm, Ascent, Proceed.",
+    "reel": "a11a1234747-1243113",
+    "start": 2041.85,
+    "end": 2046.3
+  },
+  "rejoin": {
+    "voice": "Collins",
+    "met": "128:04:29",
+    "words": "That was a funny one, you know. I didn’t - I didn’t feel a shock, and I thought things were pretty steady. I went to Retract there, and that’s when all hell broke loose.",
+    "reel": "a11_1280050",
+    "start": 221.85,
+    "end": 231.8
+  },
+  "aria": {
+    "voice": "Evans",
+    "met": "195:07:15",
+    "words": "Apollo 11, Houston through ARIA.",
+    "reel": "a11_1950336",
+    "start": 221.5,
+    "end": 224.5
+  },
+  "dsky": {
+    "voice": "Evans",
+    "met": "195:12:22",
+    "words": "Apollo 11, Houston. Your DSKY reading, please. Over.",
+    "reel": "a11_1950336",
+    "start": 528.0,
+    "end": 531.7
+  },
+  "hornet": {
+    "voice": "Hornet",
+    "met": "195:15:03",
+    "words": "Apollo 11, Apollo 11. This is Hornet. Hornet. Over.",
+    "reel": "a11_1951503",
+    "start": 3.0,
+    "end": 6.5
+  },
+  "feet1500": {
+    "voice": "Armstrong",
+    "met": "195:17:24",
+    "words": "Apollo 11 at 1,500 feet.",
+    "reel": "a11_1951503",
+    "start": 142.6,
+    "end": 145.5
+  },
+  "inverted": {
+    "voice": "Swim 1",
+    "met": "195:18:47",
+    "words": "This is Swim 1. The Command Module is at stable 2, stable 2. Over.",
+    "reel": "a11_1951503",
+    "start": 226.3,
+    "end": 232.8
+  },
+  "water": {
+    "voice": "Public affairs",
+    "met": "195:25:10",
+    "words": "Apollo 11 is stable 1 now, stable 1.",
+    "reel": "a11_1951503",
+    "start": 609.45,
+    "end": 612.7
   }
 }

@@ -10,6 +10,7 @@ import {DEG} from '../src/flight/math.ts'
 import {burnPitch} from '../src/flight/guidance.ts'
 import {landingYaw} from '../src/flight/eagle.ts'
 import {turnEnd,captureTime,retractStart,retractTime,retract} from '../src/flight/docking.ts'
+import {turning} from '../src/flight/rendezvous.ts'
 import {ships} from '../src/world/vehicles.ts'
 import {angularImpulse,orbitalJets,descentJets} from '../src/world/rcs.ts'
 
@@ -121,22 +122,25 @@ test('all nine rendezvous manoeuvres have visible steering, then two correctly d
 test('both docking vehicles fire the right quads for closing, braking and lateral translation',()=>{
   for(const phase of ['transpose','dock'] as const){
     const m=Mission.start(phase,'easy'),s=m.s
-    const first=phase==='transpose'
     s.docking.roll=0;s.age=turnEnd+.43
+    // Eagle's own attitude pulses have a separate test. Choose a quiet moment.
+    if(phase==='dock')s.time=turning.settled+2
     const {cm,lm,root}=ships(s)
     for(const sign of [-1,1])for(const key of ['ax','ay','az'] as const){
       Object.assign(s.docking,{ax:0,ay:0,az:0,[key]:.41*sign})
       f.reset();orbitalJets(f,s,cm,lm,1)
-      const {thrust}=command(first?cm:lm,first?'service':'upper')
+      const {thrust}=command(cm,'service')
       const aim=(key==='ax'?V(1):key==='ay'?V(0,1):V(0,0,-1)).transformDirection(root)
-      aim.multiplyScalar(sign*(first?1:-1))
+      aim.multiplyScalar(sign)
       assert(thrust.length()>1)
       assert(thrust.angleTo(aim)<2.1*DEG,key+' '+phase+' '+thrust.angleTo(aim))
     }
   }
   assert(retractTime>=6&&retractTime<=8)
-  near(retract(retractStart),0);near(retract(retractStart+retractTime),1)
-  assert(captureTime>retractTime)
+  for(const p of ['transpose','dock'] as const){
+    near(retract(retractStart(p),p),0);near(retract(retractStart(p)+retractTime,p),1)
+    assert(captureTime(p)>retractTime)
+  }
 })
 
 test('no propulsion on free Eagle after separation. Only Columbia turns for clearance and the return burn',()=>{

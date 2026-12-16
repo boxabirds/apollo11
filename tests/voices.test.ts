@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {readFileSync,readdirSync} from 'node:fs'
+import {readFileSync,readdirSync,statSync} from 'node:fs'
 import {exchange,jumpReaction,logMessages,noteDelivery,originLabel,selectCall,source,type Recording} from '../src/sound/missionVoices.ts'
 import {duration,keyHz,releaseHz,writeTone} from '../src/sound/quindar.ts'
 import archive from '../src/data/archive.json' with {type:'json'}
@@ -13,7 +13,7 @@ const extra={...historical,generated:true}
 const standard={...historical,authentic:false}
 const laugh={...historical,jumpLaugh:true}
 const keys=Object.keys(archive) as Recording[]
-const lines=Object.keys(radio) as Line[]
+const lines=Object.keys(radio) as (keyof typeof radio)[]
 const files=(dir:string)=>readdirSync('public/assets/radio/'+dir).filter(x=>x.endsWith('.mp3')).map(x=>x.slice(0,-4)).sort()
 
 test('every historical call has a bounded local cut, a source reel and a mission elapsed time',()=>{
@@ -152,4 +152,68 @@ test('the two ground tones fit the audio buffer, including 44.1 and 48 kHz playb
   }
   assert.ok(selectCall('moon','us',historical).tones)
   for(const key of ['count','smallStep','landed','water'] as Line[])assert.ok(!selectCall(key,'us',historical).tones)
+})
+
+// Tapes added from the audit of invented and missing calls. Each has its own reel, times, speaker and words.
+const tapeOnly=['abortStage','alarm1201','aria','arrays','clock','desolation','dsky','dust','feet1500','goStaging','honor','hornet','president','seco','separated','skirt','staging','towerClear','visual','wings'] as Line[]
+// These replace a scripted line that was heard at the wrong moment or never. The scripted line remains for flights without tapes.
+const replaced=['inverted','maxq','rejoin','rise','water'] as Line[]
+const fromGround=['Houston','McCandless','Duke','Evans','Hornet','Nixon','Public affairs','Launch','Recovery']
+
+test('a call that exists only as a tape says nothing in flights without tapes',()=>{
+  const old=['copyBase','jumpLaugh']
+  assert.deepEqual(keys.filter(k=>!Object.hasOwn(radio,k)&&!old.includes(k)).sort(),[...tapeOnly].sort())
+  for(const id of tapeOnly){
+    const call=selectCall(id,'us',historical)
+    assert.equal(call.mode,'archive',id)
+    assert.equal(call.tape,id)
+    assert.equal(call.words,archive[id as Recording].words)
+    for(const p of [standard,{...standard,generated:true},{...historical,authentic:false}]){
+      const none=selectCall(id,'us',p)
+      assert.equal(none.mode,'caption',id)
+      assert.equal(none.file,undefined,id)
+      assert.equal(none.words,'',id+' must show no scripted words')
+    }
+    // Nothing was delivered, so the log shows nothing for the other kind of voice.
+    assert.deepEqual(logMessages({time:1,line:id,only:'tape'}),[],id)
+    const played:RadioEntry={time:1,line:id,only:'tape'}
+    noteDelivery(played,call,2)
+    assert.deepEqual(logMessages(JSON.parse(JSON.stringify(played))).map(c=>c.tape),[id])
+  }
+})
+test('a tape that replaces a scripted line keeps that line for flights without tapes',()=>{
+  for(const id of replaced){
+    assert.ok(Object.hasOwn(radio,id)&&Object.hasOwn(archive,id),id)
+    const script=selectCall(id,'us',standard)
+    assert.equal(script.mode,'game')
+    assert.equal(script.words,radio[id as keyof typeof radio][1])
+    assert.equal(selectCall(id,'us',historical).mode,'archive')
+  }
+})
+test('ground tones and signal loss follow who is speaking',()=>{
+  const call=(id:Line)=>selectCall(id,'us',historical)
+  for(const id of ['aria','dsky'] as Line[]){assert.ok(call(id).remote&&call(id).tones,id)}
+  // The President's call was patched through. It needs the ground link but no keyed tones.
+  assert.ok(call('president').remote&&!call('president').tones)
+  for(const id of ['towerClear','maxq','water','hornet'] as Line[])assert.ok(!call(id).tones,id)
+  // Helicopter crews and the crew's own calls do not depend on a signal from Earth.
+  for(const id of ['inverted','clock','staging','wings','dust','honor'] as Line[])assert.ok(!call(id).remote,id)
+  for(const id of [...tapeOnly,...replaced]){
+    const {voice}=archive[id as Recording]
+    assert.equal(call(id).remote,fromGround.includes(voice),id)
+  }
+})
+test('the added tapes stay short and the download stays small',()=>{
+  const sums=readFileSync('docs/audit/recordings.sha256','utf8').split('\n').filter(Boolean).map(x=>x.split(/\s+/)[1])
+  let bytes=0
+  for(const id of [...tapeOnly,...replaced]){
+    const a=archive[id as Recording]
+    const [l,r]=('pause' in a?a.pause:[0,0]) as number[]
+    assert.ok(a.end-a.start-(r-l)<=15,id+' is too long')
+    assert.ok(sums.includes(a.reel+'.mp3'),a.reel+' has no source digest')
+    const size=statSync('public/assets/radio/archive/'+id+'.mp3').size
+    assert.ok(size<130_000,id+' is '+size+' bytes')
+    bytes+=size
+  }
+  assert.ok(bytes<1_300_000,'the added tapes total '+bytes+' bytes')
 })

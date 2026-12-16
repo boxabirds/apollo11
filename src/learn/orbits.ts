@@ -165,7 +165,7 @@ export const orbits:Library={
       t`$$s=\sqrt{R^2c^2+2RH+H^2}-Rc$$`,
       t`Apply that expression at the top and bottom of a bank. The difference gives the distance travelled in cloud. In the simulation’s 1.4 km lower layer, a nearly vertical ray crosses 1.4 km of cloud, while a ray at $60^\circ$ from vertical crosses about 2.8 km. The longer path can scatter more light.`
     ],
-    model:'The orbital view samples two depths within each moving layer. The lower bank spans 1.7–3.1 km and the upper bank 9.45–11.55 km. Their assumed equatorial winds are 5 m/s west and 22 m/s east. The layer depths and cloud shapes are illustrative. Launch and recovery use separate local weather fields.',
+    model:'The orbital view takes the amount of cloud from a modern global map and the cloud shapes from four modern satellite pictures, repeated. The lower bank spans 1.7–3.1 km and the upper bank 9.45–11.55 km. Their assumed equatorial winds are 5 m/s west and 22 m/s east. The clouds are not those of July 1969, and the layer depths are illustrative. Launch and recovery use separate local weather fields.',
     photo:cloudBank,sources:[source('NOAA, cloud families and heights','https://www.noaa.gov/jetstream/clouds/four-core-types-of-clouds'),source('NOAA, trade winds','https://oceanservice.noaa.gov/facts/tradewinds.html'),source('NOAA, upper winds','https://www.noaa.gov/jetstream/global/jet-stream')],
     related:['weather','earth','atmosphere','ground-track']
   },
@@ -579,14 +579,15 @@ export const orbits:Library={
     title:'The last few metres',category:'Docking',
     plain:[
       'Bring the orange marker to the middle of the docking sight, then check that it stays there. Passing through the centre with sideways motion can still carry the probe past the cone.',
-      'Watch the range and closing speed together. Leave room to brake and let the capture mechanism do the final pull. The two spacecraft are still moving quickly around a world, but their motion relative to each other should be gentle.'
+      'Watch the range and closing speed together. Leave room to brake and let the capture mechanism do the final pull. The two spacecraft are still moving quickly around a world, but their motion relative to each other should be gentle.',
+      'Michael Collins flew both dockings from the left seat of Columbia. In lunar orbit Eagle turned its docking port toward him and then held still. Neil Armstrong told him: “I’m not going to do a thing, Mike.”'
     ],
     technical:[
       t`For relative position $\mathbf d$ and relative velocity $\mathbf u$, the range is $r=|\mathbf d|$. Closing speed is positive during approach.`,
       t`$$v_c=-\frac{\mathbf d\cdot\mathbf u}{r}$$`,
       t`At constant braking acceleration $a$, stopping distance is $v_c^2/(2a)$. At $0.20\ \mathrm{m/s}$ and $0.05\ \mathrm{m/s^2}$ you need 0.40 m. Doubling the speed quadruples the distance.`
     ],
-    model:'For game contact, lateral offset must be at most 0.18 m, sideways speed at most 0.12 m/s and closing speed at most 0.25 m/s. These are gameplay tolerances. The first approach and the lunar rendezvous use different initial conditions.',
+    model:'For game contact, lateral offset must be at most 0.18 m, sideways speed at most 0.12 m/s and closing speed at most 0.25 m/s. These are gameplay tolerances. The first approach and the lunar rendezvous use different initial conditions. Columbia’s jets and propellant do the work in both. Eagle’s small attitude pulses follow an estimated pattern within half a degree.',
     ...two(labelled(target,'Target'),kit('transposition',36,'Manoeuvre',
       'The planned turn, return to the lunar module and extraction after injection. The times on this preflight sketch are estimates.')),
     sources:[docking,extract,flight],related:['probe','alignment','rcs','rendezvous']
@@ -611,8 +612,8 @@ export const orbits:Library={
   'docking-ring':{
     title:'Closing the tunnel',category:'Docking',
     plain:[
-      'The little probe makes the first connection. The broad metal rings around it carry the load once the spacecraft are pulled together. Twelve docking latches secure their circumference.',
-      'During the return docking, Eagle kept pushing after capture. The force acting off centre swung the vehicles about 15 degrees out of line. Both crews helped bring the rings together.',
+      'The little probe makes the first connection. The broad metal rings around it carry the load once the spacecraft are pulled together. Twelve latches, spaced around the inside of Columbia’s ring, hook onto Eagle’s.',
+      'During the return docking both ships looked still for about three seconds after capture. Then Collins started to pull the probe in. Eagle was still pushing, and the force acting off centre swung the vehicles about 15 degrees out of line. Both crews helped bring the rings together.',
       'Before travelling through the tunnel the crew needs a sealed passage, acceptable pressure and space to move. The probe and cone come out of the way after docking.'
     ],
     technical:[
@@ -693,7 +694,7 @@ export const orbits:Library={
       t`At $a=1{,}847$ km a vehicle 10 km lower gains about $2.9^\circ$ per revolution. That is roughly 94 km of arc at the higher radius. Apollo’s actual paths were elliptical and the thrust pulses changed both height and speed.`,
       t`The mission report lists velocity changes of 51.5, 19.9 and 25.3 ft/s for coelliptic sequence initiation, constant differential height and terminal phase initiation. In SI units those are about 15.7, 6.1 and 7.7 m/s.`
     ],
-    model:'The simulator propagates Columbia separately and retargets the first two burns from Eagle’s insertion state. It represents the crew’s manual braking sequence with four fitted pulses before the final docking controls take over.',
+    model:'The simulator propagates Columbia separately and retargets the first two burns from Eagle’s insertion state. It represents the crew’s manual braking sequence with four fitted pulses. Eagle’s turn to the docking attitude follows the recorded order and times, with fitted angles. The player then moves to Columbia for the docking.',
     ...two(labelled(rendezvous,'Arrival'),kit('csi',58,'Approach plan',
       'NASA’s preflight plan shows the lower ascent orbit. The small plot follows Eagle’s motion relative to Columbia during the approach.')),
     sources:[burns,lunarEvents,mechanics],related:['lunar-orbit','rcs','docking']
@@ -740,7 +741,7 @@ export const orbits:Library={
       t`For a target at axial distance $d$ with apparent angular error $\theta$, the transverse offset is $x=d\tan\theta$. For small angles in radians this reduces to $x\approx d\theta$.`,
       t`At 20 m, an angular error of $0.5^\circ$ corresponds to $0.175$ m. At only 2 m, the same angular error corresponds to 17.5 mm. The conversion requires a distance estimate. A single line of sight alone cannot give range.`
     ],
-    model:'The external docking indicator displays a scaled lateral offset. It stays separate from the camera’s aim point. The onboard view supplies a sight along the port. The game does not require a complete stellar platform alignment.',
+    model:'The external docking indicator displays a scaled lateral offset. It stays separate from the camera’s aim point. The Cockpit view looks through Columbia’s left window, where a lit mark shows the direction of flight and Eagle’s target shows the error. The game does not require a complete stellar platform alignment.',
     ...two(csm('alignment.png',138,130,'Crew sight',
       'The optics put a luminous aiming mark in the pilot’s view through the window. The top sketch shows how the mark lines up with the target.'),
       labelled(target,'Docking target')),

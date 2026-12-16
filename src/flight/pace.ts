@@ -4,7 +4,7 @@ import type {State} from './state.ts'
 import {GET} from './transfer.ts'
 import {angle,DEG} from './math.ts'
 import {horizon,lunarDirection,lunarTrack,skyPositions} from './lunar.ts'
-import {attitude,events,releaseTime} from './rendezvous.ts'
+import {attitude,events,releaseTime,turning,turnRate} from './rendezvous.ts'
 import {turnEnd,inspectTime} from './docking.ts'
 import {SEP2,TLI_END} from './saturn.ts'
 import {P64,P66} from './eagle.ts'
@@ -128,10 +128,10 @@ function baseRate(s:State,fast:boolean,autoPlay:boolean){
       if(t<pulse.begin&&leg<4)rate=Math.min(rate,ramp(top,pulse.begin-t-116,1,speed(78)))
     }
     if(leg===4)rate=Math.min(rate,ramp(top,Math.max(460096-t,t-460277),.84,speed(29)))
-    if(leg===5)rate=Math.min(rate,ramp(top,t-GET.station-90,1.24,speed(28)))
+    if(leg===5)rate=Math.min(rate,ramp(top,t-turning.settled,1.24,speed(28)))
     // The flight computer can slew nearly 180° before a burn. Limit
     // apparent angular velocity, preserving the actual attitude law.
-    const turn=Math.abs(angle(attitude(s,t+1)-attitude(s,t-1)))/2
+    const turn=Math.hypot(Math.abs(angle(attitude(s,t+1)-attitude(s,t-1)))/2,turnRate(s,t))
     rate/=Math.hypot(1,turn*rate/((fast?92:55)*DEG))
     return Math.max(1,daylight(s,rate,fast))
   }

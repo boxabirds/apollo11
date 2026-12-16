@@ -1,11 +1,12 @@
 import type {Matrix4} from 'three'
 import {Frame, M, V, X, Z, child} from '../gpu/geometry.ts'
-import {DEG, clamp, mix, smooth} from '../flight/math.ts'
+import {DEG, clamp, mix, smooth, smoother} from '../flight/math.ts'
 import {EARTH, MOON, speed} from '../flight/dynamics.ts'
 import {GET, LB, SPS} from '../flight/transfer.ts'
 import {entryPropellant} from '../flight/entry.ts'
 import {recoveryAir} from '../flight/entryMotion.ts'
 import {between, isMoon, type State} from '../flight/state.ts'
+import {smRcs,turnEnd} from '../flight/docking.ts'
 import {cabinSeats,columbiaClothes, type Seat} from '../flight/clothing.ts'
 import {ESCAPE} from '../flight/saturn.ts'
 import {boostPose} from './discard.ts'
@@ -28,6 +29,7 @@ const warnings=layout.annunciators.flatMap(([x,y,names])=>String(names).split('|
   x:(+x+(i-2.5)*63)*.001, y:(+y+8)*.001,name
 })))
 
+const rcsWarning=32 // kg left in the service module tanks
 export function panelReadings(s:State) {
   const t=s.time,p=s.phase,o=s.orbit,e=s.telemetry,w=s.power
   const planet=isMoon(p)?MOON:EARTH
@@ -39,7 +41,7 @@ export function panelReadings(s:State) {
   const powered=Number(volts>22)
   const program=t<0?2:between(p,'sic','sivb')?11:between(p,'orient','mains')?s.heat.program:e.thrust>0?40:0
   const cmRcs=1-(s.heat.rollFuel+s.heat.damperFuel+s.heat.dumped)/entryPropellant
-  const remaining=afterSeparation?clamp(cmRcs):s.rcs/320
+  const remaining=afterSeparation?clamp(cmRcs):clamp(s.smRcs/smRcs)
   const outside=afterSeparation?recoveryAir(height).p/101325:0
   const pressure=Math.max(mix(.99,.335,smooth(2,172,t)),outside)
   const pitch=between(p,'arm','count')?90:e.pitch
@@ -58,7 +60,7 @@ export function panelReadings(s:State) {
   if(w.main<25.5){warnings.add('MAIN A');warnings.add('MAIN B')}
   if(!afterSeparation&&w.oxygen<.08*615*LB)warnings.add('OXYGEN')
   if(s.heat.bank>100)warnings.add('GIMBAL')
-  if(s.rcs<32)warnings.add('SM RCS')
+  if(s.smRcs<rcsWarning)warnings.add('SM RCS')
   // Display 62 (inertial speed, altitude rate, altitude) is the boost monitor, so the data rows
   // stay blank in coast, in entry and before launch. The crew read their splash fix from the display on the drogues.
   const display=between(p,'sic','sivb')||p==='tli'?'boost':p==='drogue'||p==='mains'?'position':'blank'
@@ -73,6 +75,13 @@ const splashFix={lat:13.30,lon:-169.15}
 const lensTop=.0115 // height of the lens box above the panel face in models/cabin.mjs
 const masterAlarm=[[-.928,-.172],[.928,-.136]],lampWidth=1.5,lampHeight=3
 const seats=[-.61,0,.61]
+/** How far the pilot has leaned up to the docking sight: during the last of
+ * the turn toward Eagle, for the whole lunar docking, and until the latches. */
+export function atSight(s:State){
+  const p=s.phase
+  return p==='dock'?1:p==='transpose'?smoother(turnEnd-50,turnEnd-8,s.age):
+    p==='extract'||p==='link'?smoother(45,.3,s.age):0
+}
 export function drawCabin(f:Frame,s:State,m:Matrix4,crew?:CrewMember[]){
   const r=panelReadings(s),w=s.power
   const postSM=s.time>=GET.sm
@@ -132,6 +141,13 @@ export function drawCabin(f:Frame,s:State,m:Matrix4,crew?:CrewMember[]){
       for(let i=0;i<5;i++)digit(7+14*i,v,Math.floor(n/10**(4-i))%10)
     })
   }
+  if(between(s.phase,'park','link')){
+    // Collins fitted the sight in Earth orbit (debrief 4.8). Its mark shows
+    // only to an eye close to the line through the glass.
+    const [x,y,z]=geometry.sightEye,glass=child(m,x,y+geometry.sightRange,z)
+    f.draw('coas',glass,1,0,false)
+    if(atSight(s)>.97)f.draw('coasReticle',glass,1,0,false)
+  }
   if(!crew)return
   const door=child(m,0,1.125,1.521,-28.8*DEG)
   f.draw('hatchFrame',door,1,0,false)
@@ -154,6 +170,7 @@ export function drawCabin(f:Frame,s:State,m:Matrix4,crew?:CrewMember[]){
   }
 }
 
+const sightField=.44 // half the view angle at the docking sight, in radians
 export function cabinView(f:Frame,s:State,crew:CrewMember[],aspect:number,yaw:number,pitch:number,zoom:number,shake:boolean){
   f.air=0; f.mode=6; f.light=0
   f.sun.set(.15,-.61,.77).normalize()
@@ -165,7 +182,10 @@ export function cabinView(f:Frame,s:State,crew:CrewMember[],aspect:number,yaw:nu
   const opening=smooth(-6,4,s.time)
   const glance=opening*(1-smooth(ESCAPE+6,ESCAPE+55,s.time))
   const idle=-.702+.241*opening+.224*glance
-  const direction=V(0,1,0).applyMatrix4(X(clamp(idle+pitch,-1.51,1.43))).applyMatrix4(Z(clamp(-.218+.066*glance+yaw,-2.38,2.38)))
+  const sight=atSight(s)
+  // Look straight along Columbia's long axis through the sight.
+  cam.eye.lerp(V(...geometry.sightEye as [number,number,number]),sight)
+  const direction=V(0,1,0).applyMatrix4(X(clamp(idle*(1-sight)+pitch,-1.51,1.43))).applyMatrix4(Z(clamp((-.218+.066*glance)*(1-sight)+yaw,-2.38,2.38)))
   const transfer=s.phase==='outward'||s.phase==='inward'
   const lean=transfer?smooth(.77,.965,-direction.x):0
   if(lean){
@@ -176,7 +196,7 @@ export function cabinView(f:Frame,s:State,crew:CrewMember[],aspect:number,yaw:nu
   }
   cam.target.copy(cam.eye).add(direction)
   const fit=mix(Math.max(1,Math.min(1.56,.85/aspect)),Math.max(1,1/aspect),lean)
-  cam.fov=2*Math.atan(Math.tan(.506+.091*opening+.067*glance)*clamp(zoom,.4,1.62)*fit)/DEG
+  cam.fov=2*Math.atan(Math.tan(mix(.506+.091*opening+.067*glance,sightField,sight))*clamp(zoom,.4,1.62)*fit)/DEG
   cam.near=.012
   cam.build(aspect)
   drawCabin(f,s,M(),crew)
@@ -184,5 +204,5 @@ export function cabinView(f:Frame,s:State,crew:CrewMember[],aspect:number,yaw:nu
 
 export function inCabin(s:State,mode:number){
   return (s.phase==='hatch'&&mode===0)||
-    (mode===2&&(between(s.phase,'hatch','separate')||between(s.phase,'extract','undock')||between(s.phase,'link','splash')))
+    (mode===2&&(between(s.phase,'hatch','undock')||between(s.phase,'dock','splash')))
 }

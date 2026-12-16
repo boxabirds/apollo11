@@ -41,7 +41,7 @@ try{
     }
     const sample=()=>page.evaluate(()=>{
       const d=flight.s.docking
-      return {range:d.range,closing:d.closing,az:d.az,manual:!d.auto,message:document.getElementById('objective').textContent,speed:document.querySelector('.readouts div:nth-child(2) b').textContent}
+      return {range:d.range,closing:d.closing,az:d.az,manual:!d.auto,message:document.getElementById('objective').textContent||document.getElementById('task-goal').textContent,speed:document.querySelector('.readouts div:nth-child(2) b').textContent}
     })
     // Let the live input handler and simulator establish the cap. Speed up
     // only the long approach, with normal timing at the reported range.

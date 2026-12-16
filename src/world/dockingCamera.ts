@@ -51,7 +51,7 @@ export function dockingCamera(s:State,cm:Matrix4,lm:Matrix4,aspect:number,wide:S
   if(!close)return {at,eye,fov,shadow}
   const draw=ease(4.8,.55,gap)
   const seat=ease(.95,0,gap)
-  const slide=captured?1:ease(.05,captureTime,d.contactAge)
+  const slide=captured?1:ease(.05,captureTime(s.phase),d.contactAge)
   // At soft capture the probe is already inside the cone. Travel along
   // the metal collars for the final ten inches of probe retraction.
   const focus=atCM.clone().lerp(atLM,.5)

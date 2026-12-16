@@ -943,7 +943,7 @@ export const surface:Library={
     title:'The plaque and the call from the President',category:walking,
     plain:[
       'About 27 minutes after the first step the commander unveiled a plaque on a leg of Eagle. The timeline lists it as unveiled at 109 h 51 min 35 s and read aloud at 109 h 52 min 19 s.',
-      'About 24 minutes later the White House message began, at 110 h 16 min 02 s. The commander answered it from the surface. The game marks both events on the timeline. It does not show the plaque or play the call.'
+      'About 24 minutes later the White House message began, at 110 h 16 min 02 s. The commander answered it from the surface. The game marks both events on the timeline. It does not show the plaque. It plays two short cuts of the call, the President’s opening words and the commander’s answer, once the flag is up, with no scene on screen.'
     ],
     technical:[
       'The plaque carried the words “Here men from the planet Earth first set foot upon the Moon, July 1969 A.D. We came in peace for all mankind.” It bore the signatures of the three crew members and the President.',

@@ -223,5 +223,6 @@ test('surface rotation, ascent mass, effective impulse and encounter remain cont
   m.act()
   m.expedite()
   assert.equal(r.phase,'link')
-  near(e.mass/LB-36847.4,5738,1)
+  // Table A-I, less the thrust that Eagle kept on after contact (§5.7).
+  near(e.mass/LB-36847.4,5738-5.2,1)
 })

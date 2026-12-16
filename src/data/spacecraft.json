@@ -11,6 +11,8 @@
   "extension":0.254,
   "probeLength":0.722,
   "csmCentre":1.923,
+  "sightEye":[-0.61,0.861,0.76],
+  "sightRange":0.322,
   "knee":[2.956,2.578],
   "clevis":[0.859,3.837],
   "trussRoot":[1.449,2.256],

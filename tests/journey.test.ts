@@ -9,7 +9,7 @@ import {DEG} from '../src/flight/math.ts'
 import {MOON,EARTH} from '../src/flight/dynamics.ts'
 import {approachAt,earthsetAt,approachSeconds,departureSeconds,fromEarth,fromMoon,portraitRate,portraitStart,portraitEnd,earthPhotoAt,portraitSeconds,lookBackSeconds,navigationSeconds,transit,transitSeconds,orbitMap,clearanceSeconds} from '../src/flight/journey.ts'
 import {captureTime} from '../src/flight/docking.ts'
-import {activePulse,events,dockPitch} from '../src/flight/rendezvous.ts'
+import {activePulse,events,dockPitch,turning} from '../src/flight/rendezvous.ts'
 import {setTerrain} from '../src/flight/terrain.ts'
 import {porchTime} from '../src/flight/firstStep.ts'
 import {Frame,V} from '../src/gpu/geometry.ts'
@@ -237,7 +237,7 @@ test('guided rendezvous plays every firing and slows down for the roll into dock
     previous=f.light
     const pulse=activePulse(s)
     if(pulse)seen.set(pulse.begin,(seen.get(pulse.begin)??0)+1)
-    if(s.time>=GET.station&&s.time<GET.station+100)roll++
+    if(s.time>=460287&&s.time<turning.settled)roll++
     m.advance(1/60,neutral())
     frames++
   }
@@ -335,7 +335,7 @@ test('the transfer, release and four-jet clearance advance on the same orbit as 
   close(s.burn!.duration,q.burn!.duration,.001)
   close(s.smRcs,q.smRcs,.00005)
   close(jetFuel,3.9812,.001)
-  close(rcs-s.smRcs,40.4,.1) // includes crew transfer and coast usage
+  close(rcs-s.smRcs,39.34,.1) // includes crew transfer and coast usage
   assert.equal(s.sps,sps)
   assert(s.power.energy>q.power.energy*.999)
   assert.equal(s.failure,'')
@@ -399,8 +399,8 @@ test('orbital cameras, docking axes and daylight carry across outbound handoffs 
   m.proceed();m.step(m.pending-.005)
   change(m,'command','transpose',()=>m.step(1/60))
   m.expedite();m.act()
-  for(let i=0;i<36000&&m.s.docking.contactAge<captureTime-.02&&!m.s.failure;i++)m.step(1/60)
-  assert(m.s.docking.contactAge>=captureTime-.02)
+  for(let i=0;i<36000&&m.s.docking.contactAge<captureTime('transpose')-.02&&!m.s.failure;i++)m.step(1/60)
+  assert(m.s.docking.contactAge>=captureTime('transpose')-.02)
   change(m,'command','extract',()=>m.expedite())
   m.proceed();m.step(m.pending-.005)
   change(m,'upper','outward',()=>m.step(1/60))
@@ -443,11 +443,12 @@ test('the hatch, ascent cabin, orbiting Eagle and departing Columbia stay in fra
   change(m,'upper','rendezvous',()=>m.step(1/60))
   for(let j=1;j<events.length;j++)m.expedite()
   m.step(m.pending-.005)
-  close(axes(ships(s).cm)[1].dot(axes(ships(s).lm)[1]),-1)
+  // Eagle drifts inside its half-degree deadband while Columbia waits.
+  assert(axes(ships(s).cm)[1].angleTo(axes(ships(s).lm)[1].negate())<DEG)
   change(m,'upper','dock',()=>m.step(1/60))
   m.act()
-  for(let i=0;i<36000&&s.docking.contactAge<captureTime-.02&&!s.failure;i++)m.step(1/60)
-  assert(s.docking.contactAge>=captureTime-.02)
+  for(let i=0;i<36000&&s.docking.contactAge<captureTime('dock')-.02&&!s.failure;i++)m.step(1/60)
+  assert(s.docking.contactAge>=captureTime('dock')-.02)
   change(m,'command','link',()=>m.expedite())
   m.proceed();m.step(m.pending-.005)
   change(m,'command','tei',()=>m.step(1/60))

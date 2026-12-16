@@ -17,7 +17,7 @@ test('Eagle and Columbia have unobstructed collars through approach, yaw, hard d
   const m=Mission.start('dock','easy')
   m.proceed()
   const states=[]
-  for(const t of [21,55,63,74,85,97,108,116,118,118.92,119.3,120.4,121.9,122.5,124.1,125,118+captureTime+.2]){
+  for(const t of [21,55,63,74,85,97,108,116,118,118.92,119.3,120.4,121.9,122.5,124.1,125,126.7,118.5+captureTime('dock')+.2]){
     while(m.s.age<t&&m.s.phase==='dock')m.step(1/60)
     states.push(structuredClone(m.s))
   }

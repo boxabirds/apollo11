@@ -1,5 +1,5 @@
 import {coast, fly, MOON, type Orbit, neededPropellant} from './dynamics.ts'
-import {jetIsp,jetThrust,soft,port} from './docking.ts'
+import {deadband,jetIsp,jetThrust,soft,port} from './docking.ts'
 import {GET,LB} from './transfer.ts'
 import {shoot} from './guidance.ts'
 import {dockingPhase} from './lunar.ts'
@@ -14,19 +14,52 @@ const flow=thrust/(jetIsp*G0)
 const ft=.3048
 export const ascentCutoff={r:MOON.radius+18520,v:1686.982,u:8.278,theta:0}
 export const dockPitch=-54*DEG
-export const formation=GET.dock-118.1
+export const formation=GET.dock-118.48
 const braking=GET.tpf-145
 export const events=[GET.csi,GET.cdh,GET.tpi,braking,GET.station,formation]
-export const maneuver=['raise perilune','match the orbit shape','intercept Columbia','brake for rendezvous','hold formation','dock with Columbia']
+// Flight Journal, 127:50 to 127:56, after the last braking pulse. Eagle rolls
+// about the line to Columbia, pitches its roof over and reaches gimbal lock at
+// 127:53:21. Collins then has Armstrong turn "a little bit more" until Eagle's
+// target lines up. The order and times are recorded. The roll and trim angles
+// are fitted to the docking attitude, since the report gives none.
+const met=(h:number,m:number,s:number)=>h*3600+m*60+s
+export const turning={rolled:met(127,52,25),pitched:met(127,53,21),trim:met(127,54,52),settled:met(127,55,27)}
+const trimAngle=30*DEG
+/** Angles of the turn about the window axis, the pitch axis and the roof axis. */
+export function dockingTurn(t:number,start:number){
+  return {
+    roll:(Math.PI-trimAngle)*smooth(start,turning.rolled,t),
+    pitch:Math.PI/2*smooth(turning.rolled,turning.pitched,t),
+    trim:trimAngle*smooth(turning.trim,turning.settled,t)
+  }
+}
+export const turnStart=(s:State)=>s.encounter!.pulses.at(-1)!.end
+/** Radians per second, for the clock that keeps the turn watchable. */
+export function turnRate(s:State,t:number){
+  const a=dockingTurn(t-1,turnStart(s)),b=dockingTurn(t+1,turnStart(s))
+  return Math.hypot(b.roll-a.roll,b.pitch-a.pitch,b.trim-a.trim)/2
+}
+// Small limit cycle of attitude hold between the edges of the deadband. The
+// sides are straight coasts and each corner is one brief pulse. The periods
+// are estimates, kept unequal so that the three axes do not fire together.
+const cycles=[29,37,43]
+export function holdError(t:number){
+  return cycles.map(period=>{
+    const u=((t-turning.settled)/period%1+1)%1
+    return t<turning.settled?0:deadband*(u<.25?4*u:u<.75?2-4*u:4*u-4)
+  })
+}
+export const maneuver=['raise perilune','match the orbit shape','intercept Columbia','brake for rendezvous','hold formation','hand over to Columbia']
 export type Pulse={begin:number,end:number,heading:number,dv:number,axis:'forward'|'down'|'backward'}
 export interface Encounter {columbia:Orbit,pulses:Pulse[],insertion?:number}
 // Four main translation events do not account for the propellant used
 // to keep attitude and trim the intercept. Use the reduction of 47.1 lb
-// up to CSI and approximately 60 lb beyond individual burns thereafter.
+// up to CSI and approximately 62 lb beyond individual burns thereafter,
+// which leaves Eagle at the 5,738 lb of table A-I when Columbia arrives.
 // These allowances come from gross masses in table A-I and the shape
 // of figure 9.7-2, not a reconstruction of every attitude pulse.
 const trimBefore=47.1*LB
-const trimFlow=60*LB/(GET.station-GET.csi)
+export const trimFlow=61.8*LB/(GET.station-GET.csi)
 function trim(begin:number,end:number,insert:number){
   const before=Math.max(0,Math.min(GET.csi,end)-begin)
   return before*trimBefore/(GET.csi-insert)+(end-begin-before)*trimFlow
@@ -174,8 +207,23 @@ export function attitude(s:State,time=s.time){
     if(time<=p.end)return x
     last=p.end
   }
-  return x+angle(dockPitch+Math.PI-x)*smooth(last,GET.station+85,time)
+  // Keep the windows on Columbia through the roll. The pitch-over then
+  // brings the roof round to where the windows were.
+  return x+angle(dockPitch-Math.PI/2-x)*smooth(last,turning.rolled,time)
+    -Math.PI/2*smooth(turning.rolled,turning.pitched,time)
 }
+
+// Flight Journal, day 6, part 20: what the crew were doing between hard dock
+// and the release of Eagle. The times are when each was first reported.
+const reboarding:[number,string][]=[
+  [met(128,3,10),'Checking the docking tunnel for leaks.'],
+  [met(128,20,8),'Columbia’s hatch is out and the tunnel is open.'],
+  [met(128,40,18),'Cleaning Moon dust off the equipment with a vacuum hose.'],
+  [met(128,50,20),'Stowing the docking probe in Eagle. It will be left behind.'],
+  [met(129,5,27),'Passing the rock boxes and film across.'],
+  [met(129,51,2),'All three are back in Columbia. The hatch is in and passing its leak check.']
+]
+export const reboardingStep=(t:number)=>(reboarding.findLast(([at])=>t>=at)??reboarding[0])[1]
 
 export const releaseSpeed=2.3*ft
 export const recoil=releaseSpeed*5462.5/(37100.5+5462.5)

@@ -134,16 +134,22 @@ export function ascentFinish(d){
     d.rod('black',[k*1.188,5.904,.373],[k*1.617,6.344,.416],.029,6)
     d.rod('aluminium',[k*1.445,6.212,.405],[k*1.742,6.477,.445],.011,5)
   }
-  // Overhead tracking target. The T stands proud of the dark sight
-  // plate to give the command pilot a parallax cue.
-  d.frame([-.767,6.17,-1.467],0,()=>{
-    d.cyl('black',[0,.022,0],.231,.039,32)
-    d.ring('pearl',[0,.046,0],.204,.012,32,5)
-    d.box('pearl',[0,.045,0],[.317,.011,.018])
-    d.box('pearl',[0,.045,.071],[.017,.012,.185])
-    d.cyl('steel',[0,.149,0],.012,.226,8)
-    d.box('chalk',[0,.262,.013],[.013,.014,.081])
-    d.box('chalk',[0,.262,-.024],[.136,.014,.015])
+  // Docking target on the line of Columbia's left-window sight (x -.61,
+  // z .76 over there). Pale disc, black ring and a black cross with one long
+  // arm, standing proud to show a tilt, as in AS11-36-5363. The 35 cm disc is
+  // the largest that clears the SPS bell, which covers the roof at launch. The
+  // real one was about 16 inches (Handbook 2.12.4.1.4).
+  d.frame([-.61,6.188,-.76],0,()=>{
+    d.cyl('gray',[0,.018,0],.174,.034,40)
+    d.pipe('black',[0,.037,0],.13,.102,.006,48)
+    for(const [x,z] of [[.152,0],[-.152,0],[0,.152]])d.box('black',[x,.037,z],x?[.044,.006,.014]:[.014,.006,.044])
+    d.cyl('steel',[0,.085,0],.01,.11,8)
+    d.box('black',[0,.142,0],[.254,.01,.019])
+    d.box('black',[0,.142,.064],[.019,.01,.13])
+    d.box('black',[0,.1425,0],[.044,.011,.044],0,[0,45,0])
+    for(const i of [-5,-4,-3,-2,2,3,4,5])d.cyl('chalk',[i*.0235,.1475,0],.0064,.003,8)
+    for(const i of [2,3,4,5])d.cyl('chalk',[0,.1475,i*.0235],.0064,.003,8)
+    d.cyl('chalk',[0,.149,0],.011,.003,12)
   })
   d.ring('chrome',[0,6.169,0],.622,.019,40,6)
   d.cyl('black',[0,5.427,2.152],.156,.064,28,[90,0,0])

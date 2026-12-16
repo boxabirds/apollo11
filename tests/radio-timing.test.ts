@@ -1,7 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
-import {Mission} from '../src/flight/mission.ts'
+import {Mission,flightStep} from '../src/flight/mission.ts'
 import {GET} from '../src/flight/transfer.ts'
 import {P64} from '../src/flight/eagle.ts'
 import {resumeAt} from '../src/flight/firstStep.ts'
@@ -16,7 +16,11 @@ const met=(h:number,m:number,s:number)=>h*3600+m*60+s
 const at={
   stage:met(0,2,55),guidance:met(0,3,44),second:met(0,9,15),tli:met(2,26,38),extract:met(3,14,8),
   detach:met(4,16,45),moon:met(75,30,46),doi:met(101,18,0),approachMoon:met(102,42,8),
-  aps:met(124,22,9),tei:met(135,36,28)
+  aps:met(124,22,9),tei:met(135,36,28),
+  clock:4,towerClear:11.3,maxq:94,staging:met(0,2,44),skirt:met(0,3,13),visual:met(0,3,28),goStaging:met(0,8,52),
+  seco:met(0,11,42),park:met(0,11,51),separated:met(4,17,13),undock:met(100,18,1),wings:met(100,18,4),
+  alarm1201:met(102,42,19),desolation:met(109,43,16),president:met(110,16,30),honor:met(110,17,44),
+  aria:met(195,7,15),dsky:met(195,12,22),hornet:met(195,15,3),feet1500:met(195,17,24)
 }
 // What a player with authentic voices hears, unless asked otherwise.
 const times=(m:Mission,line:Line,authentic=true)=>m.s.log.filter(r=>r.line===line&&audible(r,authentic)).map(r=>r.time)
@@ -221,7 +225,7 @@ test('the reflector report follows the bubble confirmation, and the seismometer 
   for(let i=0;i<60*600&&a.done<job.reflector;i++){
     if(s.hold||i%30===0&&a.ladder>=1&&!a.move&&!a.work)m.act()
     m.step(1/60)
-    for(const line of ['seismic','laserSet'] as Line[])
+    for(const line of ['seismic','laserSet','arrays'] as Line[])
       if(!(line in seen)&&times(m,line).length)seen[line]=a.work===job.reflector?a.workAt:Infinity
   }
   assert.equal(a.done,job.reflector)
@@ -230,6 +234,10 @@ test('the reflector report follows the bubble confirmation, and the seismometer 
   assert.equal(times(m,'seismic').length,1)
   assert.equal(times(m,'laserSet').length,1)
   assert.ok(seen.seismic<seen.laserSet)
+  // Aldrin's report on the two solar arrays comes when they open, not at the flip.
+  assert.ok(seen.arrays>=30.731&&seen.arrays>seen.laserSet,'arrays at workAt '+seen.arrays)
+  assert.equal(times(m,'arrays').length,1)
+  assert.deepEqual(times(m,'arrays',false),[])
 })
 
 test('without tapes, each scripted line stays with the event it describes and plays once',()=>{
@@ -252,4 +260,194 @@ test('without tapes, each scripted line stays with the event it describes and pl
   assert.deepEqual(times(burn,'doi',false),[],'no ignition call before ignition')
   run(burn,GET.doi+1,30)
   assert.equal(times(burn,'doi',false).length,1)
+})
+
+// Tapes that exist only as tapes, heard once at their recorded moment with the same result at any pace.
+const steps=[.25,1,3]
+test('the calls on the way up come at their recorded seconds, whatever the pace',()=>{
+  for(const dt of steps){
+    const m=Mission.start('sic','easy')
+    for(const line of ['clock','towerClear','maxq'] as Line[])assert.deepEqual(times(m,line),[],line)
+    for(const line of ['clock','towerClear','maxq'] as Line[]){quiet(m,line,at[line as 'clock']);run(m,at[line as 'clock']+dt+1,dt);once(m,line,at[line as 'clock'],dt+.5)}
+    run(m,at.maxq+60,dt)
+    for(const line of ['clock','towerClear','maxq'] as Line[])assert.equal(times(m,line).length,1,line)
+    // Without tapes the old line stays where it was, ten seconds earlier than the commentary.
+    assert.equal(times(m,'maxq',false).length,1)
+    assert.ok(times(m,'maxq',false)[0]<at.maxq-9)
+    assert.deepEqual(times(m,'clock',false),[])
+    assert.deepEqual(times(m,'towerClear',false),[])
+  }
+})
+test('the calls during second stage burn follow the stage, the skirt and the escape tower',()=>{
+  for(const dt of steps){
+    const m=Mission.start('sii','easy')
+    for(const line of ['staging','skirt','visual','goStaging'] as Line[]){
+      assert.deepEqual(times(m,line),[],line+' at the start of the stage')
+      quiet(m,line,at[line as 'staging']);run(m,at[line as 'staging']+dt+1,dt);once(m,line,at[line as 'staging'],dt+.5)
+    }
+    assert.ok(m.s.time<GET.csm)
+    assert.deepEqual(times(m,'staging',false),[])
+  }
+})
+test('"Staging" is said after the first stage has gone, with the tapes of both calls in order',()=>{
+  const m=Mission.start('sii','easy')
+  const order=['staging','stage','skirt','tower','visual','guidance','goStaging'] as Line[]
+  run(m,at.goStaging+3)
+  const seen=m.s.log.filter(r=>order.includes(r.line)&&audible(r,true)).map(r=>r.line)
+  assert.deepEqual(seen,order)
+})
+test('the orbit calls come in order: shutdown and the numbers at 11:42, Houston\'s copy at 11:51',()=>{
+  for(const dt of steps){
+    const m=Mission.start('park','easy')
+    assert.deepEqual(times(m,'park'),[],'Houston has not yet copied the orbit')
+    assert.equal(times(m,'park',false).length,1,'without tapes the old call stays at insertion')
+    quiet(m,'seco',at.seco);run(m,at.seco+dt+1,dt);once(m,'seco',at.seco,dt+.5)
+    assert.deepEqual(times(m,'park'),[])
+    quiet(m,'park',at.park);run(m,at.park+dt+1,dt);once(m,'park',at.park,dt+.5)
+    run(m,at.park+120,dt)
+    assert.equal(times(m,'seco').length,1);assert.equal(times(m,'park').length,1)
+    assert.deepEqual(times(m,'seco',false),[])
+    assert.equal(times(m,'park',false).length,1)
+  }
+})
+test('"we are separated" follows the extraction by fourteen seconds, once',()=>{
+  const m=Mission.start('extract','easy')
+  m.proceed()
+  run(m,GET.extract+1)
+  assert.equal(m.s.phase,'outward')
+  assert.deepEqual(times(m,'separated'),[])
+  run(m,at.separated-1)
+  assert.deepEqual(times(m,'separated'),[])
+  run(m,at.separated+3)
+  once(m,'separated',at.separated,1)
+  run(m,at.separated+120)
+  assert.equal(times(m,'separated').length,1)
+  assert.deepEqual(times(m,'separated',false),[])
+})
+test('Eagle\'s undocking is acknowledged at 100:18, after Earth contact, with "The Eagle has wings" three seconds later',()=>{
+  const m=inspected(),s=m.s
+  assert.deepEqual(times(m,'undock'),[],'the tape is not played at the release')
+  assert.equal(times(m,'undock',false).length,1,'without tapes the scripted line is said at the release')
+  m.proceed()
+  assert.equal(s.leg,1)
+  quiet(m,'undock',at.undock)
+  run(m,at.undock+4,.5)
+  once(m,'undock',at.undock,1)
+  assert.equal(times(m,'wings').length,1)
+  assert.ok(Math.abs(times(m,'wings')[0]-times(m,'undock')[0]-3)<.6)
+  run(m,GET.doi+1,30)
+  assert.equal(times(m,'undock').length,1)
+  assert.deepEqual(times(m,'wings',false),[])
+})
+test('a jump over the undock still logs both calls at their own times, once',()=>{
+  const m=inspected()
+  m.act()
+  once(m,'undock',at.undock,0)
+  once(m,'wings',at.wings,0)
+})
+test('the second 1201 alarm is called at 102:42:19, with Houston\'s decision to carry on',()=>{
+  for(const dt of [.5,2]){
+    const m=Mission.start('approach','easy')
+    quiet(m,'alarm1201',at.alarm1201)
+    run(m,at.alarm1201+dt+1,dt)
+    once(m,'alarm1201',at.alarm1201,dt+.5)
+    assert.deepEqual(times(m,'alarm1201',false),[])
+  }
+})
+test('Aldrin\'s call "40 feet, picking up some dust" is made once, as the lander passes 40 feet',()=>{
+  const m=Mission.start('final','easy'),s=m.s
+  s.hold=false
+  assert.deepEqual(times(m,'dust'),[])
+  let h=Infinity
+  for(let j=0;j<60*400&&s.phase==='final'&&!times(m,'dust').length;j++){m.step(1/60);h=s.descent.h}
+  assert.equal(times(m,'dust').length,1)
+  assert.ok(h<40*.3048&&h>30*.3048,'called at '+h/.3048+' feet')
+  for(let j=0;j<60*120&&s.phase==='final';j++)m.step(1/60)
+  assert.equal(times(m,'dust').length,1)
+  assert.deepEqual(times(m,'dust',false),[])
+})
+test('on the surface "Magnificent desolation" follows the second man down, and the President calls after the flag',()=>{
+  const m=Mission.field('contingency','easy'),s=m.s,a=s.astronaut
+  assert.ok(s.time<at.desolation)
+  for(let i=0;i<60*1500&&s.time<at.honor+20&&s.phase==='eva';i++){
+    if(s.hold||i%30===0&&a.ladder>=1&&!a.move&&!a.work)m.act()
+    m.step(1/60)
+    if(s.time<at.desolation)assert.deepEqual(times(m,'desolation'),[])
+    if(!a.flag||s.time<at.president)assert.deepEqual(times(m,'president'),[],'before the flag or the call')
+  }
+  assert.ok(s.time>=at.honor+20,'reached '+s.time)
+  once(m,'desolation',at.desolation,2)
+  assert.ok(a.flag)
+  once(m,'president',at.president,2)
+  once(m,'honor',at.honor,2)
+  assert.ok(Math.abs(times(m,'honor')[0]-times(m,'president')[0]-(at.honor-at.president))<1,'Armstrong answers 74 seconds after the President begins')
+  for(const line of ['desolation','president','honor'] as Line[])assert.deepEqual(times(m,line,false),[],line)
+})
+test('the President\'s call is not made without the flag',()=>{
+  const m=Mission.field('bulk','easy'),s=m.s,a=s.astronaut
+  assert.ok(a.flag&&s.time<at.president)
+  a.flag=false
+  for(let i=0;i<60*600&&s.time<at.honor+30&&s.phase==='eva';i++){
+    if(s.hold||i%30===0&&a.ladder>=1&&!a.move&&!a.work)m.act()
+    m.step(1/60)
+    a.flag=false
+  }
+  assert.deepEqual(times(m,'president'),[])
+  assert.deepEqual(times(m,'honor'),[])
+})
+test('Houston\'s clearance to take off is heard when the ascent checks begin, and the count at the launch, once each',()=>{
+  const m=Mission.field('boarding','easy'),s=m.s
+  for(let i=0;i<60*900&&s.phase==='eva'&&!s.failure;i++){
+    if(s.hold||i%30===0&&s.astronaut.ladder>=1&&!s.astronaut.move&&!s.astronaut.work)m.act()
+    m.step(1/60)
+  }
+  assert.equal(s.phase,'return')
+  assert.equal(times(m,'rise').length,1)
+  assert.equal(times(m,'rise',false).length,1,'the scripted clearance is said when there are no tapes')
+  assert.deepEqual(times(m,'abortStage'),[])
+  m.act()
+  assert.equal(s.phase,'rise')
+  once(m,'abortStage',GET.liftoff,1)
+  assert.ok(Math.abs(s.time-times(m,'abortStage')[0])<6,'close enough to be spoken after a jump')
+  assert.deepEqual(times(m,'abortStage',false),[])
+  run(m,s.time+60,1)
+  assert.equal(times(m,'rise').length,1);assert.equal(times(m,'abortStage').length,1)
+})
+// Fly the descent under the parachutes to the water in the game's own steps.
+function toWater(m:Mission){
+  const s=m.s
+  for(let n=0;n<60*1500&&s.phase!=='splash'&&!s.failure;n++)m.step(flightStep(s))
+  assert.equal(s.phase,'splash')
+}
+test('after blackout Houston calls and nobody answers: the old "we read you again" is gone, and the tapes follow the clock',()=>{
+  const m=Mission.start('entry','easy'),s=m.s
+  const seen:Record<string,number>={}
+  while(s.phase!=='splash'&&!s.failure&&s.time<GET.splash+1){
+    m.step(flightStep(s))
+    for(const line of ['aria','dsky','hornet','feet1500'] as Line[]){
+      const t=times(m,line)
+      if(t.length&&!(line in seen))seen[line]=s.time
+    }
+  }
+  for(const line of ['aria','dsky','hornet','feet1500'] as Line[]){
+    once(m,line,at[line as 'aria'],1)
+    assert.ok(seen[line]-at[line as 'aria']<1,line+' heard at '+seen[line])
+    assert.deepEqual(times(m,line,false),[],line)
+  }
+  assert.ok(at.aria<at.dsky&&at.dsky<at.hornet&&at.hornet<at.feet1500)
+  assert.deepEqual(m.s.log.filter(r=>r.line==='reacquire'),[])
+  assert.ok(s.flags.includes('hot'))
+})
+test('a flight restored after a tape does not hear it again, and one restored before hears it once',()=>{
+  const m=Mission.start('sii','easy')
+  run(m,at.skirt-2)
+  const before=structuredClone(m.s)
+  run(m,at.skirt+3)
+  const after=structuredClone(m.s)
+  const later=new Mission('easy');later.s=after
+  run(later,at.visual+3)
+  assert.equal(times(later,'skirt').length,1)
+  const again=new Mission('easy');again.s=before
+  run(again,at.visual+3)
+  once(again,'skirt',at.skirt,1)
 })

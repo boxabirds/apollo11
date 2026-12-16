@@ -4,7 +4,6 @@
   "boarded",
   "check",
   "ready",
-  "maxq",
   "dockSpeed",
   "dockOffset",
   "approach",
@@ -22,7 +21,6 @@
   "oxygen",
   "insert",
   "returnDock",
-  "rejoin",
   "discard",
   "home",
   "sm",
@@ -34,10 +32,8 @@
   "reefed",
   "impact",
   "freeMains",
-  "inverted",
   "compressors",
   "rolling",
-  "water",
   "aid",
   "manual",
   "drive",
@@ -46,6 +42,5 @@
   "rockTaken",
   "coreTaken",
   "laserReady",
-  "jump",
-  "rise"
+  "jump"
 ]

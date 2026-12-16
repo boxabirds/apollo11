@@ -59,11 +59,11 @@ fn chord(c:f32,r:f32,depth:f32,range:f32)->vec2f{
   let h=.5*depth/r;
   return vec2f(r*shellOffset(c,-h),min(range,r*shellOffset(c,h)));
 }
-// The advected satellite image sets regional coverage. Downscale its
-// broad field once per column, then sample 3D detail at both depths.
+const gasTau=vec3f(.049323,.097275,.221292);
+const dustTau=vec3f(.071171,.08,.092065);
+// Both earlier users of the global map alone: distant film exposures.
 fn regionalCloud(n:vec3f,foot:f32,high:bool)->f32{
-  let lod=log2(max(.001,foot*f32(textureDimensions(cloudMap).x)/(TAU*6371.)));
-  let base=textureSampleLevel(cloudMap,linearS,globeUV(n),lod).r;
+  let base=globalCloud(n,foot,0.);
   if(base<.017){return 0.;}
   let p=select(n,n+vec3f(.051,.099,.051),high);
   let broad=noise(p*227.)-.5;
@@ -71,6 +71,78 @@ fn regionalCloud(n:vec3f,foot:f32,high:bool)->f32{
   if(!high){shape=.503*broad+.28*(noise(p*897.43+12.11)-.5);}
   return base*.963+(.84+.8*base)*shape*(1.-smoothstep(4.,25.,foot))*smoothstep(.017,.128,base);
 }
+fn globalCloud(n:vec3f,foot:f32,bias:f32)->f32{
+  let lod=log2(max(.001,foot*f32(textureDimensions(cloudMap).x)/(TAU*6371.)));
+  return textureSampleLevel(cloudMap,linearS,globeUV(n),max(lod,0.)+bias).r;
+}
+// Real cloud at 250 m a pixel fills in what the 5 km global map cannot
+// hold. Four repeating patches (scripts/cloud-tiles.py) store the rank of
+// each pixel, so clouds fill the fraction c of a patch where rank > 1-c.
+// The patches lie on the six faces of a cube fixed to the moving air.
+const cloudPatches=4;
+const patchKm=451.5;
+const finePatch=6.37;  // The same patches again, 71 km across
+struct Chart{first:vec2f,second:vec2f,share:f32,}
+struct Faces{first:i32,second:i32,share:f32,}
+fn cubeFaces(n:vec3f)->Faces{
+  let a=abs(n);
+  var i=0;var j=1;
+  if(a.y>a.x){i=1;j=0;}
+  if(a.z>a[i]){j=i;i=2;}else if(a.z>a[j]){j=2;}
+  return Faces(i,j,.5+.5*smoothstep(0.,.045,a[i]-a[j]));
+}
+fn facePoint(n:vec3f,k:i32)->vec2f{
+  let q=vec3f(n[k],n[(k+1)%3],n[(k+2)%3]);
+  // Close to equal angles over a face, without two inverse tangents.
+  let t=q.yz/abs(q.x);
+  return t*(1.0584-.273*abs(t))*(6371./patchKm)+vec2f(.37*f32(k),select(.13,.62,q.x<0.));
+}
+fn chartAt(n:vec3f,f:Faces)->Chart{
+  var c=Chart(facePoint(n,f.first),vec2f(0.),f.share);
+  if(f.share<1.){c.second=facePoint(n,f.second);}
+  return c;
+}
+fn between2(a:Chart,b:Chart,t:f32)->Chart{
+  return Chart(mix(a.first,b.first,t),mix(a.second,b.second,t),a.share);
+}
+fn patchLod(km:f32)->f32{
+  return log2(max(.001,km*f32(textureDimensions(detailMap).x)/patchKm));
+}
+// Blending ranks narrows their spread. Restore it about the median.
+fn cloudRank(c:Chart,kind:vec4f,lod:f32)->f32{
+  var r=dot(textureSampleLevel(detailMap,repeatS,c.first,cloudPatches,lod),kind)-.5;
+  if(c.share<1.){
+    let other=dot(textureSampleLevel(detailMap,repeatS,c.second,cloudPatches,lod),kind)-.5;
+    r=mix(other,r,c.share)/sqrt(sqr(c.share)+sqr(1.-c.share));
+  }
+  return r;
+}
+fn fineRank(c:Chart,kind:vec4f,lod:f32)->f32{
+  let turn=mat2x2f(.8,.6,-.6,.8)*finePatch;
+  return cloudRank(Chart(turn*c.first,turn*c.second,c.share),kind,lod);
+}
+// Scattered cumulus, broken banks and closed cells by regional cover.
+fn cloudKind(broad:f32)->vec4f{
+  let sparse=1.-smoothstep(.07,.19,broad);
+  let full=smoothstep(.27,.46,broad);
+  let w=vec3f(sparse,max(0.,1.-sparse-full),full);
+  return vec4f(w/length(w),0.);
+}
+// Fraction of the sky covered by a bank, from the brightness of the map.
+fn lowCover(b:f32)->f32{return smoothstep(.015,.56,b);}
+fn highCover(b:f32)->f32{return .66*smoothstep(.12,.66,b);}
+// Vertical transport depth. A complete deck at its median rank holds the
+// reference column, its domes twice as much and its lanes almost none. The
+// last factor thins the margins, so that sea shows through a cloud's edge.
+fn cloudColumn(x:f32,k:f32)->f32{return 2.*k*max(0.,x)*sat(.25+2.*x);}
+// Mean opacity when every rank from 0 to 1 falls inside one pixel. Within
+// 0.02 of the integral of the column above for depths between 1.6 and 17.
+fn meanOpacity(cover:f32,tau:f32)->f32{
+  let solid=cover-.05*(1.-exp(-20.*cover));
+  return solid-(1.-exp(-tau*solid))/tau;
+}
+// Top of the cloud as a fraction of the bank. Small clouds are shallow.
+fn cloudTop(x:f32)->f32{return sqrt(sat(x));}
 fn condensed(cover:f32,high:bool)->f32{
   let density=select(smoothstep(.137,.713,cover),smoothstep(.221,1.,cover),high);
   return density*density;
@@ -85,74 +157,183 @@ fn cloudArea(base:f32,high:bool)->f32{
 fn unresolved(foot:f32)->f32{
   return filmExposure()*smoothstep(1.6,9.,foot);
 }
-fn cloudDetail(p:vec3f,foot:f32,high:bool)->f32{
-  // Fade out wavelengths that fall below the projected pixel width.
-  let fine=1.-smoothstep(.29,1.58,foot);
-  var d=.218*fine*(noise(p*2954.51)-.5);
-  if(!high&&foot<.68){d+=.113*(1.-smoothstep(.16,.68,foot))*(noise(p*9619.27)-.5);}
-  return d;
-}
-fn cloudLayer(pos:vec3f,s:vec3f,view:vec3f,range:f32,cosine:f32,high:bool)->vec2f{
-  let depth=select(lowThickness,highThickness,high);
-  let r=1.+select(lowCloudRadius,highCloudRadius,high);
-  let span=chord(cosine,r,depth,range);
-  let lengthRay=span.y-span.x;
-  if(lengthRay<=0.){return vec2f(0.);}
-  let n=advect(pos,high);
-  let foot=max(.001,range*6371.*g.forward.w*2./g.screen.y/max(cosine,.03));
-  let base=regionalCloud(n,foot,high);
+// Opacity, direct sunlight and skylight leaving the cloud toward the eye.
+fn photographicCloud(pos:vec3f,s:vec3f,foot:f32,path:f32,high:bool)->vec2f{
+  let base=regionalCloud(advect(pos,high),foot,high);
   if(base<select(.018,.11,high)){return vec2f(0.);}
-  // Two-point Gaussian quadrature of the extinction along the chord.
-  let t=span.x+lengthRay*vec2f(.788675135,.211324865);
-  let v=advect(view,high);
-  var d=vec2f(0.);
-  if(foot<1.58){
-    d=vec2f(cloudDetail(n*r-v*t.x,foot,high),cloudDetail(n*r-v*t.y,foot,high));
-  }
-  // Effective transport optical depth after forward scattering.
   let k=select(liquidTau,iceTau,high);
-  // The rising liquid-water tops taper across the upper interval.
-  // Hold the centre of mass close to the reference altitude.
-  let fall=select(.111,.038,high);
-  d*=smoothstep(.018,.15,base);
-  let water=vec2f(condensed(base+d.x-fall,high),condensed(base+d.y+.34*fall,high));
-  let tau=water*(.5*k*lengthRay/depth);
-  var through=exp(-tau);
-  let far=unresolved(foot);
-  if(far>0.){
-    let patchT=exp(-.5*k*lengthRay/depth);
-    let fill=cloudArea(base,high);
-    let upper=1.-fill*(1.-patchT);
-    let total=1.-fill*(1.-patchT*patchT);
-    through=mix(through,vec2f(upper,total/upper),far);
+  let half=exp(-.5*k*path);
+  let alpha=cloudArea(base,high)*(1.-half*half);
+  let mu=max(.08,dot(pos,s));
+  let shade=exp(-k*vec2f(.121,.59)*condensed(base,high)/mu);
+  let lit=select(.498,.647,high)+select(.533,.38,high)*mix(shade.y,shade.x,1./(1.+half));
+  return vec2f(alpha,lit);
+}
+// The ground shadow reuses the cloud type of the bank above the pixel.
+var<private> regionalBrightness:f32;
+fn lowCloud(pos:vec3f,s:vec3f,view:vec3f,range:f32,cosine:f32,foot:f32)->vec3f{
+  let r=1.+lowCloudRadius;
+  let span=chord(cosine,r,lowThickness,range);
+  let lengthRay=span.y-span.x;
+  if(lengthRay<=0.){return vec3f(0.);}
+  let n=advect(pos,false);
+  let broad=globalCloud(n,foot,3.4);
+  regionalBrightness=broad;
+  if(broad<.004){return vec3f(0.);}
+  let v=advect(view,false);
+  let top=normalize(n*r-v*span.y);
+  let floor_=normalize(n*r-v*span.x);
+  let faces=cubeFaces(n);
+  let a=chartAt(top,faces);
+  let b=chartAt(floor_,faces);
+  let kind=cloudKind(broad);
+  // The pixel is long on a slanting deck. Filter most of that length, and
+  // a little beyond it, since the threshold sharpens what the filter blurs.
+  let lod=patchLod(foot*pow(max(cosine,.03),.2))+.75;
+  // Bend the 5 km grid of the global map so that no edge runs along it.
+  let bend=.00052*sin(n.zxy*940.+2.1*sin(n.yzx*2270.))*(1.-smoothstep(1.,4.,foot));
+  let b0=globalCloud(top+bend,foot,0.);
+  let b1=globalCloud(floor_+bend,foot,0.);
+  let cover0=lowCover(b0);
+  let cover1=lowCover(b1);
+  if(max(cover0,cover1)<=.001){return vec3f(0.);}
+  let blur=smoothstep(2.6,5.6,lod);
+  let quality=smoothstep(.49,.87,g.screen.z);
+  // Find where the ray meets the relief of the cloud tops.
+  let sunlit=dot(pos,s)>-.1;
+  let wanted=mix(1.,mix(2.,mix(4.6,1.,smoothstep(.2,.8,cosine)),quality),1.-blur);
+  let steps=select(1,i32(round(wanted)),sunlit);
+  var t0=0.;
+  var d0=-.6;
+  var t=1.;
+  var x=0.;
+  for(var i=1;i<=steps;i++){
+    let t1=f32(i)/f32(steps);
+    x=cloudRank(between2(a,b,t1),kind,lod)-.5+mix(cover0,cover1,t1);
+    let d1=cloudTop(x)-(1.-t1);
+    if(d1>0.){
+      t=mix(t0,t1,clamp(-d0/(d1-d0),0.,1.));
+      break;
+    }
+    t0=t1;d0=d1;
   }
-  let alpha=vec2f(1.-through.x,through.x*(1.-through.y));
-  let sum=alpha.x+alpha.y;
-  if(dot(pos,s)<-.078){return vec2f(sum,0.);}
-  let sun=advect(s,high);
-  let mu=max(.08,dot(n,sun));
-  // Direct light sampled toward the Sun above the deeper point. More
-  // light is scattered back toward the viewer from the upper point.
-  let over=n*r-v*t.y+sun*(.57735027*depth/mu);
-  var upstream=water.x;
-  if(!high&&foot<1.58){upstream=condensed(base+cloudDetail(over,foot,high)-fall,high);}
-  let shade=exp(-k*vec2f(.121*water.x,.59*upstream)/mu);
-  let radiance=select(.498,.647,high)+select(.533,.38,high)*shade+1.13*d;
-  return vec2f(sum,dot(alpha,radiance)/max(.00001,sum));
+  let hit=between2(a,b,t);
+  let cover=mix(cover0,cover1,t);
+  let fineLod=lod+log2(finePatch)-.35;
+  let fine=select(0.,1.-smoothstep(2.2,5.,fineLod),sunlit);
+  let coarse=cloudRank(hit,kind,lod);
+  var rank=coarse;
+  if(fine>0.){rank+=.36*fine*fineRank(hit,kind,fineLod)*smoothstep(-.1,.25,coarse+cover-.2);}
+  let there=rank-.5+cover;
+  x=mix(there,max(there,x*.5),.7);
+  let raised=.36*fine*smoothstep(-.1,.25,coarse+cover-.2);
+  let tau=2.*liquidTau;
+  let path=min(lengthRay/lowThickness,2.6);
+  let alpha=mix(1.-exp(-cloudColumn(x,liquidTau)*path),meanOpacity(cover,tau*path),blur);
+  if(alpha<=.0005){return vec3f(0.);}
+  // March toward the Sun over the same relief. Its shadow on neighbours
+  // has the length set by the thickness of the bank and the solar height.
+  let sun=advect(s,false);
+  let up=normalize(mix(top,floor_,t));
+  let mu=dot(up,sun);
+  let height=cloudTop(x);
+  var shadow=0.;
+  var slope=0.;
+  if(sunlit&&blur<1.){
+    let reach=(sun-up*mu)*(lowThickness/max(mu,.14));
+    let far=chartAt(up+reach,faces);
+    // A high Sun casts short shadows. The last, longest sample adds nothing.
+    let taps=select(2,3,quality>.5&&mu<.72);
+    for(var i=0;i<taps;i++){
+      let f=select(select(.8,.36,i==1),.11,i==0);
+      let shift=between2(hit,far,f);
+      var r=cloudRank(shift,kind,lod+.8*f32(i));
+      if(i==0){
+        if(fine>0.){r+=raised*fineRank(shift,kind,fineLod);}
+        slope=x-(r-.5+cover);
+      }
+      let h=cloudTop(r-.5+cover);
+      shadow=max(shadow,(h-height-f)*(1.-.22*f32(i)));
+    }
+  }
+  // Thick cloud returns most light. Thin cloud and lanes are greyer.
+  let body=mix(.20,.80,pow(sat(x),.85));
+  let direct=body*exp(-3.8*max(0.,shadow))*(1.+2.4*clamp(slope,-.36,.26));
+  let ambient=.24+.56*height*height;
+  let even=mix(.52,.66,cover);
+  return vec3f(alpha,mix(direct,even,blur),mix(ambient,.68,blur));
+}
+fn highCloud(pos:vec3f,s:vec3f,view:vec3f,range:f32,cosine:f32,foot:f32)->vec3f{
+  let span=chord(cosine,1.+highCloudRadius,highThickness,range);
+  let lengthRay=span.y-span.x;
+  if(lengthRay<=0.){return vec3f(0.);}
+  let n=advect(pos,true);
+  let cover=highCover(globalCloud(n,foot,2.6));
+  if(cover<=.001){return vec3f(0.);}
+  let lod=patchLod(foot*pow(max(cosine,.03),.28));
+  let blur=smoothstep(2.6,5.6,lod);
+  let kind=vec4f(0.,0.,0.,1.);
+  let c=chartAt(n,cubeFaces(n));
+  // Ice falls out in long fibres. Stretch the patch along one direction.
+  let comb=mat2x2f(.52,.21,-.37,1.1);
+  var x=cloudRank(Chart(comb*c.first,comb*c.second,c.share),kind,lod);
+  x+=cover-.5;
+  if(x> -.19){x+=.38*fineRank(Chart(comb*c.first*.43,comb*c.second*.43,c.share),kind,lod+1.45);}
+  if(x<=0.&&blur<=0.){return vec3f(0.);}
+  let path=min(lengthRay/highThickness,3.);
+  let tau=2.*iceTau*path;
+  let alpha=mix(1.-exp(-cloudColumn(x,iceTau)*path),meanOpacity(cover,tau),blur);
+  return vec3f(alpha,.56+.16*sat(x),.8);
+}
+fn cloudLayer(pos:vec3f,s:vec3f,view:vec3f,range:f32,cosine:f32,high:bool)->vec3f{
+  let foot=max(.001,range*6371.*g.forward.w*2./g.screen.y/max(cosine,.03));
+  let far=unresolved(foot);
+  var out=vec3f(0.);
+  if(far<1.){
+    if(high){out=highCloud(pos,s,view,range,cosine,foot);}
+    else{out=lowCloud(pos,s,view,range,cosine,foot);}
+  }
+  if(far>0.){
+    let r=1.+select(lowCloudRadius,highCloudRadius,high);
+    let depth=select(lowThickness,highThickness,high);
+    let span=chord(cosine,r,depth,range);
+    let film=photographicCloud(pos,s,foot,max(0.,span.y-span.x)/depth,high);
+    let alpha=mix(out.x,film.x,far);
+    out=vec3f(alpha,mix(out.yz*out.x,film.yy*film.x,far)/max(.00001,alpha));
+  }
+  return out;
 }
 fn cloudShadow(dir:vec3f,s:vec3f,mu:f32,foot:f32,h:f32,high:bool)->f32{
   let t=shellOffset(max(mu,0.),h);
   let n=advect((dir+s*t)/(1.+h),high);
   // Project the solar disk into the same advected density field.
   let width=max(foot,2.*g.beam.w*t*6371.);
-  let base=regionalCloud(n,width,high);
   let c=(mu+t)/(1.+h);
   let k=select(liquidTau,iceTau,high);
-  // The ground shadow uses the centre-path secant. The two camera
-  // samples above integrate along the full finite chord.
-  let column=1.-exp(-k*condensed(base,high)/c);
-  let partial=cloudArea(base,high)*(1.-exp(-k/c));
-  return mix(column,partial,unresolved(width));
+  let far=unresolved(width);
+  var shade=0.;
+  if(far<1.){
+    let b=globalCloud(n,width,select(0.,2.6,high));
+    let cover=select(lowCover(b),highCover(b),high);
+    if(cover>.001){
+      let mean=meanOpacity(cover,2.*k/c);
+      if(high){
+        // Ten kilometres up, thin ice casts a shadow with no sharp detail.
+        shade=mean;
+      }else{
+        let lod=patchLod(width);
+        let x=cloudRank(chartAt(n,cubeFaces(n)),cloudKind(regionalBrightness),lod)-.5+cover;
+        // The ground shadow uses the centre-path secant. The camera ray
+        // above integrates along the full finite chord.
+        shade=mix(1.-exp(-cloudColumn(x,k)/c),mean,smoothstep(2.6,5.6,lod));
+      }
+    }
+  }
+  if(far>0.){
+    let base=regionalCloud(n,width,high);
+    shade=mix(shade,cloudArea(base,high)*(1.-exp(-k/c)),far);
+  }
+  return shade;
 }
 fn cloudLight(n:vec3f,s:vec3f,h:f32)->f32{
   let dip=sqrt(h*(2.+h))/(1.+h);
@@ -167,9 +348,21 @@ fn airColor(mu:f32,vSun:f32)->vec3f{
   let mist=vec3f(.222,.278,.339)*(.8+.36*vSun*vSun);
   return mix(dusk*twilight,mist*smoothstep(-.034,.19,mu),filmExposure());
 }
+// Source of the light scattered into the line of sight, per unit of optical
+// depth. The depth already carries the blue of molecular scattering, so the
+// source itself is nearly white. Sunlight reddens along its own slant path.
+fn airSource(mu:f32,vSun:f32,mass:vec2f)->vec3f{
+  let slant=.55/(max(mu,0.)+.035);
+  let sun=exp(-gasTau*slant-.32*dustTau*slant)*smoothstep(-.13,.06,mu);
+  let shine=sqrt(max(mu,0.)+.02);
+  let gas=gasTau*mass.x;
+  let dust=dustTau*mass.y;
+  let molecules=vec3f(.15,.245,.285)*(.8+.36*vSun*vSun);
+  let aerosol=vec3f(.135)+.22*pow(max(0.,vSun),6.);
+  let twilight=vec3f(.010,.019,.040)*smoothstep(-.21,.05,mu);
+  return sun*(.45+.55*shine)*(gas*molecules+dust*aerosol)/(gas+dust+.0001)+twilight;
+}
 // Fast fit to the spherical slant integrals for sea-level view rays.
-// The two components are molecular and aerosol column equivalents.
-// The coefficients constrain the zenith and grazing limits separately.
 fn slantMass(c:f32)->vec2f{
   let x=sat(c);
   let x2=x*x;
@@ -190,8 +383,6 @@ fn aboveCloud(c:f32,high:bool)->vec2f{
   let f=a-b/(c*(c+u)+v);
   return t*inverseSqrt(c*c+(1.-c*c)*f);
 }
-const gasTau=vec3f(.049323,.097275,.221292);
-const dustTau=vec3f(.071171,.08,.092065);
 // Linear interpolation in log column density through the lapse-rate
 // changes of the standard atmosphere. Height is above the tangent.
 fn tangentMass(h:f32)->f32{
@@ -245,12 +436,65 @@ fn limb(n:vec3f,v:vec3f,hKm:f32,column:vec2f,fraction:f32)->vec3f{
   let thickness=path/70.52342;
   let blue=(1.-exp(-gasTau*path))*vec3f(.246,.424,.67);
   let haze=vec3f(.123,.114,.099)*(1.-exp(-dustTau*column.y));
-  let amber=mix(vec3f(.96,.137,.021),vec3f(1.,.529,.171),forward);
+  let amber=mix(vec3f(.96,.215,.024),vec3f(1.,.529,.171),forward);
   let sunset=amber*(.22+.91*forward)*exp(-hKm/8.9);
-  let dusk=vec3f(.029,.146,.479)*(1.-exp(-6.9*thickness))*(.18+.61*forward);
+  // Blue twilight belongs to the air above the red band, not inside it.
+  let dusk=vec3f(.029,.146,.479)*(1.-exp(-6.9*thickness))*(.18+.61*forward)*mix(1.,mix(.3,1.,smoothstep(0.,24.,hKm)),1.-filmExposure());
   let rim=mix(fraction*sunset+dusk,dusk*.13,filmExposure());
   return (blue+haze)*noon*(.69+.32*toward)+twilight*rim+
-    fraction*(vec3f(.003,.014,.033)*exp(-hKm/9.)+vec3f(.002,.006,.004)*exp(-sqr((hKm-83.)/9.)));
+    fraction*(vec3f(.003,.014,.033)*exp(-hKm/9.)+vec3f(.002,.006,.004)*(1.-noon)*exp(-sqr((hKm-83.)/9.)));
+}
+// Light leaving the land or sea toward the eye, before the air above it.
+fn surfaceLight(dir:vec3f,s:vec3f,view:vec3f,viewCos:f32,mu:f32,footprint:f32,sky:vec3f,day:f32,shadowing:f32)->vec3f{
+  let uv=globeUV(dir);
+  let footprintMap=log2(max(.001,footprint*.10232/max(viewCos,.048)));
+  let image=mapColor(uv,footprintMap);
+  let ocean=(1.-smoothstep(.044,.143,max(image.g,image.r)))*smoothstep(-.006,.041,image.b-image.g);
+  let photo=filmExposure();
+  let water=mix(vec3f(.0035,.0135,.030),vec3f(.018,.022,.030),photo);
+  // Warmer film dyes for the distant globe. From low orbit the same factors
+  // and the blue air made the Sahara mauve, so green keeps its share there.
+  let land=toLinear(image)*mix(vec3f(.72,.70,.52),vec3f(.765,.684,.571),photo);
+  var base=mix(land,water,ocean);
+  if(ocean<.987&&mu>-.05){
+    // The surface map has 2 km pixels. Borrow finer, faint mottling from the
+    // cloud patches. Their ranks average to one half, so the colour is kept.
+    let landLod=patchLod(footprint/max(viewCos,.048))+1.;
+    if(landLod<5.&&photo<1.){
+      let at=chartAt(dir,cubeFaces(dir));
+      let kind=vec4f(0.,0.,.6,.4);
+      let mottle=cloudRank(at,kind,landLod)+.7*fineRank(at,kind,landLod+log2(finePatch));
+      base*=1.+.24*mottle*(1.-ocean)*(1.-smoothstep(3.,5.,landLod))*(1.-photo);
+    }
+    let height=photo*(1.-smoothstep(6.,37.,footprint));
+    if(height>0.){
+      let grain1=noise(dir*1834.)-.5;
+      let grain2=noise(dir*9512.)-.5;
+      base*=1.+height*(grain1*.25+grain2*.112)*(1.-.81*ocean);
+    }
+  }
+  let daylight=(vec3f(1.16,1.16,1.17)*max(0.,mu)+vec3f(.032,.048,.09)*day)*g.daylight.z;
+  var ground=base*(daylight*sky*(1.-shadowing)+vec3f(.0021,.0031,.0089));
+  if(ocean<=0.||day<=0.){return ground;}
+  let mirror=ocean*(1.-photo)*(.02+.42*pow(1.-viewCos,5.))*vec3f(.30,.42,.60);
+  ground+=mirror*max(0.,mu+.05)*g.daylight.z*(1.-.5*shadowing);
+  let halfV=normalize(s-view);
+  let cosA=max(0.,dot(halfV,dir));
+  let facing=abs(dot(s,halfV));
+  var gleam=0.;
+  if(photo<1.&&cosA>.75){
+    // The wind sets the spread of the mirror facets: Cox and Munk (1954)
+    // slopes, with calmer and rougher water over tens of kilometres.
+    let c2=cosA*cosA;
+    let wind=.016+.026*noise(dir*61.);
+    let spread=exp((1.-1./c2)/wind)/(4.*wind*c2*c2);
+    let fresnel=.02+.98*pow(1.-facing,5.);
+    gleam=min(1.6,spread*fresnel/max(viewCos,.12))*(1.-photo);
+  }
+  // At transfer range the sea averages many differently tilted facets.
+  // Retain a broad glint without a point highlight on the distant globe.
+  if(photo>0.){gleam+=photo*.028*pow(cosA,17.)*(.56+.953*pow(1.-facing,5.));}
+  return ground+mix(sky*vec3f(1.,.95,.86),vec3f(1.,.819,.603),photo)*day*ocean*gleam*(1.-shadowing);
 }
 fn earthColor(n:vec3f,v:vec3f,rayDist:f32,viewCos:f32,lod:f32)->vec3f{
   let dir=terrestrial(n);
@@ -259,27 +503,7 @@ fn earthColor(n:vec3f,v:vec3f,rayDist:f32,viewCos:f32,lod:f32)->vec3f{
   let mu=dot(s,dir);
   let vSun=dot(view,s);
   let footprint=rayDist*6371.*g.forward.w*2./g.screen.y;
-  let uv=globeUV(dir);
-  let footprintMap=log2(max(.001,footprint*.10232/max(viewCos,.048)));
-  let image=mapColor(uv,footprintMap);
-  let ocean=(1.-smoothstep(.044,.143,max(image.g,image.r)))*smoothstep(-.006,.041,image.b-image.g);
   let photo=filmExposure();
-  let water=mix(vec3f(.002,.019,.044),vec3f(.018,.022,.030),photo);
-  let land=toLinear(image)*vec3f(.765,.684,.571);
-  var base=mix(land,water,ocean);
-  let height=1.-smoothstep(6.,37.,footprint);
-  if(height>0.&&ocean<.987){
-    let grain1=noise(dir*1834.)-.5;
-    let grain2=noise(dir*9512.)-.5;
-    base*=1.+height*(grain1*.25+grain2*.112)*(1.-.81*ocean);
-  }
-  let halfV=normalize(s-view);
-  let cosA=max(0.,dot(halfV,dir));
-  let reflection=pow(cosA,142.)+.075*pow(cosA,21.);
-  // At transfer range the sea averages many differently tilted facets.
-  // Retain a broad glint without a point highlight on the distant globe.
-  let specular=mix(reflection,.028*pow(cosA,17.),photo);
-  let gleam=ocean*specular*(.56+.953*pow(1.-abs(dot(s,halfV)),5.));
   // Ray/sphere root difference evaluated in its stable form. Distances
   // are in planetary radii. Layers are above the *surface*, not the eye.
   let dh0=lowCloudRadius;
@@ -290,30 +514,35 @@ fn earthColor(n:vec3f,v:vec3f,rayDist:f32,viewCos:f32,lod:f32)->vec3f{
   let n1=(dir-view*t1)/(1.+dh1);
   let low=cloudLayer(n0,s,view,rayDist-t0,(viewCos+t0)/(1.+dh0),false);
   let high=cloudLayer(n1,s,view,rayDist-t1,(viewCos+t1)/(1.+dh1),true);
+  // Most of a cloudy scene never sees the surface. Skip what is hidden.
+  let visible=(1.-low.x)*(1.-high.x);
+  let width=footprint/max(viewCos,.048);
+  let rise=smoothstep(0.,.085,mu);
   var shadowing=0.;
   var iceShadow=0.;
-  if(mu>0.){
-    let width=footprint/max(viewCos,.048);
-    let a=cloudShadow(dir,s,mu,width,dh0,false);
-    let b=cloudShadow(dir,s,mu,width,dh1,true);
-    let rise=smoothstep(0.,.085,mu);
-    iceShadow=.76*b*rise;
-    shadowing=(1.-(1.-.79*a)*(1.-.76*b))*rise;
+  if(mu>0.&&high.x<.988){
+    iceShadow=.76*rise*cloudShadow(dir,s,mu,width,dh1,true);
+    if(visible>.012){shadowing=1.-(1.-.79*rise*cloudShadow(dir,s,mu,width,dh0,false))*(1.-iceShadow);}
   }
   let day=smoothstep(-.012,.076,mu);
-  let daylight=(vec3f(1.16,1.16,1.17)*max(0.,mu)+vec3f(.032,.048,.09)*day)*g.daylight.z;
-  let dawn=mix(vec3f(1.,.352,.139),vec3f(.86,.91,1.),photo);
+  let dawn=mix(vec3f(1.,.47,.235),vec3f(.86,.91,1.),photo);
   let sky=mix(dawn,vec3f(1.,.985,.976),smoothstep(-.055,.213,mu));
-  var ground=base*(daylight*sky*(1.-shadowing)+vec3f(.0021,.0031,.0089));
-  ground+=vec3f(1.,.819,.603)*day*gleam*(1.-shadowing);
+  var ground=vec3f(0.);
+  if(visible>.012){ground=surfaceLight(dir,s,view,viewCos,mu,footprint,sky,day,shadowing);}
   let moonlight=vec3f(.0027,.0067,.0135);
   let mu0=dot(n0,s);
   let mu1=dot(n1,s);
   let lowSun=cloudLight(n0,s,dh0);
   let highSun=cloudLight(n1,s,dh1);
-  let underside=sky*(max(0.,mu0)+.27*smoothstep(-.068,.189,mu0))*g.daylight.z*lowSun+moonlight;
-  let ice=sky*(max(0.,mu1)+.27*smoothstep(-.068,.189,mu1))*g.daylight.z*highSun+
-    vec3f(.14,.036,.009)*highSun*(1.-day)*(1.-photo)+moonlight*1.31;
+  // Skylight on the shaded sides is bluer than the Sun on the tops.
+  let skyFill=mix(vec3f(.74,.87,1.12),vec3f(1.),photo);
+  let lowDirect=sky*max(0.,mu0)*g.daylight.z*lowSun*(1.-mix(.55*iceShadow,0.,photo));
+  let lowFill=sky*skyFill*.27*smoothstep(-.068,.189,mu0)*g.daylight.z*lowSun;
+  let highDirect=sky*max(0.,mu1)*g.daylight.z*highSun;
+  let highFill=sky*skyFill*.27*smoothstep(-.068,.189,mu1)*g.daylight.z*highSun+
+    vec3f(.14,.036,.009)*highSun*(1.-day)*(1.-photo);
+  let lowLight=lowDirect*low.y+lowFill*low.z+moonlight*1.1*low.z;
+  let highLight=highDirect*high.y+highFill*high.z+moonlight;
   // Scatter and extinction from each bank to the observer. The first
   // terms are the upper column fractions at 2.4 km and 10.5 km. Rays
   // become less oblique above the ground as Earth curves away.
@@ -325,14 +554,14 @@ fn earthColor(n:vec3f,v:vec3f,rayDist:f32,viewCos:f32,lod:f32)->vec3f{
   let lowT=exp(-gasTau*m0.x-dustTau*m0.y);
   let highT=exp(-gasTau*m1.x-dustTau*m1.y);
   let scattering=airColor(mu1,vSun);
-  let air=vec3f(.0013,.0032,.0082)+scattering*(.56+.136*day);
+  let air=vec3f(.0013,.0032,.0082)+mix(airSource(mu,vSun,mass),scattering*(.56+.136*day),photo);
   // Lower air in the shadow receives less direct sunlight. Keep its
   // diffuse component and never darken the air above the casting cloud.
   let between=.62*air*iceShadow*(highT-lowT);
   let below=.62*air*shadowing*(lowT-landT);
   var aerial=mix(air,ground,landT)-below;
-  aerial=mix(aerial,mix(air,underside*low.y,lowT),low.x)-between;
-  aerial=mix(aerial,mix(air,ice*high.y,highT),high.x);
+  aerial=mix(aerial,mix(air,lowLight,lowT),low.x)-between;
+  aerial=mix(aerial,mix(air,highLight,highT),high.x);
   if(viewCos>.158){return aerial;}
   let tangent=normalize(n+v*viewCos);
   let full=vec2f(70.52342,182.656);

@@ -10,6 +10,10 @@ export type Seat=0|1|2
 const met=(h:number,m:number)=>h*3600+m*60
 const suitOff=[met(8,0),met(7,0),met(8,0)]
 export const entrySeatChange=met(194,27)
+// Collins had the left couch for the first docking (Flight Journal 003:16:28).
+// The swaps themselves are not timed. Start with the turn to the separation
+// attitude (003:05:04). Armstrong was at his left window again by 003:53:05.
+const firstDocking=[met(3,5),met(3,40)]
 export function columbiaClothes(t:number,seat:Seat):Clothing{
   if(t<met(0,15))return 'sealed'
   if(t<met(1,55))return 'open'
@@ -27,10 +31,11 @@ export function columbiaClothes(t:number,seat:Seat):Clothing{
   return 'coveralls'
 }
 export function cabinSeats(s:State){
-  // During the LM transfer and the solo orbit, the CM pilot is the
-  // only operator still at the panel. He flies from the left couch on entry.
+  // During the LM transfer and the solo orbit, the CM pilot is the only
+  // operator still at the panel. He also has the left couch for both
+  // dockings and on entry.
   const solo=s.time>=met(97,42)&&s.time<met(128,34)
-  return {solo,pilot:solo||s.time>=entrySeatChange}
+  return {solo,pilot:solo||s.time>=entrySeatChange||s.time>=firstDocking[0]&&s.time<firstDocking[1]}
 }
 export function cabinLook(s:State){
   const {solo,pilot}=cabinSeats(s)

@@ -13,8 +13,11 @@ import {inEagle,lmView} from './lmCabin.ts'
 type Lens=Pick<World,'mode'|'yaw'|'pitch'|'zoom'|'panX'|'panY'>
 export type Port='left'|'forward'|'eagle'
 export type Sight={eye:Vector3,orientation:Quaternion,fov:number,near:number,range:number}
-type Passage={port:Port,elapsed:number,seconds:number,inside:Lens,outside:Lens,longitude?:number}
 type Vehicle='cm'|'lm'
+// onward marks the first half of the trip from Eagle's cabin to Columbia's.
+type Passage={port:Port,elapsed:number,seconds:number,inside:Lens,outside:Lens,longitude?:number,vehicle:Vehicle,onward?:boolean}
+const passage=2.2
+const tracking=():Lens=>({mode:0,yaw:0,pitch:0,zoom:1,panX:0,panY:0})
 const apertureAt=.62
 const pane=()=>{
   // The left pane is tilted in both axes. Use a point between the scale
@@ -163,7 +166,14 @@ export class WindowFlight{
     if(this.bypass)return false
     const vehicle=inCabin(s,2)?'cm':inEagle(s,2)?'lm':undefined
     if(!vehicle){this.reset();return false}
-    if(this.last?.vehicle!==vehicle||this.last.state!==s)this.reset()
+    if(this.last?.vehicle!==vehicle||this.last.state!==s){
+      const from=this.last
+      this.reset()
+      // The player leaves Eagle to fly Columbia. Go out through Eagle's
+      // window, across the gap and in at the left couch.
+      if(from?.state===s&&from.vehicle==='lm'&&s.phase==='dock'&&from.lens.mode===2&&w.mode===2)
+        this.motion={port:'eagle',vehicle:'lm',elapsed:passage,seconds:passage,inside:from.lens,outside:tracking(),onward:true}
+    }
     const chosen=lens(w),was=this.last?.lens,onboard=aboard(s,w.mode)
     const now=performance.now(),time=f.clock-this.clock
     const dt=time>0?time:(now-this.tick)*.001
@@ -173,19 +183,23 @@ export class WindowFlight{
     this.last={vehicle,lens:current,state:s}
     if(!this.motion&&was&&onboard!==(was.mode===2)){
       const port=vehicle==='lm'?'eagle':s.time<ESCAPE+.56?'forward':'left'
-      const seconds=port==='forward'?2.86:s.phase==='park'?1.93:2.20
-      this.motion={port,elapsed:onboard?0:seconds,seconds,inside:onboard?current:was,outside:onboard?was:current}
+      const seconds=port==='forward'?2.86:s.phase==='park'?1.93:passage
+      this.motion={port,vehicle,elapsed:onboard?0:seconds,seconds,inside:onboard?current:was,outside:onboard?was:current}
     }
     const move=this.motion
     if(!move)return false
-    if(onboard)move.inside=current
-    else move.outside=current
-    move.elapsed+=clamp(dt,0,.12)*(onboard?1:-1)
+    if(move.onward&&!onboard)move.onward=false
+    if(!move.onward){
+      if(onboard)move.inside=current
+      else move.outside=current
+    }
+    move.elapsed+=clamp(dt,0,.12)*(onboard&&!move.onward?1:-1)
+    if(move.onward&&move.elapsed<=0)Object.assign(move,{port:'left',vehicle,elapsed:.001,inside:current,onward:false,longitude:undefined})
     const progress=move.elapsed/move.seconds
     if(progress<=0||progress>=1){this.motion=undefined;return false}
     try{
       const human=move.inside
-      const lm=vehicle==='lm'
+      const lm=move.vehicle==='lm'
       if(!lm){
         Object.assign(w,human)
         cabinView(f,s,w.crew,aspect,human.yaw,human.pitch,human.zoom,w.shake)

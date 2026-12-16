@@ -9,7 +9,9 @@ type Mode='archive'|'guidance'|'game'|'caption'
 export type Recording=keyof typeof archive
 type Preferences={voice:string,authentic:boolean,generated:boolean,jumpLaugh?:boolean}
 const guidance=new Set<string>(pack)
-const ground=new Set(['Houston','Recovery','Launch','McCandless','Duke','Evans','Hornet','Public affairs'])
+const ground=new Set(['Houston','Recovery','Launch','McCandless','Duke','Evans','Hornet','Public affairs','Nixon'])
+// Ground voices that reach the crew without the keyed ground-loop tones.
+const patched=new Set(['Public affairs','Hornet','Nixon'])
 
 const reactions={woo:'Woo!',chuckle:'[Chuckles]',whoa:'Whoa!'}
 type Reaction='laugh'|keyof typeof reactions
@@ -33,11 +35,13 @@ export function source(key:Recording){
 export function original(tape:Recording,line:Line):Transmission {
   const {voice:role,words}=archive[tape]
   const remote=ground.has(role)
-  return {line,role,words,...(tape==='jumpLaugh'?{reaction:'laugh' as const}:{}),mode:'archive',tape,remote,tones:remote&&role!=='Public affairs'&&role!=='Hornet',file:'radio/archive/'+tape+'.mp3'}
+  return {line,role,words,...(tape==='jumpLaugh'?{reaction:'laugh' as const}:{}),mode:'archive',tape,remote,tones:remote&&!patched.has(role),file:'radio/archive/'+tape+'.mp3'}
 }
 export function selectCall(line:Line,flag:string,p:Preferences):Transmission {
   if(p.authentic&&Object.hasOwn(archive,line))return original(line as Recording,line)
-  const [role,words]=radio[line]
+  // A call with only a tape has no scripted line, in either kind of voice.
+  if(!Object.hasOwn(radio,line))return {line,role:'',words:'',mode:'caption',remote:false,tones:false}
+  const [role,words]=radio[line as keyof typeof radio]
   const remote=ground.has(role),tones=isUplink(role)
   if(!p.authentic)return {line,role,words,mode:'game',remote,tones,file:clip(line,flag,p.voice)}
   if(p.generated&&guidance.has(line)){
@@ -105,7 +109,8 @@ export function logMessages(entry:RadioEntry):Transmission[]{
   return list.map(({line,mode,tape,reaction}:RadioDelivery)=>{
     if(mode==='guidance'&&reaction&&reaction!=='laugh'&&Object.hasOwn(reactions,reaction))return generatedReaction(reaction)
     if(tape&&mode==='archive'&&Object.hasOwn(archive,tape))return original(tape,line)
-    const [role,words]=radio[line]
+    if(!Object.hasOwn(radio,line))return {line,role:'',words:'',mode,remote:false,tones:false}
+    const [role,words]=radio[line as keyof typeof radio]
     return {line,role,words,mode,remote:ground.has(role),tones:false}
   })
 }

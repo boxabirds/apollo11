@@ -14,7 +14,7 @@ import {FlightChart} from './ui/chart.ts'
 import {FlightRecording} from './flight/recording.ts'
 import {Playback} from './ui/playback.ts'
 import {Timeline,pausedAt} from './ui/timeline.ts'
-import {port,smRcs} from './flight/docking.ts'
+import {port,smRcs,migrateDocking} from './flight/docking.ts'
 import {loadPower} from './flight/power.ts'
 import './ui/style.css'
 import './ui/hud.css'
@@ -255,6 +255,7 @@ async function start(resume=false){
         if(state.docking.contactAge==null&&state.phase==='transpose'&&state.docking.roll>0){
           state.time-=state.age;state.age=0;state.docking=port(true)
         }
+        migrateDocking(state)
         state.docking={...port(state.phase==='transpose'),...state.docking}
         const legacy=state.astronaut.exitTime==null
         const oldBulk=state.astronaut.bulkMass==null

@@ -64,7 +64,8 @@ try{
   await wait(()=>flight.s.docking.range<1.8)
   await shot('command-module-sight')
   await click('view')
-  await wait(()=>flight.s.docking.contactAge>.68,null,45000)
+  // The swing starts about 3 s after contact.
+  await wait(()=>flight.s.docking.contactAge>4,null,45000)
   await shot('docking-yaw')
   await phase('link')
   await shot('crew-transfer',900)

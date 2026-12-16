@@ -648,7 +648,9 @@ export class World{
         eagle(f,lm,lower,p==='undock'&&s.gear?s.age:0,Infinity,false,false,releasing)
         if(releasing)f.draw('releaseRing',discardedRing(lm))
       }
-      if(third)booster(f,lm,999,pull)
+      if(third)booster(f,lm,p==='transpose'?s.age:999,pull)
+      // The probe shows at the foot of the window as the ships close.
+      if(dock)coupler(f,cm,compression)
       orbitalJets(f,s,cm,lm,this.playback)
       return cm
     }
@@ -812,13 +814,6 @@ export class World{
       lmView(f,s,lm,this.crew,this.aspect,this.yaw,this.pitch,this.zoom,this.shake)
       return
     }
-    if(this.mode===2){
-      const vehicle=p==='dock'?lm:cm
-      const position=p==='dock'?V(.759,6.382,-.487):V(-.767,2.204,1.467)
-      eye.copy(position).applyMatrix4(vehicle)
-      at.copy(eye).add(V(0,1,0).transformDirection(vehicle))
-      f.cam.vertical.set(0,0,p==='dock'?-1:1).transformDirection(vehicle)
-    }
     if(this.mode===1&&(p==='dock'||p==='link'||releasing)){
       this.dockingGuard=p==='dock'?smooth(14,6,gap):releasing?releaseView:1
       f.exposure*=1+this.dockingGuard*.55
@@ -837,7 +832,7 @@ export class World{
       this.panX=clamp(this.panX-entry.panX*step,-.96,.96);this.panY=clamp(this.panY-entry.panY*step,-.96,.96)
       entry.settled=this.dockingGuard
     }
-    this.look(f,at,eye,this.mode===2?59:lens,this.mode!==2)
+    this.look(f,at,eye,lens)
     f.shadowAt.copy(at);f.shadowWidth=span
     if(!lmOnly||visibleCM){
       this.csm(f,cm,true,Math.max(0,s.time-GET.csm))

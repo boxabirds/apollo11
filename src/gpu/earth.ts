@@ -1,6 +1,26 @@
 import {download, type Frame} from './geometry.ts'
 import {clamp,wrap} from '../flight/math.ts'
 
+// The fifth layer holds four repeating patches of satellite cloud, one per
+// channel, which globe.wgsl threshold by the coverage of the global cloud map.
+// Until they arrive an even grey leaves the global map unmodulated.
+const cloudLayer=4,cloudLevels=8
+const cloudShader=`
+@group(0) @binding(0) var image:texture_2d<f32>;
+@group(0) @binding(1) var smooth_:sampler;
+struct Pixel{@builtin(position) pos:vec4f,@location(0) uv:vec2f}
+@vertex fn corner(@builtin(vertex_index) i:u32)->Pixel{
+  let p=vec2f(select(-1.,3.,i==1u),select(-1.,3.,i==2u));
+  return Pixel(vec4f(p,0.,1.),p*vec2f(.5,-.5)+.5);
+}
+@fragment fn unpack(p:Pixel)->@location(0) vec4f{
+  let half=vec2i(textureDimensions(image)/2u);
+  let at=vec2i(p.pos.xy);
+  return vec4f(textureLoad(image,at,0).r,textureLoad(image,at+vec2i(half.x,0),0).r,
+    textureLoad(image,at+vec2i(0,half.y),0).r,textureLoad(image,at+half,0).r);
+}
+@fragment fn shrink(p:Pixel)->@location(0) vec4f{return textureSampleLevel(image,smooth_,p.uv,0.);}`
+
 // Four cache slots, each a 30-degree region of NASA's July map. Replace a
 // slot only after decode, so no previous region is sampled at a new location.
 // The 4K overview remains resident even if a high-detail file is unavailable.
@@ -15,8 +35,42 @@ export class EarthDetail{
   private retryAt=new Map<number,number>()
   private last=0
   constructor(readonly device:GPUDevice){
-    this.texture=device.createTexture({label:'Low Earth orbit',size:[this.size,this.size,4],format:'rgba8unorm',usage:GPUTextureUsage.COPY_DST|GPUTextureUsage.TEXTURE_BINDING|GPUTextureUsage.RENDER_ATTACHMENT})
+    this.texture=device.createTexture({label:'Low Earth orbit',size:[this.size,this.size,5],mipLevelCount:cloudLevels,format:'rgba8unorm',usage:GPUTextureUsage.COPY_DST|GPUTextureUsage.TEXTURE_BINDING|GPUTextureUsage.RENDER_ATTACHMENT})
     this.view=this.texture.createView({dimension:'2d-array'})
+    const encoder=device.createCommandEncoder()
+    for(let level=0;level<cloudLevels;level++)this.cloudPass(encoder,level).end()
+    device.queue.submit([encoder.finish()])
+    void this.clouds().catch(e=>console.warn('Cloud detail unavailable',e))
+  }
+  private cloudView(level:number){
+    return this.texture.createView({dimension:'2d',baseArrayLayer:cloudLayer,arrayLayerCount:1,baseMipLevel:level,mipLevelCount:1})
+  }
+  private cloudPass(encoder:GPUCommandEncoder,level:number){
+    return encoder.beginRenderPass({colorAttachments:[{view:this.cloudView(level),loadOp:'clear',storeOp:'store',clearValue:[.5,.5,.5,.5]}]})
+  }
+  private async clouds(){
+    const d=this.device,n=2*this.size
+    const image=await createImageBitmap(await (await download('world/cloud-tiles.webp')).blob(),
+      {resizeWidth:n,resizeHeight:n,premultiplyAlpha:'none',colorSpaceConversion:'none'})
+    const atlas=d.createTexture({size:[n,n],format:'rgba8unorm',usage:GPUTextureUsage.COPY_DST|GPUTextureUsage.TEXTURE_BINDING|GPUTextureUsage.RENDER_ATTACHMENT})
+    d.queue.copyExternalImageToTexture({source:image},{texture:atlas},[n,n])
+    image.close()
+    const module=d.createShaderModule({label:'Cloud patches',code:cloudShader})
+    const pipe=(entryPoint:string)=>d.createRenderPipelineAsync({layout:'auto',vertex:{module,entryPoint:'corner'},fragment:{module,entryPoint,targets:[{format:'rgba8unorm'}]}})
+    const [unpack,shrink]=await Promise.all([pipe('unpack'),pipe('shrink')])
+    const sampler=d.createSampler({minFilter:'linear',magFilter:'linear',addressModeU:'repeat',addressModeV:'repeat'})
+    const encoder=d.createCommandEncoder()
+    for(let level=0;level<cloudLevels;level++){
+      const pass=this.cloudPass(encoder,level),pipeline=level?shrink:unpack
+      const entries:GPUBindGroupEntry[]=[{binding:0,resource:level?this.cloudView(level-1):atlas.createView()}]
+      if(level)entries.push({binding:1,resource:sampler})
+      pass.setPipeline(pipeline)
+      pass.setBindGroup(0,d.createBindGroup({layout:pipeline.getBindGroupLayout(0),entries}))
+      pass.draw(3)
+      pass.end()
+    }
+    d.queue.submit([encoder.finish()])
+    atlas.destroy()
   }
   private async fetch(id:number,k:number){
     this.request[k]=id

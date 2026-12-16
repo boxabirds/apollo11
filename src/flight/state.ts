@@ -12,9 +12,11 @@ import { stack } from './saturn.ts'
 import { SPS, type VectorState } from './transfer.ts'
 import type { Burn } from './guidance.ts'
 import type radio from '../data/radio.json'
+import type archive from '../data/archive.json'
 import type {RadioDelivery} from '../sound/missionVoices.ts'
 
-export type Line = keyof typeof radio
+// A call that exists only as a tape has an archive entry and no scripted line.
+export type Line = keyof typeof radio | Exclude<keyof typeof archive,keyof typeof radio>
 // Some tapes and scripted lines share an id but describe different moments.
 // Such an entry is heard only with the kind of voice it was made for.
 export type RadioEntry={only?:'tape'|'script',time:number,line:Line,delivered?:RadioDelivery[]}
@@ -28,7 +30,7 @@ export const phases = {
   undock:'Eagle separation', doi:'Descent orbit insertion', low:'Low lunar orbit', pdi:'Powered descent',
   brake:'Braking phase', approach:'Landing approach', final:'Final descent', landed:'Tranquility Base',
   eva:'Lunar EVA', return:'Ascent checks', rise:'Lunar ascent', rendezvous:'Orbital rendezvous',
-  dock:'Dock with Columbia', link:'Crew transfer', tei:'Lunar departure', depart:'Trans-Earth injection',
+  dock:'Dock with Eagle', link:'Crew transfer', tei:'Lunar departure', depart:'Trans-Earth injection',
   inward:'Trans-Earth coast', service:'Service module separation', orient:'Entry attitude',
   entry:'Atmospheric entry', drogue:'Drogue descent', mains:'Main parachutes', splash:'Splashdown', complete:'Mission complete'
 } as const

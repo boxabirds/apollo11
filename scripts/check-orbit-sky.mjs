@@ -34,6 +34,23 @@ const shader=['common','globe'].map(name=>readFileSync('src/gpu/'+name+'.wgsl','
   let clipped=chord(c,1.+h,width,0.);
   result[id.x+12u]=vec4f(t+ends,clipped.y,(ends.y-ends.x)/width);
 }`
+const patchShader=['common','globe'].map(name=>readFileSync('src/gpu/'+name+'.wgsl','utf8')).join('\n')+`
+@group(0) @binding(7) var<storage,read_write> found:array<vec4f,12288>;
+fn every(n:vec3f,lod:f32)->vec4f{
+  let c=chartAt(n,cubeFaces(n));
+  return vec4f(cloudRank(c,vec4f(1.,0.,0.,0.),lod),cloudRank(c,vec4f(0.,1.,0.,0.),lod),
+    cloudRank(c,vec4f(0.,0.,1.,0.),lod),cloudRank(c,vec4f(0.,0.,0.,1.),lod));
+}
+fn place(lon:f32,lat:f32)->vec3f{return vec3f(cos(lat)*cos(lon),cos(lat)*sin(lon),sin(lat));}
+@compute @workgroup_size(64) fn sample(@builtin(global_invocation_id) id:vec3u){
+  let i=id.x;
+  let f=f32(i);
+  found[i]=every(place(-.5+fract(f*.754877666),-.5+fract(f*.569840291)),0.);
+  let step=.1/6371.;
+  let tau=array<f32,4>(1.7,3.3,6.3,16.);
+  found[4096u+i]=vec4f(every(place(.785398+(f-2048.)*step,.17),1.).xyz,meanOpacity((f+.5)/64.,tau[i%4u]));
+  found[8192u+i]=every(place(.2+(f-2048.)*step,.17),1.);
+}`
 try{
   await directStart(p)
   await p.goto(url.href)
@@ -48,6 +65,8 @@ try{
     await click('flags')
     await click('flag:'+code)
     await p.waitForFunction(c=>r.flag===c,code)
+    // The letters reach the frame uniforms when the next frame is packed.
+    await p.waitForFunction(iso=>String.fromCharCode(...r.frame.params.slice(80,83).map(u=>u+49))===iso,iso)
     assert.equal(await letters(),iso)
   }
   await p.reload()
@@ -143,6 +162,54 @@ try{
     const wind=-Math.atan2(y,x)*(R+h)/time
     assert(Math.abs(wind-(i<6?-5:22))<.0001,'Zonal drift '+wind)
   }
+  // The satellite patches on the GPU: coverage, seams and area averages.
+  const patches=await p.evaluate(async code=>{
+    const d=r.device,count=4096,size=count*16
+    await new Promise(done=>setTimeout(done,500))
+    const pipeline=await d.createComputePipelineAsync({layout:'auto',compute:{module:d.createShaderModule({code}),entryPoint:'sample'}})
+    const read=d.createBuffer({size:3*size,usage:GPUBufferUsage.MAP_READ|GPUBufferUsage.COPY_DST})
+    const buf=d.createBuffer({size:3*size,usage:GPUBufferUsage.STORAGE|GPUBufferUsage.COPY_SRC})
+    const encoder=d.createCommandEncoder(),pass=encoder.beginComputePass()
+    pass.setPipeline(pipeline)
+    pass.setBindGroup(0,d.createBindGroup({layout:pipeline.getBindGroupLayout(0),entries:[{binding:7,resource:{buffer:buf}}]}))
+    pass.setBindGroup(1,d.createBindGroup({layout:pipeline.getBindGroupLayout(1),entries:[
+      {binding:11,resource:r.repeat},{binding:16,resource:r.detail.view}]}))
+    pass.dispatchWorkgroups(64)
+    pass.end()
+    encoder.copyBufferToBuffer(buf,0,read,0,3*size)
+    d.queue.submit([encoder.finish()])
+    await read.mapAsync(GPUMapMode.READ)
+    const v=Array.from(new Float32Array(read.getMappedRange()))
+    read.unmap();read.destroy();buf.destroy()
+    return v
+  },patchShader)
+  const N=4096,row=(block,i)=>patches.slice(4*(block*N+i),4*(block*N+i)+4)
+  const ranks=Array.from({length:N},(_,i)=>row(0,i))
+  for(let k=0;k<4;k++){
+    const v=ranks.map(a=>a[k]+.5)
+    assert(Math.max(...v)-Math.min(...v)>.9,'Cloud patch '+k+' is not loaded')
+    for(const cover of [.2,.5,.8]){
+      const share=v.filter(x=>x>1-cover).length/N
+      assert(Math.abs(share-cover)<.04,'Patch '+k+' covers '+share+' instead of '+cover)
+    }
+  }
+  // Cross a cube edge at 45 east in 100 m steps. The blend must not leave a
+  // step larger than the cloud itself makes inside a face.
+  const jumps=block=>Array.from({length:N-1},(_,i)=>Math.max(...row(block,i).slice(0,3).map((v,k)=>Math.abs(v-row(block,i+1)[k]))))
+  const edge=jumps(1),open=jumps(2)
+  const worst=a=>a.slice().sort((x,y)=>x-y)[Math.floor(.999*a.length)]
+  assert(worst(edge)<1.35*worst(open),'Seam '+worst(edge)+' vs '+worst(open))
+  for(let i=0;i<64;i++){
+    const cover=(i+.5)/64,tau=[1.7,3.3,6.3,16][i%4],steps=2000
+    let mean=0
+    for(let j=0;j<steps;j++){
+      const x=cover*(j+.5)/steps
+      mean+=(1-Math.exp(-tau*x*Math.min(1,.25+2*x)))*cover/steps
+    }
+    const model=row(1,i)[3]
+    assert(Math.abs(model-mean)<.02,'Mean opacity '+model+' vs '+mean)
+  }
+  console.log('Cloud patches: coverage, cube edge and area mean passed',worst(edge).toFixed(3),worst(open).toFixed(3))
   assert.equal(await letters(),'NZL')
   assert.deepEqual(issues,[])
   console.log('Both finite WebGPU cloud layers, orbital tracks and country decals passed')

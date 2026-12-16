@@ -1,9 +1,9 @@
-import type {Matrix4,Vector3} from 'three'
+import {Quaternion,type Matrix4,type Vector3} from 'three'
 import {V,M,X,Y,Z,child,type Frame} from '../gpu/geometry.ts'
 import {DEG,TAU,smooth,mix,angle} from '../flight/math.ts'
 import type {State} from '../flight/state.ts'
-import {inspection,jetThrust,turnover,turnEnd,drift} from '../flight/docking.ts'
-import {attitude,activePulse,dockPitch} from '../flight/rendezvous.ts'
+import {inspection,jetThrust,turnover,turnEnd,drift,push,retractStart} from '../flight/docking.ts'
+import {attitude,activePulse,dockPitch,dockingTurn,holdError,turning,turnStart} from '../flight/rendezvous.ts'
 import {burnBank,burnPitch,leveling} from '../flight/guidance.ts'
 import {descentYaw,landingYaw} from '../flight/eagle.ts'
 import {GET} from '../flight/transfer.ts'
@@ -132,24 +132,46 @@ export function rendezvousTurn(s:State){
   const pulses=s.encounter?.pulses
   if(!pulses?.length||activePulse(s))return
   const next=pulses.findIndex(q=>q.begin>s.time)
-  const start=next<0?pulses.at(-1)!.end:Math.max(next?pulses[next-1].end:0,pulses[next].begin-116)
-  const stop=next<0?GET.station+100:pulses[next].begin-2
-  if(s.time>=start&&s.time<stop)return {start,stop,roll:next<0}
+  if(next<0){
+    const first=turnStart(s)
+    for(const [stage,start,stop] of [['roll',first,turning.rolled],['pitch',turning.rolled,turning.pitched],['trim',turning.trim,turning.settled]] as const)
+      if(s.time>=start&&s.time<stop)return {start,stop,stage}
+    return
+  }
+  const start=Math.max(next?pulses[next-1].end:0,pulses[next].begin-116)
+  const stop=pulses[next].begin-2
+  if(s.time>=start&&s.time<stop)return {start,stop,stage:undefined}
 }
 
 export function rendezvousOrientation(s:State,t:number){
-  const roll=landingYaw+Math.PI*smooth(GET.station,GET.station+100,t)
-  return Z(attitude(s,t)-TAU/4).multiply(Y(roll))
+  const {roll,pitch,trim}=dockingTurn(t,turnStart(s))
+  return Z(attitude(s,t)+pitch-TAU/4).multiply(Y(landingYaw))
+    .multiply(Z(roll)).multiply(X(pitch)).multiply(Y(trim)).multiply(holdRotation(t))
+}
+export function holdRotation(t:number,scale=1){
+  const [x,y,z]=holdError(t)
+  return X(x*scale).multiply(Y(y*scale)).multiply(Z(z*scale))
 }
 
+const rendezvousAngle=(s:State,start:number,stop:number)=>
+  2*Math.acos(Math.min(1,Math.abs(new Quaternion().setFromRotationMatrix(rendezvousOrientation(s,start).invert().multiply(rendezvousOrientation(s,stop))).w)))
+// Attitude hold is divided into one-second slices over any length of approach.
+const holdSpan=7200
 export function departureOrientation(t:number,pitch:number){
   const turn=smooth(GET.doi-742,GET.doi-132,t)
   const roll=smooth(GET.doi-1132,GET.doi-532,t)
   return Z(mix(-87,pitch-90,turn)*DEG).multiply(Y(-landingYaw-.91*(1-roll)))
 }
 
+// Collins saw both ships still for about 3 s, fired the retract bottle and
+// "rapidly went to about a 15-degree yaw right angle". A couple of further
+// swings followed on the way back, and the latches fired 6 to 8 s after the
+// bottle (technical debrief 12.36, report §5.7). The shape between is fitted.
+const peak=1,settled=6.3
+export const swing={start:retractStart('dock'),stop:retractStart('dock')+settled}
 export function contactYaw(t:number){
-  return 15*DEG*smooth(0,.82,t)*Math.cos((t-.82)*2.4)*Math.exp(-.95*Math.max(0,t-.82))*(1-smooth(2.6,3.8,t))
+  const u=t-swing.start
+  return 15*DEG*smooth(0,peak,u)*Math.cos((u-peak)*1.8)*Math.exp(-.55*Math.max(0,u-peak))*(1-smooth(5,settled,u))
 }
 
 export function returnPitch(time:number,angle:number){
@@ -187,39 +209,40 @@ export function orbitalJets(f:Frame,s:State,cm:Matrix4,lm:Matrix4,rate:number){
       else b.translate(V(0,0,pulse.axis==='forward'?1:-1).multiplyScalar(2*jetThrust),t)
     }else{
       const turn=rendezvousTurn(s)
-      if(!turn)return
-      const {start,stop,roll}=turn
-      const travel=roll?Math.PI:Math.abs(angle(attitude(s,stop)-attitude(s,start)))
+      if(!turn){
+        b.steer(t,turning.settled,turning.settled+holdSpan,holdSpan,eagle,holdRotation)
+        b.fire()
+        return
+      }
+      const {start,stop,stage}=turn
+      const travel=stage?rendezvousAngle(s,start,stop):Math.abs(angle(attitude(s,stop)-attitude(s,start)))
       const slices=travel<.45?2:travel<1.05?4:8
       b.steer(t,start,stop,slices,inserted,u=>rendezvousOrientation(s,u))
     }
     b.fire()
   }else if(p==='transpose'||p==='dock'){
     const first=p==='transpose'
-    const b=quads(f,first?cm:lm,!first,rate)
+    const b=quads(f,cm,false,rate),hold=first?undefined:quads(f,lm,true,rate)
     if(d.contactAge>=0){
-      if(first)return
+      if(!hold)return
       // Mission Report §5.7. Eagle continued +X thrust after capture,
       // followed by the two crews' alignment corrections. The pivot is
       // constrained by the probe, so part of the torque is mechanical.
-      const u=d.contactAge
-      if(u<.97)b.translate(V(0,4*jetThrust,0),u)
+      const u=d.contactAge,opened=swing.start+peak
+      if(u>=push.start&&u<push.stop)hold.translate(V(0,4*jetThrust,0),u)
       const recover=(v:number)=>Z(contactYaw(v))
-      b.steer(u,.82,3.8,6,eagle,recover)
+      hold.steer(u,opened,swing.stop,10,eagle,recover)
       // Control switched back to AUTO aboard Columbia. With the
       // spacecraft facing each other the +Z axes point opposite ways.
       // Match the effective reaction torque at the captured joint.
-      if(u>=.82&&u<2.81){
-        const c=quads(f,cm,false,rate)
-        c.steer(u,.82,3.8,6,eagle,recover)
-        c.fire()
-      }
+      b.steer(u,opened,swing.stop,10,eagle,recover)
     }else{
       // d is Columbia relative to Eagle, measured along the port axes.
-      // Columbia flies the outward approach, Eagle the return approach.
+      // Columbia flies both approaches. In lunar orbit Eagle only holds
+      // attitude, with one brief pulse at each edge of its deadband.
       const acceleration=V(d.ax,d.ay,-d.az)
-      if(first)acceleration.applyMatrix4(Y(-d.roll/2).multiply(X(TAU/4-d.roll)))
-      else acceleration.negate().applyMatrix4(X(-TAU/4))
+      acceleration.applyMatrix4(Y(-d.roll/2).multiply(X(TAU/4-d.roll)))
+      hold?.steer(t,turning.settled,turning.settled+holdSpan,holdSpan,eagle,holdRotation)
       b.translate(acceleration.multiplyScalar(s.telemetry.mass),s.age)
       if(first&&d.roll>0){
         const pose=(u:number)=>{
@@ -230,7 +253,7 @@ export function orbitalJets(f:Frame,s:State,cm:Matrix4,lm:Matrix4,rate:number){
         b.steer(s.age,55,turnEnd,20,columbia,pose)
       }
     }
-    b.fire()
+    b.fire();hold?.fire()
   }else if(p==='undock'&&s.gear){
     const b=quads(f,lm,true,rate)
     if(s.leg===1)b.steer(t,GET.doi-1132,GET.doi-132,8,full,u=>departureOrientation(u,s.descent.doiPitch))

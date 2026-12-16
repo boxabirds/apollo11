@@ -66,7 +66,7 @@ test('TEI finite burn, RCS correction and ellipsoid-relative separation reach th
   near(fix.hdg/DEG,129.30,.001)
   near(speed(s.orbit)/.3048,4075,1)
   const before=s.smRcs
-  near(outbound-before,7.61,.03) // unresolved attitude use on the coast
+  near(outbound-before,7.40,.03) // unresolved attitude use on the coast
   const span=s.path!.pulse!.span
   near(span,10,.005)
   m.step(span/2)
@@ -147,7 +147,8 @@ test('two load pulses, radio outage, shallow skip and a continuous terminal head
   near(h.cover,1.6)
   near(h.speed,145,6)
   near(h.mass/LB,11603.7,.2)
-  assert(s.flags.includes('hot')&&s.flags.includes('reacquire')&&s.signal)
+  // Houston called through the aircraft with no answer: the scripted "we read you again" no longer exists.
+  assert(s.flags.includes('hot')&&s.flags.includes('aria:tape')&&!s.flags.includes('reacquire')&&s.signal)
 })
 
 test('Avcoat decomposes irreversibly and insulates the bondline during cooling',()=>{
