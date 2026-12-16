@@ -2,6 +2,7 @@ import type {Matrix4} from 'three'
 import {child} from '../gpu/geometry.ts'
 import {mix} from '../flight/math.ts'
 import type {Actor} from './fieldKit.ts'
+import {withBody} from './carried.ts'
 
 /** kg and metres. Offset is the signed vertical displacement of the
  * centre of mass above the gripping hand. Length is the equivalent rod
@@ -20,7 +21,11 @@ export function toolGrip(actor:Actor,grip:Matrix4,side:number,load:ToolLoad,weig
   const inertia=m*(l*l/12+h*h)
   const w=(m+3*inertia)/(m+3*inertia+3.7)
   const drive=(j:number)=>mix(b.quick.q[j],b.slow.q[j],w)
-  const sway=drive(0),lift=drive(1),swing=drive(2)
+  // The hand itself rides on the shoulder (withBody). Of the weight
+  // shift and the bob only the load's lag behind the hand is left.
+  // A light tool stays with the glove. A heavy one trails it (w to 1).
+  const now=b.now??b.slow.q,trail=(j:number)=>w*(b.slow.q[j]-now[j])
+  const sway=trail(0),lift=trail(1),swing=drive(2)
   const ax=drive(3),ay=drive(4),az=drive(5),turn=drive(6)
   const lag=.53*(drive(7)-b.heading)
   const local=actor.frame.clone().invert().multiply(grip)
@@ -36,7 +41,7 @@ export function toolGrip(actor:Actor,grip:Matrix4,side:number,load:ToolLoad,weig
   const pitch=.066*side*swing+.79*lift-response*az
   const yaw=lag-.068*swing+.013*turn
   const roll=-.062*sway+response*ax
-  return child(actor.frame,x+weight*limit(dx,.071),y+weight*limit(dy,.055),z+weight*limit(dz,.069),
-    weight*limit(pitch,.121),weight*limit(yaw,.144),weight*limit(roll,.122))
+  return withBody(actor,child(actor.frame,x+weight*limit(dx,.071),y+weight*limit(dy,.055),z+weight*limit(dz,.069),
+    weight*limit(pitch,.121),weight*limit(yaw,.144),weight*limit(roll,.122)),side,weight)
     .multiply(local.setPosition(0,0,0))
 }

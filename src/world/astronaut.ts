@@ -8,6 +8,7 @@ import {PressureCover} from '../cloth/cover.ts'
 import {PocketBinding} from '../cloth/pocketBinding.ts'
 import {SuitPatches,drawTeamBadge,emblem} from './suitPatches.ts'
 import {solvePose,type Pose,type Skeleton} from './body.ts'
+import {cameraFrame,drawCamera} from './dataCamera.ts'
 export type {Pose} from './body.ts'
 import {MOON_G} from '../flight/dynamics.ts'
 import {Garment,type Part} from '../cloth/garment.ts'
@@ -65,6 +66,8 @@ export class CrewMember{
     const sealed=!pose.clothing||pose.clothing==='sealed'
     const flown=!pose.eva&&!pose.controls // the suit without its lunar control unit
     const gravity=pose.controls?.specificForce??(pose.seated?0:pose.eva?MOON_G:9.807)
+    // In the wearer's own view it still casts its shadow, like the pack.
+    if(pose.camera&&pose.eva)drawCamera(f,cameraFrame(pose.camera,chest,limbs),pose.camera.magazine,!!pose.direct)
     if(pose.direct&&pose.eva){
       // Keep the pilot's silhouette in the shadow map and in the other
       // visor, even when the main camera is inside this helmet.

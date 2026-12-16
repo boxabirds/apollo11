@@ -11,7 +11,7 @@ import {bootContact} from '../flight/bootContact.ts'
 import {jumpStroke} from '../flight/leap.ts'
 import {footWidth} from '../flight/locomotion.ts'
 import {dropTime,dropAt,rungPhase,repeatAt,firstPad} from '../flight/ladder.ts'
-import {facingEagle,footSite,leftAt,offAt,padAt,rightAt,testAt,stepTime,mesaPause,resumeAt} from '../flight/firstStep.ts'
+import {facingEagle,footSite,leftAt,offAt,padAt,rightAt,testAt,stepTime,mesaPause,resumeAt,freeAt,bothAt} from '../flight/firstStep.ts'
 import {releaseGrip,mesaRig,carryTools,carrier} from './mesaRelease.ts'
 import {surfaceFrame,padContact,hatchFrames} from './lander.ts'
 import type {Matrix4,Vector3} from 'three'
@@ -21,6 +21,8 @@ import {job,tasks,boardSite,secondExit,padApproach} from '../flight/fieldwork.ts
 import {flagAssembly} from './flagKit.ts'
 import {solarWind} from './solarWind.ts'
 import {contingency,kick} from './contingency.ts'
+import {tether} from './tether.ts'
+import {jettisonBag} from './jettison.ts'
 import type {Pouch} from '../cloth/pouch.ts'
 import {station as bench,showStation,type Actor} from './fieldKit.ts'
 import {collect} from './rockSample.ts'
@@ -205,7 +207,15 @@ export function firstDescent(s:State,time:number,pilot=false):Actor{
   const low=flight-arc/clearance
   const left=smooth(testAt+.62,leftAt,t)
   const right=smooth(rightAt-1.97,rightAt,t)
-  const letGo=smooth(rightAt+.86,offAt-.1,t)
+  // One glove comes off, he squares up to Eagle and takes both rails
+  // again for the knee bends. Only then does he let go for good.
+  const letGo=smooth(offAt-1.25,offAt-.1,t)
+  const loose=smooth(freeAt-.45,freeAt,t)*(1-smooth(bothAt-.7,bothAt,t))
+  const again=smooth(bothAt-.7,bothAt,t)
+  // With both boots on the soil he stands nearly straight and reaches
+  // for the rails. The ladder pose would fold him over at the waist.
+  const upright=.55
+  const bend=(t0:number)=>smooth(t0-.42,t0,t)*(1-smooth(t0,t0+.5,t))
   const shoeFrame=shoe.clone().multiply(Y(Math.PI))
   const soles=[-1,1].map((k,i)=>{
     const foot=k===1?left:right,lift=Math.sin(foot*Math.PI)
@@ -231,10 +241,10 @@ export function firstDescent(s:State,time:number,pilot=false):Actor{
   const firstTouch=pilot?smooth(firstPad-.14,firstPad+.14,time)*(1-smooth(firstPad+.14,firstPad+.41,time)):landing(padAt)
   const preload=pilot?smooth(firstPad+.122,firstPad+.271,time)*(1-smooth(firstPad+.271,firstPad+.461,time)):0
   const crouch=.379*releaseCrouch+.56*(firstTouch+landing(backAt+fall))+.467*(landing(upAt-.23)+preload)
-      +.31*(landing(rightAt+.37)+landing(rightAt+1.17))
-  const observe=smooth(testAt-.5,leftAt-.25,t)*(1-smooth(rightAt,offAt,t))
+      +.2*landing(rightAt+.3)+.27*(bend(bothAt+.6)+bend(bothAt+1.5))
+  const observe=smooth(testAt-.5,leftAt-.25,t)*(1-smooth(freeAt,bothAt-.2,t))
   const pose:Pose={step:0,move:0,eva:true,rail:true,treads:soles,
-    climb:(1-.267*along)*(1-letGo),crouch,reach:(.432*left+.34*right)*(1-letGo),
+    climb:(1-.267*along)*(1-upright*right)*(1-letGo),crouch,reach:(.432*left+.34*right)*(1-upright*right)*(1-letGo),
     look:.259*observe,neckPitch:.233*observe,trunkYaw:.47*observe}
   center.y=mix(center.y,ground(d.x+footSite,d.z),letGo)
   pose.departure=1-letGo
@@ -243,7 +253,7 @@ export function firstDescent(s:State,time:number,pilot=false):Actor{
     const y=mix(1.752,1.199,clamp(low))-.231*smooth(leftAt+8.5,rightAt,t)+(k<0?.125*releaseCrouch:0)
     const grip=local(hold,-access.railHalfWidth*k,y,access.railBaseZ-(y-access.railBase)*access.railSlope)
     const axis=V(0,1,-.596).transformDirection(hold)
-    const power=1-(k===1?smooth(testAt-.35,testAt+.97,t):letGo)
+    const power=(k===1?Math.max(1-smooth(testAt-.35,testAt+.97,t),again):1-loose)*(1-letGo)
     if(power>0){
       handle(pose,k<0,grip,axis)
       pose[k<0?'radiusRight':'radiusLeft']=.022
@@ -284,7 +294,7 @@ export function lead(s:State):Actor{
   const speed=(a.work===job.contingency||a.work===job.station||a.work===job.fetch||a.work===job.reflector||a.work===job.bulk||a.work===job.seal||a.work===job.board)&&!a.staging?a.sweepSpeed:Math.hypot(a.dx,a.dz)
   const pose:Pose={step:a.step,move:speed,eva:true,stride:a.feet??undefined,work:!!a.work&&!a.staging,treads:walkingTreads(s,false),contacts:{marks:a.prints,id:0,x:d.x,z:d.z},crouch,stroke,airborne:jump}
   pose.taskSway=taskSway(a,false)
-  return {frame,pose}
+  return {frame,pose,gait:{...pose},clock:s.age}
 }
 function handle(pose:Pose,right:boolean,grip:Vector3,axis:Vector3){
   pose[right?'right':'left']=grip
@@ -323,6 +333,8 @@ export function equipment(s:State,f:Frame,actor?:Actor,buddy=actor?assistant(s):
   const base=mesaRig(f,cabin,target,clock)
   const {station,sample,core,bulk,wind}=workshop(s,f,clock<resumeAt?base.multiply(target.invert()):undefined,actor,buddy,bag,bulkBag)
   const early=contingency(s,f,actor,pouch)
+  tether(s,f,actor)
+  jettisonBag(s,f)
   if(buddy)kick(s,buddy)
   const flag=flagAssembly(s,f,actor,buddy)
   const science=instruments(s,f,actor,buddy)
@@ -366,7 +378,7 @@ export function assistant(s:State):Actor|undefined{
     pose.shift=-.20*imbalance
     pose.trunkRoll=.27*imbalance
   }
-  return {frame,pose}
+  return {frame,pose,gait:{...pose},clock:s.age}
 }
 
 export function surfaceMission(f:Frame,s:State,crew:CrewMember[],actor?:Actor,firstPerson=false,buddy=actor?assistant(s):undefined){

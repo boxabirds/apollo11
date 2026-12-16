@@ -1,4 +1,4 @@
-// Rewind a live unarmed coast, then scrub elsewhere and restore the
+// Rewind a live coast, then scrub elsewhere and restore the
 // exact starting point from disk. The page stays offline after setup.
 import {chromium} from 'playwright'
 import {directStart} from './flight-start.mjs'
@@ -35,6 +35,8 @@ async function check(phone){
     await page.reload()
     await ready()
     await act('start')
+    // Ten seconds of play have to be on record. Hold the clock at 1x.
+    await page.evaluate(()=>{flight.rate=1})
     await wait(()=>window.flight?.s.age>11.4)
     await act('play')
     await done()

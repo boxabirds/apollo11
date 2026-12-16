@@ -1,7 +1,7 @@
 import {closeFingers} from './glove.ts'
 import {bailLift,bailFrame,drawBails,barHeight,barRadius} from './srcBail.ts'
 import {firstBoxX,lockFilm,liftAt,secondLift} from '../flight/closeout.ts'
-import {supportedBox} from './carried.ts'
+import {brace,supportedBox} from './carried.ts'
 import {filmTransfer} from './film.ts'
 import {conveyor,transferBox} from './boarding.ts'
 import {Quaternion,type Matrix4,type Vector3} from 'three'
@@ -12,7 +12,9 @@ import {ground} from '../flight/terrain.ts'
 import {M,V,Y,child,type Frame} from '../gpu/geometry.ts'
 import type {Pose} from './body.ts'
 
-export type Actor={frame:Matrix4,pose:Pose}
+// `gait` is the pose as locomotion alone left it, before any task set a
+// hand target or a lean. Carried objects take the trunk's motion from it.
+export type Actor={frame:Matrix4,pose:Pose,gait?:Pose,clock?:number}
 export const origin=(m:Matrix4)=>V().setFromMatrixPosition(m)
 export const pos=(m:Matrix4,x:number,y:number,z:number)=>V(x,y,z).applyMatrix4(m)
 export const place=(d:State['descent'],loc:{x:number,z:number})=>{
@@ -217,10 +219,11 @@ export function workBox(s:State,actor?:Actor){
     if(tau>=6.212)return transferBox(s,tau,undefined,first)
     const time=first?t-12.88:legacy?t-8.86:u-lockFilm-1.91
     if(time<-.786||!actor)return mount
+    const off=smooth(0,1.791,time),overhead=smooth(-.64,.52,tau)
+    brace(actor,off*(1-overhead))
     const carry=supportedBox(actor)
     const over=child(actor.frame,-.011,1.148,.514)
-    const off=smooth(0,1.791,time)
-    const box=between(between(mount,carry,off,.148),over,smooth(-.64,.52,tau))
+    const box=between(between(mount,carry,off,.148),over,overhead)
     const result=tau>.79?transferBox(s,tau,box,first):box
     const reach=smooth(-.766,-.004,time)*(1-smooth(.737,1.197,tau))
     if(reach>0){

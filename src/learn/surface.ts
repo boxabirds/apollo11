@@ -903,6 +903,20 @@ export const surface:Library={
     photo:frame(5868,'The ladder and the route from the footpad to the porch.'),
     sources:[steps,closeout,surfacePlan('the two conveyor hooks',54),surfacePlan('hoisting the cases',70),tools('sample return containers',51)],related:['film-magazine','sample-box','ladder','lunar-gravity']
   },
+  'jettison-bag':{
+    title:'The bag by the ladder',category:field,
+    plain:[
+      'Before the commander went down the ladder, the pilot passed him a white bag of rubbish: empty food packs and other things the crew no longer needed. He dropped it to the ground. Every kilogram left behind was one the ascent engine did not have to lift.',
+      'It is in the very first photograph he took on the Moon, lying beside the descent stage.'
+    ],
+    technical:[
+      'An unflown bag of the same kind measures about 1.0 m by 0.7 m when it lies flat and empty.',
+      tex`Dropped from the porch, about $3.3\,\mathrm m$ up, it takes $t=\sqrt{2h/g}\simeq2\,\mathrm s$ to land in lunar gravity.`
+    ],
+    model:'The bag falls at the recorded moment and stays where the first photograph shows it. Nobody is shown handing it out. The record says the commander later pushed it under the descent stage with his boot. The game leaves that out.',
+    photo:frame(5850,'The jettison bag in the commander’s first photograph.'),
+    sources:[steps,ref('Lunar Surface Journal, Jettison Bag',journal.replace('a11/','')+'alsj-JettBag.html')],related:['tool-tether','ladder','lunar-gravity']
+  },
   'film-magazine':{
     title:'The photographs fell off the line',category:field,
     plain:[

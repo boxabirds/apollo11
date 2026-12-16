@@ -5,6 +5,7 @@ import {SuitSpace,suitedArm,workBalance,type Prior,type Guard} from './armature.
 import {clearance,type Panel,type Lift} from './gloveContact.ts'
 import {closeFingers,type Shaft} from './glove.ts'
 import {supportTrunk} from './trunk.ts'
+import type {WornCamera} from './dataCamera.ts'
 import {armFloor} from './access.ts'
 import {adrift,type Drift} from './float.ts'
 import {supportLimit} from '../flight/soleSupport.ts'
@@ -23,6 +24,9 @@ export interface Pose{
   gaitRelease?:number
   /** Fraction of a shared load that still calls for a second hand. */
   sharedLoad?:number
+  /** Hips back by dz metres and trunk pitched by da radians for a load
+   * held in front of the chest. Replaces the reactive balance by weight. */
+  poise?:{dz:number,da:number,weight:number}
   stroke?:{height:number,weight:number}
   /** Transfer the planted suit flexion and balance onto the first tread. */
   departure?:number
@@ -76,6 +80,8 @@ export interface Pose{
   radiusLeft?:number
   radiusRight?:number
   direct?:boolean
+  /** The data camera on the chest bracket, or on its way to or from it. */
+  camera?:WornCamera
   seated?:boolean
   clothing?:Clothing
   /** Pad crew: white coveralls, black shoes and a cloth cap. */

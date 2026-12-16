@@ -1,6 +1,6 @@
 import {V,type Frame} from '../gpu/geometry.ts'
 import {angle,clamp,DEG,mix,smoother as smooth} from '../flight/math.ts'
-import {firstFocus,leftAt,lineAt,offAt,padAt,rightAt,testAt} from '../flight/firstStep.ts'
+import {firstFocus,leftAt,lineAt,offAt,padAt,rightAt,testAt,bothAt} from '../flight/firstStep.ts'
 import type {State} from '../flight/state.ts'
 import {ground} from '../flight/terrain.ts'
 import type {Vector3} from 'three'
@@ -29,7 +29,7 @@ export function stepCamera(f:Frame,s:State,view:Tracking,aspect:number,center:Ve
   const a=s.astronaut,t=a.exitTime,d=s.descent
   const scale=Math.max(1,.79/Math.max(.48,aspect))
   if(a.ladder<1){
-    const station=1-smooth(rightAt+.33,offAt,t)
+    const station=1-smooth(bothAt+.9,offAt,t)
     const side=smooth(.5,padAt-1,t)
     const wide=center.clone().add(V(-.18,.972,0))
     composeView(view,wide,V(2.15-1.06*side,.63,3.37-.54*side).multiplyScalar(scale**.35),49,station)

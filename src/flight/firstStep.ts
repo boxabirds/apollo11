@@ -20,7 +20,13 @@ export const testAt=padAt+6.4
 export const leftAt=testAt+5
 export const lineAt=leftAt+6
 export const rightAt=lineAt+6.65
-export const offAt=rightAt+3.48
+// 109:25:30. "Neil lets go of the ladder for the first time", then
+// "turns to his right and faces the spacecraft", "gets both hands on parts
+// of the spacecraft and appears to do some slight knee bends", lets go
+// and backs away. He was moving about freely by 109:25:46.
+export const freeAt=rightAt+1.25
+export const bothAt=freeAt+1.25
+export const offAt=bothAt+3.2
 export const footSite=4.962
 export const facingEagle=-Math.PI/2
 export const printDuration=5.6
@@ -100,7 +106,8 @@ export function egressGuide(s:State):[string,string,boolean?]{
   if(t===testAt)return ['Take the first step','Keep your right hand on the ladder. Lower your left boot.']
   if(t<leftAt)return ['','Reaching past the rim of the footpad.']
   if(t<rightAt)return ['','']
-  return ['','Check your balance before releasing the ladder.']
+  if(t<freeAt)return ['','Check your balance before releasing the ladder.']
+  return ['','Face Eagle, both hands on the ladder. Try a few knee bends.']
 }
 export function firstFocus(s:State){
   const t=s.astronaut.printAt<0?-1:s.age-s.astronaut.printAt

@@ -1,5 +1,7 @@
 import {Quaternion,type Matrix4,type Vector3} from 'three'
 import {toolGrip} from './toolGrip.ts'
+import {withBody} from './carried.ts'
+const swingShare=.76,carryHeight=.888
 import {retroWeight,seismicWeight} from '../flight/bootSoil.ts'
 import {MOON_G} from '../flight/dynamics.ts'
 import {bayCrew,scienceCrew} from '../flight/operations.ts'
@@ -287,9 +289,11 @@ function carry(pilot:Actor,pse:boolean,load:number,drop=0){
   }
   // The stowed centre is approximately 415 mm below the top grip.
   // Tilt and lag around that grip. Each bar drives its own glove target.
-  const grip=child(pilot.frame,k*.567,.888-drop,.09,-half,-k*(half+.115))
+  // AS11-40-5942: a case in each hand, arms out from the sides, elbows low.
+  const grip=child(pilot.frame,k*.567,carryHeight-drop,.09,-half,-k*(half+.115))
   const mass=(pse?seismicWeight:retroWeight)/MOON_G
-  const pack=toolGrip(pilot,grip,k,{mass,length:.84,offset:-.415},.76)
+  // The swing is damped to .76. The hand itself goes all the way with the shoulder.
+  const pack=withBody(pilot,toolGrip(pilot,grip,k,{mass,length:.84,offset:-.415},swingShare),k,1-swingShare)
     .multiply(M(0,-.146,-.415))
   // The inner face of the hanging baseplate is local Y = 0. Project
   // the swept boot extents onto that plane, including toe-out as the

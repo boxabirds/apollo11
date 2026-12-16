@@ -1,7 +1,7 @@
 import type {Matrix4,Vector3} from 'three'
 import {child,M,V,Y,type Frame} from '../gpu/geometry.ts'
 import {pocketDimensions as p} from '../data/pocket.ts'
-import {clamp,smooth} from '../flight/math.ts'
+import {clamp,mix,smooth} from '../flight/math.ts'
 import {MOON_G} from '../flight/dynamics.ts'
 import {panel} from './gloveContact.ts'
 import {between,grasp,pos,type Actor} from './fieldKit.ts'
@@ -17,6 +17,14 @@ const clearance=.001
 const openAngle=1.777
 const openLip=1.57
 const windowed=(t:number,a:number,b:number,c:number,d:number)=>smooth(a,b,t)*(1-smooth(c,d,t))
+// Between closing the flap on the empty pocket and opening it for the bag.
+const empty=(t:number)=>windowed(t,4.2,5.6,22.4,23.6)
+const flatDepth=.09,flapFold=1.2,flapReach=.45
+// The sampler fills the pocket to its mouth, the bag only two thirds
+// of it. Change the cloth over while it is pressed flat and empty.
+const baggedAt=13
+// The glove eases off the tab from 34.23 s and the task ends at 35.44 s.
+const settleAt=34.3,settleTime=1.1,flapDrape=.56,drapeReach=.86,apronLay=.72
 
 /** Inner edge of the slot below the inclined flap. The thickness of the
  * cloth is included along its normal. Above this slope the free end
@@ -72,9 +80,20 @@ export function thighPocket(f:Frame,leg:Matrix4,t:number,draw:boolean){
   const apron=child(cover,p.cover,0,0,0,0,lip)
   const tab=child(apron,p.pullX,p.pullY,0)
   if(draw){
-    f.draw('pocket',pocket)
-    f.draw('flap',cover)
-    f.draw('pocketLip',apron)
+    // Thin cloth. With the sampler out and the bag not yet in, the outer
+    // panel falls back against the thigh and the flap folds down over it.
+    // Drawn only: hands and cargo keep working in the full pocket.
+    const flat=empty(t),depth=mix(1,flatDepth,flat)
+    const slack=child(pocket,-p.x,0,0).scale(V(depth,1,1)).multiply(M(p.x,0,0))
+    // As the glove lets go, the flap settles over the slack cloth
+    // above the bag instead of standing out like a lid.
+    const settled=smooth(settleAt,settleAt+settleTime,t)
+    const fold=flapFold*flat+flapDrape*settled,reach=mix(1,flapReach,flat)*mix(1,drapeReach,settled)
+    const folded=child(pocket,p.hingeX,p.hingeY,0,0,0,angle-fold)
+    f.draw(t<baggedAt?'pocket':'pocketSag',slack)
+    f.draw('flap',folded.clone().scale(V(reach,1,1)))
+    // The apron lies down the slope of the cloth where the bag fills it out.
+    f.draw('pocketLip',child(folded,p.cover*reach,0,0,0,0,lip+fold+apronLay*settled))
   }
   return {pocket,tab,cover,apron,angle,lip}
 }

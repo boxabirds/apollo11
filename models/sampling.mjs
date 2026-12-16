@@ -243,55 +243,61 @@ const seam=(d,line,n=20)=>{
   for(let i=0;i<n;i++)d.rod('stitch',line((i+.11)/n),line((i+.84)/n),.00039,5)
 }
 const {sin,cos,PI}=Math
-export function pocket(d){
-  const h=p.mouth-p.floor
-  const elevation=v=>p.floor+v*h
-  d.box('betaTape',[0,p.floor-p.wall/2,0],[.129,p.wall,.191],.003)
+function pouch(d,sag){
+  // The cloth hangs a little below what rests on the bottom seam.
+  const drop=.012,h=p.mouth-p.floor+drop,half=p.z+.0035
+  const elevation=v=>p.floor-drop+v*h
+  // S69-38889 and AS11-40-5903: a soft patch of thin cloth on the thigh,
+  // sewn round its edge, with no stiff floor or walls. Drawn full. The
+  // game presses it flat by scaling along X about the back panel.
+  const corner=.034,roll=.036,back=-p.x-.002,fullness=.127
+  // Rounded lower corners, and a hem drawn in a little at the mouth.
+  const width=v=>{
+    const y=v*h,low=y<corner?corner-Math.sqrt(Math.max(0,corner**2-(corner-y)**2)):0
+    return half-low-.004*v**6
+  }
+  const edge=(u,v)=>[back,elevation(v),width(v)*(2*u-1)]
+  // The outer panel pillows over whatever is inside, widest at the middle
+  // and running out to nothing where it is stitched to the back.
+  const swell=(u,v)=>{
+    const s=Math.abs(2*u-1),y=v*h
+    const across=Math.sqrt(Math.max(0,1-s**4))
+    // With only the bag in it the cloth above the bag hangs slack.
+    const slack=sag*Math.min(1,Math.max(0,(v-.56)/.4))
+    const up=(y<roll?Math.sqrt(Math.max(0,1-(1-y/roll)**2)):1)*(1-.08*v**5)*(1-.62*slack*slack*(3-2*slack))
+    const crease=.0035*sin(PI*u)*sin(2.6+7.3*v+2.1*sin(5.3*u))+.0022*sin(PI*v)*sin(9.1*u+3.3*v)
+    return fullness*across*up+crease*across*up
+  }
+  const face=(u,v,offset=0)=>[back+.003+swell(u,v)+offset,elevation(v),width(v)*(2*u-1)]
+  d.sheet('beta',arc(22,v=>arc(22,u=>face(u,v))),.0022)
+  d.sheet('beta',arc(10,v=>arc(8,u=>edge(u,v))),.002)
+  // Stitched edge: down one side, round the bottom and up the other.
+  const rim=[...arc(14,v=>edge(0,1-v)),...arc(10,u=>edge(u,0)).slice(1,-1),...arc(14,v=>edge(1,v))]
+  d.tube('betaTape',rim,.0024,7)
+  d.tube('stitch',rim.map(([x,y,z])=>[x+.0026,y,z]),.0007,5)
+  // Hem of the mouth, taped, and the strip the flap fastens to.
+  d.tube('betaTape',arc(18,u=>face(u,1)),.0026,7)
+  for(const v of [.955,.925])seam(d,u=>face(.04+.92*u,v,.0014),22)
+  const strip=(u,v,offset=0)=>face(.12+.76*u,.7+.12*v,.0012+offset)
+  d.sheet('betaTape',arc(4,t=>arc(16,u=>strip(u,t))),.0016)
+  for(const v of [.1,.9])seam(d,u=>strip(u,v,.001))
   for(const k of sides){
-    const width=(u,v)=>{
-      const taut=sin(PI*v)**1.2
-      const ripple=.0012*sin(27*v+5*u)+.0014*cos(15*u+7*v)+.0011*sin(18*v+18*u)
-      const pinch=sin(PI*u)
-      const fold=sin(PI*u*2+.43*sin(6*v))**2
-      const slack=k===1?(.0055+.0021*fold+ripple)*pinch:.001*pinch
-      return k*(p.x+.0031+taut*slack)
-    }
-    const face=(u,v,offset=0)=>[width(u,v)+k*offset,elevation(v),.187*(u-.5)]
-    d.sheet('beta',arc(18,v=>arc(16,u=>face(u,v))),.0047)
-    // The folded side panels may billow out, but cannot narrow the slot.
-    const side=(u,v)=>{
-      const t=sin(PI*v)
-      const q=u+.047*sin(8*v)*sin(PI*u)
-      const gusset=t*sin(PI*u)*(.003+.006*sin(PI*q*2)**2+.0018*sin(18*v+q*6))
-      return [.126*(u-.5),elevation(v),k*(p.z+.0032+gusset)]
-    }
-    d.sheet('beta',arc(16,v=>arc(16,u=>side(u,v))),.0045)
-    for(const u of [0,1])d.tube('betaTape',arc(8,v=>side(u,v)),.0029,8)
-    d.tube('stitch',arc(15,v=>side(.49+.021*sin(v*6),v)),.00109,6)
-    for(const v of [.019,.981]){
-      d.sheet('betaTape',arc(2,t=>arc(15,u=>face(u,v+(t-.5)*.037,.00255))),.00152)
-      d.tube('betaTape',arc(10,u=>side(u,v)),.00224,7)
-    }
-    // The straps terminate in folded tape at the thigh rather than
-    // protruding through the open volume.
-    d.box('betaTape',[-.072,.089*k,0],[.018,.036,.19],.005)
-    d.box('webbing',[-.068,.089*k,.098],[.018,.025,.006],.002)
-    d.box('steel',[-.066,.09*k,.101],[.024,.007,.004],.001)
-    if(k>0){
-      for(const v of [.028,.973])seam(d,u=>face(u,v,.00361))
-      const strip=(u,v,offset=0)=>face(.07+.86*u,.713+.126*v,.00354+offset)
-      d.sheet('betaTape',arc(4,t=>arc(16,u=>strip(u,t))),.002)
-      for(const v of [.09,.9])seam(d,u=>strip(u,v,.00114))
-    }
+    // The straps end in flat folded tape on the thigh.
+    d.box('betaTape',[-.066,.089*k,0],[.005,.034,.188],.002)
+    d.box('webbing',[-.066,.089*k,.098],[.006,.025,.006],.002)
+    d.box('steel',[-.065,.09*k,.101],[.008,.007,.004],.001)
   }
 }
+export const pocket=d=>pouch(d,0)
+export const pocketSag=d=>pouch(d,1)
 export function flap(d){
-  const cover=(u,v)=>[p.cover*u,.0009*sin(PI*u)*sin(11*v+u*4),.196*(v-.5)]
-  d.sheet('beta',arc(10,u=>arc(18,v=>cover(u,v))),.0067)
+  // Thin cloth that bows over what is in the pocket and droops at its ends.
+  const cover=(u,v)=>[p.cover*u,.006*sin(PI*u)*(1-(2*v-1)**4)+.0009*sin(PI*u)*sin(11*v+u*4)-.004*sin(PI*u)*(2*v-1)**6,.196*(v-.5)]
+  d.sheet('beta',arc(10,u=>arc(18,v=>cover(u,v))),.003)
   for(const u of [0,1]){
-    d.tube('betaTape',arc(14,v=>cover(u,v)),.0046,9)
-    d.tube('betaTape',arc(12,v=>cover(v,u)),.004,9)
-    seam(d,t=>[p.cover*t,.0038,(u-.5)*.186],15)
+    d.tube('betaTape',arc(14,v=>cover(u,v)),.0026,8)
+    d.tube('betaTape',arc(12,v=>cover(v,u)),.0024,8)
+    seam(d,t=>{const [x,y,z]=cover(t,u?.975:.025);return [x,y+.0019,z]},15)
   }
 }
 // A compliant second fold. The broad ochre loop lets the pressure
@@ -300,9 +306,9 @@ export function pocketLip(d){
   const hem=(u,v,offset=0)=>[
     offset+.0017*v*sin(13*u+.72*v)+.0018*v*sin(PI*u),
     -v*(p.apron-.005*sin(PI*u)**2+.002*sin(9*u)),.195*(u-.5)]
-  d.sheet('beta',arc(9,v=>arc(18,u=>hem(u,v))),.006)
-  for(const u of [0,1])d.tube('betaTape',arc(7,v=>hem(u,v)),.003,8)
-  d.tube('betaTape',arc(22,u=>hem(u,1)),.0034,9)
+  d.sheet('beta',arc(9,v=>arc(18,u=>hem(u,v))),.003)
+  for(const u of [0,1])d.tube('betaTape',arc(7,v=>hem(u,v)),.0022,8)
+  d.tube('betaTape',arc(22,u=>hem(u,1)),.0026,9)
   d.sheet('betaTape',arc(4,v=>arc(18,u=>hem(u,.36+.55*v,.0039))),.0022)
   d.sheet('betaTape',arc(3,v=>arc(18,u=>hem(.084+.832*u,.439+.426*v,-.0042))),.002)
   for(const t of [.41,.48,.87])seam(d,u=>hem(u,t,.00523))
@@ -317,4 +323,14 @@ export function pocketLip(d){
     d.box('betaTape',[.006,y,0],[.004,.012,.045],.001)
     seam(d,t=>[.0081,y,.038*(t-.5)],7)
   }
+}
+// Jettison bag: a white Beta-cloth sack about 1.0 by 0.7 m when flat
+// (Lunar Surface Journal, alsj-JettBag.html), tied at the neck. In
+// AS11-40-5850 it lies on its side, well filled and creased.
+export function jettBag(d){
+  d.lathe('beta',[[0,0],[.13,.004],[.215,.07],[.243,.17],[.232,.27],[.176,.36],[.085,.415],[.046,.432],[.04,.452],[.072,.492],[0,.487]],22)
+  // Hard things inside push the cloth out in places.
+  for(const [x,y,z,r] of [[.13,.12,.1,.13],[-.12,.2,.08,.14],[.02,.25,-.14,.13],[-.07,.1,-.12,.12],[.1,.29,-.02,.11]])
+    d.ball('beta',[x,y,z],[r,r*.84,r],14,9)
+  d.ring('betaTape',[0,.44,0],.045,.007,16,5)
 }

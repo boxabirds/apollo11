@@ -695,7 +695,8 @@ export function suitedArm(space:SuitSpace,pose:Pose,k:number,rest:Point,natural:
 // markers shares this solve. A marker on a thigh is tied to that thigh,
 // so the pocket sequence takes its balance from the task itself.
 export function workBalance(base:Matrix4,pelvis:Matrix4,pose:Pose,height:number,lean:number,yaw:number,roll:number){
-  if(!pose.eva||pose.crawl||pose.climb||pose.pocket||(!pose.left&&!pose.right))return lean
+  const set=pose.poise
+  if(!pose.eva||pose.crawl||pose.climb||pose.pocket||(!pose.left&&!pose.right&&!set))return lean
   const inverse=base.clone().invert()
   const pivot=point(pelvis,0,body.lumbarY,body.lumbarZ).applyMatrix4(inverse)
   pivot.y+=height
@@ -735,6 +736,9 @@ export function workBalance(base:Matrix4,pelvis:Matrix4,pose:Pose,height:number,
     dz=clamp(dz*.951+z,-.128,.085)
     da=clamp(da*.951+a,Math.max(-.384,-5*DEG-lean),.117)
   }
+  // A load carried against the chest keeps the stance its task gives it.
+  // Left to react, the trunk would dodge the load on every stride.
+  if(set){dx*=1-set.weight;dz=mix(dz,set.dz,set.weight);da=mix(da,set.da,set.weight)}
   pelvis.setPosition(point(pelvis).addScaledVector(Xdir(base),dx).addScaledVector(V(0,0,1).transformDirection(base),dz))
   return lean+da
 }

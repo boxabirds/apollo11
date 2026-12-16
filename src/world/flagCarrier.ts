@@ -246,7 +246,7 @@ export function unpackFlag(f:Frame,s:State,rail:Matrix4,lead?:Actor,pilot?:Actor
       // Keep the thumb pointing the same way as the loose wrist
       // turns into the loop. A free axis admits a half-turn here.
       lead.pose.signedLeft=true
-      lead.pose.handArc={z:.036,x:.119}
+      lead.pose.handArc={z:.036,x:.06}
       lead.pose.shaftLeft={a:pos(strip,-.028,-.108,.084),b:pos(strip,.028,-.108,.084),r:.009}
       lead.pose.reach=.312*tab*(1-smooth(peelStart,peelEnd,elapsed))
       lead.pose.look=.137*tab

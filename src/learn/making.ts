@@ -85,7 +85,7 @@ export const making:Library={
     title:'How the astronauts move',category,
     plain:[
       'Nobody recorded the astronauts’ joints on the Moon. The game starts from a standard model of a human body and adds the limits of the pressure suit.',
-      'Feet are planned one step at a time, and a planted boot stays put. Carried boxes and tools swing a little, because they still have mass when they weigh less.',
+      'Feet are planned one step at a time, and a planted boot stays put. Whatever a hand holds moves with that hand, which hangs from the shoulder. A heavy box trails a little behind it, because it still has mass when it weighs less.',
       'The steps of each job are scripted from transcripts and film. The exact path of an arm between two known moments is a guess.'
     ],
     technical:[
@@ -115,7 +115,7 @@ export const making:Library={
   'making-omissions':{
     title:'What is missing',category,
     plain:[
-      'On the Moon, the game leaves out the plaque, moving the television camera, the crew’s test of ways to walk, and most of their photography. It plays two short cuts of the call from the President, his opening words and the commander’s answer, once the flag is up. It draws no scene for them: the two men do not stand together facing the camera, and nobody salutes. It collects one large rock where the crew gathered about twenty.',
+      'On the Moon, the game leaves out the plaque, moving the television camera, the crew’s test of ways to walk, and most of their photography. It plays two short cuts of the call from the President, his opening words and the commander’s answer, once the flag is up. It draws no scene for them: the two men do not stand together facing the camera, and nobody salutes. It collects one large rock where the crew gathered about twenty. The commander wears the camera on his chest as he did, but the pilot’s turn with it is left out: it waits on the equipment table during the bulk sample and the commander takes it up again there. The rubbish bag drops straight to where the first photograph shows it, without the later push with a boot, and nobody is shown handing it out.',
       'On the pad, Columbia’s hatch stays open until the crew report, and you do not see the closeout team change the crew’s hoses or close it. At the end the helicopters and three swimmers secure the capsule, and the story stops there. The life rafts, the fourth swimmer with the protective suits, the open hatch, the lift to the helicopter and the aircraft carrier are not shown.',
       'On the long coasts the crew stay in their seats. In reality they floated, ate, slept, cleaned and made television broadcasts.'
     ],

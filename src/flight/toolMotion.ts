@@ -9,6 +9,8 @@ export interface ToolMotion{
   vx:number;vz:number;turn:number
   quick:Spring
   slow:Spring
+  /** The undamped drives of this step. A load lags behind them. */
+  now?:number[]
 }
 const start=(drive:number[]):Spring=>({q:drive.slice(),v:drive.map(()=>0)})
 
@@ -51,10 +53,10 @@ export function advanceTool(g:Stride,dt:number){
   const up=(g.vertical?.reaction??MOON_G)-MOON_G
   const drive=[sway,rise,weight*clamp(stride,-.68,.68),co*ax-si*az,up,co*az+si*ax,turn,heading]
   if(!b){
-    g.tool={x,z,yaw,heading,vx,vz,turn,quick:start(drive),slow:start(drive)}
+    g.tool={x,z,yaw,heading,vx,vz,turn,quick:start(drive),slow:start(drive),now:drive}
     return
   }
-  b.x=x;b.z=z;b.yaw=yaw;b.heading=heading;b.vx=vx;b.vz=vz;b.turn=turn
+  b.x=x;b.z=z;b.yaw=yaw;b.heading=heading;b.vx=vx;b.vz=vz;b.turn=turn;b.now=drive
   advance(b.quick,drive,dt,20)
   advance(b.slow,drive,dt,8)
 }

@@ -10,6 +10,7 @@ import {RigidDrop} from './rigidDrop.ts'
 import type {State} from '../flight/state.ts'
 import {between,grasp,origin,phase,place,poseAt,pos,type Actor} from './fieldKit.ts'
 import {solvePose} from './body.ts'
+import {withBody} from './carried.ts'
 import {thighPocket,liftSampler,stowBag,holdTab,pocketGuards} from './thighPocket.ts'
 import {pocketDimensions} from '../data/pocket.ts'
 import type {Pouch} from '../cloth/pouch.ts'
@@ -47,12 +48,22 @@ function stick(f:Frame,grip:Matrix4,unfold:number,first:number){
 // The journal places the cast-off hoop under the descent stage. The
 // film constrains the gesture but cannot give a precise release speed.
 // Match the outgoing velocity of a waist-height flick to a free flight.
+// Slightly downward: a flatter line with any lift in it met the front
+// leg's secondary strut, 1.0 m above the pad's ground, on the way in.
+export const flick=[-1.44,-.1,2.52] as const // m/s in the thrower's frame: to his right, up, ahead
 let hoop:RigidDrop|undefined
 function toss(home:Matrix4,from:Matrix4,release:Matrix4,t:number){
   const pull=child(home,-.344,.93,.297,-1.017,.266,-.232)
   const wind=21.207,end=21.47,span=end-wind
   if(t<wind)return between(from,pull,smooth(20.767,wind,t),.018)
-  const velocity=V(-.136,.788,2.511).applyMatrix4(home.clone().setPosition(0,0,0))
+  // Journal 109:36:07: a flick of the right hand from waist height, from
+  // the north side toward and under the spacecraft. The ring came to rest
+  // on the south side, a little nearer the centreline than the secondary
+  // struts, "roughly 5.5 meters or, perhaps, a bit less" away. The speed
+  // is fitted to that distance, on a line that passes inside the footpad
+  // and under the ladder strut and both secondary struts. He stands further out here than the film
+  // suggests, so it stops about a metre nearer the centreline than it did.
+  const velocity=V(...flick).applyMatrix4(home.clone().setPosition(0,0,0))
   if(t<=end){
     const u=(t-wind)/span
     const turn=between(pull,release,smooth(wind,end,t))
@@ -181,7 +192,8 @@ export function contingency(s:State,f:Frame,actor?:Actor,pouch?:Pouch){
   const bay=thighPocket(f,limb,t,!!actor),{pocket}=bay
   if(actor)actor.pose.pocketFrame=pocket
   if(actor)pocketGuards(actor,bay)
-  const operating=child(frame,-.318,1.083,.403,-.284,.025,.008)
+  // Between scoops the sampler is simply carried in the right hand.
+  const operating=active?withBody(actor,child(frame,-.318,1.083,.403,-.284,.025,.008),-1):child(frame,-.318,1.083,.403,-.284,.025,.008)
   const folded=liftSampler(bay,frame,elapsed)
   const h=pocketDimensions.foldRadius
   let grip=child(folded,0,-.193,h,-Math.PI*Math.min(first,.595)).multiply(M(0,.193,-h))

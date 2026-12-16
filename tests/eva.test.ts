@@ -9,6 +9,7 @@ import {setTerrain,ground} from '../src/flight/terrain.ts'
 import {sampleBounds,skinOffset} from '../src/flight/specimen.ts'
 import {MOON_G} from '../src/flight/dynamics.ts'
 import {offAt,firstView} from '../src/flight/firstStep.ts'
+import {dataCamera} from '../src/flight/dataCamera.ts'
 import {taskIndex,objective,tasks,secondExit,secondLanding} from '../src/flight/eva.ts'
 import {body as B,limits,EVA_WALK,EVA_LOPE,EARTH_WALK,gaitParameters} from '../src/flight/locomotion.ts'
 import {M,V,Y,Frame} from '../src/gpu/geometry.ts'
@@ -162,9 +163,13 @@ test('glove contact, anvil impact, gear retention, both boarding climbs',()=>{
     const actor=lead(s),pilot=assistant(s)
     const field=equipment(s,f,actor,pilot,bag)
     seismicStation(s,f,pilot)
-    for(const key of ['extension','tongs','tongSlide','bagRim','bagBase','sample10072','hammer','filmBack','filmBody','filmSnap','filmLock','bulkPan','bulkRim','bulkBase']){
+    for(const key of ['extension','tongs','tongSlide','bagRim','bagBase','sample10072','hammer','bulkPan','bulkRim','bulkBase']){
       assert.equal(parts.get(key)?.length,1,key+' at '+[a.work,a.workAt])
     }
+    // The camera is one object: lying on the table, or worn and drawn with the suit.
+    const place=dataCamera(s),lying=place.to==='table'&&place.u>=1
+    assert.equal(!!actor.pose.camera,!lying,'camera worn at '+[a.work,a.workAt])
+    for(const key of ['filmBack','filmBody','filmSnap','filmLock'])assert.equal(parts.get(key)?.length,lying?1:undefined,key+' at '+[a.work,a.workAt])
     for(const key of ['rockBox','rockLid','tongJaw','coreTube','coreBit','coreCoupling','corePlug'])assert.equal(parts.get(key)?.length,2,key)
     const {rock,holder,base}=field.sample
     if(a.work===job.basalt){

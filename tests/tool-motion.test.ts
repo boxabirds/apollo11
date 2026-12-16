@@ -80,7 +80,9 @@ test('a hanging centre of mass reverses the tipping moment and both clocks respo
     const base=child(actor.frame,.37,1.11,.446)
     const held=toolGrip(actor,base,1,upper)
     const trailing=toolGrip(actor,base,-1,pilot)
-    assert(held.elements[12]>.404)
+    // The sway of the hand now comes from the shoulder (withBody). Left to
+    // itself a light load stays with the glove once the step has settled.
+    assert(Math.abs(held.elements[12]-.37)<.01)
     assert(held.elements[14]>trailing.elements[14]+.024)
     const suspended=toolGrip(actor,base,1,{...upper,offset:-upper.offset})
     assert(held.elements[6]<suspended.elements[6]-.01)
@@ -141,7 +143,8 @@ test('the same pole passes through both gloves before the commander releases, an
   assert(tab>300&&shared>=5&&carried>390)
   assert(peak<14*DEG,'one-frame left wrist turn '+peak/DEG)
   for(let i=0;i<2;i++){
-    assert(motion[i]>.034&&motion[i]<.172)
-    assert(y[i]>.009&&tip[i]>.035&&turn[i]>2.5*DEG)
+    // Measured in the ground frame. The grip now also rides the shoulder's bob.
+    assert(motion[i]>.034&&motion[i]<.2,'motion '+motion)
+    assert(y[i]>.009&&tip[i]>.035&&turn[i]>2.5*DEG,[y,tip,turn].join(' '))
   }
 })

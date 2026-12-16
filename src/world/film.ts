@@ -3,7 +3,11 @@ import access from '../data/egress.json' with {type:'json'}
 import type {Matrix4} from 'three'
 import {M,V,X,Y,Z,child,type Frame} from '../gpu/geometry.ts'
 import {clamp,mix,smooth} from '../flight/math.ts'
-import {cameraUp,onTrip,posing} from '../flight/crater.ts'
+import {cameraUp,posing} from '../flight/crater.ts'
+import {dataCamera} from '../flight/dataCamera.ts'
+import {chestMount,cameraGrip,magazineBehind} from './dataCamera.ts'
+import {cameraOnLine} from './tether.ts'
+import {chestOf} from './carried.ts'
 import {MOON_G} from '../flight/dynamics.ts'
 import {ground} from '../flight/terrain.ts'
 import {job,pilotInside} from '../flight/fieldwork.ts'
@@ -36,23 +40,41 @@ export function filmFall(s:State,time:number){
     .multiply(Z(2*Math.PI*u)).multiply(Y(.19*Math.sin(Math.PI*bounce/.382)))
   return {turn,hit,duration}
 }
-// No source gives its mounting on this run. It rides at the chest, where
-// the suit bracket held it, and comes up in both hands for each picture.
-function carryCamera(s:State,actor:Actor){
+// The camera rides on the chest bracket and is drawn with the suit. One
+// glove carries it between the bracket and wherever else it rests, and
+// both come up to it for each picture, as it was used on the bracket.
+function wearCamera(s:State,table:Matrix4,actor?:Actor){
+  const plan=dataCamera(s)
+  if(plan.to==='table'&&plan.u>=1)return false
+  if(!actor||plan.to==='cabin'||plan.to==='line')return true
+  const {x,z,floor}=s.descent
+  const other=plan.from==='line'?cameraOnLine(s,surfaceFrame(x,floor,z),actor):plan.from===plan.to?undefined:table
+  const q=plan.to==='chest'?plan.u:1-plan.u
+  const {pose}=actor
+  if(other){
+    const reach=at(q,0,.2,.84,1),turn=smooth(.26,.74,q)
+    const path=between(other,chestMount(chestOf(actor)),turn)
+    grasp(actor,true,path,[...cameraGrip],V(0,1,0),reach,.03)
+    pose.camera={mount:smooth(.68,.84,q),held:smooth(.2,.28,q),turn,hand:-1,other,magazine:true}
+    return true
+  }
+  pose.camera={mount:1,held:0,turn:1,hand:-1,magazine:true}
   const up=posing(s)?cameraUp(s.astronaut.tripAt):0
-  const body=child(actor.frame,0,mix(1.13,1.27,up),mix(.35,.43,up),mix(.18,0,up))
-  grasp(actor,true,body,[-.052,-.03,0],V(0,1,0),1,.03)
-  grasp(actor,false,body,[.052,-.03,0],V(0,1,0),up,.03)
-  return body
+  if(up>0)for(let pass=0;pass<2;pass++){
+    // The trunk yields a little to the raised arms. Solve it again.
+    const body=chestMount(chestOf(actor))
+    pose.right=pose.left=undefined;pose.reachRight=pose.reachLeft=0
+    for(const k of [-1,1])grasp(actor,k<0,body,[-k*cameraGrip[0],cameraGrip[1],cameraGrip[2]],V(0,1,0),up,.03)
+  }
+  return true
 }
 export function filmTransfer(s:State,f:Frame,table:Matrix4,bulk:Matrix4,documented:Matrix4,actor?:Actor){
   if(s.astronaut.legacyTransfer)return
   const travel=phase(s,job.board),prep=phase(s,job.seal)
-  // The commander has it with him on the run to the crater.
-  const held=actor&&onTrip(s)&&s.astronaut.tripTime>0
-  const holder=held?carryCamera(s,actor):child(table,cameraX,.087,-.081)
-  const magazine=child(holder,0,0,-.085)
-  f.draw('filmBody',holder)
+  const holder=child(table,cameraX,.087,-.081)
+  const away=wearCamera(s,holder,actor)
+  const magazine=child(holder,0,0,-magazineBehind)
+  if(!away)f.draw('filmBody',holder)
   const transfer=smooth(10.611,11.617,prep)
   let back=between(magazine,attached(bulk),transfer,.184)
   // The exposed back must first clear the catch and front rim.
@@ -122,6 +144,7 @@ export function filmTransfer(s:State,f:Frame,table:Matrix4,bulk:Matrix4,document
   const slip=at(travel,magazineOff-.196,magazineOff,magazineOff+.243,magazineOff+.499)
   const fasten=at(travel,lockFilm-.128,lockFilm+.235,lockFilm+.587,lockFilm+.722)
   const lock=smooth(lockFilm+.726,lockFilm+.94,travel)
+  if(away)return {back,holder,hit}
   f.draw('filmSnap',child(back,0,.061,.018,1.014*(unseat+slip+fasten)))
   f.draw('filmLock',child(back,0,.064+.008*lock,.018,0,0,1.57*lock))
   f.draw('filmBack',back,travel>magazineOff+.9?.723:1)
