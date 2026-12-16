@@ -49,7 +49,8 @@ test('instruments and foil wait with the carrier during interception and resume 
     for(const attack of ['block','walk','lope','jump','wait']){
       const s=m.s=structuredClone(start),a=s.astronaut
       const clock=()=>science?a.carryTime:a.foilTime
-      const block=route(science?9.24:6.19)
+      // Far enough along that a loping commander gets there first.
+      const block=route(science?12:6.19)
       let nearest=Infinity,walking=true,stall=0
       for(let i=0;i<(duration+4)*60;i++){
         const dx=a.x-(attack==='block'?block.x:a.partnerX),dz=a.z-(attack==='block'?block.z:a.partnerZ)

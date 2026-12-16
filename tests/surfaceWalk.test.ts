@@ -94,13 +94,14 @@ test('both automatic routes take a clear detour around the same real face',()=>{
 test('a jump onto the 32 cm crest stays ballistic in world Y, reloads exactly and stamps no buried tracks',()=>{
   const b=crest
   for(const hz of [30,60,120]){
-    const s=approach(b,1.961),a=s.astronaut,dt=1/hz
+    // A longer run-up, since a lope takes a few hops to gather speed.
+    const s=approach(b,3.02),a=s.astronaut,dt=1/hz
     let descending=false,landed=false,first=false,contacts=0
     let resume:State|undefined
     for(let i=0;i<6*hz;i++){
       const h=ground(a.x,a.z)+(a.feet?.relief??0)+a.h
       const vy=a.dy
-      const input={...run,z:descending?0:-1,jump:i===Math.round(hz*.78)}
+      const input={...run,z:descending?0:-1,jump:i===Math.round(hz*1.75)}
       tick(s,dt,input)
       if(resume)tick(resume,dt,input)
       if(a.dy<0)descending=true

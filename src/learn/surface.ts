@@ -451,14 +451,34 @@ export const surface:Library={
     technical:[
       tex`A later Apollo 16 traverse covered 297 ft in 99 s, averaging $0.9144\,\mathrm{m\,s^{-1}}$. Its mean 4.56 ft stride is 1.390 m. At that speed the step frequency is`,
       tex`$$f_{\rm step}=\frac{2v}{L_{\rm stride}}\simeq1.32\,\mathrm{s^{-1}}$$`,
-      'At a slower 0.42 m/s, an Apollo film study gives a 0.391 m step and both boots supporting the body 40% of the time. The game follows that pattern. At 1.52 m/s each boot spends about 32% of its cycle on the ground and there is a gap with both boots aloft.'
+      'At a slower 0.42 m/s, an Apollo film study gives a 0.391 m step and both boots supporting the body 40% of the time. The game follows that pattern. A lope at 1.4 m/s takes a longer step about every 0.72 s, with both boots off the ground for about 0.32 s between footfalls.'
     ],
     model:'The walking model uses filmed working steps and a later traverse. The animated joints use a reduced OpenSim skeleton and interpolated gait curves. They do not reproduce an individual’s recorded stride.',
     photo:frame(5945,'The reflector rests on end while the pilot carries the other package farther out.'),
     sources:[ntrs('Apollo 16 Time and Motion Study, walking traverse',19730008098,67),mobility,
       ref('Stance and Gait Analysis of Apollo Astronauts on the Moon','https://pmc.ncbi.nlm.nih.gov/articles/PMC13047954/'),
       ref('OpenSim, Rajagopal musculoskeletal reference model','https://github.com/opensim-org/opensim-models/tree/master/Models/Rajagopal')],
-    related:['footprint','jump','overshoe','pallet']
+    related:['lunar-gaits','footprint','jump','overshoe','pallet']
+  },
+  'lunar-gaits':{
+    title:'How Moon walking changed from mission to mission',category:walking,
+    plain:[
+      'For much of Apollo 11 the two astronauts walked flat-footed, one foot in front of the other. When one of them hurried out to Little West crater he loped, with both feet leaving the ground between steps.',
+      'Later crews found their own styles. Many loped. Others used a skip in which the same foot always stayed in front, a little like a horse at a canter. On Apollo 16 the commander mostly walked while his partner skipped, and both used about the same energy.',
+      'A two-footed kangaroo hop was tried on Apollo 11. It worked, but moving forward was easier one foot at a time. On Apollo 17 the crew did use it to come down a steep hill.',
+      'Low gravity was only part of the reason. The pressurized suits were stiff at the knees and hips, so a springy gait that bends them less was easier.'
+    ],
+    technical:[
+      tex`The Apollo 16 time and motion study found an average of about 35 strides per minute on the first moonwalk and more than 40 on the next two. The walk covered more than 4 ft per stride and the hop generally less than 3 ft.`,
+      tex`In one filmed stretch of that canter, successive steps of 0.20 ft and 1.98 ft alternated. The trailing foot landed close behind the leading one.`,
+      tex`Between footfalls both boots are off the ground for a time $t$, and the body rises $h=g_Mt^2/8$. With $g_M=1.62\,\mathrm{m\,s^{-2}}$ and $t=0.32\,\mathrm s$ this gives about 21 mm. On Earth the same time aloft would need a rise of about 126 mm.`
+    ],
+    model:'The game walks and lopes. The skip is described here and is not playable, because it belongs to later missions. The step rate follows the Apollo 16 study. The time aloft is an estimate, since none of these sources measured it.',
+    photo:frame(5945,'The reflector rests on end while the pilot carries the other package farther out.'),
+    sources:[ref('Lunar Surface Journal, gaits','https://www.nasa.gov/wp-content/uploads/static/history/alsj/a11/a11.gaits.html'),mobility,
+      ntrs('Apollo 16 Time and Motion Study, types of mobility',19730008098,14),
+      ref('Carr and McGee, The Apollo Number: Space Suits, Self-Support, and the Walk-Run Transition','https://pmc.ncbi.nlm.nih.gov/articles/PMC2719915')],
+    related:['heel','jump','suit','little-west']
   },
   overshoe:{
     title:'Two boots on each foot',category:clothing,

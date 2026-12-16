@@ -281,6 +281,12 @@ function footprints(s:State,id:number,dt:number){
 // Match the prescribed starting point to sub-millimetre tolerance
 // before changing controllers, even for 120 Hz slow-motion inspection.
 const sharedMark=.00017
+// A heavy suit under light gravity has little grip to change speed with.
+// Aldrin began with short hops and allowed "two to three or maybe four
+// easy paces" to stop, Lunar Surface Journal 110:13.
+const lopeAcceleration=.72,boundRate=2.5
+// Faster than the Apollo 16 walking traverse, the second astronaut lopes.
+const lopeFrom=1.05
 function work(s:State,dt:number,call:Callout){
   const a=s.astronaut,id=a.work
   if(!id)return
@@ -554,6 +560,12 @@ function partner(s:State,dt:number){
   // the work. Leaving a step unfinished would move the wrists too
   // quickly as the next activity takes control of the pilot's pose.
   const settle=(station||!!meet)&&left<.184&&!clear
+  // With empty hands and room to run, lope. It eases back into a walk
+  // well before the next work station.
+  if(a.partnerFeet){
+    const stride=!settle&&targetSpeed>lopeFrom&&a.partnerSpeed>lopeFrom*.6?1:0
+    a.partnerFeet.bound=approach(a.partnerFeet.bound??0,stride,dt*boundRate)
+  }
   const stepSpeed=settle?approach(a.partnerSpeed,Math.max(.015,targetSpeed),dt*1.21):
     left<.016?0:approach(a.partnerSpeed,targetSpeed*slow,dt*1.21)
   const turnSpeed=settle?stepSpeed:Math.min(stepSpeed,.109+1.28*slow*slow)
@@ -767,7 +779,12 @@ export function walk(s:State,i:Input,dt:number,call:Callout) {
       }
     }
     const dx=tx-a.dx,dz=tz-a.dz
-    const amount=Math.min(1,(working?2.72:1.21)*dt/Math.max(1e-8,Math.hypot(dx,dz)))
+    const free=!working&&!a.move&&!a.staging
+    const loping=free&&(i.run&&i.z<0||Math.hypot(a.dx,a.dz)>EVA_WALK)
+    // Guided walks lope too when they are long and the hands are empty.
+    const guided=a.move&&pace>lopeFrom&&a.done<job.coreB&&!carriedSamples(s)
+    if(a.feet)a.feet.bound=approach(a.feet.bound??0,free&&i.run&&i.z<0||guided?1:0,dt*boundRate)
+    const amount=Math.min(1,(working?2.72:loping?lopeAcceleration:1.21)*dt/Math.max(1e-8,Math.hypot(dx,dz)))
     a.dx+=amount*dx;a.dz+=amount*dz
   }
   const visible=a.pilotAt>=0&&s.age>=a.pilotAt+ladderTime

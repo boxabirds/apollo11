@@ -13,8 +13,9 @@ import {supportedBox} from '../src/world/carried.ts'
 import {V} from '../src/gpu/geometry.ts'
 
 setTerrain(readFileSync('public/assets/world/tranquility.bin').buffer as ArrayBuffer)
-function traverse(vx:number,vz:number,spin=0,hz=60){
+function traverse(vx:number,vz:number,spin=0,hz=60,bound=0){
   const state=stance({x:0,z:0,yaw:0}),prints:Print[]=[]
+  state.bound=bound
   let double=0,flight=0,slip=0,widest=0,narrowest=1,peak=0
   for(let tick=1;tick<=20*hz;tick++){
     const t=tick/hz
@@ -61,7 +62,47 @@ test('left and right shuffles, backing, pivot and lope plant in the frame of the
   const back=traverse(0,-.58)
   assert(back.last.z<back.first.z&&back.slip===0&&back.flight===0)
   const run=traverse(0,EVA_LOPE)
-  assert(run.flight>.22&&run.flight<.44&&run.slip===0)
+  assert(run.flight>.22&&run.flight<.5&&run.slip===0)
+})
+test('a lope is a slow, floating bound and not an Earth jog',()=>{
+  // Apollo 16 time and motion study, p. 9 and p. 57: 35 to 52 strides a
+  // minute, so each step lasts 0.57 to 0.86 s. An Earth jog takes 0.35 to 0.4.
+  for(const hz of [30,60,120]){
+    const s=traverse(0,EVA_LOPE,0,hz,1),step=s.length/EVA_LOPE
+    const label=[hz,'step',step,'length',s.length,'airborne',s.flight,'reach',s.peak].join(' ')
+    assert(step>.57&&step<.86,label)
+    assert(s.flight>.35,label)
+    assert.equal(s.double,0,label)
+    assert.equal(s.slip,0,label)
+    assert(s.peak<.75,label)
+  }
+})
+test('a lope builds up from short hops and takes two to four paces to stop',()=>{
+  for(const hz of [30,60,120]){
+    const m=Mission.field('science','hard'),s=m.s,a=s.astronaut
+    // Open ground west of Eagle, without a barrier in the way.
+    a.x=20;a.z=0;a.heading=Math.PI/2;a.feet=null
+    const go=(seconds:number,z:number)=>{
+      let landings=0,rise=0,was=[false,false]
+      for(let i=0;i<seconds*hz;i++){
+        m.step(1/hz,{...neutral(),z,yaw:a.heading-Math.PI,run:true})
+        const moving=a.feet!.pads.map(p=>p.moving)
+        moving.forEach((up,k)=>{if(was[k]&&!up&&Math.hypot(a.dx,a.dz)>.03)landings++})
+        was=moving;rise=Math.max(rise,a.feet!.rise)
+      }
+      return {landings,rise,speed:Math.hypot(a.dx,a.dz)}
+    }
+    const start=go(1.2,-1)
+    assert(start.speed>.4&&start.speed<EVA_LOPE*.85,hz+' start '+JSON.stringify(start))
+    const full=go(5,-1)
+    assert(Math.abs(full.speed-EVA_LOPE)<.05,hz+' full '+JSON.stringify(full))
+    // Free flight between footfalls, high enough to see.
+    assert(full.rise>.012&&full.rise<.06,hz+' rise '+full.rise)
+    const x=a.x,z=a.z,stop=go(4,0)
+    assert(stop.landings>=2&&stop.landings<=4,hz+' stop '+JSON.stringify(stop))
+    assert(stop.speed<.02)
+    assert(Math.hypot(a.x-x,a.z-z)<2.2)
+  }
 })
 test('both actors keep their space through the assisted EVA, including the final walk with the box',()=>{
   const m=Mission.start('eva','easy'),s=m.s,a=s.astronaut

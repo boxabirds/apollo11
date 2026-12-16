@@ -5,7 +5,15 @@ export const body=anatomy.dimensions
 export const limits=anatomy.limits
 export const mass=anatomy.masses
 export const EVA_WALK=3*.3048
-export const EVA_LOPE=1.52
+// "More than 5 km/h" when running on the later missions, Lunar Surface
+// Journal, Apollo 11 mobility commentary. Armstrong averaged about 1 m/s.
+export const EVA_LOPE=1.4
+// Seconds between footfalls. The Apollo 16 time and motion study timed
+// 35 to 52 strides a minute, two steps each. The share of a stride that
+// each boot spends down is an estimate: no source gives time aloft.
+// A hurried walk with tools in hand only takes on part of the lope.
+const hurriedWalk=1.52
+const hopTime=.6,lopeTime=.714,lopeStance=.275
 export const EARTH_STRIDE=1.429
 export const EARTH_WALK=EARTH_STRIDE/anatomy.walk.period
 export const footWidth=.152
@@ -13,12 +21,15 @@ export const footWidth=.152
 // The Apollo 16 time and motion study measured 4.56 ft per stride at
 // 3 ft/s during a walking traverse. Interpolate to shorter working steps
 // and to the bounding gait. Gravity decides the airborne part of a hop.
-export function gaitParameters(speed:number,eva=true){
-  if(!eva)return {stride:EARTH_STRIDE,stance:anatomy.walk.stance,lope:0}
-  const lope=smooth(EVA_WALK,EVA_LOPE,speed)
-  const stride=mix(.398,.782,smooth(.08,.42,speed))+(4.56*.3048-.782)*smooth(.42,EVA_WALK,speed)+.256*lope
-  const stance=mix(.69,.514,smooth(.42,EVA_WALK,speed))-.193*lope
-  return {stride,stance,lope}
+// bound is the wearer's intent to lope, 0 to 1. It brings in short hops
+// before there is enough speed to float between full strides.
+export function gaitParameters(speed:number,eva=true,bound=0){
+  if(!eva)return {stride:EARTH_STRIDE,stance:anatomy.walk.stance,lope:0,float:0}
+  const hurry=smooth(EVA_WALK,hurriedWalk,speed),float=bound*smooth(.1,.45,speed)
+  const walk=mix(.398,.782,smooth(.08,.42,speed))+(4.56*.3048-.782)*smooth(.42,EVA_WALK,speed)+.256*hurry
+  const stride=mix(walk,2*speed*mix(hopTime,lopeTime,smooth(.3,EVA_LOPE,speed)),float)
+  const stance=mix(mix(.69,.514,smooth(.42,EVA_WALK,speed))-.193*hurry,lopeStance,float)
+  return {stride,stance,lope:Math.max(hurry,float),float}
 }
 export function legPhase(step:number,k:number,speed:number,eva=true){
   const {stride,stance,lope}=gaitParameters(speed,eva)

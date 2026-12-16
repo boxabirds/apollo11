@@ -34,6 +34,7 @@ export interface Stride{
   tool?:ToolMotion
   vertical?:SupportMotion
   relief?:number
+  bound?:number
   liftoff?:Liftoff
   pads:[Step,Step]
   previous:Placement
@@ -67,19 +68,22 @@ export function onMarks(g:Stride|null,marks?:Placement[]){
 /** Step parameters are interpolated between slow close work measured in
  * the NASA film analysis (0.42 m/s, 15.4 inch step, 69% stance) and the
  * longer Apollo 16 traverse. A side step must leave the feet uncrossed. */
-export function pacing(forward:number,side:number,turn:number){
+// The longest a boot may stay up, walking and loping. Lunar gravity needs
+// about a second to bring the body down between full strides.
+const walkSwing=.801,lopeSwing=1.1
+export function pacing(forward:number,side:number,turn:number,bound=0){
   const speed=Math.hypot(forward,side)
-  const {stride,stance:duty,lope}=gaitParameters(speed)
+  const {stride,stance:duty,lope,float}=gaitParameters(speed,true,forward>0?bound:0)
   const heading=Math.abs(turn)
   const lateral=Math.abs(side)
   const forwardStride=forward<0?Math.min(stride,.942):stride
   const Hz=Math.hypot(2*forward/forwardStride,lateral/.207,heading/.863)
   const period=clamp(1/Math.max(.1,Hz),.402,.987)
-  const highStep=lope*smooth(.75,1.29,forward)*(1-smooth(.351,.802,lateral))
+  const highStep=lope*Math.max(smooth(.75,1.29,forward),float)*(1-smooth(.351,.802,lateral))
   const stepSide=smooth(.09,.44,lateral)*smooth(.13,.53,lateral/(speed+.001))
   const stance=mix(duty,.603,stepSide)
-  const liftTime=clamp(period*2*(1-stance),.364,.801)
-  return {speed,period,highStep,stepSide,liftTime,stance}
+  const liftTime=clamp(period*2*(1-stance),.364,mix(walkSwing,lopeSwing,float))
+  return {speed,period,highStep,stepSide,liftTime,stance,float}
 }
 
 // Estimate where the pelvis will pass over the boot during its next
@@ -136,7 +140,7 @@ function lift(g:Stride,pad:Step,k:number,c:Placement,pace:ReturnType<typeof paci
   const {speed,period,liftTime,stepSide,highStep,stance}=pace
   pad.origin=copy(pad.sole)
   const rest=speed<.05&&Math.abs(g.turn)<.28
-  pad.time=rest?.391:clamp(liftTime,.248,.784)
+  pad.time=rest?.391:clamp(liftTime,.248,mix(.784,lopeSwing,pace.float))
   pad.lead=rest?0:Math.min(.694,period*stance)
   pad.target=landing(g,c,k,pad.time+pad.lead,stepSide)
   // Unwrap once around the foot's starting angle. During a turn the
@@ -165,7 +169,7 @@ export function advanceStep(g:Stride,c:Placement,dt:number,now:number,id:number,
   g.turn=mix(g.turn,clamp(angle(c.yaw-prev.yaw)/dt,-3.24,3.24),a)
   const co=Math.cos(c.yaw),si=Math.sin(c.yaw)
   g.forward=g.vx*si+g.vz*co;g.lateral=g.vx*co-g.vz*si
-  const p=pacing(g.forward,g.lateral,g.turn)
+  const p=pacing(g.forward,g.lateral,g.turn,g.bound)
   const motion=Math.hypot(p.speed,.202*g.turn)
   g.speed=motion
   g.lope=mix(g.lope,p.highStep,a*.64)
@@ -204,7 +208,7 @@ export function advanceStep(g:Stride,c:Placement,dt:number,now:number,id:number,
     const distance=horizon*(p.speed+.5*horizon*acceleration)
     accelerate=(g.vx*x+g.vz*z)/p.speed+distance>.388
   }
-  if((accelerate||late||ready&&(stopped?long>(close ? .001 : .048)&&g.since>.245:due))&&waiting<.195+.052*g.lope){
+  if((accelerate||late||ready&&(stopped?long>(close ? .001 : .048)&&g.since>.245:due))&&waiting<mix(.195+.052*g.lope,.4,p.float)){
     let k=g.next
     if(!k||g.since>1.12){
       k=Math.abs(g.lateral)>.056?Math.sign(g.lateral):Math.abs(g.turn)>.25?Math.sign(g.turn):error(-1)>error(1)?-1:1
@@ -234,7 +238,8 @@ export function advanceStep(g:Stride,c:Placement,dt:number,now:number,id:number,
       const horizon=2*reserve/(p.speed+Math.sqrt(p.speed*p.speed+2*accel*reserve))
       const deadline=(horizon+.073+.103*g.lope)/(1-pad.u)
       const duration=Math.max(.367,.334*distance,deadline)
-      if(pad.time>duration)pad.time=mix(pad.time,duration,a)
+      // A lope leaves the ground before the standing leg runs out of reach.
+      if(pad.time>duration)pad.time=mix(pad.time,duration,a*(1-p.float))
     }
     const u=pad.u=clamp(pad.u+dt/pad.time)
     const swing=Math.sin(Math.PI*u)
