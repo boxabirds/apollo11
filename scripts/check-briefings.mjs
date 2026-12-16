@@ -33,21 +33,32 @@ async function brief(kind){
   const check=async()=>{
     const size=await p.locator('.introduction').evaluate(el=>{
       const area=el.querySelector('.panel-main'),r=el.getBoundingClientRect()
-      return {fits:r.top>=-.5&&r.left>=0&&r.bottom<=innerHeight+.5&&r.right<=innerWidth+.5,
+      const small=matchMedia('(max-width:570px),(max-height:725px)').matches
+      const wide=matchMedia('(max-height:475px) and (min-width:615px)').matches
+      const heading=el.querySelector('h2'),rows=el.querySelectorAll('h3')
+      const pixels=node=>parseFloat(getComputedStyle(node).fontSize)
+      const readable=pixels(heading)===(wide?46:small?52:60)&&rows.length===5&&
+        [...rows].every(row=>pixels(row)===(small?30:32))
+      const buttons=[...el.querySelectorAll('button,input')].every(node=>{
+        const rect=node.getBoundingClientRect()
+        return rect.left>=r.left&&rect.right<=r.right&&rect.top>=r.top&&rect.bottom<=r.bottom
+      })
+      return {readable,buttons,usable:area.clientHeight,fits:r.top>=-.5&&r.left>=0&&r.bottom<=innerHeight+.5&&r.right<=innerWidth+.5,
         overflow:Math.max(el.scrollWidth-el.clientWidth,area.scrollWidth-area.clientWidth),
         scroll:area.scrollHeight-area.clientHeight}
     })
-    assert(size.fits&&size.overflow<=1,JSON.stringify(size))
+    assert(size.fits&&size.readable&&size.buttons&&size.usable>95&&size.overflow<=1,JSON.stringify(size))
     return size.scroll
   }
   const scroll=await check()
   console.log(kind,'hidden text height',scroll)
   await photo(kind)
   if(mobile){
-    for(const [width,height] of [[844,390],[568,320],[320,568]]){
+    for(const [width,height] of [[844,390],[740,360],[615,375],[568,320],[320,568],[360,640],[430,932]]){
       await p.setViewportSize({width,height})
       await check()
       if(width===844)await photo(kind+'-wide')
+      else if([320,568].includes(width))await photo(kind+'-'+width)
     }
     await p.setViewportSize(viewport)
   }

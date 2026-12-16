@@ -14,37 +14,37 @@ export function canWalk(s:State){
 }
 
 const row=(glyph:Icon,title:string,detail:string,shortcut='')=>
-  `<li>${icon(glyph,21)}<div><strong>${title}</strong>${shortcut?'<kbd>'+shortcut+'</kbd>':''}<p>${detail}</p></div></li>`
+  `<li>${icon(glyph,26)}<div><h3>${title}</h3>${shortcut?'<kbd>'+shortcut+'</kbd>':''}<p>${detail}</p></div></li>`
 const key=(s:string)=>'<kbd>'+s+'</kbd>'
 function flight(touch:boolean){
   const audio=prefs.authentic?
     'Tape marks original NASA recordings. '+(prefs.generated?'AI marks recreated voices for game instructions and reactions.':'Extra instructions appear as captions.'):
     'The crew uses simulated voices. Turn on Authentic mission voices in Sound to hear NASA recordings.'
   return row('Orbit','Look around','Drag to orbit the camera. '+(touch?'Pinch to zoom and drag with two fingers to pan.':'Scroll to zoom. Shift-drag to pan.'))+
-    row('GraduationCap','Learn','Select Learn, then '+(touch?'tap':'click')+' an object to see photographs and explanations in plain English or technical detail.',touch?'':'K')+
-    row('FastForward','Follow the clock','Time speeds up during quiet stretches and slows for key moments. Use the top bar to pause or rewind.')+
-    row('PanelTop','Cockpit','Choose Cockpit when available to look through the crew’s windows.',touch?'':'V')+
+    row('GraduationCap','Learn','Select Learn and '+(touch?'tap':'click')+' an object for photos, plain English explanations or technical detail.',touch?'':'K')+
+    row('FastForward','Mission clock','Time speeds up between key moments. Pause or rewind on the top bar.')+
+    row('PanelTop','Cockpit','Select Cockpit when available to see the crew’s view.',touch?'':'V')+
     row('AudioLines','Crew radio',audio)
 }
 function walk(touch:boolean){
   return touch?
-    row('Footprints','Walk and turn','Move the stick up or down to walk forward or back. Move it left or right to turn.')+
-    row('Move','Try a sidestep','Use the arrows beside Jump to step sideways while facing the same way.')+
+    row('Footprints','Walk and turn','Push the stick up or down to walk forward or back. Left and right turn.')+
+    row('Move','Sidestep','Use the arrows next to Jump to move sideways without turning.')+
     row('ChevronsRight','Lope','Push the stick fully forward for a longer, bouncing stride.')+
-    row('ArrowUp','Jump','Tap Jump with your boots planted. Your direction at takeoff carries you through the air.')+
-    row('Hand','Handle equipment','Follow the marker. Tap the orange action button to use the tool or confirm the next step.'):
+    row('ArrowUp','Jump','Tap Jump with both boots down. You’ll keep moving the way you took off.')+
+    row('Hand','Equipment','Follow the marker. Tap the orange action button to use a tool.'):
     row('Footprints','Walk and turn',key('W')+' walks the way you face. '+key('S')+' backs up. Turn with '+key('A')+' and '+key('D')+'.')+
-    row('Move','Try a sidestep','Use '+key('Q')+' or '+key('E')+' to step sideways. '+key('Shift')+' with '+key('A')+' or '+key('D')+' works too.')+
+    row('Move','Sidestep','Use '+key('Q')+' or '+key('E')+' to step sideways. '+key('Shift')+' with '+key('A')+' or '+key('D')+' works too.')+
     row('ChevronsRight','Lope','Hold '+key('Shift')+' with '+key('W')+' for a longer, bouncing stride.')+
     row('ArrowUp','Jump','Press '+key('Space')+' with your boots planted. Your direction at takeoff carries you through the air.')+
-    row('Hand','Handle equipment','Follow the marker. Press '+key('Enter')+' to perform the action on the orange button.')
+    row('Hand','Equipment','Follow the marker. Press '+key('Enter')+' to perform the action on the orange button.')
 }
 export function showBriefing(kind:Briefing){
   const moon=kind==='walkBriefing',touch=matchMedia('(pointer: coarse)').matches
   const action=moon?'Start exploring':fieldStart&&prefs.walkBriefing?'Next':'Begin flight'
   const intro=moon?
-    'You’re the commander. Gravity here is about one sixth of Earth’s. Try a few steps and a jump before your first task.':
-    'Every scene is interactive in 3D. We’ve used NASA records, photographs and flight data to get as close as we can to Apollo 11.'
+    'Gravity here is about one sixth of Earth’s. Try a few steps and a jump before your first task.':
+    'Explore every scene in 3D. We’ve used NASA photos and flight data to recreate Apollo 11 as closely as possible.'
   overlay.innerHTML=`<div class="shade brief-shade"></div>
     <section class="panel introduction" role="dialog" aria-modal="true" aria-labelledby="brief-title" data-briefing="${kind}">
       <header>
