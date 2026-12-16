@@ -1,3 +1,4 @@
+import {graphics} from './adapter.ts'
 import {Visibility,solidBounds} from './visibility.ts'
 import {ScourPass} from './scour.ts'
 import scourShader from './scour.wgsl?raw'
@@ -283,9 +284,7 @@ export class Renderer {
     }
   }
   static async open(canvas:HTMLCanvasElement,code='us'){
-    if(!navigator.gpu)throw new Error(window.isSecureContext?'WebGPU is unavailable in this browser.':'WebGPU needs HTTPS or localhost.')
-    const adapter=await navigator.gpu.requestAdapter({powerPreference:'high-performance'})
-    if(!adapter)throw Error('No WebGPU adapter is available.')
+    const adapter=await graphics()
     const device=await adapter.requestDevice()
     const r=new Renderer(canvas,device,adapter)
     await Promise.all([r.compile(),r.models(padModels),r.weather.compile(r.frameLayout),r.tex.load('paint','models/inscriptions.png'),r.country(code)])

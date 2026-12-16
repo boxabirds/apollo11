@@ -81,7 +81,9 @@ function save(){
 }
 function message(s:string){
   const el=$('#status')
-  if(el)put(el,s)
+  if(!el)return
+  put(el,s)
+  el.classList.toggle('broken',!!fatal&&s===fatal)
 }
 function radio(line:Line,entry:RadioEntry){
   if(!audible(entry,prefs.authentic))return
@@ -506,7 +508,9 @@ async function action(id:string){
     case 'settings':case 'systems':case 'manual':case 'flags':case 'chapters':case 'rate':
       show(name,modal==='pause'?'pause':'');break
     case 'start':
-      if(prefs.flightBriefing&&!prefs.autoPlay)show('flightBriefing')
+      // Without graphics there is nothing to brief the player for.
+      if(fatal)message(fatal)
+      else if(prefs.flightBriefing&&!prefs.autoPlay)show('flightBriefing')
       else await start()
       break
     case 'begin':
