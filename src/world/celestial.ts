@@ -140,6 +140,23 @@ function rotateBasis(q:Quaternion){
 
 function fromECI(p:XYZ){return V(p.x,p.y,p.z)}
 
+// A single inertial-to-render rotation for the sky and spacecraft.
+// The Earth tangent frame is held fixed across attitude derivatives.
+export function transferOrientation(s:State,basis=earthAxes(groundTrack(s)),lunarDistance?:number){
+  const p=s.path!,t=s.time,m=moonAt(t)
+  lunarDistance??=magnitude(relative(p,m))
+  const green=new Quaternion().setFromAxisAngle(V(0,0,1),greenwich(t))
+  const from=axes(basis).multiply(green.clone().invert())
+  const lunar=new Quaternion().setFromRotationMatrix(M().makeBasis(...lunarAxes(t).map(fromECI) as [Vector3,Vector3,Vector3]))
+  const up=fromECI(p).sub(fromECI(m)).normalize()
+  const west=up.clone().cross(V(0,0,1).applyQuaternion(lunar)).normalize()
+  const pole=west.clone().cross(up)
+  const to=new Quaternion().setFromRotationMatrix(M().makeBasis(west,up,pole)).invert()
+  const k=smooth(59e6,6e6,lunarDistance)
+  const local=from.slerp(to,k)
+  return {local,green,lunar,up}
+}
+
 // Rotate one inertial sky from the terrestrial tangent frame to the
 // westbound lunar frame. All three sight lines use the same spacecraft
 // position, including out-of-plane motion at high inclination.
@@ -151,15 +168,7 @@ export function transferView(f:Frame,s:State){
   // tangent projection, inside the 1,500 km radial mesh.
   if(orbit.r<MOON.radius+(s.phase==='outward'?1.25e6:750e3)){lunarView(f,{...s,orbit},false);return}
   earthView(f,s)
-  const green=new Quaternion().setFromAxisAngle(V(0,0,1),greenwich(t))
-  const from=axes(f.basis!).multiply(green.clone().invert())
-  const lunar=new Quaternion().setFromRotationMatrix(M().makeBasis(...lunarAxes(t).map(fromECI) as [Vector3,Vector3,Vector3]))
-  const up=fromECI(p).sub(fromECI(m)).normalize()
-  const west=up.clone().cross(V(0,0,1).applyQuaternion(lunar)).normalize()
-  const pole=west.clone().cross(up)
-  const to=new Quaternion().setFromRotationMatrix(M().makeBasis(west,up,pole)).invert()
-  const k=smooth(59e6,6e6,orbit.r)
-  const local=from.slerp(to,k)
+  const {local,green,lunar,up}=transferOrientation(s,f.basis!,orbit.r)
   const geocentric=fromECI(p).negate()
   f.moon.copy(up).negate().applyQuaternion(local)
   f.moonSize=MOON.radius/orbit.r
