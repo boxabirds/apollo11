@@ -75,7 +75,7 @@ npm run build
 npm run play
 ```
 
-The production build stages files in `.local/publish/`, calculates SHA-256 digests, then installs the worker and index last. Use the production server for offline tests. A rebuilt archive can be checked with `node scripts/check-portable.mjs`.
+The production build stages files in `.local/publish/`, calculates SHA-256 digests, installs the worker and index last, then clears the published staging copies. The small `.local/rehearsal/` cache speeds up subsequent builds. [Versioned inputs and recovery instructions](scripts/inputs/README.md) cover optional asset regeneration. Use the production server for offline tests. A rebuilt archive can be checked with `node scripts/check-portable.mjs`.
 
 - [Sculta](https://github.com/wrong-nebula/sculta) generates the rigid assemblies and suit patterns from [procedural designs](models/). Run `npm run models` or rebuild a single assembly with `node scripts/models.mjs gripGauge`. The exporter checks the solids and writes inspectable Sculta source, GLB and PNG previews in `artifacts/models/`. Packed meshes go into `public/assets/models/`.
 - `npm run flag-motion` regenerates the compressed flag sequence. [Geometry and cloth](docs/audit/surface.md) describes the spatial transform, temporal differences and measured reconstruction error. [Gait](docs/audit/gait.md), [joint limits](docs/audit/arms.md) and [hardware](docs/audit/suits.md) cover the live crew models.
