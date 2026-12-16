@@ -37,7 +37,7 @@ function placeBoot(next:Sole,rest:Sole,k:number){
 // Plot individual foot placements for both suited crew. During offload
 // the pilot backs away from the bay, side-steps to the other rail and
 // pivots under load. The pelvis' bearing cannot stand in for velocity.
-function plan(path:(t:number)=>Station,duration:number){
+function plan(path:(t:number)=>Station,duration:number,lead=.294){
   const steps:Landing[]=[]
   const feet=[sole(path(0),-1),sole(path(0),1)]
   const n=Math.ceil(duration*32)
@@ -67,7 +67,7 @@ function plan(path:(t:number)=>Station,duration:number){
     for(let j=0;j<count;j++){
       const idx=+(k===1)
       const up=when(j/count),down=when((j+1)/count)
-      const requested=sole(path(j>=count-2?last:when((j+1.294)/count)),k)
+      const requested=sole(path(j>=count-2?last:when((j+1+lead)/count)),k)
       const goal=placeBoot(requested,feet[1-idx],k)
       const from=feet[idx]
       const stride=Math.hypot(goal.x-from.x,goal.z-from.z)
@@ -104,7 +104,9 @@ const plans:(Landing[]|undefined)[]=[]
 function track(a:State['astronaut'],pilot:boolean):StepPlan|undefined{
   const id=a.work
   if(a.done===job.fetch&&pilot&&(id!==job.reflector||a.staging)){
-    const steps=plans[4]??=plan(carryIn,traverseSeconds)
+    // A carrier takes weight slightly farther ahead to keep the
+    // trailing knee off its extension stop on a rising grade.
+    const steps=plans[4]??=plan(carryIn,traverseSeconds,.323)
     return {steps,time:a.carryTime}
   }
   if(a.staging||(id!==job.fetch&&id!==job.reflector))return

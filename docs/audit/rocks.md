@@ -16,3 +16,7 @@ node scripts/rock-shapes.mjs
 node --import tsx --test tests/rocks.test.ts
 ```
 
+## Loaded walking on a grade
+
+A baseline replay at 30 Hz found the trailing knee nearly straight as the pilot crossed the crater shoulder 20.3 seconds into the instrument carry. Peak pelvis speed was 1.066 m/s, exceeding the [existing 1 m/s regression bound](../../tests/instrument-carry.test.ts). The [scripted step planner](../../src/flight/experimentSteps.ts) now projects the carrying boot 0.323 steps beyond the next footfall, compared with 0.294 on the shorter, unloaded transfers. This is a gait assumption. The mission clock, handoff points, path, number of steps and landing times stay fixed.
+
