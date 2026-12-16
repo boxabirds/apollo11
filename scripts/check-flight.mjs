@@ -3,6 +3,7 @@
 // overrides or direct changes to the mission. A full run takes a while.
 // TOUCH=1 uses the touch layout instead of keys. QUIET=1 omits captures.
 // AUTO_PLAY=1 chooses the crew option in Settings and sends no controls after Start.
+// ONLINE=1 leaves the network connected.
 // AUTOMATIC_RECOVERY=1 leaves the release and righting sequence to the crew.
 // node --import tsx scripts/check-flight.mjs http://127.0.0.1:4197/
 import {chromium} from 'playwright'
@@ -13,7 +14,7 @@ import {GET} from '../src/flight/transfer.ts'
 import {job,earlyMass,rockMass,coreMass} from '../src/flight/fieldwork.ts'
 import {bulkMass} from '../src/flight/bulk.ts'
 
-const env=process.env,phone=!!env.TOUCH,auto=env.AUTO_PLAY==='1'
+const env=process.env,phone=!!env.TOUCH,auto=env.AUTO_PLAY==='1',online=env.ONLINE==='1'
 const profile=phone?'touch':'desktop'
 const out=join(env.CHECK_DIR||'artifacts/flight',profile)
 mkdirSync(out,{recursive:true})
@@ -40,7 +41,7 @@ const shot=async name=>{
 async function setup(){
   await pg.goto(base.href)
   await ready()
-  await ctx.setOffline(true)
+  if(!online)await ctx.setOffline(true)
   await pg.reload()
   await ready()
   await hit('settings')
@@ -96,7 +97,7 @@ async function setup(){
     return {version:document.documentElement.dataset.bundle,physical:[innerWidth*devicePixelRatio,innerHeight*devicePixelRatio],samples:r.samples,offline:!navigator.onLine,fullscreen:!!document.fullscreenElement,level:flight.s.level,flag:flight.s.flag,phase:flight.s.phase}
   })
   console.log(stamp(),profile,version)
-  assert(version.offline&&version.fullscreen&&version.flag==='gb'&&version.phase==='arm'&&version.level==='easy')
+  assert(version.offline!==online&&version.fullscreen&&version.flag==='gb'&&version.phase==='arm'&&version.level==='easy')
   return version
 }
 async function state(){
@@ -233,7 +234,7 @@ try{
   writeFileSync(path('result.json'),JSON.stringify(report,null,2)+'\n')
   console.log(stamp(),report.performance.total,report.stats,report.eva,report.recovered)
   verify(report)
-  console.log(stamp(),'Continuous offline flight passed')
+  console.log(stamp(),online?'Continuous flight passed':'Continuous offline flight passed')
 }catch(e){
   console.error(stamp(),issues.slice(0,6),await state().catch(()=>''),String(e).slice(0,450))
   const partial=await collect().catch(()=>null)
