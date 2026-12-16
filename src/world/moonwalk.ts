@@ -6,6 +6,7 @@ import access from '../data/egress.json' with {type:'json'}
 import {plantedFeet} from '../flight/experimentSteps.ts'
 import {traverseSeconds} from '../flight/science.ts'
 import {seismicWeight,retroWeight,suitedWeight} from '../flight/bootSoil.ts'
+import {footing} from '../flight/soleSupport.ts'
 import {bootContact} from './bootContact.ts'
 import {jumpStroke} from '../flight/leap.ts'
 import {footWidth} from '../flight/locomotion.ts'
@@ -350,7 +351,13 @@ export function assistant(s:State):Actor|undefined{
     // The two handles and shoulders follow the supporting grade. Do not
     // drive the entire load up and down over a hollow between the boots.
     const u=smooth(0,.86,a.carryTime)*(1-smooth(traverseSeconds-1.31,traverseSeconds,a.carryTime))
-    const plane=(i:number)=>treads[i].elements[13]-planned[i].clearance
+    // The cases follow the grade between successive supporting
+    // contacts. Raising one boot over a stone cannot lift both cases.
+    const plane=(i:number)=>{
+      const p=planned[i],arc='swing' in p?p.swing:undefined
+      if(!arc)return treads[i].elements[13]
+      return mix(footing(d,arc.origin).height,footing(d,arc.target).height,smooth(0,1,arc.u))
+    }
     frame.elements[13]=mix(frame.elements[13],.5*(plane(0)+plane(1)),u)
     // Offset part of the asymmetric moment of the heavier left pallet.
     // The rest is borne by the feet. The hip and trunk gains are estimates.

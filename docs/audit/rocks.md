@@ -26,3 +26,11 @@ A baseline replay at 30 Hz found the trailing knee nearly straight as the pilot 
 
 The [support solver](../../src/flight/surfaceContact.ts) represents an oriented object with rounded prisms. It projects the neighbouring triangles along gravity into that object's support plane, then clips each against the base and every downward-facing side independently. This catches thin edges and steep facets even if no vertex lies inside the footprint. The greatest required translation clears all intersecting faces. [Analytic tests](../../tests/staticSurface.test.ts) exercise a tilted block, an upward tip, yawed and pitched soles, and a clipping point under a raised side while the bottom cap misses.
 
+## Boot support
+
+Each [overboot](../../src/flight/soleSupport.ts) uses three overlapping 16-sided support bands for the tread, upper with straps, and ankle ring. The soft bed keeps the existing five-height fit. On reaching a rigid facet, the boot tilts about the opposite side of its tread within a ±0.323 rad roll and ±0.461 rad pitch response, then solves for support again. The ankle response and the extra swing clearance are estimates. A 0.15 mm numerical separation accommodates WebGPU float32 coordinates at the 275 m play boundary.
+
+The landing and take-off planes set the swing endpoints. A look ahead over the sweep lifts the boot before contact. The [knee reach adjustment](../../src/world/body.ts) cannot lower a moving foot past the same support limit. The instrument cases follow the grade between the support planes so the extra lift of a single boot does not pull the cases up. Reusing the last fixed contact is safe only with the same placement, orientation, landing offset and terrain revision.
+
+[Regression tests](../../tests/rock-contact.test.ts) check every boot vertex plus triangle centres and edge midpoints against the bands. They also test both edge-to-triangle directions on the actual shipped boot and fragments in 510 translated and rotated poses and during the loaded crossing. The [shared triangle test](../../tests/sight-line.ts) uses the render meshes independently of the support solver.
+

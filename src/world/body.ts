@@ -6,6 +6,7 @@ import {clearance,type Panel,type Lift} from './gloveContact.ts'
 import {closeFingers,type Shaft} from './glove.ts'
 import {supportTrunk} from './trunk.ts'
 import {armFloor} from './access.ts'
+import {supportLimit} from '../flight/soleSupport.ts'
 import {ground} from '../flight/terrain.ts'
 import {body as B,limits,mass,legPhase,markers,footWidth,EARTH_WALK,EVA_WALK} from '../flight/locomotion.ts'
 import type {Stride} from '../flight/steps.ts'
@@ -353,7 +354,8 @@ export function solvePose(base:Matrix4,pose:Pose,time:number,previous?:PreviousA
       let drop=0
       if(up.moving){
         const arc=Math.sin(Math.PI*up.u)**2
-        const spare=Math.max(0,high[13]-ground(high[12],high[14])-.018*arc)
+        const limit=supportLimit(boots[upper].sole,ground(high[12],high[14])+.018*arc)
+        const spare=Math.max(0,high[13]-limit)
         drop=bounded(want,bounded(.525*arc,spare))
         adjust(upper,-drop)
       }
