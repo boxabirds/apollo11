@@ -7,9 +7,14 @@ import {footing} from './soleSupport.ts'
 import type {Placement,Stride} from './steps.ts'
 
 // A rock below the working step is handled by ankle support and knee
-// flexion. Larger obstacles need either a detour or a jump. The moving
+// flexion. Larger obstacles need either a detour or a jump. The limit is
+// an estimate, a little above the 23 cm rungs the crew climbed. The moving
 // cylinder encloses turning room for a pair of planted overboots.
-export const stepRise=.183,suitRadius=.465
+export const stepRise=.3,suitRadius=.465
+// In the air the knees are drawn up and the boots are together, so only
+// the legs have to pass over a rock. Match the tuck drawn in leap.ts.
+const legRadius=.21,tuckLift=.068,fullTuck=.406
+export const bootHeight=(air:number)=>air+tuckLift*smooth(0,fullTuck,air)
 export const barrier=(s:Collider)=>s.top>s.bed+stepRise
 
 /** The common constraint on player, pilot and guided displacements.
@@ -17,13 +22,15 @@ export const barrier=(s:Collider)=>s.top>s.bed+stepRise
  * A landing already on top must still allow a step down from the rim. */
 export function travel(site:Horizontal,from:Horizontal,dx:number,dz:number,rise=0,air=0){
   if(!dx&&!dz)return {x:0,z:0,blocked:false}
-  const surface=lunarSurface(),x=site.x+from.x,z=site.z+from.z
+  const surface=lunarSurface(),x=site.x+from.x,z=site.z+from.z,radius=air>0?legRadius:suitRadius
   const blocks=rise>0||air>0?(s:Collider)=>{
     if(!barrier(s))return false
-    if(air>0&&surface.ground(x,z)+air+rise>=s.top)return false
-    return discContact(s,x,z,suitRadius).gap>=-.00001
+    if(air>0&&surface.ground(x,z)+bootHeight(air)+rise>=s.top)return false
+    // Beside the face, however close, it is still a wall. Only someone
+    // within a step of the top is standing on it.
+    return discContact(s,x,z,radius).gap>=-.00001||surface.ground(x,z)+rise+Math.max(0,air)<s.top-stepRise
   }:barrier
-  return sweepDisc(surface,x,z,dx,dz,suitRadius,blocks)
+  return sweepDisc(surface,x,z,dx,dz,radius,blocks)
 }
 
 /** A swing can reach much farther than the torso. Keep the complete

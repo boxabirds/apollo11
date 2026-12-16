@@ -70,7 +70,7 @@ export function onMarks(g:Stride|null,marks?:Placement[]){
  * longer Apollo 16 traverse. A side step must leave the feet uncrossed. */
 // The longest a boot may stay up, walking and loping. Lunar gravity needs
 // about a second to bring the body down between full strides.
-const walkSwing=.801,lopeSwing=1.1
+const walkSwing=.801,lopeSwing=1.1,flightGrace=.27
 export function pacing(forward:number,side:number,turn:number,bound=0){
   const speed=Math.hypot(forward,side)
   const {stride,stance:duty,lope,float}=gaitParameters(speed,true,forward>0?bound:0)
@@ -236,10 +236,11 @@ export function advanceStep(g:Stride,c:Placement,dt:number,now:number,id:number,
       const reserve=Math.max(0,.421-lag)
       const accel=clamp((g.ax*g.vx+g.az*g.vz)/p.speed,0,1.28)
       const horizon=2*reserve/(p.speed+Math.sqrt(p.speed*p.speed+2*accel*reserve))
-      const deadline=(horizon+.073+.103*g.lope)/(1-pad.u)
+      // In a lope the standing leg may leave a little before this boot is
+      // down. Without that chance, as after landing a jump, hurry the step.
+      const deadline=(horizon+.073+.103*g.lope+flightGrace*p.float)/(1-pad.u)
       const duration=Math.max(.367,.334*distance,deadline)
-      // A lope leaves the ground before the standing leg runs out of reach.
-      if(pad.time>duration)pad.time=mix(pad.time,duration,a*(1-p.float))
+      if(pad.time>duration)pad.time=mix(pad.time,duration,a)
     }
     const u=pad.u=clamp(pad.u+dt/pad.time)
     const swing=Math.sin(Math.PI*u)

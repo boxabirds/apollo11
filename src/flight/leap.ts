@@ -69,6 +69,8 @@ export function leap(g:Stride,c:Placement,dt:number,height:number,load:number){
   g.speed=Math.hypot(g.vx,g.vz)
   g.next=0;g.since=1;g.flight=0
   delete g.vertical
+  // Take an ordinary step off the landing before loping again.
+  g.bound=0
   carryStep(g,dt,packedBoxMass+load)
   g.previous=c
   if(!flight)g.liftoff=undefined

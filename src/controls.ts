@@ -13,6 +13,7 @@ export class Controls{
   jumpPulse=false
   stick={id:-1,x:0,z:0}
   consume(){this.jumpPulse=false}
+  get steering(){return this.held.size>0||this.touches.size>0||this.stick.id!==-1}
   constructor(world:()=>World|undefined,playing:()=>boolean,act:(name:string)=>void,eva:()=>boolean,canFrame=playing){
     const key=(e:KeyboardEvent)=>e.key===' '&&eva()?'j':keys[e.key]??e.key.toLowerCase()
     const mark=(k:string,state:boolean)=>{

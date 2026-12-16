@@ -37,7 +37,8 @@ import {Controls} from './controls.ts'
 import {trainingPoint} from './flight/mission.ts'
 import {app,overlay,canvas,prefs,percent,settingsChanged,selected,fieldStart,selectChapter,saveFlight,resumeFlight,type FlightPoint,$,icon,tool,put,esc} from './ui/kit.ts'
 import {home} from './ui/home.ts'
-import {brief,dismissible} from './ui/task.ts'
+import {brief,dismissible,patience,timeLeft} from './ui/task.ts'
+import {crewCommand} from './flight/checklist.ts'
 import {Hud,allowSkip,coastJump,stepAction} from './ui/hud.ts'
 import * as panel from './ui/dialogs.ts'
 import {clamp} from './flight/math.ts'
@@ -159,6 +160,7 @@ function changed(){
   refresh()
 }
 function viewHome(){
+  endPresentation()
   if(gallery)endGallery()
   guide?.dispose();guide=undefined
   playback.cancel()
@@ -344,6 +346,7 @@ function jumpTo(target?:State|FlightPoint,inline=false){
 }
 const mixing=(panel:string)=>panel==='sound'||panel==='settings'
 function show(name:string,back=''){
+  endPresentation()
   timeline.close()
   controls.clear()
   parent=back;modal=name
@@ -470,6 +473,8 @@ async function action(id:string){
       // With a prompt on screen, dismiss it and let the flight run on.
       // Otherwise this is the menu key.
       return action(m&&!modal&&!playback.seeking&&dismissible(brief(m,stepAction(m)))?'hand-over':'pause')
+    case 'keys':prefs.keys=!prefs.keys;settingsChanged();refresh();break
+    case 'present':if(modal==='pause')close();present();break
     case 'hand-over':
       if(m&&!modal&&!m.autoPlay){
         // For this flight only. A new one starts as Settings says.
@@ -617,6 +622,58 @@ async function action(id:string){
   }
   if(m&&!modal){refresh();save();finish()}
 }
+// Nothing but the picture. The crew flies, and the only way to interact is
+// to leave again, which gives the flight back as it was.
+let presenting:{auto:boolean}|undefined
+function present(){
+  const m=flight
+  if(presenting)return endPresentation()
+  if(!m||modal||starting||playback.seeking)return
+  presenting={auto:m.autoPlay}
+  controls.clear()
+  m.setAutoPlay(true)
+  if(frozen)pausePlayback(false)
+  app.classList.add('presentation');document.body.classList.add('presenting')
+}
+function endPresentation(){
+  if(!presenting)return
+  if(!presenting.auto)flight?.setAutoPlay(false)
+  presenting=undefined
+  app.classList.remove('presentation');document.body.classList.remove('presenting')
+  controls.clear();refresh()
+}
+// Come before every other listener, so that no key or drag gets through.
+window.addEventListener('keydown',e=>{
+  if(e.metaKey||e.ctrlKey||e.altKey)return
+  const toggle=e.key==='Tab'&&!e.shiftKey
+  if(presenting||toggle&&flight&&!modal&&!starting){
+    e.preventDefault();e.stopImmediatePropagation()
+    if((toggle||e.key==='Escape')&&!e.repeat)present()
+  }
+},true)
+for(const type of ['keyup','pointerdown','pointermove','pointerup','wheel','click','dblclick','touchstart','touchmove'] as const)
+  window.addEventListener(type,e=>{
+    if(!presenting)return
+    e.stopImmediatePropagation()
+    if(type==='wheel'||type==='touchmove')e.preventDefault()
+    // A touchscreen has no Tab key. Tap anywhere to come back.
+    if(type==='click'&&matchMedia('(pointer: coarse)').matches)endPresentation()
+  },{capture:true,passive:false})
+// How long the player has left the prompt now on screen alone.
+let waited=0,waitingFor='',flown=false
+// Steering that the player asked for by taking it away from the computer.
+const overridden=(s:State)=>s.phase==='tli'&&s.manualInjection||s.phase==='final'&&!s.hold
+function outwait(m:Mission,dt:number){
+  const task=m.guided?brief(m,stepAction(m)):undefined
+  const name=task?m.s.phase+'/'+m.s.astronaut.work+'/'+task.title:''
+  if(name!==waitingFor){waitingFor=name;waited=0;flown=false}
+  if(controls.steering||overridden(m.s))flown=true
+  // Looking around, or through the camera, is not leaving it alone.
+  waited=controls.steering||controls.points.size||world?.lens.active?0:waited+dt
+  const left=timeLeft(task,m.guided,waited,flown)
+  hud.waiting(left,patience)
+  if(left===0){waitingFor='';command(m,()=>crewCommand(m));save()}
+}
 function advanceEvent(m:Mission){
   // Only the empty crossing between the Earth and the Moon is cut short.
   // Everything else plays through, however quickly.
@@ -747,6 +804,7 @@ function draw(now:number){
       if(!m.autoPlay&&prefs.walkBriefing)show('walkBriefing')
     }
     if(playing()){
+      outwait(m,dt)
       const before=m.s.age,crew=m.s.astronaut,jumps=crew.jumps,loading=crew.jumpDelay>0
       recording.advance(m,dt,controls.input(m.s,w))
       if(m.s.phase==='eva'&&m.s.astronaut===crew){

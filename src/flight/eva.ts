@@ -301,7 +301,10 @@ const sharedMark=.00017
 // Turning rate for the panorama, and the distance left on either leg at
 // which a guided run eases down to a walk.
 const panTurn=1.1,runUntil=4
-const lopeAcceleration=.72,boundRate=2.5
+// Forward speed of a jump over a rock that he is touching, and how close
+// counts as touching. Both are estimates.
+const leapForward=1.15,leapReach=.35
+const lopeAcceleration=.72,boundRate=.7
 // Faster than the Apollo 16 walking traverse, the second astronaut lopes.
 const lopeFrom=1.05
 function work(s:State,dt:number,call:Callout){
@@ -758,6 +761,12 @@ export function walk(s:State,i:Input,dt:number,call:Callout) {
     if(!unsupported||a.jumpDelay>preload*.55)a.jumpDelay-=dt
     if(a.jumpDelay<1e-9){
       a.jumpDelay=0;a.dy=launchSpeed;a.jumps++
+      // Pushed up against a rock there is no run-up left. Lean into the
+      // jump, so that it goes forward as well as up.
+      const push=Math.hypot(x,z)
+      if(push>0&&Math.hypot(a.dx,a.dz)<leapForward&&surfaceStep(d,a,x/push*leapReach,z/push*leapReach,a.feet?.relief).blocked){
+        a.dx=x/push*leapForward;a.dz=z/push*leapForward
+      }
       const count=a.feet?.pads.filter(p=>!p.moving).length??0
       for(const [i,pad] of a.feet?.pads.entries()??[]){
         if(pad.moving)continue
@@ -833,7 +842,9 @@ export function walk(s:State,i:Input,dt:number,call:Callout) {
     a.dx=delta.x/dt;a.dz=delta.z/dt
   }
   const step=surfaceStep(d,a,a.dx*dt,a.dz*dt,a.feet?.relief,a.h)
-  if(step.blocked){a.dx=step.x/dt;a.dz=step.z/dt}
+  // A face stops a walker. In the air the push is still there, and carries
+  // him on as soon as the boots are above the edge.
+  if(step.blocked&&a.h<=0&&a.dy<=0){a.dx=step.x/dt;a.dz=step.z/dt}
   const nextX=u+step.x,nextZ=v+step.z
   if(!solid(s,nextX,nextZ)){a.x=nextX;a.z=nextZ}
   else{

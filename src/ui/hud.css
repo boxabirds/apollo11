@@ -491,3 +491,28 @@ kbd{font:500 11px var(--mono);text-transform:uppercase;background:#0815241a;bord
   #hand-over{min-height:44px}
 }
 @media(pointer:coarse){#hand-over{min-height:44px}}
+#patience{position:relative;overflow:hidden;border-radius:6px;background:#0a1523d9;font:500 13px var(--mono);color:#ffd3b4;text-align:center;padding:6px 10px}
+#patience[hidden]{display:none}
+.hud:not(.awaiting) :is(#patience,#hand-over){width:100%;max-width:350px}
+@media(max-width:600px){.hud:not(.awaiting) :is(#patience,#hand-over){max-width:none}}
+#patience i{position:absolute;inset:0;background:#ff7b3a59;transform-origin:left}
+#patience span{position:relative}
+/* Reminders of the keys. One quiet row along the bottom. On a touchscreen
+   the same buttons are the controls, so they keep their size there. */
+.keys-off,.keys-on{display:none}
+@media(pointer:fine){
+  .hud .inputs:not(:empty){display:flex;flex-wrap:nowrap;align-items:center;gap:4px;left:50%;right:auto;bottom:0;top:auto;transform:translateX(-50%);width:max-content;opacity:.66;transition:opacity .2s}
+  .hud .inputs:hover,.hud .inputs:focus-within{opacity:1}
+  .hud .inputs button{min-height:28px;padding:3px 8px;font-size:12px;gap:6px;background:#091622a8;border-color:#91a3b638}
+  .hud .inputs button.held{opacity:1;background:#78381be6}
+  .hud .inputs .move-keys{font-size:12px}
+  .hud .inputs .keys-off{display:block}
+  .hud .inputs .keys-off button{padding:3px 6px;color:#b9c8d8}
+  .hud .inputs.tucked>:not(.keys-on){display:none}
+  .hud .inputs.tucked .keys-on{display:block}
+  .hud .inputs.tucked{opacity:.5}
+  .hud:not(.on-moon):has(.inputs button:nth-child(5)) .order{width:min(27vw,330px)}
+}
+.hud.presentation{background:none}
+.hud.presentation>*{display:none!important}
+.presenting,.presenting *{cursor:none!important}

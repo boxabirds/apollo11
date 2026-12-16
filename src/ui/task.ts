@@ -38,6 +38,14 @@ const explanation:Partial<Record<Phase,string>>={
   drogue:'Arm the three main parachutes. The pressure switch triggers pilot chutes that pull out the mains.'
 }
 
+// In Easy the crew takes a step that has waited this long.
+export const patience=5
+/** Seconds left before the crew acts on a prompt in Easy. Elsewhere it waits
+ * for as long as the player likes. A player who has taken the stick keeps it:
+ * coasting toward a docking or a landing needs long spells with no input. */
+export const timeLeft=(task:Brief|undefined,guided:boolean,waited:number,flown=false)=>
+  guided&&dismissible(task)&&!(task!.kind==='pilot'&&flown)?Math.max(0,patience-waited):undefined
+
 /** A prompt the player can wave away. The crew then flies on by itself.
  * An optional one is only an offer, so there is nothing to dismiss. */
 export const dismissible=(task?:Brief)=>!!task&&task.kind!=='optional'

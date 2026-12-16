@@ -42,7 +42,7 @@ export function load<T>(key:string,fallback:T):T{
 export function store(key:string,value:unknown){
   try{if(value===null)localStorage.removeItem('apollo11:'+key);else localStorage.setItem('apollo11:'+key,JSON.stringify(value))}catch{ /* session-only in private browsers */ }
 }
-export const defaults=()=>({level:'easy' as Difficulty,flag:'us',voice:'auto',autoPlay:false,flightBriefing:true,walkBriefing:true,music:true,musicVolume:.1764,volume:.77,audio:true,radio:true,authentic:true,generated:true,jumpLaugh:false,realisticSound:true,tones:true,mixVersion:3,captions:true,quality:'auto',shake:true,sensitivity:1,fps:false,learn:false,technical:false})
+export const defaults=()=>({level:'easy' as Difficulty,flag:'us',voice:'auto',autoPlay:false,flightBriefing:true,walkBriefing:true,music:true,musicVolume:.1764,volume:.77,audio:true,radio:true,authentic:true,generated:true,jumpLaugh:false,realisticSound:true,keys:true,tones:true,mixVersion:3,captions:true,quality:'auto',shake:true,sensitivity:1,fps:false,learn:false,technical:false})
 export type Prefs=ReturnType<typeof defaults>
 const storedPrefs=load<Partial<Prefs>>('settings',{})
 export const prefs:Prefs={...defaults(),...storedPrefs}

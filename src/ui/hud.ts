@@ -224,6 +224,9 @@ export function axes(s:State){
   if(between(p,'sic','sivb')||['tli','capture','depart','rise','entry'].includes(p))return [['a',p==='entry'?'Bank −':'Trim −'],['d',p==='entry'?'Bank +':'Trim +']]
   return []
 }
+// The keys are only reminders where there is a keyboard, so they can go.
+const dismissKeys='<span class="keys-off"><button data-do="keys" title="Hide these keys" aria-label="Hide these keys">'+icon('X',14)+'</button></span>'
+const showKeys='<span class="keys-on"><button data-do="keys" title="Show the flight keys" aria-label="Show the flight keys">'+icon('Keyboard',15)+'Keys</button></span>'
 export function controls(s:State){
   if(s.phase==='eva'&&!aligning(s))return '<button id="steer" aria-label="Walk and turn" tabindex="-1">'+icon('Move',26)+'</button><span class="move-keys"><kbd>W S</kbd>Walk <kbd>A D</kbd>Turn <kbd>Q E</kbd>Step</span><div class="moon-actions"><button class="jump" data-control="j" aria-label="Jump"><kbd>Space</kbd>'+icon('ArrowUp',16)+'Jump</button><div class="sidesteps"><button data-control="q" aria-label="Step left">'+icon('ArrowLeft',18)+'</button><button data-control="e" aria-label="Step right">'+icon('ArrowRight',18)+'</button></div></div>'
   return axes(s).map(([k,text])=>'<button data-control="'+k+'" aria-label="'+text+'"><kbd>'+k.toUpperCase()+'</kbd>'+text+'</button>').join('')
@@ -430,6 +433,7 @@ export class Hud{
         </button>
         <div id="objective" aria-live="polite"></div>
         <button class="primary" id="act" data-do="act"></button>
+        <div id="patience" role="timer" hidden><i></i><span></span></div>
         <button id="hand-over" data-do="hand-over" hidden><kbd>Esc</kbd>Let the crew carry on</button>
         <button id="take-control" data-do="take-control" hidden>${icon('Play',15)}Auto play <b>Take control</b></button>
       </div>
@@ -455,6 +459,15 @@ export class Hud{
     this.sizes.observe($('.readouts'))
     this.cache=''
     this.last=''
+  }
+  /** Show how long the crew will wait, or nothing. */
+  waiting(left:number|undefined,whole:number){
+    const el=$('#patience')
+    if(!el)return
+    el.hidden=left===undefined
+    if(left===undefined)return
+    put(el.querySelector('span')!,'The crew does it in '+Math.ceil(left)+' s')
+    el.querySelector('i')!.style.transform='scaleX('+(left/whole).toFixed(3)+')'
   }
   marker(s:State,cam:Camera){
     const pin=$('#pin')
@@ -542,13 +555,15 @@ export class Hud{
     const trim=aligning(s)
     app.classList.toggle('aligning',trim)
     const unoccupied=m.autoPlay||p==='eva'&&(field||s.astronaut.ladder<1||firstView(s))&&!trim
-    const token=p+String(s.descent.manual)+String(mode)+String(isDock(p)&&!!s.docking.roll)+String(s.docking.contactAge>=0)+String(unoccupied)+Number(trim)+Number(cabinSeats(s).pilot)
+    const token=p+String(s.descent.manual)+String(mode)+String(isDock(p)&&!!s.docking.roll)+String(s.docking.contactAge>=0)+String(unoccupied)+Number(trim)+Number(cabinSeats(s).pilot)+Number(prefs.keys)
     if(this.cache!==token){
       this.cache=token
       put($('.program'),two(chapterIndex(p)+1)+' / '+levels[s.level])
       put($('#phase-name'),phases[p])
       app.classList.toggle('on-moon',p==='eva')
-      markup($('.inputs'),unoccupied?'':controls(s))
+      const keys=unoccupied?'':controls(s)
+      $('.inputs').classList.toggle('tucked',!!keys&&!prefs.keys)
+      markup($('.inputs'),keys&&keys+dismissKeys+showKeys)
       const cockpit=$('#cockpit')
       cockpit.hidden=!hasCockpit(s)
       if(!cockpit.hidden){
