@@ -27,6 +27,8 @@ export interface Pose{
   /** Hips back by dz metres and trunk pitched by da radians for a load
    * held in front of the chest. Replaces the reactive balance by weight. */
   poise?:{dz:number,da:number,weight:number}
+  /** How much of this frame's stance is his own idle business, 0 to 1. */
+  life?:number
   stroke?:{height:number,weight:number}
   /** Transfer the planted suit flexion and balance onto the first tread. */
   departure?:number

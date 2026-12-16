@@ -474,6 +474,8 @@ function walkAround(s:State,dt:number){
 }
 // Keep the cases clear of Eagle's legs and of the flag.
 const eagleSpace=4.991,flagSpace=1.12
+const pilotStill=.01 // m/s
+export const pilotEase=1.5 // s
 function partner(s:State,dt:number){
   const a=s.astronaut
   if(a.seismic){a.seismicAge+=dt}
@@ -489,6 +491,14 @@ function partner(s:State,dt:number){
     a.partnerTurn=0;a.partnerSpeed=0
     return
   }
+  // How long he has stood with nothing asked of him, up to a couple of
+  // seconds. What he does of his own accord eases in on this, and out
+  // again as slowly. Saves from before it start at nought.
+  const reel=a.done>=job.coreB&&a.foilTime<collectFoilTime
+  // Not at the foot of the ladder before boarding: the climb is scripted
+  // from its first frame and would cut him short.
+  const unasked=!reel&&a.done<job.seal&&(!a.work||a.staging||a.work===job.bulk)
+  a.pilotRest=unasked&&a.partnerSpeed<pilotStill?Math.min(pilotEase,(a.pilotRest??0)+dt):Math.max(0,(a.pilotRest??0)-dt)
   if(a.done===job.fetch||a.work===job.fetch&&!a.staging){
     const fetch=a.work===job.fetch
     const deploy=a.work===job.reflector&&!a.staging
@@ -668,6 +678,9 @@ export function walk(s:State,i:Input,dt:number,call:Callout) {
     if(a.tripAt>=panSeconds)a.trip=trip.back
   }
   work(s,dt,call)
+  // The same for the commander while the player leaves him standing.
+  const waiting=a.ladder>=1&&(!a.work||a.staging)&&Math.hypot(a.dx,a.dz)<pilotStill
+  a.leadRest=waiting?Math.min(pilotEase,(a.leadRest??0)+dt):Math.max(0,(a.leadRest??0)-dt)
   partner(s,dt)
   const clearing=firstView(s)
   if(clearing){

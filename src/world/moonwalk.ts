@@ -22,6 +22,7 @@ import {flagAssembly} from './flagKit.ts'
 import {solarWind} from './solarWind.ts'
 import {contingency,kick} from './contingency.ts'
 import {tether} from './tether.ts'
+import {standingLife} from './idle.ts'
 import {jettisonBag} from './jettison.ts'
 import type {Pouch} from '../cloth/pouch.ts'
 import {station as bench,showStation,type Actor} from './fieldKit.ts'
@@ -339,6 +340,9 @@ export function equipment(s:State,f:Frame,actor?:Actor,buddy=actor?assistant(s):
   const flag=flagAssembly(s,f,actor,buddy)
   const science=instruments(s,f,actor,buddy)
   boxContacts(s,station,bulk?.lid,core.hammer,core.handle,sample.holder,actor,buddy)
+  // Last of all: a hand left resting on the table is spoken for too.
+  if(actor)standingLife(s,actor,false)
+  if(buddy)standingLife(s,buddy,true)
   return {sample,core,bulk,station,buddy,early,wind,flag,science}
 }
 export type Field=ReturnType<typeof equipment>
