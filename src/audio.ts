@@ -9,7 +9,7 @@ import {download} from './gpu/geometry.ts'
 import {clamp} from './flight/math.ts'
 import {EARTH} from './flight/dynamics.ts'
 import {isMoon} from './flight/state.ts'
-import {engineAirPath} from './sound/airPath.ts'
+import {EngineSound} from './sound/engineSound.ts'
 
 type Call=Transmission&{offset?:number,prepared?:AudioBuffer,caption:(message:Transmission,seconds:number)=>void}
 const release=.009,jumpDeadlineMs=400
@@ -20,8 +20,7 @@ export class AudioSystem{
   recovery?:RecoverySound
   music?:Music
   master!:GainNode
-  engine!:GainNode
-  rumble!:BiquadFilterNode
+  engine!:EngineSound
   private previewSource?:AudioBufferSourceNode
   private previewId=0
   clips=new Map<string,Promise<AudioBuffer>>()
@@ -52,11 +51,7 @@ export class AudioSystem{
     const array=buffer.getChannelData(0)
     for(let i=0;i<array.length;i++)array[i]=Math.random()*2-1
     const n=c.createBufferSource();n.buffer=buffer;n.loop=true
-    const filter=this.rumble=c.createBiquadFilter()
-    filter.frequency.value=130;filter.Q.value=1.23
-    this.engine=c.createGain()
-    this.engine.gain.value=0
-    n.connect(filter).connect(this.engine).connect(this.master)
+    this.engine=new EngineSound(c,n,this.master)
     n.start()
     this.recovery=new RecoverySound(c,n,this.master)
     this.configure()
@@ -288,10 +283,10 @@ export class AudioSystem{
     this.recovery?.tick()
     this.clearRadio()
     if(this.ctx){
-      this.engine.gain.setTargetAtTime(0,this.ctx.currentTime,.085)
+      this.engine.silence()
     }
   }
-  tick(s:State,inside=true){
+  tick(s:State,inside=true,distance=0){
     const c=this.ctx
     if(!c)return
     if(s.phase!=='eva')this.pendingJump=undefined
@@ -312,13 +307,12 @@ export class AudioSystem{
     // A surface exterior has no air path from Eagle or a suit to the
     // observer. Keep the separate radio and score channels available.
     if(s.phase==='eva'||s.phase==='landed'||s.phase==='return'){
-      this.engine.gain.setTargetAtTime(0,c.currentTime,.079)
+      this.engine.silence(.079)
       return
     }
     const e=s.telemetry
     const power=clamp(e.thrust/(e.stage===1?35e6:e.stage===2?5e6:e.stage===3?1e6:60000))
-    this.rumble.frequency.setTargetAtTime(72+power*74+clamp(e.q/35000)*188,c.currentTime,.1)
-    const air=engineAirPath(inside,isMoon(s.phase)?undefined:s.orbit.r-EARTH.radius)
-    this.engine.gain.setTargetAtTime(.019+power*(e.stage===1?3.6:1.22)*air+clamp(e.q/33400)*1.3,c.currentTime,.134)
+    this.engine.play({stage:e.stage,power,pressure:e.q},
+      {inside,distance,altitude:isMoon(s.phase)?undefined:s.orbit.r-EARTH.radius,realistic:prefs.realisticSound})
   }
 }

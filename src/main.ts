@@ -649,7 +649,7 @@ document.addEventListener('input',e=>{
     audio.configure();settingsChanged();syncIcons()
   }
   if(t.dataset.audio){
-    const key=t.dataset.audio as 'audio'|'radio'|'captions'|'tones'|'authentic'|'generated'|'jumpLaugh'
+    const key=t.dataset.audio as 'audio'|'radio'|'captions'|'tones'|'authentic'|'generated'|'jumpLaugh'|'realisticSound'
     prefs[key]=t.checked
     if(key==='captions')hud.captionVisibility()
     if(key==='authentic'||key==='generated'||key==='radio'||key==='audio'){
@@ -755,7 +755,7 @@ function draw(now:number){
       if(now-lastHud>60){
         syncHud(Math.min(.15,(now-lastHud)*.001))
         lastHud=now
-        if(m.s.phase!=='complete')audio.tick(m.s,!world||inCabin(m.s,world.mode)||inEagle(m.s,world.mode))
+        if(m.s.phase!=='complete')audio.tick(m.s,!world||inCabin(m.s,world.mode)||inEagle(m.s,world.mode),r.frame.cam.eye.distanceTo(r.frame.cam.target))
       }
       if(clock-saved>3){saved=clock;save()}
       finish()

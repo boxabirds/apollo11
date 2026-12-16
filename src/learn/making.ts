@@ -99,7 +99,8 @@ export const making:Library={
     plain:[
       'Calls marked Tape are short cuts from NASA recordings of the mission. Some play without the pauses and replies that surrounded them.',
       'Calls marked AI were made for the game with computer voices that imitate the crew. Nobody said those words in 1969. You can switch either kind off in Settings.',
-      'The game adds the beeps around calls from the ground. Music is also an addition.'
+      'The game adds the beeps around calls from the ground. Music is also an addition.',
+      'Engine sound is made by the game and not recorded. From outside it follows the camera. It is duller and later from far away, fades as the air thins and stops in space. The real launch was far louder than any speaker should be, so mild distortion suggests it instead.'
     ],
     technical:[
       'A recording is tied to the moment it was made, or to the event it describes when you control the timing. If you reach an event early or late, the recording moves with that event.',

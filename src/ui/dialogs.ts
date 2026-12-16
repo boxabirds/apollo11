@@ -62,11 +62,12 @@ export function flightTime(rate:number,views:{label:string,time:number}[],outsid
     (stops?'<h3>Advance to a view</h3><p>The flight resumes at 1×.</p>'+stops:''),'acceleration')
 }
 function mixerRows(){
-  const check=(k:'audio'|'radio'|'captions'|'music'|'tones'|'authentic'|'generated'|'jumpLaugh',label:string)=>
+  const check=(k:'audio'|'radio'|'captions'|'music'|'tones'|'authentic'|'generated'|'jumpLaugh'|'realisticSound',label:string)=>
     '<label class="setting"><span>'+label+'</span><input type="checkbox" id="'+(k==='radio'?'intercom':k)+'" '+(k==='music'?'':'data-audio="'+k+'" ')+(prefs[k]?'checked ':'')+((k==='tones'||k==='generated'||k==='jumpLaugh')&&!prefs.radio?'disabled':'')+'></label>'
   const slider=(label:string,key:'volume'|'musicVolume')=>
     '<div class="setting music-level"><label for="slider-'+key+'">'+label+'</label><input id="slider-'+key+'" data-slider="'+key+'" type="range" min="0" max="1" step="'+(key==='musicVolume'?'.0001':'.01')+'" value="'+prefs[key]+'" '+(key==='musicVolume'&&!prefs.music?'disabled':'')+'><output for="slider-'+key+'" id="'+key+'-percent">'+percent(prefs[key])+'</output></div>'
-  return '<div class="mix-group">'+check('audio','Sound')+slider('Master volume','volume')+'</div>'+
+  return '<div class="mix-group">'+check('audio','Sound')+slider('Master volume','volume')+check('realisticSound','Realistic sound from camera viewpoint')+
+    '<p class="voice-note">Outside views fall silent in space, where there is no air to carry sound. Radio and music still play.</p></div>'+
     '<div class="mix-group">'+check('music','Music')+slider('Music volume','musicVolume')+'</div>'+
     '<div class="radio-group">'+check('radio','Crew intercom')+check('tones','Radio beeps')+'<p class="voice-note">The game adds the radio beeps around some ground calls.</p>'+check('captions','Radio captions')+
     check('authentic','Authentic mission voices')+
