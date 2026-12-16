@@ -26,7 +26,7 @@ test('the collision list preserves the seeded WebGPU field and refreshes on DTM 
     assert.equal(s.shade,.82+.24*Math.sin(3.7*id))
     assert.deepEqual(s.matrix.elements,matrix.elements)
     for(const k of [-1,1]){
-      const d=s.radius+.887
+      const d:number=s.radius+.887
       assert(nearby(x+d*k,z).includes(s))
       assert(nearby(x,z-d*k).includes(s))
     }
