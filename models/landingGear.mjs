@@ -49,29 +49,35 @@ export function supports(d){
     for(const h of [3.131,3.215])d.cyl('iron',[k*.379,h,z],.016,.021,8,[90,0,0])
   }
 }
+// Primary strut. The outer cylinder is 0.17 m across against the 0.94 m
+// footpad in AS11-40-5915, and the piston below it a little slimmer.
+const outer=.08,inner=.066
 function strut(d){
   const a=[0,cy,cz],b=[0,py,pz]
-  d.rod('foil',a,b,.132,18,.145)
-  d.rod('kapton',at(a,b,.08),at(a,b,.21),.151,18)
+  // Silver film on the outer cylinder, gold below it (AS11-40-5915).
+  d.rod('silverFoil',a,b,outer,18,outer+.006)
+  d.rod('kapton',at(a,b,.08),at(a,b,.21),outer+.01,18)
   for(let j=0;j<8;j++){
     const t=(j+.32)/8
-    d.rod(j%3?'aluminium':'insulation',at(a,b,t),at(a,b,t+.018),.159,16)
-    d.rod('brightGold',at(a,b,t+.018),at(a,b,t+.026),.157,16)
+    d.rod(j%3?'aluminium':'insulation',at(a,b,t),at(a,b,t+.018),outer+.013,16)
+    d.rod('brightGold',at(a,b,t+.018),at(a,b,t+.026),outer+.012,16)
   }
-  d.rod('iron',at(a,b,-.041),at(a,b,.054),.163,14)
-  d.rod('steel',at(a,b,.85),at(a,b,.914),.161,14)
-  pin(d,a,.095,.337)
-  d.tube('dark',[[.082,cy,cz+.125],[.122,1.027,3.868],[.127,1.45,3.609],[.113,2.062,3.207],[.133,2.568,2.901],[.198,py,pz]],.014,6)
-  d.box('chrome',[0,1.858,3.376],[.137,.105,.043],.009,[-30.98,0,0])
-  for(const k of sides)d.box('titanium',[k*.131,2.803,2.662],[.061,.339,.187],.021,[-30.98,0,0])
+  d.rod('iron',at(a,b,-.041),at(a,b,.054),outer+.016,14)
+  d.rod('steel',at(a,b,.85),at(a,b,.914),outer+.015,14)
+  pin(d,a,.07,.25)
+  // Harness along the outboard side, clipped to the film.
+  const len=Math.hypot(py-cy,pz-cz),out=[0,-(pz-cz)/len,(py-cy)/len]
+  d.tube('dark',[.02,.25,.5,.75,.96].map(t=>at(a,b,t).map((v,i)=>v+(i?out[i]*(outer+.026):.03))),.012,6)
+  d.box('chrome',at(a,b,(1.858-cy)/(py-cy)).map((v,i)=>v+out[i]*(outer+.022)),[.137,.105,.043],.009,[-30.98,0,0])
+  for(const k of sides)d.box('titanium',[k*(outer+.012),2.803,2.662],[.05,.339,.15],.018,[-30.98,0,0])
 }
 function piston(d){
   const a=[0,fy,fz],b=[0,cy,cz]
-  d.rod('chrome',a,at(a,b,1.45),.095,14)
-  d.rod('kapton',at(a,b,.07),at(a,b,.62),.117,16,.12)
-  d.rod('gold',at(a,b,.62),at(a,b,.73),.129,14)
-  d.rod('aluminium',at(a,b,.08),at(a,b,.149),.128,14)
-  d.ball('darkMetal',a,[.116,.103,.116],16,8)
+  d.rod('chrome',a,at(a,b,1.45),inner,14)
+  d.rod('kapton',at(a,b,.07),at(a,b,.62),inner+.012,16,inner+.014)
+  d.rod('gold',at(a,b,.62),at(a,b,.73),inner+.02,14)
+  d.rod('aluminium',at(a,b,.08),at(a,b,.149),inner+.019,14)
+  d.ball('darkMetal',a,[.092,.085,.092],16,8)
 }
 function shoe(d){
   const p=[0,0,fz]
@@ -117,8 +123,8 @@ function stair(d){
   const upper=access.porchY-access.railEndGap
   for(const k of sides){
     d.rod('aluminium',[k*w,y0,z0],[k*w,upper,z0-(upper-y0)*slope],.022,12)
-    d.rod('iron',[k*w,.842,4.02],[k*.102,.867,3.837],.024)
-    d.rod('aluminium',[k*w,2.482,3.065],[k*.103,2.463,2.873],.025)
+    d.rod('iron',[k*w,.842,4.02],[k*.07,.867,3.837],.024)
+    d.rod('aluminium',[k*w,2.482,3.065],[k*.07,2.463,2.873],.025)
     d.ball('steel',[k*w,upper,z0-(upper-y0)*slope],[.022,.022,.022],9,5)
   }
   for(let j=0;j<access.treadCount;j++){

@@ -23,6 +23,11 @@ export const finishes={
   silicone:['69778a',4],
   lmFace:["535b5d",45],tape:["272a28",46],etch:["f3d398",47],etchRear:["bdac82",48],lmLamp:["90edfe",49],
   copperFilm:['c15f33',3],blanketBlack:['34353c',4],heatShield:['4e4e58',1],
+  // Eagle's own finishes, shaded by eagleFinish in surface.wgsl: crumpled
+  // black blanket, riveted thin skin (pale or black-painted), name plate, flag.
+  // Codes 90 to 93 are theirs alone.
+  lmBlanket:['2c2e37',90],lmSkin:['b5ae9b',91],lmSkinDark:['202126',91],lmSkinPale:['aaa38f',91],
+  lmPlate:['e7e1cd',92],lmFlag:['dddddc',93],silverFoil:['c4c7cc',3],
   gauge:['efe7d4',44],webbing:['756f61',12],cap:['e2ddd4',12],collar:['232525',12],complexion:['d29676',42],eyelid:['af7158',42],
   sclera:['b6aea2',0],iris:['503f2e',2],brow:['523927',12],nostril:['522d20',4],lip:['a46456',42],
   face:["839194",35],lens:["2b2421",79],scaleBall:["d9d7c9",36],greenDigits:["7dffb9",37],dialGlass:["a2d7ce",38],

@@ -8,6 +8,7 @@ import {clamp,mix,smooth} from '../flight/math.ts'
 import {BAR,staffPush,staffAngle} from '../cloth/flag.ts'
 import {type Frame,V,M,Y,Z,child} from '../gpu/geometry.ts'
 import {ladderBracket,surfaceFrame} from './lander.ts'
+import {flagFall} from './flagFall.ts'
 import {between,grasp,origin,pos,phase,place,poseAt,type Actor} from './fieldKit.ts'
 import {closeFingers} from './glove.ts'
 import {rodPanel} from './gloveContact.ts'
@@ -35,7 +36,7 @@ export function flagAssembly(s:State,f:Frame,lead?:Actor,pilot?:Actor){
   const a=s.astronaut,t=phase(s,job.flag)
   const rail=ladderBracket(surfaceFrame(s.descent.x,s.descent.floor,s.descent.z))
   const parts=unpackFlag(f,s,rail,lead,pilot)
-  const site=poseAt(place(s.descent,{x:a.flagX,z:a.flagZ})).multiply(Y(a.flagYaw))
+  const site=poseAt(place(s.descent,{x:a.flagX,z:a.flagZ})).multiply(flagFall(s)).multiply(Y(a.flagYaw))
   const push=staffPush(t),twist=staffAngle(t)
   const hinge=shoulderAngle(t)
   const extension=armTravel(t)

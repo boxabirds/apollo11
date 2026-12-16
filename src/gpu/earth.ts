@@ -5,6 +5,9 @@ import {clamp,wrap} from '../flight/math.ts'
 // channel, which globe.wgsl threshold by the coverage of the global cloud map.
 // Until they arrive an even grey leaves the global map unmodulated.
 const cloudLayer=4,cloudLevels=8
+// The sixth is Eagle's crumpled blanket map (scripts/foil.mjs). It rides here
+// because a fragment stage may sample only 16 textures and all are taken.
+const foilLayer=5
 const cloudShader=`
 @group(0) @binding(0) var image:texture_2d<f32>;
 @group(0) @binding(1) var smooth_:sampler;
@@ -35,12 +38,23 @@ export class EarthDetail{
   private retryAt=new Map<number,number>()
   private last=0
   constructor(readonly device:GPUDevice){
-    this.texture=device.createTexture({label:'Low Earth orbit',size:[this.size,this.size,5],mipLevelCount:cloudLevels,format:'rgba8unorm',usage:GPUTextureUsage.COPY_DST|GPUTextureUsage.TEXTURE_BINDING|GPUTextureUsage.RENDER_ATTACHMENT})
+    this.texture=device.createTexture({label:'Low Earth orbit',size:[this.size,this.size,foilLayer+1],mipLevelCount:cloudLevels,format:'rgba8unorm',usage:GPUTextureUsage.COPY_DST|GPUTextureUsage.TEXTURE_BINDING|GPUTextureUsage.RENDER_ATTACHMENT})
     this.view=this.texture.createView({dimension:'2d-array'})
     const encoder=device.createCommandEncoder()
     for(let level=0;level<cloudLevels;level++)this.cloudPass(encoder,level).end()
     device.queue.submit([encoder.finish()])
     void this.clouds().catch(e=>console.warn('Cloud detail unavailable',e))
+    void this.foil().catch(e=>console.warn('Blanket folds unavailable',e))
+  }
+  // The browser resizes each level, which averages the normals as a mip must.
+  private async foil(){
+    const blob=await (await download('models/foil.webp')).blob()
+    for(let level=0;level<cloudLevels;level++){
+      const n=Math.max(1,this.size>>level)
+      const image=await createImageBitmap(blob,{resizeWidth:n,resizeHeight:n,resizeQuality:'high',premultiplyAlpha:'none',colorSpaceConversion:'none'})
+      this.device.queue.copyExternalImageToTexture({source:image},{texture:this.texture,mipLevel:level,origin:[0,0,foilLayer]},[n,n])
+      image.close()
+    }
   }
   private cloudView(level:number){
     return this.texture.createView({dimension:'2d',baseArrayLayer:cloudLayer,arrayLayerCount:1,baseMipLevel:level,mipLevelCount:1})

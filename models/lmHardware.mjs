@@ -1,7 +1,29 @@
 // LM-5 cladding, ascent stage side panels, cable runs, EVA hatch and
 // navigation aids. References include AS11-40-5864, 5867, 5927, 5928.
 import {sides,arc,polar} from './kit.mjs'
+import {crumple} from './crumple.mjs'
 import layout from './lm-layout.json' with {type:'json'}
+
+// A blanket in the current frame's XY plane, standing proud along +Z.
+// Folds come from the shared crumple, on the same scale as its shading.
+const foldTile=.9      // m, as lmFoil.x in surface.wgsl
+const tieSpacing=.42   // m between fasteners: the film pillows between them
+const blanketThickness=.012
+function blanket(d,id,[x0,x1],[y0,y1],z,{seed=0,cols=32,rows=22,relief=.019,sag=.016,ragged=.03,lift=.022}={}){
+  const jag=(t,k)=>.5*Math.sin(t*23.1+seed*1.7+k)+.3*Math.sin(t*61.7+seed*2.9+3*k)+.2*Math.sin(t*139+seed+k)
+  const w=x1-x0,h=y1-y0
+  // An edge may wander less than half a cell, or the sheet would cross itself.
+  const dx=Math.min(.4*ragged,.4*w/cols),dy=Math.min(ragged,.4*h/rows)
+  const grid=arc(rows,v=>arc(cols,u=>{
+    const x=x0+w*u+(u===0||u===1?dx*jag(v,1):0)
+    const y=y0+h*v+(v===0?dy*jag(u,2):v===1?.3*dy*jag(u,4):0)
+    const loose=Math.exp(-Math.min(u*w,(1-u)*w,v*h)/.07)
+    const pillow=Math.abs(Math.sin(Math.PI*u*w/tieSpacing)*Math.sin(Math.PI*v*h/tieSpacing))
+    return [x,y,z+relief*crumple((x+seed*.37)/foldTile,(y+seed*.61)/foldTile)+sag*pillow+lift*loose*(.6+.4*jag(u+v,5))]
+  }))
+  // Thinner than this and the two skins of a sharply folded sheet meet.
+  d.sheet(id,grid,blanketThickness)
+}
 
 export function flightDeck(d){
   // Removable shields run from the lower decks to the RCS cluster.
@@ -22,7 +44,7 @@ export function flightDeck(d){
   d.circle(4,k=>{
     // RCS rail, cabling and retainers over the MLI.
     for(const i of sides){
-      d.box('insulation',[i*.61,3.144,2.088],[.389,.16,.322],.028)
+      d.box('lmBlanket',[i*.61,3.144,2.088],[.389,.16,.322],.028)
       d.rod('gold',[.692*i,3.075,2.267],[.406*i,3.212,2.447],.031,6)
       d.rod('aluminium',[i*.63,3.21,2.133],[i*.955,3.184,2.119],.016,7)
       d.box('kapton',[i*.816,2.517,2.238],[.092,.816,.053],.009)
@@ -31,7 +53,7 @@ export function flightDeck(d){
   })
   // Beams, throttle plumbing and the insulated lower bay around the engine.
   d.circle(4,i=>{
-    d.box('insulation',[0,1.269,1.598],[1.216,.216,.62],.043)
+    d.box('lmBlanket',[0,1.269,1.598],[1.216,.216,.62],.043)
     d.box('copperFilm',[.33,1.154,1.621],[.568,.102,.595],.027)
     d.tube('aluminium',[[-.399,1.207,1.818],[-.399,1.124,1.562],[-.293,1.11,1.259],[-.133,1.183,.965]],.031,7)
     d.rod('darkMetal',[.692,1.23,1.992],[.428,1.087,1.079],.051)
@@ -41,42 +63,26 @@ export function flightDeck(d){
       for(const k of sides)d.box('iron',[k*.2,.984,1.801],[.366,.031,.455],.011,[8,0,0])
     }
   })
-  // Crinkled copper fields between corners and lower cruciform.
+  // The blankets themselves, hung on each bay face. Real folds, pillows
+  // between the ties and loose ragged edges give the outline its shape
+  // (AS11-40-5868, 5927). No straps cross them: the diagonals in the
+  // photographs are the gear struts. Quad III wears the dark blanket (5915).
   d.circle(8,i=>{
     if(i===1||i===3||i===7)return
-    // Blanket ties impose a shallow edge tuck. The free material between
-    // them has small, irregular creases with independent orientations.
-    let seed=237175+191*i
-    const scatter=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296)
-    const pleats=Array.from({length:16},()=>{
-      const a=scatter()*Math.PI
-      return [scatter(),scatter(),Math.cos(a),Math.sin(a),.024+.043*scatter(),(scatter()-.5)*.106]
-    })
-    const sample=(v,t)=>{
-      const x=t*2-1
-      let crease=.012*(scatter()-.5)
-      for(const [a,b,c,s,w,k] of pleats){
-        const u=(t-a)*c+(v-b)*s,h=(v-b)*c-(t-a)*s
-        crease+=k*Math.exp(-u*u/(w*w)-h*h/.088)
-      }
-      return [.795*x,1.533+1.222*v,2.263+Math.max(-.033,Math.min(.032,crease))-.012*x*x]
-    }
-    const panels=arc(16,v=>{
-      const wave=arc(18,t=>{const [x,,z]=sample(v,t);return [x,z]})
-      return [1.533+1.222*v,[...wave,[.795,2.19],[-.795,2.19]]]
-    })
-    d.loft(i%3?'copperFilm':'kapton',panels)
-    for(const k of sides){
-      const rows=arc(9,v=>arc(2,t=>[(v-.5)*1.52,1.664+v*1.016+.08*t+.137*k,2.29+.01*Math.sin(v*61+k)]))
-      d.sheet('foil',rows,.005)
-    }
-    d.sheet('blanketBlack',arc(4,v=>arc(11,t=>[(t-.5)*1.671,2.838+v*.305,2.25+.019*Math.cos(t*43+i+v*6)])),.011)
+    const dark=i===5,front=i===0
+    const main=dark?'lmBlanket':i%4?'foil':'copperFilm'
+    // Behind the ladder the foil is the most heavily folded on the craft.
+    blanket(d,main,[-.84,.84],[1.47,2.6],2.262,{seed:i,relief:front?.026:.019})
+    blanket(d,dark?'lmBlanket':'copperFilm',[-.8,.86],[2.34,2.88],2.287,{seed:i+11,cols:30,rows:10,relief:.014,ragged:.05})
+    blanket(d,dark?'lmBlanket':i%4?'copperFilm':'foil',[-.86,.3],[1.4,1.74],2.283,{seed:i+23,cols:22,rows:7,relief:.012,ragged:.04})
+    // The top deck's black blanket hangs over the edge and droops unevenly.
+    blanket(d,'lmBlanket',[-.86,.86],[2.76,3.15],2.31,{seed:i+37,cols:30,rows:7,relief:.016,ragged:.07,sag:.012})
   })
   // Quad II. Both pallets ride on rails below the boom mechanisms.
   // Closing doors and lanyards are articulated separately in world/seq.ts.
   d.frame([0,0,0],135,()=>{
     d.box('iron',[0,1.83,2.123],[1.621,1.098,.028])
-    d.box('blanketBlack',[0,2.711,2.267],[1.662,.772,.285],.045)
+    d.box('lmBlanket',[0,2.711,2.267],[1.662,.772,.285],.045)
     d.box('copperFilm',[0,2.462,2.528],[1.608,.287,.394],.041,[-23,0,0])
     d.box('aluminium',[0,1.288,2.477],[1.628,.056,.718],.007)
     d.box('steel',[0,2.316,2.477],[1.628,.056,.718],.007)
@@ -104,7 +110,34 @@ export function flightDeck(d){
   })
 }
 
+// Thruster quad dress, in the frame of the shared cluster. Crinkled silver
+// film wraps the body and each chamber, and every bell has a rolled lip
+// (AS11-44-6642, AS11-40-5922). The command ship's quads stay bare.
+export function quadWrap(d){
+  d.box('silverFoil',[0,0,-.035],[.455,.385,.27],.06)
+  d.box('silverFoil',[0,0,.2],[.2,.2,.1],.03)
+  for(const k of sides){
+    d.rod('silverFoil',[0,.15*k,.092],[0,.3*k,.101],.062,10)
+    d.rod('silverFoil',[k*.15,0,.139],[k*.31,0,.214],.058,10)
+    d.ring('darkMetal',[0,.452*k,.11],.114,.007,16,5)
+    d.ring('darkMetal',[k*.49,0,.292],.107,.007,16,5,[0,0,90])
+  }
+  // Two tubular trusses carry the quad off the cabin.
+  for(const y of sides)d.rod('aluminium',[.09,y*.13,-.17],[-.12,y*.3,-.52],.016,6)
+}
+
 export function ascentFinish(d){
+  // S-band steerable dish: yoke, feed cable and its run to the aft bay.
+  d.box('darkMetal',[1.83,6.173,-.56],[.11,.09,.16],.02)
+  // Both leads drop under the booms: the service engine bell stands over
+  // the roof inside 1.3 m at launch, and nothing may cross its lip.
+  d.tube('insulation',[[1.78,6.12,-.6],[1.35,5.9,-.52],[1,5.78,-.45],[.96,5.7,-.9]],.013,6)
+  // VHF and EVA aerial bases, with their coaxial leads under the roof blanket.
+  for(const [x,z] of [[-1.63,-.601],[.046,1.401]]){
+    d.cyl('darkMetal',[x,x<0?6.13:6.56,z],.03,.05,10)
+    d.ring('aluminium',[x,x<0?6.155:6.585,z],.03,.005,10,4)
+  }
+  d.tube('insulation',[[-1.6,6.11,-.6],[-1.3,5.9,-.55],[-.97,5.8,-.5],[-.96,5.72,-.9]],.011,6)
   // Panel seams, flash tape and fasteners on the side tank shrouds.
   for(const k of sides){
     d.frame([k*1.533,4.39,0],[90,0,0],()=>{
@@ -158,7 +191,7 @@ export function ascentFinish(d){
   for(const k of sides){
     d.rod('copperFilm',[k*.344,4.929,2.14],[k*.311,6.219,2.112],.026,6)
     d.rod('aluminium',[k*.327,5.966,2.143],[k*.198,6.277,2.143],.016,5)
-    d.box('blanketBlack',[k*.467,4.215,2.129],[.108,1.168,.097],.026)
+    d.box('lmBlanket',[k*.467,4.215,2.129],[.108,1.168,.097],.026)
     d.box('steel',[k*.4264,4.167,2.186],[.04,1.059,.041],.009)
     d.tube('aluminium',[[k*.467,3.574,2.213],[k*.487,3.594,2.312],[k*.487,4.422,2.312],[k*.477,4.517,2.18]],.022)
     // Edge trim of the hatch housing, inboard of the commander's sight line.
@@ -166,7 +199,7 @@ export function ascentFinish(d){
     for(let j=0;j<6;j++)d.cyl('steel',[k*.468,3.773+.133*j,2.227],.013,.032,6,[90,0,0])
   }
   d.box('iron',[0,3.676,2.143],[.916,.12,.113],.011)
-  d.box('blanketBlack',[0,4.6338,2.136],[.918,.17,.092],.018)
+  d.box('lmBlanket',[0,4.6338,2.136],[.918,.17,.092],.018)
   d.box('caution',[.311,3.681,2.204],[.193,.046,.017])
   d.cyl('lamp',[0,3.521,2.101],.049,.065,14,[90,0,0])
 }
@@ -183,8 +216,8 @@ export function ascentFinish(d){
 // lines: nothing below the windows rises outboard of the hatch jambs.
 export function pressureCabin(d){
   // Pressure shell, two cheek panels and the reinforcement behind the rim.
-  d.panel('gray',[[-1.088,5.441],[1.088,5.441],[.67,5.827],[0,6.005],[-.67,5.827]],1.604,.057)
-  d.panel('steel',[[-.963,3.702],[.963,3.702],[.672,3.471],[0,3.292],[-.672,3.471]],1.604,.052)
+  d.panel('lmSkinDark',[[-1.088,5.441],[1.088,5.441],[.67,5.827],[0,6.005],[-.67,5.827]],1.604,.057)
+  d.panel('lmSkin',[[-.963,3.702],[.963,3.702],[.672,3.471],[0,3.292],[-.672,3.471]],1.604,.052)
   d.box('aluminium',[0,5.18,2.058],[.65,1.16,.074],.022)
   d.box('insulation',[0,4.717,2.029],[.9,.278,.088],.025)
   d.box('insulation',[0,3.556,1.9],[1.101,.322,.355],.027)
@@ -204,7 +237,7 @@ export function pressureCabin(d){
   }
   d.box('iron',[0,4.577,2.136],[.855,.0564,.09])
   for(const k of sides){
-    d.panel('aluminium',[[k*.47,3.664],[k*.945,3.696],[k*1.181,4.007],[k*1.377,4.67],[k*.9,4.52],[k*.47,4.52]],1.604,.065)
+    d.panel('lmSkinPale',[[k*.47,3.664],[k*.945,3.696],[k*1.181,4.007],[k*1.377,4.67],[k*.9,4.52],[k*.47,4.52]],1.604,.065)
     d.box('titanium',[k*.47,4.159,1.823],[.06,.951,.481],.012)
     d.box('insulation',[k*.485,4.149,2.08],[.07,.891,.047],.012)
     // The sealing face and latch keeper are behind the outer weather lip.

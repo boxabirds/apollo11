@@ -2,6 +2,8 @@
 // Author in the stowed descent-stage frame so the agency mark keeps
 // the same projection as the once-fixed panel. Dimensions in metres.
 import {arc,polar,sides} from './kit.mjs'
+import {crumple} from './crumple.mjs'
+const mesaRelief=.011,mesaFold=.9 // m: fold height per unit of crumple, and its tile
 
 export function recessed(d,finish,y,r,h){
   // Keep the bus's octagonal section in the other seven quadrants.
@@ -34,7 +36,8 @@ export function mesaSill(d){
     }
     for(const k of sides)d.rod('iron',[k*.958,3.128,2.187],[k*.958,3.043,2.64],.024)
     d.cyl('gold',[0,3.04,2.646],.039,2.037,18,[0,0,90])
-    d.box('foil',[0,3.139,1.815],[2.121,.112,.730],.021)
+    // The top deck is under the black blanket here as elsewhere (AS11-40-5927).
+    d.box('lmBlanket',[0,3.139,1.815],[2.121,.112,.730],.021)
     d.box('gold',[0,3.153,2.156],[2.161,.071,.216],.024)
     d.box('blanket',[0,3.106,1.934],[2.041,.062,.427],.014)
   })
@@ -58,12 +61,17 @@ export function mesaCase(d){
     }
     for(let j=0;j<4;j++){
       const y=1.114+j*.429
-      const rows=arc(3,(v,m)=>arc(10,(u,n)=>[(u-.5)*1.959,y+.426*v,
-        2.874+.011*Math.cos(n*17+(j+3)*m*12)+.009*Math.cos(27*v+34*u)]))
-      d.sheet(['gold','foil','brightGold','kapton'][j],rows,.005)
+      // Crumpled like the bay blankets, but shallow enough to clear the flag.
+      const rows=arc(7,v=>arc(30,u=>{
+        const x=(u-.5)*1.959,h=y+.426*v
+        return [x,h,2.872+mesaRelief*crumple((x+j*.41)/mesaFold,(h+j*.17)/mesaFold)]
+      }))
+      d.sheet(['copperFilm','foil','copperFilm','foil'][j],rows,.012)
     }
-    // A small flag high on the crinkled foil with no frame (AS11-44-6574).
-    d.box('mark',[0,2.6,2.929],[.42,.22,.017],.005)
+    // The flag sits on the half away from the ladder, about two fifths of
+    // the way up, 0.56 m wide as measured against the ladder rails
+    // (AS11-44-6574 and 6584, both taken from below and seen inverted).
+    d.box('lmFlag',[-.5,2.55,2.929],[.56,.3,.017],.005)
     d.box('gold',[0,1.814,2.914],[1.268,.172,.034],.009)
     for(const y of [1.121,2.827])d.box('kapton',[0,y,2.871],[2.036,.028,.064],.007)
   }))
