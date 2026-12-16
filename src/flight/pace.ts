@@ -44,9 +44,30 @@ function daylight(s:State,limit:number,fast:boolean){
   return ramp(limit,seconds-6,.73,Math.min(limit,fast?25:11.5))
 }
 
+// Keep the two camera slews short in orbital angle. At ordinary
+// automatic speed each has 2.5 s to travel from metres to megametres.
+// The centre of each map interval still follows the fast coast clock.
+export const mapTurn=315
+export function orbitWindow(s:State){
+  const link=s.phase==='link'&&s.order
+  const departing=s.phase==='tei'&&s.leg===3
+  if(!link&&!departing&&(s.phase!=='orbit'||s.leg===1))return
+  const a=link?s.time-s.age+634:departing?GET.finalSep+21:s.leg===0?firstEarthrise+750:GET.loi2+38
+  const b=s.target-(link?700:departing?1190:s.leg===0?550:2800)
+  if(b-a>2*mapTurn)return {a,b}
+}
+
 /** Adaptive clock used by the live flight. A pilot-selected rate takes
  * precedence, apart from the existing landing and staging guardrails. */
 export function adaptive(s:State,fast=false,autoPlay=false){
+  const rate=baseRate(s,fast,autoPlay)
+  const window=orbitWindow(s)
+  if(!window||rate<=126||s.level==='hard'&&!autoPlay)return rate
+  const {a,b}=window,t=s.time
+  const edge=Math.max(a-t,Math.min(t-a-mapTurn,b-t-mapTurn),t-b)
+  return Math.min(rate,ramp(rate,edge,fast?.42:.84,fast?219:126))
+}
+function baseRate(s:State,fast:boolean,autoPlay:boolean){
   const p=s.phase,age=s.age,left=s.target-s.time,t=s.time,leg=s.leg
   const easy=s.level==='easy'
   const scale=easy?1:.68

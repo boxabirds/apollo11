@@ -1,9 +1,8 @@
-import {clamp, smooth} from './math.ts'
-import {EARTH,MOON} from './dynamics.ts'
+import {clamp,smoother} from './math.ts'
 import type {State} from './state.ts'
 import {GET,moonAt,type VectorState} from './transfer.ts'
 import {dot,magnitude,unit,velocity,times,plus,cross} from './ephemeris.ts'
-import {firstEarthrise} from './pace.ts'
+import {mapTurn,orbitWindow} from './pace.ts'
 
 export const transitSeconds=5.85
 export const clearanceSeconds=7.2
@@ -140,28 +139,8 @@ export function projectPath(p:VectorState,t:number){
 }
 export type Point=ReturnType<typeof projectPath>
 
-// The schematic enlarges the planetary disks. Offset each endpoint
-// along its actual radial direction to keep both orbits outside their
-// displayed surfaces. A monotone falloff preserves the flown trajectory
-// and time order. The physical coordinates remain untouched.
-export function chartPoint(point:Point,earth:number,moon:number){
-  const anchor=point.x<.5?0:1
-  const x=point.x-anchor,y=point.y,r=Math.hypot(x,y)
-  const draw=anchor?moon:earth
-  if(!r||r>=draw*5)return point
-  const centre=moonAt(point.time)
-  const radius=(anchor?MOON:EARTH).radius/magnitude(centre)
-  const scale=1+(draw-radius)*smooth(5*draw,radius,r)/r
-  return {x:anchor+x*scale,y:y*scale,z:point.z,time:point.time}
-}
-
 export function orbitMap(s:State){
-  const link=s.phase==='link'&&s.order
-  const departing=s.phase==='tei'&&s.leg===3
-  if(!link&&!departing&&(s.phase!=='orbit'||s.leg===1))return
-  const a=link?s.time-s.age+634:departing?GET.finalSep+21:s.leg===0?firstEarthrise+750:GET.loi2+38
-  const b=s.target-(link?700:departing?1190:s.leg===0?550:2800)
-  if(s.time<a||s.time>=b)return
-  const q=(s.time-a)/(b-a)
-  return Math.min(smooth(0,.123,q),smooth(1,.863,q))
+  const window=orbitWindow(s)
+  if(!window||s.time<window.a||s.time>=window.b)return
+  return smoother(0,mapTurn,Math.min(s.time-window.a,window.b-s.time))
 }

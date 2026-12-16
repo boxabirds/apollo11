@@ -7,7 +7,7 @@ import {GET,moonAt,relative} from '../src/flight/transfer.ts'
 import {lunarTrack,skyPositions} from '../src/flight/lunar.ts'
 import {DEG} from '../src/flight/math.ts'
 import {MOON,EARTH} from '../src/flight/dynamics.ts'
-import {approachAt,earthsetAt,approachSeconds,departureSeconds,fromEarth,fromMoon,portraitRate,portraitStart,portraitEnd,earthPhotoAt,portraitSeconds,lookBackSeconds,navigationSeconds,transit,transitSeconds,chartPoint,orbitMap,clearanceSeconds} from '../src/flight/journey.ts'
+import {approachAt,earthsetAt,approachSeconds,departureSeconds,fromEarth,fromMoon,portraitRate,portraitStart,portraitEnd,earthPhotoAt,portraitSeconds,lookBackSeconds,navigationSeconds,transit,transitSeconds,orbitMap,clearanceSeconds} from '../src/flight/journey.ts'
 import {captureTime} from '../src/flight/docking.ts'
 import {activePulse,events,dockPitch} from '../src/flight/rendezvous.ts'
 import {setTerrain} from '../src/flight/terrain.ts'
@@ -119,9 +119,9 @@ for(const p of ['outward','inward'] as const){
     assert(route.some(q=>q.time===fix))
     close(route.at(-1)!.time,end,.001)
     for(const q of route){
-      const screen=chartPoint(q,.084,.042)
-      assert(Math.hypot(screen.x-1,screen.y)>.042)
-      assert(Math.hypot(screen.x,screen.y)>.084)
+      const moon=moonAt(q.time),span=Math.hypot(moon.x,moon.y,moon.z)
+      assert(Math.hypot(q.x-1,q.y,q.z)*span>MOON.radius)
+      assert(Math.hypot(q.x,q.y,q.z)*span>EARTH.radius)
     }
     m.step(m.pending);m.step(92)
     assert.equal(s.leg,1)
