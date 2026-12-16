@@ -94,9 +94,18 @@ export function transit(s:State,wall=0,fast=false){
   const entryRate=after?.rate(1)??1,exitRate=outbound?mapExitRate:1
   // The wide part still lasts 5.85 seconds. Travel into and out of it
   // is distinct, with the same first derivative on both sides of every
-  // boundary. Fast and late approvals keep a short single-leg overview.
+  // boundary. Fast limits both camera turns to short flight intervals so that
+  // a rotation never chases many hours of attitude changes.
   const full=window&&b-a>18e3
-  if(full){
+  const quick=!window&&b-a>1800
+  const pullTime=full?pullbackSeconds:2,arrivalTime=full?returnSeconds:2.18
+  const duration=full?navigationSeconds:transitSeconds
+  const hold=duration-pullTime-arrivalTime
+  if(quick){
+    const pre=a+(outbound?14:26),post=b-(outbound?352:210)
+    parts.push(leg(a,pre,pullTime,entryRate,12),
+      leg(pre,post,hold,12,96),leg(post,b,arrivalTime,96,exitRate))
+  }else if(full){
     const pre=a+8300,post=b-(outbound?615:420)
     parts.push(leg(a,pre,pullbackSeconds,entryRate,2100),
       leg(pre,post,wideSeconds,2100,110),leg(post,b,returnSeconds,110,exitRate))
@@ -108,10 +117,10 @@ export function transit(s:State,wall=0,fast=false){
   const departure=current===enter||current===ramp?0:current===shot.view?u:undefined
   const lookBack=current===follow?u:current===portrait?1:undefined
   const mapIndex=i-mapOffset
-  const position=clamp(s.time<a?0:s.time>=b?1:full?
-    (mapIndex===0?u*pullbackSeconds:pullbackSeconds+(mapIndex===1?u*wideSeconds:wideSeconds+u*returnSeconds))/navigationSeconds:u)
-  const pull=full?clamp(position*navigationSeconds/pullbackSeconds):clamp(position/.34)
-  const arrive=full?clamp(1-(1-position)*navigationSeconds/returnSeconds):clamp((position-.62)/.38)
+  const position=clamp(s.time<a?0:s.time>=b?1:full||quick?
+    (mapIndex===0?u*pullTime:pullTime+(mapIndex===1?u*hold:hold+u*arrivalTime))/duration:u)
+  const pull=clamp(position*duration/pullTime)
+  const arrive=clamp(1-(1-position)*duration/arrivalTime)
   // Carry wall time across joins. Mission applies each actual impulse at
   // its own epoch even if one display frame straddles the burn.
   let left=u*current.seconds+wall
@@ -143,7 +152,7 @@ export function chartPoint(point:Point,earth:number,moon:number){
   const centre=moonAt(point.time)
   const radius=(anchor?MOON:EARTH).radius/magnitude(centre)
   const scale=1+(draw-radius)*smooth(5*draw,radius,r)/r
-  return {x:anchor+x*scale,y:y*scale,time:point.time}
+  return {x:anchor+x*scale,y:y*scale,z:point.z,time:point.time}
 }
 
 export function orbitMap(s:State){
