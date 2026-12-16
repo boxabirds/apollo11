@@ -42,7 +42,22 @@ The [film analysis of Apollo walks, tables 1–4](https://pmc.ncbi.nlm.nih.gov/a
 
 The posture survey in [audit-support](../../scripts/audit-support.mjs) uses ten seconds of level travel after six seconds of settling. It projects the rig segments into a side elevation and interpolates between samples to the instant when the left ankle passes the planted right ankle. The working means use five such crossings with a mean transverse ankle spacing of 0.406 m. Quiet standing averages all 600 samples. Hip flexion here is thigh relative to torso for comparison with film landmarks. [Joint-stop checks](arms.md) use the pelvic frame instead. Means within the observed spread do not establish anatomical equivalence.
 
-[Step timing](../../src/flight/steps.ts) shortens lateral and backward strides, anticipates a turning pelvis and places both soles before the equipment-bay and reflector holds. Side and backward input request 0.42 m/s, ordinary forward input 0.56 m/s and a deliberate forward lope 1.52 m/s. Guided motion ranges from approximately 0.48 m/s near a station through 0.9144 m/s and up to 1.32 m/s on a clear crossing. The pilot turns toward the path before accelerating. Work with the two instrument pallets uses separate [timed steps](../../src/flight/experimentSteps.ts).
+[Step timing](../../src/flight/steps.ts) shortens lateral and backward strides, anticipates a turning pelvis and places both soles before the equipment-bay and reflector holds. Side and backward input request 0.42 m/s, ordinary forward input 0.56 m/s and a deliberate forward lope 1.40 m/s. Guided motion ranges from approximately 0.48 m/s near a station through 0.9144 m/s and up to 1.32 m/s on a clear crossing. The pilot turns toward the path before accelerating. Work with the two instrument pallets uses separate [timed steps](../../src/flight/experimentSteps.ts).
+
+## Loping
+
+The [lope](../../src/flight/locomotion.ts) was rebuilt on 16 December. It had taken a step every 0.53 s and lifted the body 8 mm, close to an Earth jog. The limit on swing time in the step planner removed most of the flight.
+
+| Open ground at 60 Hz | Before | Now |
+|---|---:|---:|
+| Speed | 1.52 m/s | 1.40 m/s |
+| Time between footfalls | 0.533 s | 0.717 s |
+| Both boots off the ground | 37% | 44% |
+| Rise between footfalls | 8 mm | 21 mm |
+
+The [Apollo 16 time and motion study](https://ntrs.nasa.gov/api/citations/19730008098/downloads/19730008098.pdf) reports 35 to 52 strides a minute, or 0.57 to 0.86 s between footfalls. The [mobility commentary](https://www.nasa.gov/wp-content/uploads/static/history/alsj/a11/a11.mobility.html) gives more than 5 km/h when running on later missions, and Aldrin's remarks on starting with short hops and stopping in two to four paces. No source here measures time aloft, so the share of each stride on the ground is an estimate. The restored [Apollo 11 television scene](https://svs.gsfc.nasa.gov/10459) was examined, but its ghosting is too strong for a reliable height.
+
+Loping needs intent. The player holds the run control, or a guided astronaut has a long way to go with empty hands. A hurried walk with tools keeps its earlier gait, because the new one pushed the carrying wrist past its limit.
 
 ## Support and flight
 

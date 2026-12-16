@@ -44,7 +44,7 @@ The [step controller](../../src/flight/steps.ts) plants each supporting sole in 
 | Step at that speed | 0.391 ± 0.084 m | 0.392 m | Fit |
 | Double support at that speed | 40% | 38.96% | Fit |
 | Stride at 0.9144 m/s | 1.390 m | 1.402 m | Fit, 0.9% high after discrete foot placement |
-| Time with neither foot down at 1.52 m/s | Unconstrained | 37.50% | Estimate |
+| Time with neither foot down at 1.40 m/s | Unconstrained | 44% | Estimate |
 | Movement of a planted sole over one tick | Zero | Zero at all three speeds | Kinematic check |
 | Shortest separation of crew centres before boarding | At least 0.896 m in test | 0.897 m | Collision envelope check |
 
