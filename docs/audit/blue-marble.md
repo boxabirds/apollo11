@@ -66,3 +66,69 @@ For Apollo 11, 208 usable radial gradients in green locate the bright atmospheri
 The game uses the last fit's approximate orientation with the journal-based distance. The 276 km difference illustrates sensitivity to calibration. Moving the adopted longitude by ±2° drops the score from 180.94 to at most 106.82 on Apollo 11 and from 286.89 to at most 176.01 on Apollo 17. The script requires a 1.5× advantage over these controls and a 95th percentile projection difference below 5 px. These differences measure **repeatability of two projections**, with shared assumptions. Modern coasts, cloud edges, scan distortion, approximate starting values and unknown lens offsets limit absolute accuracy.
 
 The Node check casts an independent quadratic ray against the ellipsoid and projects the hit through the [camera's packed film transform](../../src/world/marble.ts). In 16:9 and 9:19.5, the largest round-trip discrepancy was 0.00012 source pixels before texture filtering. This measures the camera calculation only. The shader approximates bright cloud heights at 7 km, fades oblique views and supplies missing coverage from a [modern globe](orbits.md#2-clouds-relief-and-daylight). Weather outside the original frame is illustrative.
+
+## The two departure views
+
+The [transfer sky](../../src/world/celestial.ts) draws the receding body from the simulated trajectory. The early Earth view uses a modern map and illustrative clouds. The Moon uses [LRO geography and relief](https://svs.gsfc.nasa.gov/4720/). The historical frames below test angular size, orientation and timing. The cabin's framing, exposure, lens movement and choice of window are reconstructions.
+
+The Node audit seeks 23 instants through the same [flight archive](../../src/flight/seek.ts) used by the clock. It checks the camera's Earth basis or lunar quaternion against the body-fixed direction of the spacecraft. The tolerance is 0.0001° for this coordinate transformation. The sky's phase can differ from the Sun–body–observer angle by up to 0.08° in this test because the sky uses the Sun seen from the vehicle. These numerical tolerances concern internal agreement. The photographs constrain the flight much more loosely.
+
+Tables use geocentric or selenocentric latitude and east-positive longitude. Earth altitude is geodetic. The spherical size estimate uses $2\arcsin(R/D)$ with the flight radii of 6,371 km and 1,737.4 km. The transfer shader uses $R+h$ for Earth, which changes these diameters by less than 0.004°. The small difference from the photographic Earth's 3.880° comes chiefly from the equatorial radius used in the portrait. Screen size also depends on the lens.
+
+### First departure from Earth
+
+The first view spans GET 005:06 to 010:43 on 16 July. Its opening follows the [end of the S-IVB oxygen discharge](https://apollojournals.org/afj/ap11fj/03tde.html#0050506). At [006:16](https://apollojournals.org/afj/ap11fj/04nav-housekeep.html#0061600) Apollo Control reports 51,741 km. The flight computes 51,551 km.
+
+| GET | Flight height km | Centre lat, lon | Diameter | Phase | Check |
+|---|---:|---:|---:|---:|---|
+| 005:06:00 | 36,845 | +19.49°, −71.08° | 16.95° | 25.27° | Caribbean |
+| 009:42:19 | 86,940 | +12.07°, −125.40° | 7.83° | 40.84° | [AS11-36-5330 to 5333](https://apollojournals.org/afj/ap11fj/04nav-housekeep.html#0094219), about 87,000 km |
+| 010:32:24 | 94,415 | +11.43°, −136.78° | 7.25° | 42.11° | [Earth television transmission](https://apollojournals.org/afj/ap11fj/04nav-housekeep.html#0103224) |
+| 010:41:10 | 95,691 | +11.32°, −138.79° | 7.16° | 42.31° | [Armstrong describes the centre of the disk](https://apollojournals.org/afj/ap11fj/04nav-housekeep.html#0104110) |
+| 010:43:00 | 95,956 | +11.30°, −139.21° | 7.14° | 42.35° | End of cabin view |
+| 023:02:50 | 182,048 | +6.71°, +43.33° | 3.88° | 50.87° | Later Africa portrait |
+
+[AS11-36-5333](https://apollojournals.org/afj/ap11fj/photos/36-n/hr/as11-36-5333.jpg) is an 80 mm view with the Pacific dominant and the American coast still visible. The journal places the four frames near the quoted radio time by measuring their scale. Armstrong's later description independently places the centre in the eastern Pacific. A latitude or longitude sign error could pass the altitude checks while moving an entire continent into view.
+
+For a clearer look at the same weather system, [AS11-36-5337](https://images-assets.nasa.gov/image/as11-36-5337/as11-36-5337~orig.jpg) places the entire disk on the frame through a 250 mm lens. The [journal's estimate for this series](https://apollojournals.org/afj/ap11fj/04nav-housekeep.html#0095319) is about 91,000 km, reached near GET 010:09 in the model. This is a useful visual reference towards the end of the view. At 005:06 Earth's central longitude was still about 60° farther east.
+
+### Farewell to the Moon
+
+The return window spans GET 136:17 to 137:34 on 22 July, about 05:49–07:06 UTC. The Moon shrinks from about 33° to 15° across. [Magazine 44](https://apollojournals.org/afj/ap11fj/21day6-tei.html#1362214) and [magazine 38](https://apollojournals.org/afj/ap11fj/21day6-tei.html#1370105) record intermediate views. Flight Journal heights and GETs for these stills are approximate and related through image scale.
+
+| GET | Film or event | Journal height km | Flight height km | Centre lat, lon | Diameter | Phase |
+|---|---|---:|---:|---:|---:|---:|
+| 136:15:40 | 44-6664 | 4,240 | 4,234 | +5.62°, +64.25° | 33.83° | 21.86° |
+| 136:17:00 | Window opens | — | 4,361 | +5.61°, +63.63° | 33.10° | 22.46° |
+| 136:22:30 | [44-6665](https://apollojournals.org/afj/ap11fj/photos/44-v/hr/as11-44-6665.jpg) | 4,840 | 4,884 | +5.59°, +61.32° | 30.42° | 24.68° |
+| 136:36:30 | 38-5662 | 6,200 | 6,199 | +5.52°, +56.76° | 25.29° | 29.04° |
+| 136:45:00 | 38-5668 | 6,950 | 6,986 | +5.47°, +54.65° | 22.98° | 31.05° |
+| 137:01:00 | [38-5676](https://apollojournals.org/afj/ap11fj/photos/38-o/hr/as11-38-5676.jpg) | 8,550 | 8,447 | +5.40°, +51.51° | 19.64° | 34.01° |
+| 137:04:00 | 38-5679 | 8,800 | 8,719 | +5.38°, +51.01° | 19.13° | 34.48° |
+| 137:34:00 | Window ends | — | 11,391 | +5.27°, +47.11° | 15.21° | 38.08° |
+| 137:45:45 | Roll clearance | — | 12,421 | +5.23°, +45.96° | 14.10° | 39.13° |
+| 139:05:00 | [38-5680 to 5683](https://apollojournals.org/afj/ap11fj/21day6-tei.html#1381100) | 19,400 | 19,190 | +5.05°, +40.79° | 9.52° | 43.58° |
+
+[Houston cleared thermal control at 136:52:26](https://apollojournals.org/afj/ap11fj/21day6-tei.html#1365226). [Collins confirmed the attitude manoeuvre](https://apollojournals.org/afj/ap11fj/21day6-tei.html#1365526) towards a return pitch of 270°. After a [yaw damping request at 137:45:26](https://apollojournals.org/afj/ap11fj/21day6-tei.html#1374526), Duke gave the go for roll at 137:45:45. The view ends 11 min 45 s before this later clearance, an editorial choice to let space open around the limb. The exact start of rotation remains uncertain.
+
+### Independent lunar feature check
+
+The dark patch of [Mare Crisium](https://planetarynames.wr.usgs.gov/Feature/3671) at 16.18° N, 59.10° E gives a quick check. Let $z$ be the dot product of the unit directions from the lunar centre to the observer and to Crisium. Its offset in disk radii is $\sqrt{(1-z^2)(1-k^2)}/(1-kz)$ with $k=R/D$. At 137:01 this predicts 0.268. A rough measurement on 38-5676 places the illuminated limb centre near (2,141, 2,401) px, radius 962 px, and the dark region near (1,905, 2,518) px, an offset of 0.274. A mare has irregular boundaries and the named centre is an approximation.
+
+The [second check](../../scripts/measure-lunar-frames.py) uses the wider pattern of maria. Supply the **unscaled NASA/JSC images** linked in the 44-6665 and 38-5676 table rows. They are optional research inputs, outside the download for players. For example, to reproduce the check in a local temporary directory, run the following once while online. The final command can then run offline.
+
+```sh
+mkdir -p .source/marble-check
+curl --fail --location https://apollojournals.org/afj/ap11fj/photos/44-v/hr/as11-44-6665.jpg --output .source/marble-check/as11-44-6665.jpg
+curl --fail --location https://apollojournals.org/afj/ap11fj/photos/38-o/hr/as11-38-5676.jpg --output .source/marble-check/as11-38-5676.jpg
+python3 -B scripts/measure-lunar-frames.py .source/marble-check
+```
+
+The script verifies both hashes. It uses the rounded flight positions above, recorded to three decimals in the script. It assumes a centred principal point and fits effective focal length and pointing to 384 rays along the bright rim of each 80 mm frame. The simulated range fixes angular radius throughout. It then compares contrast in the inner 80% of the disk radius against the game's lunar albedo map, searches a full turn of image roll and finally allows a local change in centre direction.
+
+| Frame | Best north bearing in scan at flight position | Contrast score | Score with bearing ±10° | Refitted latitude, longitude | Angular offset from flight |
+|---|---:|---:|---:|---:|---:|
+| AS11-44-6665 | −116.2° | 0.963 | 0.408 / 0.400 | +5.514°, +61.355° | 0.083° |
+| AS11-38-5676 | −156.4° | 0.914 | 0.397 / 0.409 | +5.369°, +50.807° | 0.699° |
+
+The score is the mean product of contrast values after band filtering, clipping and normalisation to unit RMS. It tests feature alignment and handedness. It cannot independently measure range or precise exposure time. The 0.699° discrepancy in the later frame is worth retaining. Unmeasured lens and scan offsets, lighting, approximate dates and trajectory error all contribute. These angles describe the two archived images. Changing cameras or rotating a hand-held camera changes them even if the spacecraft holds attitude. The flight keeps its integrated position and uses its own camera direction.
