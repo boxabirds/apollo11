@@ -51,7 +51,7 @@ const chart=new FlightChart(),timeline=new Timeline(),playback=new Playback()
 let frozen=false,fromPause=false,offerWalk=false
 let origin:FlightPoint|undefined
 const hud=new Hud(),audio=new AudioSystem(),recording=new FlightRecording()
-audio.onSignalLoss=()=>hud.dismissRadio()
+audio.onRadioCleared=()=>hud.dismissRadio()
 let renderer:Renderer|undefined,world:World|undefined,flight:Mission|undefined
 let showcase=0,modal='',parent='',fatal='',starting=false
 let initialSubject=''

@@ -28,7 +28,8 @@ export class AudioSystem{
   serial=0
   private voiceStart=0
   private lastReaction=-Infinity
-  onSignalLoss?:()=>void
+  private audible=true
+  onRadioCleared?:()=>void
   enable(){
     if(!window.AudioContext)return
     if(this.ctx){
@@ -61,10 +62,14 @@ export class AudioSystem{
     this.music?.volume(prefs.music?prefs.musicVolume:0)
     if(!prefs.music&&this.music?.cue)this.music.stop(.11)
     this.master.gain.setTargetAtTime(prefs.audio?prefs.volume:0,this.ctx.currentTime,.015)
-    if(!prefs.audio||!prefs.radio){
-      if(this.current)this.clearRadio()
+    const audible=prefs.audio&&prefs.radio&&prefs.volume>0
+    if(!audible){
+      // Moving the master slider to zero is a mute too. Cancel a pending
+      // decode and its badge once, then let silent captions continue.
+      if(this.audible||this.current||this.queue.length)this.clearRadio()
       this.stopPreview()
     }
+    this.audible=audible
   }
   tone(hz=910,duration=.046,gain=.044){
     const c=this.ctx
@@ -92,7 +97,7 @@ export class AudioSystem{
     return data
   }
   prepareJump(count:number){
-    if(!this.ctx||!prefs.audio||!prefs.radio)return
+    if(!this.ctx||!prefs.audio||!prefs.radio||!prefs.volume)return
     const cue=jumpReaction(count,prefs)
     if(cue)void this.load(cue).catch(()=>undefined)
   }
@@ -120,7 +125,7 @@ export class AudioSystem{
     const calls=exchange(line,flag,prefs).filter(call=>signal||!call.remote)
     if(!calls.length)return
     if(urgent.has(line))this.clearRadio()
-    if(!this.ctx||!prefs.audio||!prefs.radio){
+    if(!this.ctx||!prefs.audio||!prefs.radio||!prefs.volume){
       caption(calls[0],0)
       return
     }
@@ -200,6 +205,7 @@ export class AudioSystem{
   clearRadio(){
     this.queue.length=0
     this.cutVoice()
+    this.onRadioCleared?.()
   }
   private cutVoice(){
     this.serial++
@@ -239,7 +245,6 @@ export class AudioSystem{
       if(this.current?.remote){
         const local=this.queue.slice()
         this.clearRadio()
-        this.onSignalLoss?.()
         this.queue=local
         if(local.length)void this.playNext()
       }
