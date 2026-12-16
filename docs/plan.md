@@ -1,6 +1,6 @@
 # Apollo 11 playable build schedule
 
-**Updated 16 December 2026 at 10:37 UTC** · Two offline desktop flights and one touch-emulation flight complete. Try the [rock study](http://127.0.0.1:4197/?learn=sample-10072) and [sampling scene](http://127.0.0.1:4197/?eva=basalt) on the preview server.
+**Updated 16 December 2026 at 10:51 UTC** · Two offline desktop flights and one touch-emulation flight complete. Try the [rock study](http://127.0.0.1:4197/?learn=sample-10072) and [sampling scene](http://127.0.0.1:4197/?eva=basalt) on the preview server.
 
 [Play the local build](http://127.0.0.1:4196/) or [try a flight in a separate save slot](http://127.0.0.1:4197/). Current installed build `25bc377c7e2e62b`. Refresh for an update. The [double-click launcher](../Play%20Apollo%2011.command) starts the local server without internet. Once the offline cache is loaded, the game needs no external services.
 
@@ -101,8 +101,8 @@ Each new request goes here when received. A development feature stays open until
 | 16 Dec, 10:14 | Double the introductory headings | **Installed and verified.** Both introductions have 60 px titles and 32 px subheadings on desktop, 52 px and 30 px on phones, 46 px and 30 px on wide landscape phones. [Offline checks](../scripts/check-briefings.mjs) covered nine layouts, scrolling and reachable buttons. Commit `c0f434f`. |
 | 16 Dec, 10:14 | Walk on the actual surface and stop passing through rocks | **In progress.** The renderer and solver now share 2,649 meshes (`6f0d5e8`, `6621373`). Reproduced collisions with 13 cm and 16 cm rocks on the pilot’s route. Verify both crew, manual walking, jump landings, loaded carries and Auto play routes. |
 | 16 Dec, 10:15 | Fine-grained commits and a current plan for handover | **Active.** Saved the [baseline](handoff.md) in local Git. Record each change, its checks and the next verification. |
-| 16 Dec, 10:26 | General surface collision with bounded cost per step | **In progress.** [Reusable mesh queries](../src/flight/staticSurface.ts) in `7cb37d6` support arbitrary transformed triangle meshes. A 1.6 m grid bounds each query. Check moving boots, jump landings and the full field route, including both crew, and measure overhead. |
-| 16 Dec, 10:36 | Replace frame crossfades with 3D camera moves | **In progress.** Join the real exterior and interior through the spacecraft windows. Keep the same astronomical scene as the camera pulls back to show the transfer and returns to the vehicle. Verify orbit map transitions and other camera changes. Treat a time jump separately from a change of camera. |
+| 16 Dec, 10:26 | General surface collision with bounded cost per step | **Implemented, verification in progress.** [Shared mesh contact](../src/flight/staticSurface.ts) `7cb37d6`, `420a196`, `e5933cf`. In a 30 Hz assisted EVA 7,629 boot and mesh pairs had no crossings. Local queries saw a median 3 and maximum 7 solids in a field of 2,649. Checking displaced landing sites, touch and flag placement. |
+| 16 Dec, 10:36 | Replace frame crossfades with 3D camera moves | **In progress.** Removed saved-frame compositing in `18fc21f`. Live manual camera arcs in `d5a37f2`, new departure and travel clock in `671c30c`, observer-dependent film in `78d41be` and `f4f3543`. All 32 focused timing, transfer and camera tests passed. Next verify both window crossings, full-scale travel, lunar orbit and gallery in WebGPU. |
 
 ## The seven feedback items
 
