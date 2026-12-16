@@ -7,7 +7,8 @@ import {setTerrain} from '../src/flight/terrain.ts'
 import {tableSpace,walkingSpace,avoidOverlap} from '../src/flight/crewClearance.ts'
 import {job,ladderTime,buddyReturn,windSite} from '../src/flight/fieldwork.ts'
 import {carryIn,returnFoil,collectFoilTime,secondStaff,staffSite} from '../src/flight/operations.ts'
-import {traverseSeconds} from '../src/flight/science.ts'
+import {crossingSpace,traverseSeconds} from '../src/flight/science.ts'
+import {blockingPilot} from '../src/flight/eva.ts'
 import {assistant,lead} from '../src/world/moonwalk.ts'
 
 setTerrain(Uint8Array.from(readFileSync('public/assets/world/tranquility.bin')).buffer)
@@ -59,7 +60,8 @@ test('instruments and foil wait with the carrier during interception and resume 
         const distance=Math.hypot(a.x-a.partnerX,a.z-a.partnerZ)
         nearest=Math.min(nearest,distance)
         if(clock()===before&&before<duration)stall++
-        if(before<duration){
+        // After a long wait the pilot leaves the route to go around.
+        if(before<duration&&!a.carryRejoin){
           const p=route(clock())
           assert(Math.hypot(p.x-a.partnerX,p.z-a.partnerZ)<1e-7)
         }
@@ -79,6 +81,44 @@ test('instruments and foil wait with the carrier during interception and resume 
     }
   }
 })
+test('the pilot says so, then carries the instruments around a commander who never moves',()=>{
+  const start=structuredClone(checkpoint(job.fetch).s)
+  const m=new Mission('hard')
+  for(const hz of [30,60,120])for(const at of [5,9.24,13]){
+    const s=m.s=structuredClone(start),a=s.astronaut,spot=carryIn(at)
+    a.x=spot.x;a.z=spot.z;a.dx=a.dz=0;a.feet=null
+    let nearest=Infinity,fastest=0,slip=0,notice=0,detour=0,resumed=0
+    let x=a.partnerX,z=a.partnerZ,soles=a.partnerFeet?.pads.map(p=>({...p.sole,moving:p.moving}))
+    let frames=0
+    for(;frames<90*hz&&a.carryTime<traverseSeconds;frames++){
+      const clock=a.carryTime,away=!!a.carryRejoin
+      m.step(1/hz,neutral())
+      assert(a.carryTime>=clock)
+      if(!notice&&blockingPilot(s))notice=frames/hz
+      if(a.carryRejoin)detour+=1/hz
+      else if(away)resumed++
+      nearest=Math.min(nearest,Math.hypot(a.x-a.partnerX,a.z-a.partnerZ))
+      fastest=Math.max(fastest,Math.hypot(a.partnerX-x,a.partnerZ-z)*hz)
+      x=a.partnerX;z=a.partnerZ
+      const next=a.partnerFeet!.pads.map(p=>({...p.sole,moving:p.moving}))
+      // A boot on the ground stays there, on both changes of controller.
+      if(soles&&(away||a.carryRejoin))for(let i=0;i<2;i++){
+        const p=soles[i],q=next[i]
+        if(!p.clearance&&!q.clearance&&!p.moving&&!q.moving)slip=Math.max(slip,Math.hypot(p.x-q.x,p.z-q.z))
+      }
+      soles=next
+    }
+    const label=[hz,at,'nearest',nearest,'fastest',fastest,'slip',slip,'notice',notice,'detour',detour,'end',frames/hz].join(' ')
+    assert.equal(a.carryTime,traverseSeconds,label)
+    assert(notice>0&&detour>0&&resumed===1,label)
+    assert(nearest>=crossingSpace-1e-7,label)
+    assert(fastest<1.3,label)
+    assert(slip<.002,label)
+    assert(!blockingPilot(s),label)
+    if(process.env.REPORT)console.log(label)
+  }
+})
+
 test('a legacy overlap can be escaped without moving one astronaut through the other',()=>{
   assert.deepEqual(avoidOverlap(.04,0,-.04,0,1),{x:0,z:0})
   assert.deepEqual(avoidOverlap(.04,0,.03,0,1),{x:.03,z:0})

@@ -28,6 +28,8 @@ export const traverseSeconds=28.32
 // The solar panels, catch and strap project over a metre to the
 // seismometer side. Include the approaching suit, the turn and sway.
 export const crossingSpace=1.742
+// A pilot held up this long says so, then finds a way around.
+export const waitNotice=1.2,waitPatience=8
 export const observerHold={x:laserObserver.x-1.01,z:laserObserver.z+.112}
 // Stop the observer short of the instrument site while the pilot turns.
 // Once the bars are level at rest the stationary envelope extends

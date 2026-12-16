@@ -31,7 +31,7 @@ import {coordinates,groundTrack} from "../flight/geography.ts"
 import {Mission,sequenced,stageWindow} from '../flight/mission.ts'
 import {phases,chapterIndex,between,isMoon,isDock,isCoast,type State,type Phase} from '../flight/state.ts'
 import {EARTH,MOON,ROT,speed} from '../flight/dynamics.ts'
-import {objective,tasks} from '../flight/eva.ts'
+import {objective,blockingPilot,tasks} from '../flight/eva.ts'
 import {DEG,clamp} from '../flight/math.ts'
 import {ground} from '../flight/terrain.ts'
 import {V,type Camera} from '../gpu/geometry.ts'
@@ -142,11 +142,15 @@ export function stepAction(m:Mission):[string,string,boolean?]{
     case 'eva':
       if(a.ladder<1)return egressGuide(s)
       if(firstView(s))return ['','']
-      if(a.work)return fieldGuide(s)
+      const yielding=blockingPilot(s)?'The pilot is waiting for you to clear their path. Step farther aside.':''
+      if(a.work){
+        const guide=fieldGuide(s)
+        return yielding&&!s.hold?[guide[0],yielding]:guide
+      }
       {
         const {target,ready,distance}=objective(s)
         if(ready)return [target.action,target.hint]
-        return [m.hard?'':a.move?'Stop walking':'Walk to '+target.walk,target.name+' · '+distance.toFixed(1)+' m']
+        return [m.hard?'':a.move?'Stop walking':'Walk to '+target.walk,yielding||target.name+' · '+distance.toFixed(1)+' m']
       }
     case 'return':return ['Launch ascent stage','Lift off from Tranquility Base.']
     case 'rise':return ['',s.age>=10&&s.age<23?'Small jets pitch Eagle toward orbit.':'Climbing toward Columbia’s orbit.']

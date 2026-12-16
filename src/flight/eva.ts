@@ -9,8 +9,8 @@ import {oxygenFraction} from './lifeSupport.ts'
 import {leap,preload,launchSpeed} from './leap.ts'
 import {advanceTools} from './toolMotion.ts'
 import {advanceStep,onMarks,stance} from './steps.ts'
-import {experimentPrints,plantedFeet,startMarks} from './experimentSteps.ts'
-import {unloadTime,bayPilot,bayObserver,laserObserver,observerHold,crossingSpace,loadedClearance,traverseSeconds,reflectorSite,setLaser,registered} from './science.ts'
+import {carryMarks,experimentPrints,plantedFeet,startMarks} from './experimentSteps.ts'
+import {unloadTime,bayPilot,bayObserver,laserObserver,observerHold,crossingSpace,loadedClearance,traverseSeconds,waitNotice,waitPatience,reflectorSite,setLaser,registered} from './science.ts'
 import {bayCrew,carryIn,scienceCrew,setupCrew,kickAt,returnFoil,collectFoilTime,flagPartner,staffSite,retimeCollector} from './operations.ts'
 import {exitCrawl,topRung} from './ladder.ts'
 import {egress,facingEagle,firstView,firstClearance,footSite,offAt,testAt,padAt,mesaPause} from './firstStep.ts'
@@ -380,6 +380,69 @@ function pilotPads(s:State,before:number,t:number,out:boolean){
     a.prints.push({...goal,foot:k,yaw,crew:1,impact:k===1 ? .63 : .68,time,contact})
   }
 }
+// Creeping forward as the commander inches away is still waiting.
+const creep=.1
+function heldUp(a:State['astronaut'],progress:number,underway:boolean,dt:number){
+  a.pilotWait=underway&&progress<dt*creep?(a.pilotWait??0)+dt:0
+}
+export const blockingPilot=(s:State)=>s.phase==='eva'&&(s.astronaut.pilotWait??0)>=waitNotice
+
+// Room beyond the instruments' own envelope, so that the pilot isn't
+// stopped again the moment the planned steps resume.
+const rejoinMargin=.15,rejoinStep=1/30
+/** The first later point on the route, clear of the commander from there
+ * to the instrument site, at which both boots are on the ground. */
+function rejoinAt(a:State['astronaut']){
+  const clear=(t:number)=>{
+    const p=carryIn(t)
+    return Math.hypot(p.x-a.x,p.z-a.z)>=crossingSpace+rejoinMargin
+  }
+  let first=0
+  for(let t=traverseSeconds;t>a.carryTime&&clear(t);t-=rejoinStep)if(carryMarks(t))first=t
+  return first
+}
+const loadedPace=.62,loadedAcceleration=.8,loadedTurn=1.1
+/** Leave the surveyed instrument route, go around the commander under
+ * the same clearance, and settle onto the planned footmarks farther on. */
+function walkAround(s:State,dt:number){
+  const a=s.astronaut
+  const blocked=()=>{
+    const p=carryIn(a.carryRejoin)
+    return Math.hypot(p.x-a.x,p.z-a.z)<crossingSpace
+  }
+  if(blocked())a.carryRejoin=rejoinAt(a)||a.carryRejoin
+  const goal=carryIn(a.carryRejoin),start={x:a.partnerX,z:a.partnerZ}
+  const left=Math.hypot(goal.x-start.x,goal.z-start.z)
+  const disks=[{x:0,z:0,r:eagleSpace},{x:a.x,z:a.z,r:crossingSpace+.03},...barriers(s.descent,start)]
+  if(a.flag)disks.push({x:a.flagX,z:a.flagZ,r:flagSpace})
+  const drive=blocked()?{x:0,z:0}:navigate(start,goal,disks)
+  const length=Math.hypot(drive.x,drive.z)
+  const settle=left<.2
+  const course=settle?goal.heading:Math.atan2(drive.x,drive.z)
+  const error=angle(course-a.partnerAngle)
+  const target=length<1e-9?0:Math.min(loadedPace,Math.sqrt(2*loadedAcceleration*left),Math.max(.02,left*3))*
+    (settle?1:1-.94*smooth(.12,1.2,Math.abs(error)))
+  const speed=approach(a.partnerSpeed,target,dt*loadedAcceleration)
+  const reach=Math.min(1,speed*dt/Math.max(1e-9,length))
+  const free=avoidOverlap(start.x-a.x,start.z-a.z,drive.x*reach,drive.z*reach,crossingSpace)
+  const step=surfaceStep(s.descent,start,free.x,free.z,a.partnerFeet?.relief)
+  const move=Math.hypot(step.x,step.z)
+  a.partnerX+=step.x;a.partnerZ+=step.z;a.partnerSpeed=move/dt
+  const rate=a.partnerTurn??0
+  a.partnerTurn=approach(rate,Math.sign(error)*Math.min(loadedTurn,Math.sqrt(6*Math.abs(error)),6*Math.abs(error)),dt*3)
+  a.partnerAngle+=(rate+a.partnerTurn)*dt*.5
+  a.pilotWait=length<1e-9||move<speed*dt*creep?(a.pilotWait??0)+dt:0
+  // The mission clock is tied to this traverse. Keep it moving with
+  // the distance covered instead of jumping at the end of the detour.
+  const remaining=a.carryRejoin-a.carryTime
+  if(left>1e-6)a.carryTime+=remaining*Math.min(1,move/Math.max(move,left+move))
+  if(left<sharedMark&&Math.abs(angle(goal.heading-a.partnerAngle))<.002&&onMarks(a.partnerFeet,carryMarks(a.carryRejoin))){
+    a.carryTime=a.carryRejoin;a.carryRejoin=0;a.pilotWait=0
+    a.partnerX=goal.x;a.partnerZ=goal.z;a.partnerAngle=goal.heading;a.partnerTurn=0
+  }
+}
+// Keep the cases clear of Eagle's legs and of the flag.
+const eagleSpace=4.991,flagSpace=1.12
 function partner(s:State,dt:number){
   const a=s.astronaut
   if(a.seismic){a.seismicAge+=dt}
@@ -399,7 +462,17 @@ function partner(s:State,dt:number){
     const fetch=a.work===job.fetch
     const deploy=a.work===job.reflector&&!a.staging
     const clock=a.carryTime
-    if(!fetch&&!deploy)a.carryTime=clearTime(a,carryIn,clock,Math.min(traverseSeconds,clock+dt),crossingSpace)
+    if(!fetch&&!deploy){
+      if(a.carryRejoin){walkAround(s,dt);return}
+      a.carryTime=clearTime(a,carryIn,clock,Math.min(traverseSeconds,clock+dt),crossingSpace)
+      heldUp(a,a.carryTime-clock,clock<traverseSeconds,dt)
+      if(a.pilotWait>=waitPatience){
+        a.carryRejoin=rejoinAt(a)
+        // Nowhere clear to rejoin yet. Look again after another pause.
+        if(a.carryRejoin)return
+        a.pilotWait=waitNotice
+      }
+    }
     const p=fetch?bayCrew(true,a.workAt):deploy?scienceCrew(true,a.workAt):carryIn(a.carryTime)
     const step=Math.hypot(p.x-a.partnerX,p.z-a.partnerZ)
     a.partnerSpeed=Math.min(EVA_LOPE,step/dt)
@@ -411,7 +484,9 @@ function partner(s:State,dt:number){
   if(roll||a.done===job.contingency||(isCore(a.work)||a.work===job.flag)&&!a.staging){
     if(roll){
       const sharing=Math.hypot(a.x-cdrStation.x,a.z-cdrStation.z)<.46
-      a.foilTime=clearTime(a,returnFoil,a.foilTime,Math.min(collectFoilTime,a.foilTime+dt),sharing?tableSpace:walkingSpace)
+      const clock=a.foilTime
+      a.foilTime=clearTime(a,returnFoil,clock,Math.min(collectFoilTime,clock+dt),sharing?tableSpace:walkingSpace)
+      heldUp(a,a.foilTime-clock,clock<collectFoilTime,dt)
     }
     const p=a.work===job.flag?flagPartner(a,a.workAt):roll?returnFoil(a.foilTime):a.done===job.contingency?setupCrew(true,a.staging?0:a.workAt):pilotRoute(a.work===job.coreB,a.workAt)
     const step=Math.hypot(p.x-a.partnerX,p.z-a.partnerZ)

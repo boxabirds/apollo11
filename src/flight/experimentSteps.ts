@@ -14,6 +14,7 @@ const sole=({x,z,heading}:Station,k:number):Sole=>({
 })
 /** Resolve the first task supports before the first tool pose. */
 export function startMarks(a:State['astronaut'],pilot:boolean){
+  if(pilot&&a.carryRejoin)return carryMarks(a.carryRejoin)
   if(!a.staging||a.work!==job.fetch&&(a.work!==job.reflector||pilot))return
   const mark=a.work===job.fetch?bayCrew(pilot,0):scienceCrew(false,0)
   const x=pilot?a.partnerX:a.x,z=pilot?a.partnerZ:a.z
@@ -101,13 +102,15 @@ function plan(path:(t:number)=>Station,duration:number,lead=.294){
   return steps
 }
 const plans:(Landing[]|undefined)[]=[]
+// A carrier takes weight slightly farther ahead to keep the
+// trailing knee off its extension stop on a rising grade.
+const carrySteps=()=>plans[4]??=plan(carryIn,traverseSeconds,.323)
 function track(a:State['astronaut'],pilot:boolean):StepPlan|undefined{
   const id=a.work
   if(a.done===job.fetch&&pilot&&(id!==job.reflector||a.staging)){
-    // A carrier takes weight slightly farther ahead to keep the
-    // trailing knee off its extension stop on a rising grade.
-    const steps=plans[4]??=plan(carryIn,traverseSeconds,.323)
-    return {steps,time:a.carryTime}
+    // Boots follow the live gait while walking around the commander.
+    if(a.carryRejoin)return
+    return {steps:carrySteps(),time:a.carryTime}
   }
   if(a.staging||(id!==job.fetch&&id!==job.reflector))return
   const bay=id===job.fetch
@@ -153,6 +156,20 @@ export function experimentPrints(s:State,pilot:boolean,dt:number,impact:number){
     }
   }
   return true
+}
+/** Both soles of the instrument carry at a moment when neither swings,
+ * so a free walk can end with the boots exactly where the plan has them. */
+export function carryMarks(t:number):Sole[]|undefined{
+  const marks=[-1,1].map(k=>{
+    let at=sole(carryIn(0),k)
+    for(const step of carrySteps()){
+      if(step.k!==k||t<=step.up)continue
+      if(t<step.down)return
+      at=step.to
+    }
+    return at
+  })
+  return marks[0]&&marks[1]?[marks[0],marks[1]]:undefined
 }
 export function plantedFeet(a:State['astronaut'],pilot:boolean,showSwing=false){
   const p=track(a,pilot)
