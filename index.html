@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,minimum-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#09121c">
+  <meta name="description" content="Fly Apollo 11 from Kennedy Space Center to the Sea of Tranquility and back in a WebGPU flight simulation.">
+  <link rel="icon" href="/apollo.svg">
+  <link rel="manifest" href="/mission.webmanifest">
+  <link rel="apple-touch-icon" href="/app/icon-180.png">
+  <meta name="apple-mobile-web-app-title" content="Apollo 11">
+  <title>Apollo 11 · Lunar Flight Simulator</title>
+  <style>body{margin:0;background:#070f1e;color:white}#viewport{position:fixed;inset:0;width:100%;height:100%;touch-action:none}</style>
+</head>
+<body>
+  <canvas id="viewport" aria-label="Apollo 11 flight simulation"></canvas>
+  <main id="app"></main>
+  <section id="overlay"></section>
+  <div id="save-note" role="status">Browser storage unavailable. Keep this tab open to resume this flight.</div>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>

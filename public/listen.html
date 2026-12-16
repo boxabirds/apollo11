@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Mission voices · Apollo 11</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#080e16">
+  <link rel="icon" href="./apollo.svg">
+  <link rel="manifest" href="./mission.webmanifest">
+  <link rel="apple-touch-icon" href="./app/icon-180.png">
+  <link rel="preload" href="./listen/sans.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="./listen/player.css">
+</head>
+<body>
+  <header>
+    <a class="id" href="./" aria-label="Apollo 11 · Return to the simulator" title="Return to the simulator"><img alt="" width="47" height="47" src="./assets/patch.webp"><div><b>APOLLO 11</b><span>Audio comparison</span></div></a>
+    <label class="volume"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="M11 4 6 9H2v6h4l5 5V4zM15 9q3 3 0 6M18 5q7 7 0 14"/></svg><input type="range" aria-label="Volume" id="volume" min="0" max="1" step=".01" value=".78"><output for="volume">78%</output></label>
+  </header>
+  <main>
+    <h1>Mission voices</h1>
+    <p class="lead">Compare a call from July 1969 with an AI reading of the same words. Then hear the game dialogue.</p>
+    <nav id="speakers" aria-label="Choose a speaker"></nav>
+    <div id="session" hidden>
+      <section aria-labelledby="call">
+        <div class="top"><h2 id="call">Mission recording</h2><button class="pair" data-pair="0"></button></div>
+        <div class="panel">
+          <div class="phrase"><div class="stamp"><span id="phase"></span><a id="source" target="_blank" rel="noopener noreferrer" title="Open source reel online"></a></div><p id="spoken"></p></div>
+          <div id="history"></div>
+        </div>
+      </section>
+      <section aria-labelledby="dialogue">
+        <div class="top"><h2 id="dialogue">Game dialogue</h2><button class="pair" data-pair="2"></button></div>
+        <div class="panel">
+          <div class="phrase"><div class="stamp">Written for the simulator</div><p id="written"></p></div>
+          <div id="game"></div>
+        </div>
+      </section>
+    </div>
+    <div id="status" role="status">Loading local audio…</div>
+    <div class="help"><span><kbd>1</kbd> – <kbd>4</kbd> Play a take</span><span><kbd>Space</kbd> Pause or resume</span><span><kbd>←</kbd> <kbd>→</kbd> Change speaker</span></div>
+  </main>
+  <footer><span>Original audio and portraits courtesy of NASA. <a id="portrait" target="_blank" rel="noopener noreferrer">Photo credit ↗</a></span><span>Qwen3-TTS recreates the voices. Pocket TTS supplies the default intercom. Only the original tapes are historical audio.</span></footer>
+  <script type="module" src="./listen/player.js"></script>
+</body>
+</html>

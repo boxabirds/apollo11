@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1000" viewBox="0 0 800 500">
+  <title>The first lunar orbit</title>
+  <desc>An ideal ellipse using reported Apollo 11 heights. The Moon lies at a focus. At the closest point the crew moves about eleven percent faster than at the farthest point.</desc>
+  <defs>
+    <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
+      <path d="M40 0H0V40" fill="none" stroke="#a9c6df" stroke-width="1" opacity=".11"/>
+    </pattern>
+    <radialGradient id="rock" cx=".3" cy=".24" r=".78">
+      <stop stop-color="#aab7c7"/><stop offset=".66" stop-color="#647487"/><stop offset="1" stop-color="#283746"/>
+    </radialGradient>
+  </defs>
+  <rect width="800" height="500" fill="#0a1626"/>
+  <rect width="800" height="500" fill="url(#grid)"/>
+  <g font-family="Arial, Helvetica, sans-serif">
+  <text x="30" y="47" text-anchor="start" fill="#edf6fc" font-size="31" font-weight="700">The first lunar orbit</text>
+  <text x="768" y="44" text-anchor="end" fill="#ff985c" font-size="16" font-weight="700" letter-spacing="1">AFTER CAPTURE</text>
+  <path d="M30 69L770 69" stroke="#6b879f" stroke-width="1" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  <ellipse cx="400" cy="252" rx="149" ry="148.8" stroke="#ff985c" stroke-width="3.4" fill="none"/>
+  <circle cx="407.76" cy="252" r="132.75" fill="url(#rock)" stroke="#b5ccdc" stroke-width="1.5"/>
+  <path d="M251 252L549 252" stroke="#edf6fc" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="5 6"/>
+  <circle cx="407.76" cy="252" r="5" fill="#0a1626" stroke="#edf6fc" stroke-width="2"/>
+  <circle cx="407.76" cy="252" r="1.9" fill="#edf6fc" stroke="none" stroke-width="0"/>
+  <text x="407.76" y="215" text-anchor="middle" fill="#0a1626" font-size="22" font-weight="700">Moon</text>
+  <text x="407.76" y="291" text-anchor="middle" fill="#0a1626" font-size="20" font-weight="500">Focus</text>
+  <path d="M251 252L251 328.8" stroke="#64d8ea" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M251 340.8L246.2 328.8L255.8 328.8Z" stroke="#64d8ea" stroke-width="1" fill="#64d8ea" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="251" cy="252" r="7" fill="#0a1626" stroke="#ff985c" stroke-width="2"/>
+  <circle cx="251" cy="252" r="2.66" fill="#ff985c" stroke="none" stroke-width="0"/>
+  <text x="124" y="181" text-anchor="middle" fill="#ff985c" font-size="16" font-weight="700" letter-spacing="1">HIGH POINT</text>
+  <text x="124" y="221" text-anchor="middle" fill="#edf6fc" font-size="28" font-weight="700">314.3 km</text>
+  <text x="124" y="251" text-anchor="middle" fill="#b1c5d6" font-size="19" font-weight="500">altitude</text>
+  <text x="124" y="306" text-anchor="middle" fill="#64d8ea" font-size="24" font-weight="700">1.505 km/s</text>
+  <path d="M549 252L549 165.44" stroke="#64d8ea" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M549 153.44L553.8 165.44L544.2 165.44Z" stroke="#64d8ea" stroke-width="1" fill="#64d8ea" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="549" cy="252" r="7" fill="#0a1626" stroke="#ff985c" stroke-width="2"/>
+  <circle cx="549" cy="252" r="2.66" fill="#ff985c" stroke="none" stroke-width="0"/>
+  <text x="677" y="181" text-anchor="middle" fill="#ff985c" font-size="16" font-weight="700" letter-spacing="1">LOW POINT</text>
+  <text x="677" y="221" text-anchor="middle" fill="#edf6fc" font-size="28" font-weight="700">111.1 km</text>
+  <text x="677" y="251" text-anchor="middle" fill="#b1c5d6" font-size="19" font-weight="500">altitude</text>
+  <text x="677" y="306" text-anchor="middle" fill="#64d8ea" font-size="24" font-weight="700">1.670 km/s</text>
+  <path d="M30 437L770 437" stroke="#6b879f" stroke-width="1" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="30" y="476" text-anchor="start" fill="#b1c5d6" font-size="19" font-weight="500">Reference radius 1,737.4 km</text>
+  <text x="770" y="476" text-anchor="end" fill="#edf6fc" font-size="19" font-weight="600">Heights drawn to scale</text>
+  </g>
+</svg>

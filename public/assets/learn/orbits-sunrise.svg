@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1000" viewBox="0 0 800 500">
+  <title>Sunlight before dawn</title>
+  <desc>A section through the spherical Earth. The line to the Sun slopes down by 13.60 degrees from the spacecraft. It clears the geometric horizon by 2.16 degrees. Air refraction is omitted.</desc>
+  <defs>
+    <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
+      <path d="M40 0H0V40" fill="none" stroke="#a9c6df" stroke-width="1" opacity=".11"/>
+    </pattern>
+    <linearGradient id="air" x2="0" y2="1">
+      <stop stop-color="#3c7096"/><stop offset="1" stop-color="#0c1d33"/>
+    </linearGradient>
+  </defs>
+  <rect width="800" height="500" fill="#0a1626"/>
+  <rect width="800" height="500" fill="url(#grid)"/>
+  <g font-family="Arial, Helvetica, sans-serif">
+  <text x="30" y="47" text-anchor="start" fill="#edf6fc" font-size="31" font-weight="700">Sunlight before dawn</text>
+  <text x="768" y="44" text-anchor="end" fill="#ff985c" font-size="16" font-weight="700" letter-spacing="1">T + 002:48:50</text>
+  <path d="M30 69L770 69" stroke="#6b879f" stroke-width="1" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M20 422V205.89A1280 1280 0 0 1 780 369.73V422Z" stroke="none" stroke-width="0" fill="url(#air)" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M20 422V205.89A1280 1280 0 0 1 443.99 235.86L398.96 422Z" stroke="none" stroke-width="0" fill="#122946" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M20 205.89A1280 1280 0 0 1 780 369.73" stroke="#64d8ea" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M143 150L763 150" stroke="#b1c5d6" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="7 8"/>
+  <text x="766" y="130" text-anchor="end" fill="#b1c5d6" font-size="21" font-weight="500">Local horizontal</text>
+  <path d="M143 150L685 302.91" stroke="#edf6fc" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="5 5"/>
+  <path d="M143 150L732.34 292.58" stroke="#ff985c" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M744 295.4L731.21 297.25L733.47 287.92Z" stroke="#ff985c" stroke-width="1" fill="#ff985c" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M329 150A186 186 0 0 1 323.78 193.74" stroke="#ff985c" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="351" y="181" text-anchor="start" fill="#ff985c" font-size="20" font-weight="500">13.60°</text>
+  <text x="755" y="246" text-anchor="end" fill="#ff985c" font-size="21" font-weight="600">Towards Sun</text>
+  <path d="M143 150L143 199.97" stroke="#b1c5d6" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="143" cy="150" r="7" fill="#0a1626" stroke="#ff985c" stroke-width="2"/>
+  <circle cx="143" cy="150" r="2.66" fill="#ff985c" stroke="none" stroke-width="0"/>
+  <text x="32" y="119" text-anchor="start" fill="#edf6fc" font-size="23" font-weight="700">Spacecraft</text>
+  <circle cx="143" cy="199.97" r="5" fill="#0a1626" stroke="#edf6fc" stroke-width="2"/>
+  <circle cx="143" cy="199.97" r="1.9" fill="#edf6fc" stroke="none" stroke-width="0"/>
+  <path d="M143 210.97L143 248" stroke="#b1c5d6" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="151" y="279" text-anchor="middle" fill="#edf6fc" font-size="21" font-weight="500">248.70 km up</text>
+  <circle cx="490.56" cy="248.05" r="5" fill="#0a1626" stroke="#edf6fc" stroke-width="2"/>
+  <circle cx="490.56" cy="248.05" r="1.9" fill="#edf6fc" stroke="none" stroke-width="0"/>
+  <path d="M490.56 256.05L490.56 341" stroke="#b1c5d6" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="490" y="348" text-anchor="start" fill="#edf6fc" font-size="22" font-weight="500">Geometric horizon</text>
+  <text x="490" y="378" text-anchor="start" fill="#64d8ea" font-size="22" font-weight="600">15.76° down</text>
+  <path d="M443.99 242.86L405.73 394" stroke="#6b879f" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="5 6"/>
+  <text x="69" y="382" text-anchor="start" fill="#b1c5d6" font-size="16" font-weight="700" letter-spacing="1">NIGHT</text>
+  <text x="669" y="396" text-anchor="start" fill="#64d8ea" font-size="16" font-weight="700" letter-spacing="1">DAY</text>
+  <path d="M30 437L770 437" stroke="#6b879f" stroke-width="1" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="30" y="476" text-anchor="start" fill="#b1c5d6" font-size="19" font-weight="500">Spherical Earth · view in the solar plane</text>
+  <text x="770" y="476" text-anchor="end" fill="#edf6fc" font-size="19" font-weight="600">2.16° of clearance</text>
+  </g>
+</svg>

@@ -1,0 +1,44 @@
+import {fieldNames} from '../flight/mission.ts'
+import {app,tool,icon,flagName,flagImage,levels,hints,modes,prefs,tools,selected,fieldStart,resumeFlight,two} from './kit.ts'
+import {chapters,chapterIndex,phases} from '../flight/state.ts'
+import {baseUrl} from '../gpu/geometry.ts'
+
+const titles=[['Saturn V','Launch Complex 39A'],['Columbia','Earth orbit'],['Eagle','Tranquility Base']]
+export function home(scene:number=0){
+  const start=chapters[chapterIndex(selected)]
+  const save=resumeFlight()
+  const showResume=!!save
+  app.className='home'
+  app.innerHTML=`
+  <div class="scrim"></div>
+  <div class="home-top">
+    <img class="insignia" alt="Apollo 11 mission insignia" src="${baseUrl}patch.webp">
+    <div class="tools"><button data-do="marble" title="Blue Marble (B)" aria-label="Blue Marble (B)" aria-keyshortcuts="B" class="tool earth-tool">${icon('Earth',20)}<span>Blue Marble</span></button>${tools()}</div>
+  </div>
+  <div class="launch-menu">
+    <div class="kicker"><i></i>Lunar flight simulator</div>
+    <h1><img alt="Apollo 11" src="${import.meta.env.BASE_URL}wordmark.svg"></h1>
+    <div class="config">
+      <div class="label">Difficulty</div>
+      <div class="difficulty" role="group" aria-label="Difficulty">
+        ${modes.map((m,i)=>`<button data-do="level:${m}" aria-pressed="${prefs.level===m}"><span class="bars tier-${i}"><i></i><i></i><i></i></span>${levels[m]}</button>`).join('')}
+      </div>
+      <div class="assist">${prefs.autoPlay?'Auto play is on. The crew will fly the mission.':hints[prefs.level]}</div>
+      <label class="label" for="nation">Mission flag</label>
+      <button class="flag-btn" id="nation" data-do="flags" aria-haspopup="dialog">
+        ${flagImage(prefs.flag)}<span>${flagName(prefs.flag)}</span>${icon('ChevronDown',18)}
+      </button>
+      <button class="primary launch" data-do="start">${icon('Rocket',21)}<span>${selected==='arm'?'Start mission':'Start · '+(fieldStart?fieldNames[fieldStart]:selected!==start[0]?phases[selected]:start[1])}</span>${icon('ArrowRight',22)}</button>
+      ${showResume?`<button data-do="resume" class="resume btn">${icon('Play',15)}Resume · ${phases[save.s.phase]}</button>`:''}
+      <div class="home-links"><button data-do="chapters">${icon('Layers3',18)}Mission select</button><i></i><button data-do="manual">${icon('BookOpen',18)}Flight manual</button></div>
+    </div>
+  </div>
+  <div class="showcase">
+    <div class="scene-caption">
+      <strong>${titles[scene][0]}</strong><span>${titles[scene][1]}</span>
+    </div>
+    <div class="scene-buttons">${tool('prev','Previous view','ChevronLeft',19)}${tool('next','Next view','ChevronRight',19)}</div>
+  </div>
+  <div class="dateline"><i></i>16 – 24 JUL 1969</div>
+  <div id="status" role="status"></div>`
+}

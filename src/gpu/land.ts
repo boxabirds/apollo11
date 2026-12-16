@@ -1,0 +1,57 @@
+import {workerFailure} from './survey.ts'
+import {Mesh,Frame} from './geometry.ts'
+import {Textures} from './textures.ts'
+import type { Landscape } from '../world/regolith.ts'
+
+type Result={main:Landscape,cap?:Landscape,coarse:Landscape,grain?:Uint8Array<ArrayBuffer>}
+export class Land{
+  private worker?:Worker
+  private heightData?:ArrayBuffer
+  x=0;z=0
+  pending=false
+  micro=false
+  mobile=matchMedia('(pointer: coarse)').matches
+  constructor(readonly device:GPUDevice,readonly frame:Frame,readonly tex:Textures){}
+  build(dtm?:ArrayBuffer,x=0,z=0,micro=false){
+    this.pending=true
+    return new Promise<void>((resolve,reject)=>{
+      // Install handlers on the same turn the worker starts. A failed
+      // module load before the height data arrives must not hang boot.
+      if(dtm)this.heightData=dtm
+      else if(!this.worker)dtm=this.heightData
+      this.worker??=new Worker(new URL('../world/terrain.worker.ts',import.meta.url),{type:'module'})
+      this.worker.onmessage=({data}:MessageEvent<Result>)=>{
+        const {main,coarse,grain,cap}=data
+        if(cap)this.frame.replaceMesh('lunarRelief',new Mesh(this.device,cap.vertices,cap.indices))
+        const mesh=new Mesh(this.device,main.vertices,main.indices)
+        mesh.coarse=new Mesh(this.device,coarse.vertices,coarse.indices)
+        this.frame.replaceMesh('terrain',mesh)
+        if(grain)this.tex.data('regolith',grain,1024,1024)
+        this.x=x;this.z=z;this.micro=micro
+        this.pending=false
+        resolve()
+      }
+      this.worker.onerror=e=>{this.worker?.terminate();this.worker=undefined;this.pending=false;reject(workerFailure(e))}
+      this.worker.postMessage({dtm,mobile:this.mobile,x,z,micro})
+    })
+  }
+  follow(x:number,z:number){
+    const tracks=this.frame.tracks
+    if(tracks?.detail){
+      const {x:px,z:pz,cut}=tracks.detail
+      const mark=tracks.marks[0]
+      if(Math.hypot(x-px,z-pz)<13.5){
+        if(!this.micro||Math.hypot(px-this.x,pz-this.z)>.01){
+          if(!this.pending)void this.build(undefined,px,pz,true).catch(console.warn)
+        }else if(mark&&this.frame.params[127]!==2){
+          if(cut)this.frame.params.set([px,pz,cut.yaw,cut.progress-4],124)
+          else this.frame.params.set([tracks.x+mark.x+.05*Math.sin(mark.yaw),tracks.z+mark.z+.05*Math.cos(mark.yaw),
+            Math.cos(mark.yaw),Math.sin(mark.yaw)],124)
+        }
+        return
+      }
+    }
+    if(this.pending||Math.hypot(x-this.x,z-this.z)<16)return
+    void this.build(undefined,Math.round(x),Math.round(z)).catch(console.warn)
+  }
+}

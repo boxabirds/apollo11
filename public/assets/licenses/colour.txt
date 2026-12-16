@@ -1,0 +1,9 @@
+The generated visible-radiance values in src/data/blackbody.ts use CIE 1931 colour matching functions, 2 degree observer.
+CIE, International Commission on Illumination, Vienna, 2019.
+https://doi.org/10.25039/CIE.DS.xvudnb9b
+https://cie.co.at/datatable/cie-1931-colour-matching-functions-2-degree-observer
+
+The CIE data and the adapted numeric table are available under Creative Commons Attribution-ShareAlike 4.0 International.
+https://creativecommons.org/licenses/by-sa/4.0/
+
+Changes made for this project include integration against the Planck spectrum, linear RGB conversion, clipping negative values and scaling to a diffuse white reference. The calculation is in scripts/incandescence.mjs.

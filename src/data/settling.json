@@ -1,0 +1,4 @@
+{
+  "interstage": {"count":4,"clock":23,"exitY":42.45,"exitR":5.33,"radius":0.157,"cant":10},
+  "skirt": {"count":2,"clock":115,"exitY":72.38,"exitR":3.586,"radius":0.098,"cant":30,"release":561}
+}

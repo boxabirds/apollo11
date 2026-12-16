@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1360" height="1000" viewBox="0 0 680 500">
+  <title>The flared sleeve at second-stage separation</title>
+  <desc>The same third stage before and after separation. The orange sleeve stays with the wide second stage. The green J-2 nozzle is now exposed. Only portions of the spacecraft adapter and second stage are drawn.</desc>
+  <defs>
+    <linearGradient id="skin">
+      <stop stop-color="#8393a6"/><stop offset=".28" stop-color="#edf5fa"/><stop offset=".47" stop-color="#fff"/>
+      <stop offset=".7" stop-color="#c9d6dd"/><stop offset="1" stop-color="#73839b"/>
+    </linearGradient>
+    <linearGradient id="stripe">
+      <stop stop-color="#0e1b2a"/><stop offset=".42" stop-color="#435265"/><stop offset="1" stop-color="#00060d"/>
+    </linearGradient>
+    <linearGradient id="sleeve">
+      <stop stop-color="#ae4a24"/><stop offset=".42" stop-color="#ffb87c"/><stop offset="1" stop-color="#c75b28"/>
+    </linearGradient>
+    <pattern id="rib" width="4" height="12" patternUnits="userSpaceOnUse">
+      <path stroke="#213043" opacity=".42" stroke-width="1.4" d="M2 0V12"/>
+    </pattern>
+    <g id="upper" stroke="#304259" stroke-width="1">
+      <path d="M-30 0H30L45 60H-45Z" fill="url(#skin)"/>
+      <path d="M-30 0L-12 8 8 0 30 8" fill="none"/>
+      <path d="M-45 60h90v13h-90z" fill="url(#stripe)"/>
+      <path d="M-45 73h90v169h-90z" fill="url(#skin)"/>
+      <path d="M-45 73h90v33h-90zM-45 220h90v19h-90z" fill="url(#rib)"/>
+      <path d="M-45 73h18v33h-18zM-14 73h34v33h-34zM39 73h6v33h-6zM-45 238h90v4h-90z" fill="url(#stripe)"/>
+      <path d="M-45 120h90M-45 159h90M-45 201h90" stroke="#687c8d" opacity=".8"/>
+      <rect x="25" y="93" width="4" height="126" rx="1" fill="url(#skin)"/>
+      <rect x="20" y="212" width="12" height="25" rx="4" fill="url(#stripe)"/>
+    </g>
+    <g id="engine" fill="#72e2d6" stroke="#123949">
+      <path d="M-25 0h50L10 10H-10Z" fill="url(#stripe)"/>
+      <rect x="-10" y="9" width="20" height="9"/>
+      <path d="M-5 18H5C5 25 14 33 14 47H-14C-14 33-5 25-5 18Z"/>
+      <path d="M-8 28H8M-12 35H12M-14 42H14" fill="none"/>
+    </g>
+    <g id="lower">
+      <path d="M-68 74H68V99H-68Z" fill="url(#skin)"/>
+      <path d="M-68 74H68V99H-68Z" fill="url(#rib)"/>
+      <path d="M-45 0H45L68 74H-68Z" fill="url(#sleeve)" stroke="#ffa466" stroke-width="2"/>
+      <path d="M-40 0L-61 74M-33 0L-50 74M-25 0L-38 74M-14 0L-22 74M0 0V74M14 0L22 74M25 0L38 74M33 0L50 74M40 0L61 74" stroke="#732f1c" opacity=".43"/>
+      <path d="M-45 2H45M-68 73H68" stroke="#562a21" stroke-width="4"/>
+    </g>
+  </defs>
+  <rect width="680" height="500" fill="#07111e"/>
+  <path stroke="#31455b" d="M340 14V486M19 58H318M361 58H661"/>
+  <g font-family="Arial, sans-serif" font-weight="600" font-size="25" fill="#f2f7ff">
+    <g text-anchor="middle">
+      <text x="169" y="39">Before staging</text><text x="510" y="39">After staging</text>
+    </g>
+    <use href="#upper" x="102" y="84"/>
+    <use href="#lower" x="102" y="326"/>
+    <use href="#upper" x="435" y="76"/>
+    <use href="#engine" x="435" y="318"/>
+    <use href="#lower" x="435" y="397"/>
+    <g fill="none" stroke-width="2.5" stroke="#9eb1c5">
+      <path d="M148 233H184M171 416H191M477 113H514M481 225H514"/>
+      <path stroke="#ff9e60" d="M157 356H185M493 433H516"/>
+      <path stroke="#72e2d6" d="M450 353H514"/>
+    </g>
+    <text x="191" y="241">S-IVB</text>
+    <g fill="#ffae75"><text x="192" y="348">Flared</text><text x="192" y="376">sleeve</text></g>
+    <text x="200" y="424">S-II</text>
+    <text x="523" y="106">Forward</text><text x="523" y="134">adapter</text>
+    <text x="523" y="233">S-IVB</text>
+    <g fill="#89efe5"><text x="523" y="345">J-2</text><text x="523" y="373">nozzle</text></g>
+    <g fill="#ffae75"><text x="523" y="427">Leaves</text><text x="523" y="455">with S-II</text></g>
+    <text x="169" y="477" font-size="21" text-anchor="middle" fill="#c7d3e1">Engine inside sleeve</text>
+  </g>
+</svg>

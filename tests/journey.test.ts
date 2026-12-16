@@ -1,0 +1,500 @@
+import {test} from 'node:test'
+import {readFileSync} from 'node:fs'
+import assert from 'node:assert/strict'
+import {Mission} from '../src/flight/mission.ts'
+import {neutral,type Phase,type State} from '../src/flight/state.ts'
+import {GET,moonAt,relative} from '../src/flight/transfer.ts'
+import {lunarTrack,skyPositions} from '../src/flight/lunar.ts'
+import {DEG} from '../src/flight/math.ts'
+import {MOON,EARTH} from '../src/flight/dynamics.ts'
+import {approachAt,earthsetAt,approachSeconds,portraitStart,portraitEnd,earthPhotoAt,portraitSeconds,firstMapSeconds,transit,transitSeconds,chartPoint,orbitMap,clearanceSeconds} from '../src/flight/journey.ts'
+import {captureTime} from '../src/flight/docking.ts'
+import {activePulse,events,dockPitch} from '../src/flight/rendezvous.ts'
+import {setTerrain} from '../src/flight/terrain.ts'
+import {porchTime} from '../src/flight/firstStep.ts'
+import {Frame,V} from '../src/gpu/geometry.ts'
+import {ships,serviceAttitude,serviceView} from '../src/world/vehicles.ts'
+import {transferView,chartSky,lunarView} from '../src/world/celestial.ts'
+import {World} from '../src/world/world.ts'
+import {sightLine} from './sight-line.ts'
+import {Quaternion,type Matrix4} from 'three'
+
+setTerrain(readFileSync('public/assets/world/tranquility.bin').buffer as ArrayBuffer)
+const close=(a:number,b:number,tol=1e-6)=>assert(Math.abs(a-b)<=tol,`${a} expected ${b} ± ${tol}`)
+const snapshots=new Map<Phase,State>()
+function flight(phase:Phase){
+  if(!snapshots.has(phase))snapshots.set(phase,Mission.start(phase,'easy').s)
+  const m=new Mission('easy')
+  m.s=structuredClone(snapshots.get(phase)!)
+  return m
+}
+const axes=(m:Matrix4)=>[V(1,0,0),V(0,1,0),V(0,0,1)].map(v=>v.transformDirection(m))
+const f=new Frame(new Map())
+
+for(const p of ['outward','inward'] as const){
+  const outbound=p==='outward',fix=outbound?GET.outboundFix:GET.inboundFix
+  const end=outbound?GET.loi:GET.sm,early=outbound?14:2.7
+  test(p+' crossing follows the flight clock across the correction at 15–144 Hz',()=>{
+    let goal:State|undefined
+    for(const hz of [15,24,30,50,60,90,120,144]){
+      const m=flight(p),s=m.s
+      m.proceed()
+      m.step(early)
+      assert(m.travelling)
+      let n=0,crossings=0,frames=0
+      while(s.phase===p&&n<=24*hz&&!s.failure){
+        const last=s.leg
+        const {position,portrait}=transit(s)
+        const inset=outbound?Math.min(portraitSeconds,Math.max(0,n/hz-firstMapSeconds)):0
+        close(position,Math.min(1,(n/hz-inset)/transitSeconds),1e-6)
+        if(portrait!==undefined){
+          close(portrait,inset/portraitSeconds,1e-6)
+          close(s.time,portraitStart+90*inset,.0001)
+        }else if(!outbound||s.time<approachAt)frames++
+        m.advance(1/hz,neutral());n++
+        if(!last&&s.leg)crossings++
+      }
+      assert.equal(s.failure,'')
+      assert.equal(crossings,1)
+      assert(Math.abs(frames-Math.ceil(5.85*hz))<=1)
+      assert.equal(n,Math.ceil((outbound?23:5.85)*hz))
+      assert.equal(s.time,end)
+      assert.equal(s.phase,outbound?'loi':'service')
+      goal??=s
+      close(s.orbit.r,goal.orbit.r,.002)
+      close(s.orbit.v,goal.orbit.v,.00002)
+      close(s.orbit.u,goal.orbit.u,.00002)
+      close(s.mcc,goal.mcc,.00002)
+      close(s.smRcs,goal.smRcs,.00003)
+    }
+  })
+
+  test(p+' route survives manual playback and restoration without spending fuel twice',()=>{
+    const m=flight(p),s=m.s
+    m.rate=1
+    m.proceed()
+    m.step(early)
+    assert(!m.travelling)
+    m.rate=16
+    const t=s.time
+    m.advance(.05,neutral())
+    close(s.time,t+.8)
+    m.rate=0
+    assert(m.travelling)
+    const state=structuredClone(s)
+    const route=m.trajectory()
+    assert.deepEqual(s,state)
+    assert.equal(route[0].time,s.time-s.age)
+    assert(route.some(q=>q.time===fix))
+    close(route.at(-1)!.time,end,.001)
+    for(const q of route){
+      const screen=chartPoint(q,.084,.042)
+      assert(Math.hypot(screen.x-1,screen.y)>.042)
+      assert(Math.hypot(screen.x,screen.y)>.084)
+    }
+    m.step(m.pending);m.step(92)
+    assert.equal(s.leg,1)
+    const resumed=new Mission('easy')
+    resumed.s=JSON.parse(JSON.stringify(s))
+    const before=structuredClone(resumed.s)
+    assert.deepEqual(resumed.trajectory(),route)
+    assert.deepEqual(resumed.s,before)
+    resumed.s.level='hard'
+    assert(!resumed.travelling)
+    assert.equal(resumed.speedFactor,1)
+    resumed.fast=true
+    assert(resumed.travelling)
+    close(transit(resumed.s).position,transit(s).position)
+  })
+
+  test(p+' transfers retain the Moon direction, lighting and celestial poles through both local frames',()=>{
+    const m=flight(p),s=m.s
+    m.proceed()
+    let previous:ReturnType<typeof V>[]|undefined,mesh=false,distant=false,previousSize=0
+    let attitude:Quaternion|undefined
+    while(s.phase===p&&!s.failure){
+      f.reset()
+      transferView(f,s)
+      mesh||=f.mode===2;distant||=f.mode===1
+      const d=relative(s.path!,moonAt(s.time))
+      if(s.orbit.r>=200e6)close(f.moonSize,MOON.radius/Math.hypot(d.x,d.y,d.z))
+      if(f.mode===1){
+        const next=new Quaternion().fromArray(f.params,124).normalize()
+        if(attitude)assert(next.angleTo(attitude)<3*DEG,'Moon texture shifted at '+s.time)
+        attitude=next
+      }
+      if(f.mode===1&&Math.hypot(d.x,d.y,d.z)>59e6)close(f.earthSize,EARTH.radius/s.orbit.r)
+      if(previousSize&&Math.hypot(d.x,d.y,d.z)<59e6)assert(Math.abs(f.earthSize-previousSize)/f.earthSize<.00035)
+      previousSize=f.earthSize
+      const b=f.basis!,pole=V().fromArray(b,6)
+      close(V().fromArray(b).cross(V().fromArray(b,3)).dot(pole),1)
+      const now=[f.earth.clone(),f.moon.clone(),f.sun.clone(),pole]
+      now.forEach((v,j)=>{
+        close(v.length(),1)
+        if(previous)assert(v.angleTo(previous[j])<3*DEG,`discontinuity on axis ${j} at ${s.time}`)
+      })
+      previous=now
+      m.step(s.time>end-1000||s.age<1000?10:30)
+    }
+    assert(mesh&&distant)
+    assert.equal(s.time,end)
+    assert.equal(s.failure,'')
+  })
+}
+
+test('map, Earthset and insertion carry the current clock rate and acceleration through all joins',()=>{
+  const m=flight('outward')
+  m.s.level='hard'
+  m.autoPlay=true
+  const s=m.s,t=s.time
+  m.advance(1/60,neutral())
+  assert(s.order)
+  m.step(t+14-s.time)
+  assert(m.travelling)
+  const chartEnd=transitSeconds+portraitSeconds
+  close(transit(s,transitSeconds,true).stop,approachAt)
+  close(transit(s,firstMapSeconds).stop,portraitStart)
+  close(transit(s,firstMapSeconds+portraitSeconds/2).stop,earthPhotoAt)
+  close(transit(s,firstMapSeconds+portraitSeconds).stop,portraitEnd)
+  close(transit(s,chartEnd).stop,approachAt)
+  close(transit(s,chartEnd+3.45).stop,earthsetAt)
+  close(transit(s,chartEnd+approachSeconds).stop,GET.loi)
+  const epsilon=.0001
+  for(const knot of [portraitStart,portraitEnd,approachAt,earthsetAt,GET.loi]){
+    const rate=(dt:number)=>transit({...s,time:knot+dt,age:s.age+knot+dt-s.time}).rate
+    close(rate(-epsilon),rate(0),.00002)
+    close(rate(epsilon),rate(0),.00002)
+    if(knot===earthsetAt)close(rate(0),39)
+    if(knot===GET.loi)close(rate(0),1)
+  }
+  for(let i=0;i<958;i++)m.advance(1/60,neutral())
+  assert(s.time>approachAt&&s.time<earthsetAt)
+  const restore=flight('outward')
+  restore.s=structuredClone(s)
+  restore.autoPlay=true
+  restore.rate=1
+  const now=restore.s.time
+  restore.advance(.05,neutral())
+  close(restore.s.time,now+.05)
+  restore.rate=0
+  restore.s=structuredClone(s)
+  for(let i=958;i<1380;i++){
+    m.advance(1/60,neutral())
+    restore.advance(1/60,neutral())
+    close(restore.s.time,s.time,1e-8)
+    assert.equal(restore.s.phase,s.phase)
+  }
+  assert.equal(s.phase,'loi')
+  close(s.time,GET.loi)
+  close(s.mcc,restore.s.mcc)
+  close(s.smRcs,restore.s.smRcs)
+  close(s.sps,restore.s.sps)
+})
+
+test('guided rendezvous plays every firing and slows down for the roll into docking attitude',()=>{
+  const m=flight('rendezvous'),s=m.s
+  const pulses=s.encounter!.pulses
+  const seen=new Map<number,number>()
+  let frames=0,roll=0,previous=1,eclipses=0
+  while(s.phase==='rendezvous'&&frames<7200&&!s.failure){
+    f.reset();lunarView(f,s,false)
+    if(f.light<.5&&previous>=.5)eclipses++
+    assert(Math.abs(f.light-previous)<.08)
+    previous=f.light
+    const pulse=activePulse(s)
+    if(pulse)seen.set(pulse.begin,(seen.get(pulse.begin)??0)+1)
+    if(s.time>=GET.station&&s.time<GET.station+100)roll++
+    m.advance(1/60,neutral())
+    frames++
+  }
+  assert.equal(s.failure,'')
+  assert.equal(s.phase,'dock')
+  // Allow time for the attitude changes and four eclipses. The full
+  // automated sequence should finish in under two minutes.
+  assert(frames/60>60&&frames/60<120)
+  assert(roll>160)
+  assert.equal(eclipses,2)
+  assert.equal(seen.size,pulses.length)
+  for(const n of seen.values())assert(n>30)
+  const manual=flight('rendezvous')
+  manual.rate=1
+  const start=manual.s.time
+  manual.advance(.1,neutral())
+  close(manual.s.time,start+.1)
+  manual.rate=50
+  manual.advance(.1,neutral())
+  close(manual.s.time,start+5.1)
+  manual.rate=0;manual.s.level='hard'
+  assert.equal(manual.speedFactor,1)
+})
+
+test('the Eagle tracking lens clears the real horizon and both spacecraft during the station-keeping roll',()=>{
+  const m=flight('rendezvous'),s=m.s
+  const shapes=new Map(['upper','drogue','lunarHatch','command','service','antenna'].map(id=>[id,sightLine(id)]))
+  const calls=new Map<string,Matrix4>()
+  const f=new Frame(new Map())
+  f.draw=(id,pose)=>{if(typeof id==='string'&&shapes.has(id))calls.set(id,pose)}
+  if(!globalThis.GPUBufferUsage)Object.assign(globalThis,{GPUBufferUsage:{INDEX:16,VERTEX:32,COPY_DST:8}})
+  const device={createBuffer:({size}:GPUBufferDescriptor)=>({getMappedRange:()=>new ArrayBuffer(size),unmap(){}})}
+  const w=new World(device as unknown as GPUDevice)
+  w.shake=false
+  const clear=()=>f.earth.angleTo(f.moon)-Math.asin(f.moonSize)
+  for(const time of [460250,460293.57,460355,460385]){
+    while(s.time<time-.0001&&s.phase==='rendezvous'&&!s.failure)m.step(Math.min(time-s.time,120))
+    close(s.time,time)
+    for(const aspect of [16/9,390/844]){
+      calls.clear();w.reset();f.reset()
+      w.draw(f,s,aspect,s.age)
+      if(time===460250){assert(clear()<-Math.asin(f.earthSize));continue}
+      if(time===460293.57){close(clear()/DEG,0,.015);continue}
+      if(time===460355)close(clear()/DEG,3.1,.15)
+      close(2*Math.asin(f.earthSize)/DEG,1.8973,.002)
+      const c=f.cam,center=f.earth.clone().multiplyScalar(1e5).add(c.eye)
+      const disc=c.ndc(center),eagle=c.ndc(V(0,4.7,0).applyMatrix4(calls.get('upper')!))
+      close(disc.x,0,.025)
+      assert(disc.y>.17&&disc.y<.33&&eagle.y<-.15&&eagle.y>-.36)
+      assert(calls.has('command'))
+      for(const [id,pose] of calls){
+        for(const offset of [V(),c.right,c.up,c.right.clone().negate(),c.up.clone().negate()]){
+          assert.equal(shapes.get(id)!(pose,c.eye,center.clone().addScaledVector(offset,1e5*f.earthSize)),'')
+        }
+      }
+      const before=c.forward.clone(),earth=f.earth.clone()
+      f.reset();w.yaw=.3;w.draw(f,s,aspect,s.age)
+      assert(c.forward.angleTo(before)>.24)
+      assert(earth.angleTo(f.earth)<.00001)
+    }
+  }
+})
+
+test('the transfer, release and four-jet clearance advance on the same orbit as the rehearsal',()=>{
+  const m=flight('link'),s=m.s
+  const initial=s.time,rcs=s.smRcs,sps=s.sps
+  m.proceed()
+  assert.equal(m.s.phase,'link')
+  assert.equal(s.time,initial)
+  let frames=0,sawOrbit=false,sawCoast=false,jets=0,releaseFuel=0,jetFuel=0
+  while((s.phase==='link'||s.phase==='tei')&&!s.failure&&frames<3600){
+    if(s.phase==='tei'&&!s.order&&s.age>3)m.proceed()
+    if(orbitMap(s)!=null){
+      if(s.phase==='link')sawOrbit=true
+      else sawCoast=true
+    }
+    if(s.phase==='tei'&&s.leg===2&&!releaseFuel)releaseFuel=s.smRcs
+    if(s.phase==='tei'&&s.leg===3&&!jetFuel)jetFuel=releaseFuel-s.smRcs
+    if(s.leg===2&&s.telemetry.thrust){
+      jets++
+      assert.equal(s.telemetry.count,4)
+      close(s.telemetry.thrust/s.telemetry.mass,2.2*.3048/clearanceSeconds)
+      assert(s.time>GET.finalSep&&s.time<GET.finalSep+clearanceSeconds)
+      close(axes(ships(s).cm)[1].x,1)
+    }
+    m.advance(1/60,neutral());frames++
+  }
+  assert(sawOrbit&&sawCoast&&jets>150)
+  assert.equal(s.phase,'depart')
+  assert.equal(s.time,GET.tei)
+  const q=flight('depart').s
+  close(s.orbit.r,q.orbit.r,.0001)
+  close(s.orbit.u,q.orbit.u,.00001)
+  close(s.orbit.v,q.orbit.v,.00001)
+  close(s.burn!.duration,q.burn!.duration,.001)
+  close(s.smRcs,q.smRcs,.00005)
+  close(jetFuel,3.9812,.001)
+  close(rcs-s.smRcs,40.4,.1) // includes crew transfer and coast usage
+  assert.equal(s.sps,sps)
+  assert(s.power.energy>q.power.energy*.999)
+  assert.equal(s.failure,'')
+})
+
+// Record the transforms submitted by the real directors. Mesh buffers
+// are CPU stand-ins so the same regression runs on a headless test host.
+function cameras(){
+  if(!globalThis.GPUBufferUsage)Object.assign(globalThis,{GPUBufferUsage:{INDEX:16,VERTEX:32,COPY_DST:8}})
+  const device={createBuffer:({size}:GPUBufferDescriptor)=>({getMappedRange:()=>new ArrayBuffer(size),unmap(){}})}
+  const w=new World(device as unknown as GPUDevice)
+  w.shake=false
+  const frame=new Frame(new Map())
+  frame.cloth=()=>{}
+  const shot=(s:State,mode:number,aspect:number,part:string)=>{
+    frame.reset()
+    frame.clock=s.time
+    w.mode=mode
+    let pose:Matrix4|undefined
+    frame.draw=(name,m)=>{if(name===part)pose=m}
+    w.draw(frame,s,aspect,s.age)
+    w.frameCamera(frame,s)
+    assert(pose,s.phase+' missing '+part)
+    const c=frame.cam
+    const centre=V(0,part==='upper'?4.7:-2,0).applyMatrix4(pose)
+    const points=[centre,...axes(pose).map(v=>v.add(centre))].map(v=>c.ndc(v))
+    return {points,view:c.forward.clone(),fov:c.fov,sun:frame.sun.clone(),light:frame.light}
+  }
+  const shots=(s:State,part:string)=>[shot(s,0,1.78,part),shot(s,0,.46,part),shot(s,1,1.78,part)]
+  const change=(m:Mission,part:string,into:Phase,run:()=>void)=>{
+    const s=m.s
+    const prev=s.phase,before=shots(s,part)
+    run()
+    assert.equal(s.failure,'')
+    assert.equal(s.phase,into)
+    const after=shots(s,part)
+    before.forEach((a,i)=>{
+      const b=after[i],where=prev+' → '+into+' view '+i
+      a.points.forEach((v,k)=>assert(v.distanceTo(b.points[k])<.005,where+' projected axis '+k+' shifted '+v.distanceTo(b.points[k])))
+      assert(a.view.angleTo(b.view)<.001,where+' camera')
+      assert(a.sun.angleTo(b.sun)<.001,where+' Sun')
+      close(a.light,b.light,.002);close(a.fov,b.fov,.01)
+    })
+  }
+  return change
+}
+function untilCutoff(m:Mission){
+  while(m.pending>1/60+1e-6&&!m.s.failure)m.step(1/60)
+  assert.equal(m.s.failure,'')
+}
+
+test('orbital cameras, docking axes and daylight carry across outbound handoffs on desktop and portrait',()=>{
+  const change=cameras()
+  const m=flight('tli')
+  untilCutoff(m)
+  change(m,'command','separate',()=>m.step(1/60))
+  m.proceed();m.step(m.pending-.005)
+  change(m,'command','transpose',()=>m.step(1/60))
+  m.expedite();m.act()
+  for(let i=0;i<36000&&m.s.docking.contactAge<captureTime-.02&&!m.s.failure;i++)m.step(1/60)
+  assert(m.s.docking.contactAge>=captureTime-.02)
+  change(m,'command','extract',()=>m.expedite())
+  m.proceed();m.step(m.pending-.005)
+  change(m,'upper','outward',()=>m.step(1/60))
+  m.proceed();m.step(m.pending);m.step(m.pending-.005)
+  change(m,'command','loi',()=>m.step(1/60))
+  change(m,'command','capture',()=>m.proceed())
+  untilCutoff(m)
+  change(m,'command','orbit',()=>m.step(1/60))
+  m.act();m.expedite();m.expedite()
+  m.step(m.pending-.005)
+  change(m,'upper','undock',()=>m.step(1/60))
+  m.proceed();m.step(3);m.proceed();m.expedite()
+  m.step(m.pending-.005)
+  change(m,'upper','doi',()=>m.step(1/60))
+  untilCutoff(m)
+  change(m,'upper','low',()=>m.step(1/60))
+  m.step(m.pending-.005)
+  change(m,'upper','pdi',()=>m.step(1/60))
+  change(m,'upper','brake',()=>m.proceed())
+})
+
+test('the hatch, ascent cabin, orbiting Eagle and departing Columbia stay in frame through changes of origin',()=>{
+  const change=cameras()
+  const landing=flight('landed')
+  const time=landing.s.time
+  landing.proceed()
+  assert.equal(landing.s.time,time)
+  landing.step(landing.pending-.005)
+  change(landing,'upper','eva',()=>landing.step(1/60))
+  close(landing.s.time,porchTime)
+  const m=flight('return'),s=m.s
+  const rest=s.time
+  m.proceed()
+  assert.equal(s.time,rest)
+  assert(m.pending>36000)
+  m.step(m.pending-.005)
+  change(m,'upper','rise',()=>m.step(1/60))
+  close(s.time,GET.liftoff)
+  untilCutoff(m)
+  change(m,'upper','rendezvous',()=>m.step(1/60))
+  for(let j=1;j<events.length;j++)m.expedite()
+  m.step(m.pending-.005)
+  close(axes(ships(s).cm)[1].dot(axes(ships(s).lm)[1]),-1)
+  change(m,'upper','dock',()=>m.step(1/60))
+  m.act()
+  for(let i=0;i<36000&&s.docking.contactAge<captureTime-.02&&!s.failure;i++)m.step(1/60)
+  assert(s.docking.contactAge>=captureTime-.02)
+  change(m,'command','link',()=>m.expedite())
+  m.proceed();m.step(m.pending-.005)
+  change(m,'command','tei',()=>m.step(1/60))
+  close(axes(ships(s).cm)[1].y,Math.sin(dockPitch))
+  m.step(3);m.proceed()
+  for(let j=0;j<3;j++)m.expedite()
+  m.step(m.pending-.005)
+  change(m,'command','depart',()=>m.step(1/60))
+  untilCutoff(m)
+  change(m,'command','inward',()=>m.step(1/60))
+  m.proceed();m.step(m.pending);m.step(m.pending-.005)
+  const cm=ships(s).cm
+  axes(cm).forEach((a,i)=>assert(a.angleTo(axes(serviceAttitude(s))[i])<1e-6))
+  const view=serviceView(cm,0,1.78)
+  close(view.fov,47)
+  const incoming=V(s.orbit.v,s.orbit.u,0).normalize()
+  close(axes(cm)[1].dot(incoming),-Math.SQRT1_2)
+  close(axes(cm)[1].z,Math.SQRT1_2)
+  close(axes(serviceAttitude(s,0))[1].dot(incoming),-1)
+  const right=V().crossVectors(view.at.clone().sub(view.eye),V(0,1,0)).normalize()
+  assert(axes(cm)[1].dot(right)<-.88)
+  assert(view.eye.distanceTo(view.at)>15)
+  change(m,'command','service',()=>m.step(1/60))
+})
+
+test('the map uses the same subsolar point, pole and sub-spacecraft longitude as the tracking view',()=>{
+  const m=flight('orbit'),s=m.s
+  const direction=(p:{lat:number,lon:number})=>V(Math.cos(p.lat)*Math.cos(p.lon),Math.cos(p.lat)*Math.sin(p.lon),Math.sin(p.lat))
+  m.proceed()
+  for(let j=0;j<100;j++){
+    m.step(125)
+    const sky=skyPositions(s.time)
+    chartSky(f,s,0,true)
+    const local=new Quaternion().fromArray(f.params,124)
+    const a=s.orbit.theta
+    const v=V(Math.cos(a),-Math.sin(a),0).applyQuaternion(local)
+    assert(v.angleTo(direction({lon:lunarTrack(s).lon,lat:0}))<1e-6)
+    assert(f.sun.clone().applyQuaternion(local).angleTo(direction(sky.sun))<1e-6)
+    const overhead=direction(lunarTrack(s)).dot(direction(sky.sun))
+    lunarView(f,s,false)
+    close(f.sun.y,overhead)
+    for(const tilt of [0,.865]){
+      chartSky(f,s,tilt,false)
+      const moonToChart=local.fromArray(f.params,124).invert()
+      const sun=direction(sky.sun).applyQuaternion(moonToChart)
+      const earth=direction(sky.earth).applyQuaternion(moonToChart)
+      assert(sun.angleTo(f.sun)<1e-6)
+      close(earth.x,-Math.cos(tilt))
+      close(earth.y,-Math.sin(tilt))
+      close(earth.z,0)
+    }
+  }
+})
+
+test('assisted final descent retains all callouts and physics and yields immediately to the pilot',()=>{
+  function descend(rate:number){
+    const m=flight('final'),s=m.s
+    m.proceed()
+    m.rate=rate
+    let peak=0,n=0
+    while(s.phase==='final'&&n++<9000&&!s.failure){
+      peak=Math.max(peak,m.speedFactor)
+      if(s.descent.h<=31)assert.equal(m.speedFactor,1)
+      m.advance(1/60,neutral())
+    }
+    assert.equal(s.phase,'landed')
+    return {s,peak,n}
+  }
+  const one=descend(1),assisted=descend(0)
+  assert(assisted.peak>2&&assisted.peak<3)
+  assert(one.n>assisted.n*1.5)
+  assert.deepEqual(assisted.s.log,one.s.log)
+  assert.deepEqual(assisted.s.descent,one.s.descent)
+  assert.deepEqual(assisted.s.stats,one.s.stats)
+  const m=flight('final')
+  m.proceed()
+  for(let i=0;i<600;i++)m.advance(1/60,neutral())
+  assert(m.speedFactor>2)
+  const t=m.s.time
+  m.advance(1/60,{...neutral(),y:1})
+  close(m.s.time-t,1/60)
+  assert.equal(m.speedFactor,1)
+  for(const level of ['medium','hard'] as const){
+    m.s.level=level
+    m.s.descent.pilot=false
+    assert.equal(m.speedFactor,1)
+  }
+})

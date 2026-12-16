@@ -1,0 +1,21 @@
+import type {Phase} from '../flight/state.ts'
+export type Cue='launch'|'orbit'|'moon-walk'|'landing'|'splashdown'
+// Each performance is independent. The landing music may still be playing
+// when the hatch opens. Only mark a performance once its source starts.
+export const scoreFlag=(cue?:Cue)=>cue==='splashdown'?'splashdown-score':cue==='landing'?'touchdown-score':cue==='moon-walk'?'moonwalk-score':undefined
+export function musicCue(p:Phase):Cue|undefined{
+  switch(p){
+    case 'count':case 'sic':case 'sii':case 'sivb':return 'launch'
+    case 'park':case 'tli':case 'separate':case 'transpose':case 'extract':
+    case 'outward':case 'loi':case 'capture':case 'orbit':case 'undock':
+    case 'doi':case 'low':case 'pdi':case 'brake':case 'approach':case 'final':return 'orbit'
+    case 'landed':return 'landing'
+    case 'splash':return 'splashdown'
+    case 'eva':return 'moon-walk'
+  }
+}
+/** Uniform choice excluding the previous piece where the folder allows. */
+export function pickTrack(tracks:string[],previous:string|undefined,rng=Math.random){
+  const options=tracks.length>1?tracks.filter(t=>t!==previous):tracks
+  return options[Math.floor(rng()*options.length)]
+}

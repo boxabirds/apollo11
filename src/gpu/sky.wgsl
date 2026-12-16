@@ -1,0 +1,245 @@
+fn stars(v:vec3f)->vec3f{
+  let p=vec2f(atan2(v.x,v.z),asin(v.y))*323.;
+  let h=hash12(floor(p));
+  let w=length(fract(p)-.5);
+  let spark=step(.991,h)*exp(-58.*w*w)*(.08+.77*hash12(floor(p)-32.));
+  return vec3f(.00065,.00135,.0034)+spark*vec3f(.8,.88,1.);
+}
+fn moonColor(n:vec3f,dist:f32,lod:f32)->vec3f{
+  // At transfer distances the projected grid is sub-pixel. Use
+  // central differences on the same global height field as close orbit.
+  var uv=select(lunarUV(n),bodyUV(n.xzy*vec3f(1.,1.,-1.),0.,0.),g.geo.x==7.);
+  var axis=vec3f(.0001,0.,1.);
+  if((g.geo.x==0.||g.geo.x==1.||g.geo.x==4.||g.geo.x==7.)&&g.eq0.w>.5){
+    // Transform to the lunar frame. The inverse sends its north pole
+    // back to the viewing frame for the east and north slope vectors.
+    let q=g.systems;
+    let local=n+2.*cross(q.xyz,cross(q.xyz,n)+q.w*n);
+    uv=globeUV(local);
+    let pole=vec3f(0.,0.,1.);
+    axis=pole+2.*cross(q.xyz,cross(q.xyz,pole)-q.w*pole);
+  }
+  let albedo=textureSampleLevel(moonMap,linearS,uv,lod).r;
+  let step=exp2(lod)/5760.;
+  let dx=vec2f(step,0.);
+  let dy=vec2f(0.,step*2.);
+  let slope=vec2f(textureSampleLevel(reliefMap,linearS,uv+dx,lod).r-textureSampleLevel(reliefMap,linearS,uv-dx,lod).r,
+                  textureSampleLevel(reliefMap,linearS,uv+dy,lod).r-textureSampleLevel(reliefMap,linearS,uv-dy,lod).r);
+  let tangent=normalize(cross(axis,n));
+  let bitan=cross(n,tangent);
+  let normal=normalize(n-(tangent*slope.x-bitan*slope.y)/(2.*TAU*lunarR*step));
+  let mu=max(0.,dot(normal,g.sun.xyz));
+  let ls=mu/max(.055,mu+dist);
+  return vec3f(1.03,1.,.96)*albedo*albedo*(.014+1.08*ls+mu*.49)*smoothstep(-.17,.02,dot(n,g.sun.xyz));
+}
+fn body(v:vec3f,b:vec4f,earth:bool,bg:vec3f)->vec3f{
+  let dotB=dot(b.xyz,v);
+  if(b.w<=.0001){return bg;}
+  if(dotB<=0.&&(!earth||!insideShell())){return bg;}
+  let c=cross(b.xyz,v);
+  let h2=1.-dot(c,c)/(b.w*b.w);
+  if(dotB<=0.||h2<0.){
+    if(!earth||h2<-.033){return bg;}
+    let n=normalize(v*max(dotB,0.)-b.xyz);
+    var h=(sqrt(1.-h2)-1.)*6371.;
+    if(insideShell()){
+      // Compute the small height difference without subtracting two
+      // planet radii. On an upward ray the closest point is the eye.
+      let d=max(0.,dotB);
+      let z=.001*g.geo.y;
+      h=max(0.,z-(6371.+z)*d*d/(1.+sqrt(max(0.,1.-d*d))));
+    }
+    let full=chordAir(h);
+    let far=finiteAir(dotB);
+    let column=max(vec2f(0.),select(full-far,far,dotB<=0.));
+    let fraction=sat(column.x/max(1e-10,full.x));
+    let tau=gasTau*column.x+dustTau*column.y;
+    return bg*exp(-tau)+limb(n,v,h,column,fraction);
+  }
+  let d=sqrt(max(0.,h2));
+  let n=normalize((v*dotB-b.xyz)/b.w-v*d);
+  let scale=abs(dotB/b.w-d);
+  let lod=clamp(log2(max(.2,scale*1540.*g.forward.w/g.screen.y)),0.,9.);
+  if(earth){
+    return earthColor(n,v,scale,d,lod);
+  }
+  return moonColor(n,d,lod);
+}
+fn sea(v:vec3f,dist:f32,pos:vec2f)->vec3f{
+  let chop=vec3f(pos.x*.15,g.eye.w*.31,pos.y*.32);
+  let wave=(grain(chop.xz+vec2f(0.,g.eye.w*.27)).xy-.5)*.09+(grain(chop.xz*3.+g.eye.w*.67).xy-.5)*.062;
+  let n=normalize(vec3f(wave.x,1.,wave.y));
+  let r=reflect(v,n);
+  let spec=pow(max(0.,dot(r,g.sun.xyz)),185.);
+  return mix(vec3f(.007,.049,.082),atmospheric(r),pow(sat(1.+v.y),5.)*.75+.07)+vec3f(1.,.87,.62)*spec*2.2;
+}
+// East edge of Merritt Island and Cape Canaveral, in km south of LC-39A.
+// Blend water before the irregular edge of the orthoimagery footprint.
+fn shore(y:f32)->f32{
+  if(y<1.9){return .621*y+1.152+.123*clamp(y,-3.,1.9);}
+  if(y<3.7){return mix(2.566,3.302,(y-1.9)/1.8);}
+  if(y<9.3){return mix(3.302,4.50,(y-3.7)/5.6);}
+  if(y<13.){return mix(4.50,6.355,(y-9.3)/3.7);}
+  if(y<16.1){return mix(6.355,7.91,(y-13.)/3.1);}
+  if(y<19.2){return mix(7.91,3.731,(y-16.1)/3.1);}
+  if(y<23.){return mix(3.731,.783,(y-19.2)/3.8);}
+  if(y<27.){return mix(.783,-.036,(y-23.)/4.);}
+  return -.045+.006*(y-27.);
+}
+// Continue the USGS footprint into the georeferenced orbital map.
+// North and east are components of the chord in the pad tangent plane.
+// The radial component recovers the curved surface normal.
+fn beyondCape(ne:vec2f,metres:f32,water:vec3f)->vec3f{
+  let p=ne/6371000.;
+  let north=vec3f(-.07817082,.47239634,.87791288);
+  let east=vec3f(.98658356,.16325709,0.);
+  let up=vec3f(.1433255,-.86613441,.4788204);
+  let dir=north*p.x+east*p.y+up*sqrt(max(0.,1.-dot(p,p)));
+  let lod=log2(max(.001,metres*.00010232));
+  let image=mapColor(globeUV(dir),lod);
+  let ocean=(1.-smoothstep(.044,.143,max(image.g,image.r)))*smoothstep(-.006,.041,image.b-image.g);
+  return mix(toLinear(image)*vec3f(.765,.684,.571),water,ocean);
+}
+// USGS National Map imagery, local to LC-39A in UTM zone 17 N. The
+// launch pad is fixed in the rotating Earth frame. Dark lagoons retain
+// their own colour while the Atlantic carries moving reflection detail.
+fn cape(ne:vec2f,metres:f32,water:vec3f)->vec3f {
+  let en=rotate(vec2f(ne.y,ne.x),.00331);
+  let d=vec2f(en.x,-en.y);
+  let k=max(abs(d.x),abs(d.y));
+  let edge=smoothstep(31800.,40920.,k);
+  var outer=water;
+  if(edge>0.||textureDimensions(padMap).x<=1u){outer=beyondCape(ne,metres,water);}
+  if(edge>=1.||textureDimensions(padMap).x<=1u){return outer;}
+  let coast=shore(d.y*.001)*1000.;
+  let open=smoothstep(86.,657.,d.x-coast);
+  if(open>.9999){return mix(water,outer,edge);}
+  let near=1.-smoothstep(2270.,3020.,k);
+  let lod=log2(max(.0001,metres));
+  var photo=vec3f(0.);
+  if(near<1.){
+    let t=textureSampleLevel(coastMap,linearS,d/81920.+.5,lod+log2(f32(textureDimensions(coastMap).x)/81920.)).rgb;
+    photo=t;
+    // NAIP coverage ends offshore.
+    if(d.x>coast-400.){photo=mix(photo,vec3f(.11,.258,.326),smoothstep(.873,.98,t.r));}
+  }
+  if(near>0.){
+    let t=textureSampleLevel(padMap,linearS,d/6144.+.5,lod+log2(f32(textureDimensions(padMap).x)/6144.)).rgb;
+    photo=mix(photo,t,near);
+  }
+  // Avoid the modern tower and blast apron beneath the 1969 geometry.
+  let u=d-vec2f(0.,-35.);
+  let apron=1.-smoothstep(52.,89.,length(vec2f(u.x,u.y*.59)));
+  let road=1.-smoothstep(3.6,5.,abs(dot(u,vec2f(.496,.868))));
+  let ground=vec3f(.248,.291,.184)+road*.24;
+  photo=mix(photo,ground,apron);
+  let atlantic=smoothstep(.017,.089,photo.b-photo.g)*smoothstep(-.024,.081,photo.g-photo.r);
+  let verdure=smoothstep(.012,.095,photo.g-photo.b)*(1.-smoothstep(.39,.681,photo.r));
+  var rgb=toLinear(photo)*vec3f(1.09,1.056,.926);
+  let aa=1.-smoothstep(1.,11.,metres);
+  if(aa>0.){
+    let relief=grain(d/3.);
+    let e=grain(d*.922);
+    let scruff=grain(rotate(d,.416)*.378);
+    let texture=(relief.x-.5)*.644+(e.y-.5)*.525+(scruff.y-.5)*.588;
+    rgb*=1.+aa*mix(.12,1.,verdure)*texture;
+    let ripple=vec3f(.013,.082,.087)*(e.x-.36)*aa;
+    rgb=max(vec3f(0.),rgb+ripple*atlantic);
+  }
+  let terrain=rgb*vec3f(1.26,1.227,1.08)*(.56+.53*sqrt(sat(g.sun.y)))+vec3f(.011,.015,.019);
+  let seaBlend=max(open,atlantic*.73);
+  return mix(mix(terrain,water,seaBlend),outer,edge);
+}
+fn localHorizon(upper:f32)->vec3f{
+  let dawn=(1.-smoothstep(.063,.42,g.sun.y))*select(0.,1.,g.geo.x==0.||g.geo.x==5.);
+  let base=mix(vec3f(.549,.662,.805),vec3f(.384,.331,.37),dawn);
+  return mix(base,vec3f(.172,.386,.711),upper);
+}
+fn localGround(v:vec3f,uv:vec2f)->vec3f {
+  let returning=g.geo.x==4.;
+  let launch=g.screen.w==0.&&g.geo.x!=5.&&!returning;
+  let offset=select(0.,g.flight.y,launch);
+  let h=max(.04,g.geo.y+offset+g.eye.y+select(31.95,0.,returning));
+  let radius=6371000.;
+  let b=-(radius+h)*v.y;
+  let c=h*(2.*radius+h);
+  let disc=b*b-c;
+  let upper=smoothstep(1263.,21600.,h);
+  let horizon=localHorizon(upper);
+  if(disc<=0.){return horizon;}
+  let dist=c/(b+sqrt(disc));
+  let xz=g.eye.xz+v.xz*dist;
+  let seaColor=sea(v,dist,xz);
+  var albedo=seaColor;
+  if(!returning){
+    var northEast=xz;
+    if(launch){northEast=rotate(xz+vec2f(g.flight.x,0.),g.flight.z);}
+    let size=dist*2.*g.forward.w/g.screen.y*inverseSqrt(max(.025,-v.y));
+    albedo=cape(northEast,size,seaColor);
+    // Only the direct share of horizontal irradiance casts a cloud
+    // shadow. Preserve the measured diffuse light in shaded areas.
+    let beam=sat(g.sun.y)*g.beam.y;
+    let share=beam/max(.00001,beam+g.daylight.x);
+    let groundShare=mix(share,.454,smoothstep(0.,1600.,g.geo.y));
+    let exposure=(beam+g.daylight.x)*g.daylight.y/.758;
+    albedo*=mix(min(exposure,1.2),1.,smoothstep(20.,1600.,g.geo.y));
+    albedo*=mix(1.,weatherScreen(uv,2).r,groundShare);
+  }
+  // Integrated column from ground to camera. Use the spherical limit
+  // at the ground tangent, and the finite path at low camera heights.
+  let incidence=sqrt(disc)/radius;
+  let mass=slantMass(incidence);
+  let along=dist/h*(1.-exp(-h/vec2f(8420.,1200.)));
+  let path=min(mass,along);
+  let optical=gasTau*path.x+select(vec3f(.233,.28,.349),dustTau,returning)*path.y;
+  let fog=1.-exp(-optical);
+  return mix(albedo,horizon,fog);
+}
+// During the short overlap between two atmospheric models the
+// underlying terrain and air column are integrated on a separate grid.
+// Geographical detail and cloud footprints still use the output optics.
+override survey:bool=false;
+@fragment fn sky(@builtin(position) position:vec4f)->@location(0) vec4f{
+  let uv=position.xy/select(g.screen.xy,ceil(g.screen.xy*.625),survey);
+  if(g.geo.x==8.){
+    let radius=dot(uv-.5,uv-.5);
+    let background=mix(vec3f(.002,.004,.007),vec3f(.022,.034,.052),exp(-6.8*radius));
+    return vec4f(background,60000.);
+  }
+  let v=ray(uv);
+  if(g.geo.x==9.){return vec4f(blueMarble(v),60000.);}
+  let air=earthLight();
+  var color=vec3f(0.);
+  if(air<.999){
+    let blocked=dot(v,g.earth.xyz)>sqrt(max(0.,1.-sqr(g.earth.w)))||
+      (g.geo.x!=2.&&dot(v,g.moon.xyz)>sqrt(max(0.,1.-sqr(g.moon.w))));
+    if(!blocked){color=stars(v)*(.23+.23*g.screen.w);}
+    let earthNear=g.earth.w>3.667*g.moon.w;
+    if(g.geo.x==2.||g.geo.x==3.){
+      color=body(v,g.earth,true,color);
+    }else if(earthNear){
+      color=body(v,g.moon,false,color);
+      color=body(v,g.earth,true,color);
+    }else{
+      color=body(v,g.earth,true,color);
+      color=body(v,g.moon,false,color);
+    }
+    color+=sunGlow(v);
+  }
+  if(air>.0001){
+    let upper=smoothstep(1263.,21600.,g.geo.y);
+    let haze=vec3f(.172,.386,.711);
+    let stratosphere=mix(haze,vec3f(.01,.042,.113),pow(sat(v.y*1.9),.5));
+    var skyColor=mix(clearAir(v),stratosphere,smoothstep(480.,4740.,g.geo.y))+sunGlow(v);
+    skyColor=mix(skyColor,localHorizon(upper),1.-smoothstep(0.,.036,abs(v.y)));
+    if(v.y<0.){
+      skyColor=localGround(v,uv);
+    }
+    if(g.geo.x==4.){
+      skyColor=recoverySky(v,1.e6);
+    }
+    let vol=weatherScreen(uv,0);
+    color=mix(color,withWeather(skyColor,vol),air);
+  }
+  return vec4f(color,60000.);
+}

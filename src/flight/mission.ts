@@ -1,0 +1,1133 @@
+import {crewAlignment,crewCommand,sequenced,stageWindow} from './checklist.ts'
+export {sequenced,stageWindow} from './checklist.ts'
+import {rehearsal,type Rehearsal} from './rehearsal.ts'
+import {advanceSoil} from './regolith.ts'
+import {cutMains,flotationStep,contact,clockRatio} from './flotation.ts'
+import {lee,windSpeed} from './sea.ts'
+import {objective} from './eva.ts'
+import {job,aligning} from './fieldwork.ts'
+import {trimLaser} from './science.ts'
+import {ascentCutoff,dockPitch,events,flyEncounter,planEncounter,releaseTime,separationMass,recoil,activePulse} from './rendezvous.ts'
+import {gearTime} from './gear.ts'
+import {translate,port,lmRcs,smRcs,inspectTime,turnEnd,jetIsp} from './docking.ts'
+import {earthVisible,lunarViews,PDI_RANGE} from './lunar.ts'
+import { EARTH, MOON, coast, elements, fly, padOrbit, speed, type Orbit } from './dynamics.ts'
+import { entryPace } from './entryPace.ts'
+import {rcsShare,serviceLoss} from './serviceLedger.ts'
+import {outwardVector,arrivalOrbit,separationArc,transferOrbit} from './transferFrame.ts'
+import {dot,magnitude,plus} from './ephemeris.ts'
+import { entryGamma } from './earthFigure.ts'
+import { groundTrack } from './geography.ts'
+import { EI, beginEntry, entryBank, bankStep, entryStep, recoveryEvent, updateMass } from './entry.ts'
+import { DEG, G0, approach, clamp, TAU, smooth, mix } from './math.ts'
+import {transferReady,transit,projectPath,travelEnd,clearanceSeconds} from './journey.ts'
+import {adaptive,lastSunset} from './pace.ts'
+import { APS, DPS, P64, P66, SURFACE_V } from './eagle.ts'
+import { padPressure } from './launchAir.ts'
+import { ascent, ESCAPE, SEP1, SEP2, SECO, stack, TLI, TLI_END, pitchProgram } from './saturn.ts'
+import { CSM, CM, GET, LB, LM, moonAt, propagate, relativeBurn, SPS, flightPath } from './transfer.ts'
+import {lunarCoast,localDatum} from './lunarGravity.ts'
+import { brakingProgram,correction, descentOrbitBurn, pdiError, injectionTarget, captureBurn, captureTarget, circularization, powerStep, launchAttitude, returnVector, coursePulse, ejection, clearance, shortIsp, teiEngine, targetBurn, type Burn } from './guidance.ts'
+import { lunarStep, terminalHandover } from './pilot.ts'
+import {walkArm} from './gantry.ts'
+import {restoreSuits,supportStep} from './lifeSupport.ts'
+import {fieldClock} from './operations.ts'
+import {porchTime,initialClock,padAt} from './firstStep.ts'
+import {firstTime,hatchClose} from './missionTime.ts'
+import { walk,evaAction,boardTime } from './eva.ts'
+import { between, freshGame, hatchDistance, isCoast, isMoon, isDock, neutral, sequence, type Input, type Difficulty, type Phase, type Line, type State, type RadioEntry } from './state.ts'
+import { loadPower, tickPower } from './power.ts'
+import { ground } from './terrain.ts'
+
+const queues:Partial<Record<Phase,Line>>={
+  arm:'welcome',hatch:'boarded',ready:'check',count:'count',sic:'lift',sii:'stage',sivb:'second',
+  park:'park',tli:'restart',separate:'escape',transpose:'extract',extract:'contact',
+  capture:'loi',orbit:'capture',doi:'doi',pdi:'pdi',brake:'ignition',
+  approach:'approachMoon',final:'terminal',landed:'landed',eva:'eva',return:'back',rise:'aps',
+  rendezvous:'insert',dock:'returnDock',link:'rejoin',depart:'tei',service:'home',
+  orient:'sm',entry:'entry',mains:'pilotOut',splash:'impact'
+}
+const failures={stage:'Stage sequencer was not armed at cutoff',escape:'Escape tower still attached',fuel:'Insufficient propulsion reserve',entry:'Heat shield was not aligned at entry interface'}
+const copy = (s:State):State=>structuredClone(s)
+const endAt:Partial<Record<Phase,number>>={
+  count:0,sic:SEP1,sii:SEP2,sivb:SECO,park:TLI,tli:TLI_END,separate:GET.csm,extract:GET.extract,
+  doi:GET.doi+30,low:GET.pdi,brake:GET.pdi+P64,approach:GET.pdi+P66,
+  orient:GET.entry,
+}
+const physicsStep=1/60
+export function flightStep(s:State){
+  // Oversample line stretch and reefed inflation so a 0.54× tracking
+  // shot can still advance every display frame at 60 Hz.
+  return s.phase==='entry'&&s.heat.switchAt>=0||s.phase==='drogue'&&s.age<1.75||
+    s.phase==='mains'&&s.age<3?physicsStep*.5:physicsStep
+}
+export function coasting(s:State){
+  const {phase:p,leg}=s
+  return p==='landed'||p==='return'||isCoast(p)&&!(p==='orbit'&&leg===1)||p==='undock'&&leg===1||p==='link'||p==='tei'&&leg!==2
+}
+export const coastRate:Partial<Record<Phase,number>>={park:1,outward:1,orbit:1,low:1,rendezvous:1,inward:1}
+export const earthViews=[
+  {time:1185,label:'Canary Islands'},
+  {time:1440,label:'Sahara'},
+  {time:5715,label:'Gulf of Mexico'},
+  {time:Math.floor(lastSunset)-17,label:'Orbital sunset'},
+  {time:10130,label:'Pacific sunrise'}
+]
+export const inputFree = ['count','tli','capture','doi','low','brake','approach','rise','rendezvous','depart','mains','splash'] as Phase[]
+
+/** Mission director. All velocities/positions evolve in simulation time.
+ * Checklist holds stop the clock. Accelerated coasts use the same force law. */
+export const fieldNames={contingency:'Contingency sample',station:'Equipment bay',flag:'Mission flag',bulk:'Bulk sample',science:'Science package',cores:'Soil cores',basalt:'Basalt sample',boarding:'Board Eagle'} as const
+export type FieldStart=keyof typeof fieldNames
+const fieldJob:Record<FieldStart,number>={contingency:job.contingency,station:job.station,flag:job.flag,bulk:job.bulk,science:job.fetch,cores:job.coreA,boarding:job.board,basalt:job.tools}
+export function trainingPoint(point?:string|null):FieldStart|null{
+  return point&&Object.hasOwn(fieldNames,point)?point as FieldStart:null
+}
+
+export class Mission {
+  s:State
+  checkpoint:State
+  onPhase?: (s:State)=>void
+  onRadio?: (line:Line,entry:RadioEntry)=>void
+  accum=0
+  rate=0
+  fast=false
+  autoPlay=false
+  setAutoPlay(value:boolean){
+    if(value===this.autoPlay)return
+    this.autoPlay=value
+    const s=this.s
+    if(!value){
+      // Give the controls back in the same frame of reference.
+      if(isDock(s.phase))s.docking.auto=false
+      if(s.phase==='arm')s.walk=false
+      if(s.phase==='eva')s.astronaut.move=false
+      if(s.phase==='final'&&this.hard)s.descent.manual=true
+    }
+  }
+  constructor(level:Difficulty,flag='us') {
+    this.s=freshGame(level,flag)
+    loadPower(this.s.power,this.s.time)
+    this.checkpoint=copy(this.s)
+    this.transition('arm')
+  }
+  call=(line:Line,tag:string=line)=>{
+    const s=this.s
+    if(s.flags.includes(tag))return
+    s.flags.push(tag)
+    this.say(line)
+  }
+  say(line:Line) {
+    const s=this.s
+    const entry={line,time:s.time}
+    s.log.push(entry)
+    if(s.log.length>160)s.log.shift()
+    this.onRadio?.(line,entry)
+  }
+  fail(reason:string) {
+    this.s.failure=reason
+    this.s.running=false
+    this.s.hold=false
+    return false
+  }
+  transition(next:Phase,hold=false) {
+    const s=this.s
+    const realTime=this.rate===1&&between(s.phase,'service','mains')&&between(next,'orient','splash')
+    s.phase=next;s.age=0;s.order=false;s.approvedAt=0;s.leg=0;s.notice='';s.hold=hold
+    s.target=endAt[next]??0
+    s.running=!['hatch','ready','loi','undock','pdi','landed','return','link','tei','service','complete'].includes(next)
+    if(next==='sii'&&s.level!=='easy')s.target=ESCAPE
+    if(next==='outward'||next==='inward')s.transferOrigin={time:s.time,path:{...s.path!},mass:s.telemetry.mass,sps:s.sps,smRcs:s.smRcs}
+    else s.transferOrigin=null
+    if(next==='outward')s.target=GET.outboundFix
+    if(next==='inward')s.target=GET.inboundFix
+    if(isMoon(next))s.signal=earthVisible(s)
+    if(next==='pdi'){
+      s.descent.x=-PDI_RANGE
+      s.descent.h=s.orbit.r-localDatum
+      s.descent.tilt=89.679695
+      s.descent.vx=s.orbit.v-SURFACE_V
+    }
+    if(next==='orbit'){
+      s.target=GET.loi2
+      const start={...s.orbit}
+      lunarCoast(start,s.time,GET.loi2)
+      s.descent.circularizePitch=circularization(start,s.telemetry.mass).startAngle
+    }
+    if(next==='undock'){
+      const start={...s.orbit}
+      lunarCoast(start,s.time,GET.doi)
+      s.descent.doiPitch=descentOrbitBurn(start,DPS.beforeDOI).startAngle
+    }
+    if(next==='rendezvous')s.target=events[0]
+    if(next==='tei'){
+      s.running=true
+      s.target=s.time+releaseTime
+    }
+    if(next==='capture'||next==='depart'||next==='rise')s.target=s.time+s.burn!.duration
+    if(next==='final')terminalHandover(s)
+    if(next==='arm')s.time=firstTime
+    if(next==='ready'&&s.time<hatchClose)this.clock(hatchClose)
+    if(next==='count')s.time=-10
+    if(next==='splash'){
+      s.stats.waterAt=s.time;s.stats.splash=s.heat.speed
+      const seconds=s.time-GET.splash
+      s.sea=contact(s.stats.splash,seconds,undefined,seconds*windSpeed*lee.x,seconds*windSpeed*lee.z,s.heat.mains)
+      s.power.afloat=true
+    }
+    if(next==='complete')s.running=false
+    if(next==='park')s.trim=s.trimTarget=0
+    if(next==='tli')s.manualInjection=false
+    if(next==='separate'){
+      s.manualInjection=false
+      s.telemetry.pitch=pitchProgram(TLI_END)+s.trim
+      s.orbit=transferOrbit(s.path!,s.time)
+    }
+    if(next==='extract'&&s.time>=GET.extract){s.target=s.time;s.running=false}
+    if(isCoast(next))Object.assign(s.telemetry,{flow:0,thrust:0,drag:0,g:0,q:0,count:0})
+    if(next==='entry'){
+      s.entryAt=s.time
+      s.trim=s.trimTarget=0
+      beginEntry(s.orbit,s.heat,groundTrack({phase:next,time:s.time,orbit:s.orbit,path:s.path}))
+      s.path=null
+      Object.assign(s.telemetry,{g:s.heat.g,mach:s.heat.mach,q:s.heat.q})
+    }
+    if(next==='eva'){
+      s.astronaut.heading=-Math.PI/2
+      restoreSuits(s)
+    }
+    this.rate=realTime?1:0;this.fast=false
+    this.accum=0
+    const line=queues[next]
+    if(line)this.say(line)
+    this.checkpoint=copy(s)
+    this.onPhase?.(s)
+  }
+  retry() {
+    this.s=copy(this.checkpoint)
+    this.accum=0;this.rate=0;this.fast=false
+    this.onPhase?.(this.s)
+  }
+  get guided(){return this.s.level==='easy'}
+  get medium(){return this.s.level==='medium'}
+  get hard(){return this.s.level==='hard'}
+  get pending(){return this.s.target-this.s.time}
+  get views(){
+    const s=this.s
+    if(!s.running||s.failure||s.hold)return []
+    if(s.phase==='rendezvous'&&s.leg>=3){
+      const windows=[
+        {time:458306,label:'First course correction'},
+        {time:459206,label:'Second course correction'},
+        {time:460195,label:'Columbia in sight'},
+        {time:460278,label:'Final braking'},
+        {time:460432,label:'Docking attitude'}
+      ]
+      return windows.filter(v=>v.time>s.time+1&&v.time<s.target)
+    }
+    if(s.phase==='orbit'&&s.leg===1||s.phase==='rendezvous'&&activePulse(s))return []
+    if(isMoon(s.phase))return lunarViews(s)
+    if(s.phase!=='park'&&s.phase!=='tli')return []
+    return earthViews.filter(view=>view.time>s.time+1&&(view.time<TLI||this.guided&&(s.phase==='tli'||s.order)))
+  }
+  advanceView(t:number){
+    if(!this.views.some(view=>view.time===t))return
+    const s=this.s
+    // Never pass a command window the player has yet to confirm. Use
+    // the same coast propagator and thrust integration as live flight.
+    if(isMoon(s.phase))this.step(t-s.time)
+    if(s.phase==='park')this.step(Math.min(t,TLI)-s.time)
+    while(s.time<t-1e-6&&s.phase==='tli'&&s.running&&!s.failure){
+      this.step(Math.min(physicsStep,t-s.time))
+    }
+    this.accum=0
+    this.rate=1
+  }
+  get travelling(){
+    return !this.rate&&(!this.hard||this.fast||this.autoPlay)&&transferReady(this.s)
+  }
+  // Predict the rest of this actual flight, including the clearance and
+  // correction impulses. The live spacecraft and resource ledger stay intact.
+  trajectory(){
+    const ghost=new Mission(this.s.level,this.s.flag)
+    ghost.s=copy(this.s)
+    const s=ghost.s,origin=s.transferOrigin,outbound=s.phase==='outward'
+    // Retain the track already flown when resuming from a save or
+    // switching back to the automatic crossing after a manual coast.
+    if(origin){
+      s.time=origin.time;s.age=0;s.leg=0;s.order=true;s.path={...origin.path}
+      s.telemetry.mass=origin.mass??s.telemetry.mass
+      s.sps=origin.sps??s.sps;s.smRcs=origin.smRcs??s.smRcs
+      s.orbit=transferOrbit(s.path,s.time)
+      s.target=outbound?GET.outboundFix:GET.inboundFix
+    }
+    const t=s.time,end=travelEnd(s)
+    const samples=[projectPath(s.path!,s.time)]
+    for(let i=1;i<=240;i++){
+      const next=t+(end-t)*Math.min(.999999999,.5-.5*Math.cos(i*Math.PI/240))
+      while(s.time<next-1e-7&&!s.failure&&s.path&&!s.hold){
+        const prev=s.time,leg=s.leg
+        ghost.step(next-s.time)
+        if(s.time<=prev)break
+        if(leg!==s.leg&&s.path&&s.time<next-1e-7)samples.push(projectPath(s.path,s.time))
+      }
+      if(s.failure||!s.path||s.hold||s.phase!==(outbound?'outward':'inward'))break
+      samples.push(projectPath(s.path,s.time))
+    }
+    return samples
+  }
+  get compressRecovery(){return !this.rate&&(this.autoPlay||!this.hard&&(this.guided||this.s.sea.pumpAt>=0))}
+  get indicatedRate(){
+    return this.speedFactor*(this.s.phase==='splash'?clockRatio(this.s.sea,this.compressRecovery):1)
+  }
+  get speedFactor() {
+    const s=this.s,p=s.phase
+    if(!s.running||s.hold||s.failure)return 0
+    if(this.travelling)return transit(s,0,this.fast).rate
+    const coastSpeed=coastRate[p]
+    const selected=this.rate
+    const automatic=!selected&&(!this.hard||this.autoPlay)? entryPace(s,this.fast)||adaptive(s,this.fast,this.autoPlay):0
+    let rate=selected||automatic||coastSpeed||(p==='count'||p==='tli'||p==='arm'||isDock(p)||p==='eva'||p==='splash'||isMoon(p)?1:
+      p==='mains'?24:p==='drogue'?5:10)
+    if(this.hard&&!this.autoPlay&&!selected)rate=Math.min(rate,coastSpeed||3)
+    if(coastSpeed&&this.pending<50&&!s.order&&p!=='low'&&p!=='rendezvous'&&s.leg===0&&this.medium)rate=Math.min(rate,5)
+    if(!this.hard&&['sic','sii','sivb'].includes(p)&&this.pending<18&&!s.order)rate=Math.min(rate,1.5)
+    if(!selected&&this.hard&&((p==='sic'&&s.time<14)||(['sii','sivb','tli','rise','depart'].includes(p)&&s.age<4)))rate=1
+    if(!this.hard&&p==='final'&&s.descent.h<20)rate=Math.min(rate,1)
+    const h=s.orbit.r-EARTH.radius
+    if(selected&&!this.hard&&((p==='entry'&&h<9500&&!s.order)||(p==='drogue'&&h<3900&&!s.order)||(p==='mains'&&h<55)))rate=Math.min(rate,1)
+    return rate
+  }
+  advance(wall:number,controls:Input) {
+    if(!this.autoPlay)return this.advanceClock(wall,controls)
+    const s=this.s
+    if(!s.flags.includes('auto-play'))s.flags.push('auto-play')
+    if(aligning(s))crewAlignment(s,wall)
+    crewCommand(this)
+    this.advanceClock(wall,neutral())
+    // Complete any gate reached on this tick before exposing the frame.
+    // advanceClock never steps over a change of phase or a contact stop.
+    if(s.hold)crewCommand(this)
+  }
+  private advanceClock(wall:number,controls:Input) {
+    if(aligning(this.s))trimLaser(this.s,wall,controls)
+    if(this.s.phase==='eva'&&this.s.hold&&this.s.astronaut.exitTime===padAt&&controls.jump&&!this.s.astronaut.jumpHeld){
+      this.s.astronaut.jumpHeld=true
+      this.act()
+    }
+    if(this.s.phase==='eva'&&!controls.jump)this.s.astronaut.jumpHeld=false
+    const rate=this.speedFactor
+    if(!rate)return
+    const s=this.s,p=s.phase,leg=s.leg
+    if(this.travelling){
+      const {stop}=transit(s,wall,this.fast)
+      // A frame can straddle the correction. Stop at its exact epoch,
+      // apply the impulse and carry the unused time into the next leg.
+      while(s.time<stop-1e-8&&s.phase===p&&s.running&&!s.hold&&!s.failure){
+        const before=s.time
+        this.step(stop-s.time)
+        if(s.time<=before)break
+      }
+      this.accum=0
+      return
+    }
+    const intervene=!this.rate&&(p==='final'&&(controls.x||controls.y||controls.z)||
+      p==='entry'&&s.heat.speed>300&&controls.x)
+    this.accum+=wall*(intervene?Math.min(1,rate):rate)
+    // Powered flight, contact and entry use a fixed step, including during
+    // time acceleration. Round to the nearest frame to avoid alternating
+    // double steps and stationary frames on 16.6 / 16.7 ms display ticks.
+    // Kepler coasts accept an arbitrary elapsed time exactly.
+    const coast=coasting(s)
+    for(let n=0;n<7201;n++){
+      const dt=coast?Math.min(120,this.accum):flightStep(s)
+      if(this.accum<(coast?1e-9:dt*.5))break
+      this.accum-=dt
+      // A time-warp frame can cross the entire legal arming interval.
+      if(this.autoPlay&&!this.guided&&!s.order&&(p==='sic'||p==='sii'||p==='sivb'||p==='entry'||p==='drogue'))crewCommand(this)
+      this.step(dt,controls)
+      if(s.phase!==p||s.leg!==leg||s.failure||s.hold||!s.running){this.accum=0;break}
+    }
+  }
+  clock(t:number){
+    if(t>this.s.time){
+      const s=this.s
+      if(between(s.phase,'landed','return'))s.orbit.theta-=MOON.omega*(t-s.time)
+      if(s.phase==='undock'){
+        const used=13.9*LB*(t-s.time)/(GET.doi-GET.undock+3)
+        s.telemetry.mass-=used
+        s.rcs-=used
+      }
+      const loss=serviceLoss(s.time,t)
+      if(loss>0){
+        s.smRcs-=loss*rcsShare
+        if(s.smRcs<0)this.fail(failures.fuel)
+        if(s.phase==='outward'||s.phase==='orbit'&&s.leg!==1||s.phase==='link'||s.phase==='tei'||s.phase==='inward'){
+          s.telemetry.mass-=loss
+        }
+      }
+      tickPower(s.power,s.time,t)
+    }
+    this.s.time=t
+  }
+  coastTo(t:number,lunar=true) {
+    const s=this.s
+    if(s.phase==='outward'&&s.path&&s.time<GET.clearance&&t>=GET.clearance){
+      propagate(s.path,s.time,GET.clearance)
+      this.clock(GET.clearance)
+      s.path.pulse={...clearance}
+    }
+    if(s.path) {
+      const pulse=s.path.pulse
+      const e=s.telemetry
+      if(pulse&&pulse.span>0){
+        const dt=clamp(Math.min(t,pulse.at+pulse.span)-Math.max(s.time,pulse.at),0,pulse.span)
+        const dv=magnitude(pulse)*dt/pulse.span
+        if(s.phase==='outward'){
+          if(!this.useSps(dv))return
+        }else if(s.phase==='inward'){
+          const spent=e.mass*(1-Math.exp(-dv/(G0*jetIsp)))
+          s.smRcs-=spent;e.mass-=spent
+        }
+      }
+      propagate(s.path,s.time,t)
+      s.orbit=transferOrbit(s.path,t)
+      if(s.phase==='outward'||s.phase==='inward'){
+        const isp=s.phase==='outward'?shortIsp:jetIsp
+        const rate=pulse&&s.path.pulse?magnitude(pulse)/pulse.span:0
+        Object.assign(e,{thrust:rate*e.mass,g:rate/G0,flow:rate*e.mass/(G0*isp),count:rate?(s.phase==='outward'?1:4):0})
+      }
+
+    }else if(s.phase==='orbit'||s.phase==='undock'||s.phase==='low')lunarCoast(s.orbit,s.time,t)
+    else coast(s.orbit,lunar?MOON:EARTH,t-s.time)
+    this.clock(t)
+  }
+  useSps(dv:number,mass=this.s.telemetry.mass){
+    const fuel=mass*(1-Math.exp(-Math.abs(dv)/(G0*shortIsp)))
+    this.s.sps-=fuel
+    this.s.telemetry.mass-=fuel
+    this.s.telemetry.prop=this.s.sps
+    return this.s.sps>=0||this.fail(failures.fuel)
+  }
+  scalarMass(mass:number,stage=4,prop=this.s.sps,capacity=SPS.load) {
+    Object.assign(this.s.telemetry,{mass,stage,flow:0,thrust:0,count:0,prop,capacity,g:0,q:0,mach:0,drag:0})
+  }
+  program(b:Burn,mass:number){
+    this.s.burn=b
+    this.s.burnMass=mass
+    this.s.trim=this.s.trimTarget=0
+  }
+  /** Queue a checklist action for the right point on the path. Chapter
+   * generation can still execute the same action at the boundary directly. */
+  proceed(){
+    const s=this.s
+    if((s.phase==='separate'||s.phase==='extract')&&s.running){
+      s.order=true
+      return
+    }
+    if(s.phase==='undock'&&s.gear&&s.time<GET.doi){
+      if(s.age<gearTime)return
+      s.order=true
+      if(!s.running||s.age>=inspectTime)this.leaveFormation()
+      return
+    }
+    if(s.phase==='landed'||s.phase==='return'){
+      const target=s.phase==='landed'?porchTime:GET.liftoff
+      if(s.time<target){
+        s.order=true;s.running=true;s.target=target
+        return
+      }
+    }
+    if(s.phase==='link'&&s.time<GET.discard){
+      s.order=true;s.running=true;s.target=GET.discard
+      return
+    }
+    if(s.phase==='tei'){
+      if(s.age<2.2||s.order)return
+      s.order=true
+      if(!s.running)this.clearEagle()
+      return
+    }
+    this.act()
+  }
+  private clearEagle(){
+    const s=this.s
+    s.running=true;s.leg=1;s.target=GET.finalSep
+    this.rate=0;this.fast=false;this.accum=0
+  }
+  // The minus-X SM jets delivered 2.2 ft/s over 7.2 seconds at
+  // 130:30:01 GET. Use the measured mean acceleration in the local
+  // orbital frame, and charge the SM RCS for the corresponding impulse.
+  private clearance(dt:number){
+    const s=this.s,e=s.telemetry
+    const a=2.2*.3048/clearanceSeconds
+    for(let left=dt;left>1e-9;left-=physicsStep)fly(s.orbit,MOON.mu,Math.min(left,physicsStep),0,-a)
+    const spent=-e.mass*Math.expm1(-a*dt/(G0*jetIsp))
+    s.smRcs-=spent
+    if(s.smRcs<0)return this.fail(failures.fuel)
+    e.mass-=spent
+    e.thrust=a*e.mass;e.count=4;e.flow=e.thrust/(G0*jetIsp);e.g=a/G0
+    this.clock(s.time+dt)
+    return true
+  }
+  private leaveFormation(){
+    const s=this.s
+    s.leg=1;s.running=true;s.target=GET.doi
+    s.notice=''
+    this.rate=0;this.fast=false;this.accum=0
+  }
+  // Player orders are separate from the event clock. The sequencer executes
+  // only armed commands at their historical or computed cutoffs.
+  act() {
+    const s=this.s,p=s.phase
+    if(s.failure)return
+    s.notice=''
+    if(sequenced.includes(p)){
+      if(s.order||s.leg>0)return
+      if(['sic','sii','sivb'].includes(p)&&!this.guided&&this.pending>stageWindow){
+        if(this.hard)this.fail('Sequencer armed before the flight window')
+        else s.notice='Wait for the final 15 seconds before arming.'
+        return
+      }
+      s.order=true;s.approvedAt=s.time
+      if(s.hold){s.hold=false;this.event()}
+      return
+    }
+    switch(p){
+      case 'arm': s.walk=!s.walk;if(s.walk)this.call('cross');break
+      case 'hatch':s.hatch=true;this.transition('ready');break
+      case 'ready':
+        if(s.power.stacks.some(x=>!x)){s.notice='Connect all three fuel cells in Systems.';break}
+        this.transition('count');break
+      case 'tli':
+        s.manualInjection=!s.manualInjection
+        this.fast=false
+        this.say(s.manualInjection?'manual':'aid')
+        break
+      case 'separate':
+        this.coastTo(Math.max(s.time,GET.csm),false)
+        s.docking=port(true);this.scalarMass(CSM,4,s.smRcs,smRcs)
+        this.transition('transpose');break
+      case 'transpose':case 'dock':
+        if(s.docking.roll>0||s.docking.contactAge>=0)break
+        if(this.hard){s.notice='RCS under manual control.';break}
+        s.docking.auto=!s.docking.auto
+        this.say(s.docking.auto?'aid':'manual')
+        break
+      case 'extract':
+        this.coastTo(Math.max(s.time,GET.extract),false)
+        // A fitted net separation impulse is applied at adapter ejection.
+        // Local RCS and docking motion are handled separately.
+        s.path!.vx+=ejection.x;s.path!.vy+=ejection.y;s.path!.vz+=ejection.z
+        s.orbit=transferOrbit(s.path!,s.time)
+        this.scalarMass(s.telemetry.mass+LM)
+        this.transition('outward');break
+      case 'loi': {
+        const target=captureTarget()
+        const mass=s.telemetry.mass
+        const burn=captureBurn(s.orbit,target,mass)
+        if(!Number.isFinite(burn.duration+burn.startAngle+burn.endAngle)||burn.duration<270||burn.duration>430){this.fail('Lunar approach outside the capture corridor');break}
+        this.program(burn,mass)
+        this.transition('capture');break
+      }
+      case 'undock':
+        if(!s.gear){s.gear=true;s.running=true;s.age=0;break}
+        if(s.age<gearTime&&s.running)break
+        if(s.running&&s.age<inspectTime){this.step(inspectTime-s.age)}
+        if(s.failure)break
+        this.coastTo(Math.max(s.time,GET.doi))
+        this.scalarMass(DPS.beforeDOI,5,DPS.fuel,DPS.fuel)
+        this.program(descentOrbitBurn(s.orbit,s.telemetry.mass),s.telemetry.mass)
+        this.transition('doi');break
+      case 'pdi':
+        s.descent.x=-PDI_RANGE
+        s.descent.h=s.orbit.r-localDatum
+        s.descent.tilt=89.68
+        s.descent.braking=brakingProgram(s.orbit,s.telemetry.mass,s.descent.x)
+        this.transition('brake');break
+      case 'final':
+        if(s.hold){s.hold=false;break}
+        this.toggleManual();break
+      case 'landed':
+        this.clock(Math.max(s.time,porchTime))
+        this.transition('eva');break
+      case 'eva':evaAction(s);break
+      case 'return':{
+        this.clock(Math.max(s.time,GET.liftoff))
+        const target=ascentCutoff
+        s.orbit={r:s.orbit.r,v:-MOON.omega*MOON.radius,u:0,theta:s.orbit.theta}
+        s.descent.launchTheta=s.orbit.theta
+        const pad=launchAttitude(s.descent.x,s.descent.z)
+        this.program(targetBurn(s.orbit,target,APS.initial,[433,40,-4],{...APS,pad},10),APS.initial)
+        s.telemetry.pitch=90+pad.pitch
+        this.scalarMass(APS.initial,6,APS.fuel,APS.fuel)
+        this.transition('rise');break
+      }
+      case 'link':
+        this.coastTo(Math.max(s.time,GET.discard))
+        this.scalarMass(separationMass)
+        relativeBurn(s.orbit,-recoil,dockPitch/DEG)
+        this.transition('tei');break
+      case 'tei':{
+        if(s.age<2.2&&s.running)break
+        if(s.running&&!s.order)this.step(this.pending)
+        if(s.time<GET.finalSep)this.coastTo(GET.finalSep)
+        const remaining=GET.finalSep+clearanceSeconds-s.time
+        if(remaining>1e-7&&!this.clearance(remaining))break
+        this.scalarMass(s.telemetry.mass)
+        this.coastTo(Math.max(s.time,GET.tei))
+        // Consumables and attitude control between jettison and TEI.
+        const mass=s.telemetry.mass=Math.min(s.telemetry.mass,36965.7*LB)
+        this.program(targetBurn(s.orbit,injectionTarget(),mass,[151,-11,19],teiEngine),mass)
+        this.transition('depart');break
+      }
+      case 'service':
+        this.scalarMass(12107.4*LB,7,0,0)
+        this.transition('orient');break
+      case 'orient':
+        if(!s.shield){s.approvedAt=s.time;s.shield=true;this.call('ready','heatcheck');s.hold=false}
+        break
+      case 'entry':case 'drogue':{
+        const alt=s.orbit.r-EARTH.radius
+        const max=p==='entry'?10000:4450
+        if(!this.guided&&alt>max){
+          if(this.hard)this.fail('Parachute released above the safe deployment envelope')
+          else s.notice='Wait for the deployment window.'
+          break
+        }
+        if(!s.order)s.approvedAt=s.time
+        s.order=true
+        s.hold=false
+        break
+      }
+      case 'splash':{
+        const b=s.sea
+        if(b.stableAt>=0)this.transition('complete')
+        else if(b.released<0)cutMains(b)
+        else if(b.inverted&&b.pumpAt<0)b.pumpAt=b.elapsed
+        break
+      }
+    }
+  }
+  toggleManual() {
+    const s=this.s,d=s.descent
+    if(this.hard||s.phase!=='final')return
+    d.manual=!d.manual
+    d.pilot=false
+    d.tiltTarget=d.tilt
+    d.powerTarget=d.throttle
+    d.rollTarget=d.roll
+    d.rod=clamp(s.orbit.u,-4,0)
+    this.say(d.manual?'manual':'aid')
+  }
+  deploy(){
+    if(this.s.phase==='entry'){
+      this.s.heat.drogue=0
+      updateMass(this.s.heat);this.s.telemetry.mass=this.s.heat.mass
+      this.transition('drogue')
+    }else{
+      this.s.heat.mains=0
+      updateMass(this.s.heat);this.s.telemetry.mass=this.s.heat.mass
+      this.transition('mains')
+    }
+  }
+  // A hold is a playable decision point, never an unpowered stationary orbit.
+  require(condition:boolean,reason:string) {
+    if(condition)return true
+    if(this.guided)this.s.hold=true
+    else this.fail(reason)
+    return false
+  }
+  event(){
+    const s=this.s,p=s.phase,e=s.telemetry
+    const o=s.orbit
+    switch(p){
+      case 'count':this.transition('sic');break
+      case 'sic':
+        if(!this.require(s.order,failures.stage))break
+        Object.assign(e,stack(SEP1,0))
+        this.transition('sii');break
+      case 'sii':
+        if(!this.guided&&!s.tower) {
+          if(!this.require(s.order,failures.escape))break
+          s.tower=true;s.order=false;s.target=SEP2;this.call('tower')
+          this.checkpoint=copy(s)
+          break
+        }
+        if(!this.require(s.order,failures.stage))break
+        Object.assign(e,stack(SEP2,0))
+        this.transition('sivb');break
+      case 'sivb':{
+        if(!this.require(s.order,failures.stage))break
+        Object.assign(e,stack(SECO,0))
+        const orbit=elements(EARTH,o)
+        if(orbit.peri<125000||orbit.apo>290000){this.fail('Failed to achieve a stable parking orbit');break}
+        this.transition('park')
+        break
+      }
+      case 'park':
+        if(!this.require(s.order,'Missed the injection window'))break
+        this.call('tli')
+        this.transition('tli');break
+      case 'tli':
+        Object.assign(e,stack(TLI_END,0))
+        if(Math.abs(speed(o)-10841.7)>28){this.fail('Injection velocity outside the transfer corridor');break}
+        s.path=outwardVector(o)
+        this.transition('separate');break
+      case 'separate':case 'extract':
+        s.running=false
+        this.fast=false
+        if(s.order)this.act()
+        break
+      case 'outward':case 'inward':{
+        const lunar=p==='outward'
+        if(s.leg===0){
+          if(!this.require(s.order,'Midcourse correction window missed'))break
+          const delta=correction(s.path!,lunar)
+          if(!Number.isFinite(delta.mag)||delta.mag>75||delta.miss>.1){this.fail('Navigation solution outside the correction budget');break}
+          if(!lunar&&e.mass*(1-Math.exp(-delta.mag/(G0*jetIsp)))>s.smRcs){this.fail(failures.fuel);break}
+          s.path!.pulse=coursePulse(delta,lunar)
+          s.mcc=delta.mag
+          s.leg=1;s.order=false;s.target=lunar?GET.loi:GET.sm
+          this.say('fixed')
+          break
+        }
+        if(lunar) {
+          s.orbit=arrivalOrbit(s.path!,s.time)
+          s.path=null
+          this.scalarMass(e.mass)
+          this.transition('loi')
+        } else {
+          if(o.r<EARTH.radius+2e6||o.r>EARTH.radius+5e6){this.fail('Missed the return corridor');break}
+          this.transition('service')
+        }
+        break
+      }
+      case 'capture':
+        if(elements(MOON,o).peri<50000 || elements(MOON,o).apo>380000) {this.fail('Lunar orbit insertion missed');break}
+        this.scalarMass(e.mass)
+        this.transition('orbit')
+        break
+      case 'orbit':{
+        if(!s.leg){
+          if(!this.require(s.order,'Circularization burn missed'))break
+          const burn=circularization(o,e.mass)
+          if(!Number.isFinite(burn.startAngle)||burn.duration<5||burn.duration>30){this.fail('Lunar orbit outside the circularization corridor');break}
+          this.program(burn,e.mass)
+          s.leg=1;s.target=GET.loi2+burn.duration;s.order=false
+          this.rate=0;this.fast=false
+          break
+        }else if(s.leg===1){
+          s.leg=2;s.target=GET.undock-3;this.fast=false;this.rate=0
+          this.scalarMass(e.mass)
+          this.call('loi2')
+          break
+        }
+        this.scalarMass(33683.5*LB,5,DPS.fuel,DPS.fuel)
+        this.transition('undock')
+        break
+      }
+      case 'doi': {
+        const [dh,du]=pdiError(o)
+        if(!Number.isFinite(dh+du)||Math.abs(dh)>.25||Math.abs(du)>12){
+          this.fail('Descent orbit missed');break
+        }
+        this.transition('low')
+        break
+      }
+      case 'low':this.transition('pdi');break
+      case 'brake':this.transition('approach');break
+      case 'approach':this.transition('final',true);break
+      case 'rise':
+        if(elements(MOON,o).peri<7500||elements(MOON,o).apo>151000){this.fail('Ascent missed Columbia’s orbital plane');break}
+        s.encounter=planEncounter(o,e.mass,s.time)
+        if(!s.encounter){this.fail('Ascent outside the rendezvous correction budget');break}
+        this.scalarMass(e.mass,6,s.rcs,lmRcs)
+        this.transition('rendezvous');break
+      case 'rendezvous':
+        if(s.leg<events.length-1){
+          s.target=events[++s.leg]
+          this.rate=0;this.fast=false
+        }else{
+          s.docking=port(false)
+          // From here fly in Columbia's frame and evolve the local offset
+          // with the translation controls. Keep the reference orbit moving.
+          s.orbit=s.encounter!.columbia
+          s.encounter=null
+          this.transition('dock')
+        }
+        break
+      case 'landed':case 'return':case 'link':
+        this.act()
+        break
+      case 'tei':
+        if(!s.leg){
+          this.call('discard')
+          if(s.order)this.clearEagle()
+          else s.running=false
+        }else if(s.leg===1){
+          s.leg=2;s.target=GET.finalSep+clearanceSeconds
+        }else if(s.leg===2){
+          this.scalarMass(e.mass)
+          s.leg=3;s.target=GET.tei
+          // Predict the ignition attitude from this flight so the slew
+          // finishes at the attitude that the guidance law will command.
+          const predicted={...o}
+          coast(predicted,MOON,GET.tei-s.time)
+          s.burn=targetBurn(predicted,injectionTarget(),Math.min(e.mass,36965.7*LB),[151,-11,19],teiEngine)
+        }else this.act()
+        break
+      case 'depart':{
+        const target=injectionTarget()
+        if(Math.hypot(o.u-target.u,o.v-target.v)>8){this.fail('Trans-Earth injection velocity missed');break}
+        this.scalarMass(e.mass)
+        s.path=returnVector(o,s.time)
+        s.orbit=transferOrbit(s.path,s.time)
+        this.transition('inward')
+        break
+      }
+      case 'orient':
+        if(!this.require(s.shield,failures.entry))break
+        if(Math.abs(o.r-EARTH.radius-EI)>7500||Math.abs(flightPath(o)-entryGamma/DEG)>.72){
+          this.fail('Entry angle outside the recovery corridor');break
+        }
+        this.transition('entry');break
+    }
+  }
+  step(interval:number, i:Input=neutral()){
+    const s=this.s,p=s.phase,e=s.telemetry,t=s.time
+    if(s.failure||!s.running||s.hold)return
+    const dt=(s.target||p==='count')?clamp(this.pending,0,interval):interval
+    const next=t+dt
+    const o=s.orbit
+    s.age+=dt
+    s.flown+=dt
+    if (s.power.overload>8){this.fail('Main bus voltage collapsed');return}
+    if(p==='arm'){
+      // An extended walk can hold the checklist at the historical first
+      // closure. Never let the clock reach ignition with the crew outside.
+      this.clock(Math.min(hatchClose,next))
+      const v=i.z?i.z:s.walk?1:0
+      walkArm(s,v,dt)
+      if(s.armPosition>=hatchDistance){s.armSpeed=0;this.transition('hatch')}
+      return
+    }
+    if(p==='splash'){
+      const b=s.sea
+      flotationStep(b,dt,this.guided,this.compressRecovery,s.power.main)
+      s.power.pumps=b.amps
+      this.clock(s.stats.waterAt+b.clock)
+      e.g=b.loads
+      s.signal=!b.inverted||b.stableAt>=0
+      if(b.released>=0&&b.elapsed>=1.4)this.call('freeMains')
+      if(b.inverted)this.call('inverted')
+      if(b.pumpAt>=0&&b.amps>0)this.call('compressors')
+      if(b.inverted&&b.filled>.25&&b.pitch<87*DEG)this.call('rolling')
+      if(b.stableAt>=0)this.call('water')
+      return
+    }
+    if (p==='eva'){
+      const outside=s.astronaut.ladder>=1,jumps=s.astronaut.jumps
+      if(this.autoPlay)crewAlignment(s,dt)
+      walk(s,i,dt,(line,tag)=>{
+        if(!outside)this.clock(Math.max(s.time,initialClock(s.astronaut.exitTime)))
+        this.call(line,tag)
+      })
+      advanceSoil(s)
+      this.clock(outside?Math.max(next,fieldClock(s)):Math.max(s.time,initialClock(s.astronaut.exitTime)))
+      const fault=supportStep(s,t,dt,s.astronaut.jumps-jumps)
+      if(fault)this.fail(fault)
+      else if(s.astronaut.work===job.board&&s.astronaut.workAt>=boardTime){
+        s.astronaut.done=job.board;s.astronaut.work=0;s.astronaut.workAt=0
+        this.transition('return')
+      }
+      return
+    }
+    if(p==='landed'||p==='return'){
+      // The crew spends these hours on the surface. Advance the Sun,
+      // Earth, power system and MET, keeping the landing site fixed.
+      this.clock(next)
+      if(next>=s.target-1e-6)this.event()
+      return
+    }
+    if(p==='undock'){
+      this.coastTo(next)
+      s.signal=earthVisible(s)
+      if(s.leg===1){
+        if(next>=GET.doi-1e-6){s.running=false;this.act()}
+        return
+      }
+      if(s.age>=gearTime)this.call('gear')
+      if(s.age>=6)this.call('undock')
+      if(s.age>=inspectTime-1e-6){
+        s.age=inspectTime;s.running=false
+        if(s.order)this.leaveFormation()
+      }
+      return
+    }
+    if (isDock(p)){
+      this.coastTo(next,p==='dock')
+      const error=translate(s,i,dt,this.call)
+      if(error){this.fail(error);return}
+      if(s.docking.locked){
+        if(p==='transpose')this.scalarMass(e.mass)
+        else this.scalarMass(e.mass+36847.4*LB)
+        this.transition(p==='dock'?'link':'extract')
+      }
+      return
+    }
+    if(p==='rendezvous'){
+      const problem=flyEncounter(s,next)
+      if(problem){this.fail(problem);return}
+      this.clock(next)
+    }else if(p==='tei'||p==='link'){
+      if(p==='tei'&&s.leg===2){
+        if(!this.clearance(dt))return
+      }else this.coastTo(next)
+      if(p==='tei'&&s.age>=4.2)this.call('discard')
+    }else if(isCoast(p)&&!(p==="orbit"&&s.leg===1)) {
+      this.coastTo(next,p!=='park')
+      if(p==='outward'&&s.age>10)this.call('detach')
+      if(p==='park'){
+        const pitch=mix(pitchProgram(SECO),0,smooth(SECO,SECO+22,next))+smooth(TLI-28,TLI,next)*pitchProgram(TLI)
+        Object.assign(e,stack(Math.min(next,TLI-1e-6),0),{g:0,pitch})
+      }
+      if(p==='separate'){
+        // Brief inertial hold, local horizontal, then the inertial TD&E
+        // platform. Measure the arc in the launch plane.
+        const a=s.orbit.theta/DEG
+        const cutoff=pitchProgram(TLI_END)+s.trim+a
+        e.pitch=mix(cutoff*(1-smooth(10223,10302,next)),a-separationArc,smooth(11103.9,11440,next))
+      }
+      if((p==='outward'||p==='inward')&&!s.order&&!s.leg&&this.pending<3600*2)this.call('fix',p+'-fix')
+      if(p==='outward'&&s.leg&&this.pending<1800&&this.pending>540)this.call('moon')
+    }else if (p==='orient') {
+      this.coastTo(next,false)
+      e.mass=CM+(12107.4*LB-CM)*clamp(this.pending/(GET.entry-GET.sm))
+      e.pitch=approach(e.pitch,s.shield?173.5:0,dt*2)
+      if(s.shield&&this.pending<120)e.pitch=173.5
+    }else{
+      this.clock(next)
+      if(between(p,'count','sivb')||p==='tli'){
+        if(t<0){
+          Object.assign(e,stack(next,padPressure))
+          e.g=1
+        }else{
+          const cap=this.hard?5:this.medium?1.75:.38
+          if(p==='tli'&&s.manualInjection){
+            const max=this.guided?.42:this.medium?2.1:12
+            const pitch=e.pitch+i.x*dt*(this.guided?.164:.31)
+            s.trimTarget=s.trim=clamp(pitch-pitchProgram(next),-max,max)
+          }else{
+            s.trimTarget=i.x*cap
+            s.trim=approach(s.trim,s.trimTarget,1.5*dt)
+          }
+          Object.assign(e,ascent(o,t,dt,s.trim))
+          if(next>=13.2)this.call('roll')
+          if(next>=83.4)this.call('maxq')
+          if(next>=135.2)this.call('cut')
+          if(next>=ESCAPE&&this.guided&&!s.tower){s.tower=true;this.call('tower')}
+          if(next>=270)this.call('guidance')
+          if(o.r<EARTH.radius-1||e.q>49000||e.g>5.25){this.fail('Ascent exceeded structural limits');return}
+        }
+      }else if (p==='capture'||p==='depart'||p==='rise'||p==='orbit'){
+        const burn=s.burn!
+        const trim=i.x*(this.hard?6:this.medium?2:.3)
+        const a=powerStep(o,burn,s.burnMass,t-(s.target-burn.duration),dt,trim)
+        const spent=Math.max(0,e.mass-a.mass)
+        if(p==='rise'){
+          // APS and interconnect jets share these tanks. Allow 12 lb
+          // of other consumables in the gross mass change (table A-I).
+          a.flow-=APS.other
+          e.prop-=Math.max(0,spent-APS.other*dt)
+        }else {s.sps-=spent;e.prop=s.sps}
+        if(e.prop<-.01){this.fail(failures.fuel);return}
+        Object.assign(e,a,{count:1,g:a.thrust/a.mass/G0})
+      }else if(p==='doi'){
+        const a=powerStep(o,s.burn!,s.burnMass,t-GET.doi,dt)
+        e.prop-=a.flow*dt
+        s.rcs-=(s.burn!.auxiliary??0)*dt
+        if(e.prop<0||s.rcs<0){this.fail(failures.fuel);return}
+        Object.assign(e,a,{count:1,g:a.thrust/a.mass/G0})
+      }else if (p==='brake'||p==='approach'||p==='final'){
+        const tgo=t-GET.pdi
+        if(tgo>=26)this.call('full')
+        if(tgo>=286)this.call('radar')
+        if(tgo>=317)this.call('alarm')
+        if(tgo>=339)this.call('goalarm')
+        if(tgo>=386)this.call('throttle')
+        const error=lunarStep(s,i,tgo,dt,this.call,this.autoPlay)
+        if(error){this.fail(error);return}
+        if(s.descent.h<=0){this.transition('landed');return}
+      }else if(between(p,'entry','mains')){
+        const h=s.heat
+        const bank=entryBank(o,h)
+        const authority=this.guided?1:this.medium?8:180
+        s.trim=clamp(s.trim+i.x*dt*14,-authority,authority)
+        if(!i.x&&(!this.hard||this.autoPlay))s.trim=approach(s.trim,0,dt*9)
+        const requested=clamp(bank+s.trim,-180,180)
+        entryStep(o,h,dt,bankStep(h,requested,dt,!!i.x&&this.hard))
+        const alt=o.r-EARTH.radius
+        Object.assign(e,{mass:h.mass,g:h.g,mach:h.mach,q:h.q,pitch:180+h.gamma/DEG})
+        s.signal=!h.blackout
+        if(h.blackout)this.call('hot')
+        else if(s.flags.includes('hot'))this.call('reacquire')
+        if(h.g>12||h.ablated>.03){this.fail('Excessive entry load');return}
+        if(alt>EI+1e4||s.time-s.entryAt>1600){this.fail('Skipped out of the atmosphere');return}
+        const deploy=recoveryEvent(h,s.order||this.guided)
+        if(h.cover>=.08)this.call('clearCover')
+        if(h.drogue>=1.5)this.call('drogues')
+        if(h.mains>=2.79)this.call('reefed')
+        if(h.mains>=12.86)this.call('mains')
+        if(deploy){this.deploy();return}
+        if((p==='entry'&&alt<5200&&h.switchAt<0)||(p==='drogue'&&alt<1650)){
+          this.fail('Parachute deployment missed');return
+        }
+        if(alt<=0){
+          if(h.speed>12||p!=='mains'){this.fail('Unsafe impact velocity');return}
+          o.r=EARTH.radius;o.u=o.v=0;h.nav.h=0
+          e.g=1;e.q=e.mach=0
+          this.transition('splash')
+          return
+        }
+      }
+    }
+    if(isMoon(p))s.signal=earthVisible(s)
+    if((p==='inward'||p==='outward')&&s.path){
+      const m=moonAt(s.time)
+      const q=dot(m,s.path)/dot(s.path,s.path)
+      s.signal=q<=0||q>=1||magnitude(plus(m,s.path,-q))>MOON.radius
+    }
+    s.stats.maxQ=Math.max(s.stats.maxQ,e.q)
+    s.stats.g=Math.max(s.stats.g,e.g)
+    s.stats.speed=Math.max(s.stats.speed,speed(s.orbit))
+    s.stats.highest=Math.max(s.stats.highest,s.orbit.r-EARTH.radius)
+    s.stats.maxHeat=Math.max(s.stats.maxHeat,s.heat.peakFlux)
+    if((s.target||p==='count')&&s.time>=s.target-1e-6){s.time=s.target;this.event()}
+  }
+  /** Integrate forward to the next procedural boundary. This same method
+   * generates the playable starting states for later chapters. */
+  expedite(){
+    const s=this.s, p=s.phase
+    if(s.running&&!s.hold&&!s.failure&&p==='transpose'&&s.docking.roll>0){
+      while(s.docking.roll>0&&s.running&&!s.failure&&s.age<turnEnd+.1)this.step(physicsStep)
+      this.accum=0
+      return
+    }
+    if(!s.running||s.hold||s.failure||p==='eva'&&s.astronaut.work!==job.board||p==='final'||(!this.guided&&isDock(p)&&!s.docking.auto))return
+    if(p==='splash'){
+      const b=s.sea
+      if(b.stableAt>=0){this.act();return}
+      if(!this.guided&&(b.released<0||b.inverted&&b.pumpAt<0))return
+      for(let n=0;n<54000&&b.stableAt<0&&!s.failure;n++){
+        this.step(physicsStep)
+        if(!this.guided&&b.inverted&&b.pumpAt<0)break
+      }
+      this.accum=0
+      return
+    }
+    if(isDock(p))s.docking.auto=true
+    if(p==='arm')s.walk=true
+    if(!this.guided&&sequenced.includes(p)&&!s.order&&!s.leg&&this.pending<=13)return
+    const leg=s.leg
+    for(let n=0;n<75000&&s.phase===p&&!s.failure&&!s.hold&&s.running;n++){
+      if(!this.guided&&sequenced.includes(p)&&!s.leg&&!s.order&&this.pending<=13)break
+      if(!this.guided&&((p==='entry'&&s.orbit.r-EARTH.radius<9700)||(p==='drogue'&&s.orbit.r-EARTH.radius<4100))&&!s.order)break
+      const auto=this.guided||s.order||s.leg||!sequenced.includes(p)
+      this.step(coasting(s)?Math.max(.05,Math.min(600,this.pending-(auto?0:12))):flightStep(s))
+      if(leg!==s.leg)break
+    }
+    this.accum=0
+  }
+  /** Replay the same EVA operations for a fieldwork start. Prior samples,
+   * tool locations and boot prints come from the normal flight model. */
+  static field(start:FieldStart,level:Difficulty,flag='us'){
+    const saved=rehearsal()?.field[start]
+    const m=saved?new Mission('easy',flag):Mission.start('eva','easy',flag)
+    if(saved)m.s=copy(saved)
+    else m.walkTo(start)
+    m.s.level=level;m.s.start='eva';m.s.flag=flag
+    m.s.log=[];m.checkpoint=copy(m.s)
+    return m
+  }
+  private walkTo(start:FieldStart,firstTick=0,record?:(id:number,tick:number)=>void){
+    const a=this.s.astronaut,id=fieldJob[start]
+    let last=-1
+    for(let i=firstTick;i<78000;i++){
+      if(record&&last!==a.done){last=a.done;record(last+1,i)}
+      // Let the last assisted step decelerate before taking the checkpoint.
+      // A prompt falling on this frame must not start the requested job.
+      const braking=a.done===id-1&&!a.move&&!a.work&&objective(this.s).ready
+      if(braking&&Math.hypot(a.dx,a.dz)<.037)return
+      if(this.s.hold||!braking&&i%30===0&&a.ladder>=1&&!a.move&&!a.work)this.act()
+      this.step(1/60)
+    }
+    throw Error('Could not reach the '+start+' checkpoint')
+  }
+  /** Leave enough approach for the player to see the horizon, the last
+   * metres of descent and the first instant of the water landing. */
+  static recovery(level:Difficulty,flag='us'){
+    const m=Mission.start('mains','easy',flag)
+    const s=m.s
+    while(s.phase==='mains'&&s.running&&!s.failure&&s.time<GET.splash-5)m.step(flightStep(s))
+    if(s.phase!=='mains'||!s.running||s.failure)throw Error('Could not reach the final parachute descent')
+    s.level=level;s.start='splash'
+    s.log=[]
+    m.checkpoint=copy(s)
+    return m
+  }
+  // The build and the uncached game call the same integrator. Capture
+  // only complete steps before applying the player's difficulty changes.
+  private playTo(phase:Phase,record?:(s:State)=>void){
+    const m=this,s=m.s
+    record?.(s)
+    for(let j=0;j<150 && s.phase!==phase && !s.failure;j++){
+      const p=s.phase
+      if(p==='final'){
+        if(s.hold)m.act()
+        for(let i=0;i<27000&&m.s.phase==='final'&&!s.failure;i++)m.step(physicsStep)
+      }else if(p==='eva'){
+        for(let i=0;i<78000&&m.s.phase==='eva';i++){
+          if(i%60===0&&(s.hold||s.astronaut.ladder>=1&&!s.astronaut.move))m.act()
+          m.step(1/60)
+        }
+      }else if(s.hold||!s.running||(sequenced.includes(p)&&!s.order&&s.leg===0)||(p==='orient'&&!s.shield))m.act()
+      else m.expedite()
+      if(s.phase!==p)record?.(s)
+    }
+    if(s.failure||s.phase!==phase)throw Error('Could not initialize '+phase+' at '+s.phase+' '+s.failure)
+  }
+  static rehearse():Pick<Rehearsal,'chapters'|'field'>{
+    const chapters:Rehearsal['chapters']={},field:Rehearsal['field']={}
+    const m=new Mission('easy')
+    m.playTo('complete',s=>{chapters[s.phase]=copy(s)})
+    // Field links use a different action cadence from chapter starts.
+    // Fork before each approach so braking for a link never changes the
+    // preceding steps used to construct a later one.
+    const route=new Mission('easy')
+    route.s=copy(chapters.eva!)
+    route.s.start='eva';route.s.log=route.s.log.slice(-1)
+    route.walkTo('boarding',0,(id,tick)=>{
+      const name=(Object.keys(fieldJob) as FieldStart[]).find(k=>fieldJob[k]===id)
+      if(!name)return
+      const walk=new Mission('easy')
+      walk.s=copy(route.s)
+      walk.walkTo(name,tick)
+      field[name]=walk.s
+    })
+    return {chapters,field}
+  }
+  static start(phase:Phase,level:Difficulty,flag='us'){
+    const m=new Mission('easy',flag)
+    const saved=rehearsal()?.chapters[phase]
+    if(saved){m.s=copy(saved);m.s.flag=flag}
+    else m.playTo(phase)
+    const s=m.s
+    s.start=phase;s.level=level
+    if(phase==='sii'&&level!=='easy')s.target=ESCAPE
+    if(phase==='final')terminalHandover(s)
+    if(s.log.length>1)s.log=s.log.slice(-1)
+    m.checkpoint=copy(s)
+    return m
+  }
+}

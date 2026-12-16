@@ -1,0 +1,625 @@
+import {brief} from './task.ts'
+import {lunarHeight} from '../flight/lunar.ts'
+import {aimError,tolerance,seismicDeployment} from '../flight/science.ts'
+import {job,route as fieldRoute,fieldGuide,inspecting,isCore,aligning} from '../flight/fieldwork.ts'
+import {oxygenFraction,reserve} from '../flight/lifeSupport.ts'
+import {tubeDrive} from '../flight/coring.ts'
+import {egressGuide,firstFocus,firstView} from '../flight/firstStep.ts'
+import {splitMotion} from '../world/vehicles.ts'
+import {rendezvousTurn} from '../world/rcs.ts'
+import {activePulse,driftAfterRelease,maneuver,relativePosition} from '../flight/rendezvous.ts'
+import {turnEnd,inspection,pullback,retract,retractStart,jetThrust,assistedCap,closingTarget,contactLimit} from '../flight/docking.ts'
+import {gearTime} from '../flight/gear.ts'
+import {horizontalRate,rateCommand} from '../flight/pilot.ts'
+import {driftLimit} from '../flight/landing.ts'
+import {pitchProgram} from '../flight/saturn.ts'
+import {firstLight,firstEarthrise,lastSunset,ridgeSunrise} from '../flight/pace.ts'
+import {entryPropellant,mainSwitch,drogueAlt,pressureAltitude} from '../flight/entry.ts'
+import {surfaceWind} from '../flight/entryMotion.ts'
+import {serviceMotion} from '../flight/service.ts'
+import {bagFill} from '../flight/flotation.ts'
+import {GET,moonAt,relative} from '../flight/transfer.ts'
+import {APS,verticalSpeedFor} from '../flight/eagle.ts'
+import {lunarTrack} from '../flight/lunar.ts'
+import {signedGET} from '../flight/missionTime.ts'
+import {hatchDistance} from '../flight/state.ts'
+import {cabinSeats} from '../flight/clothing.ts'
+import {hasCockpit} from '../world/cockpit.ts'
+import {inCabin} from '../world/cabin.ts'
+import {inEagle,lmReadings} from '../world/lmCabin.ts'
+import {coordinates,groundTrack} from "../flight/geography.ts"
+import {Mission,sequenced,stageWindow} from '../flight/mission.ts'
+import {phases,chapterIndex,between,isMoon,isDock,isCoast,type State,type Phase} from '../flight/state.ts'
+import {EARTH,MOON,ROT,speed} from '../flight/dynamics.ts'
+import {objective,tasks} from '../flight/eva.ts'
+import {DEG,clamp} from '../flight/math.ts'
+import {ground} from '../flight/terrain.ts'
+import {V,type Camera} from '../gpu/geometry.ts'
+import {app,$,icon,tool,learnTool,put,markup,duration,levels,prefs,two,esc} from './kit.ts'
+import {cameras} from '../world/world.ts'
+import {originLabel,type Transmission} from '../sound/missionVoices.ts'
+import {approachAt,earthsetAt} from '../flight/journey.ts'
+import {playbackBar} from './playback.ts'
+import {MissionTimeNotice,RateNotice,rateText} from './rateNotice.ts'
+
+export const touch=()=>matchMedia('(pointer: coarse)').matches||navigator.maxTouchPoints>0
+export function coastJump(m:Mission){
+  const s=m.s
+  if((s.phase==='link'||s.phase==='tei'||s.phase==='landed'||s.phase==='return')&&s.order)return true
+  if(s.phase==='orbit'&&s.leg===1||s.phase==='separate'||s.phase==='extract')return false
+  return isCoast(s.phase)&&!!(s.order||s.leg||s.phase==='low'||s.phase==='rendezvous')
+}
+export function stepAction(m:Mission):[string,string,boolean?]{
+  const s=m.s,p=s.phase,d=s.descent,a=s.astronaut
+  const when=duration(m.pending)
+  if(p==='separate'){
+    if(!s.running)return ['Separate Columbia','Release the four panels to uncover Eagle.']
+    const step=s.age<20?'Engine cutoff. Earth is falling away.':s.time<11103.9?'Coasting with Eagle inside the adapter.':'Turning to the separation attitude.'
+    return [s.order?'Separation armed':'Arm separation',step+' Release in '+when+'.',s.order]
+  }
+  if(p==='extract'){
+    if(!s.running)return ['Extract Eagle','Pull the lunar module clear of the third stage.']
+    return [s.order?'Extraction armed':'Arm extraction','Docking rings locked. Release Eagle from the stage in '+when+'.',s.order]
+  }
+  if(p==='park'&&s.order)return [m.fast?'Skip to restart':'Advance to restart',
+    s.time<lastSunset?'Coasting over Earth. Restart in '+when+'.':'S-IVB restart in Earth’s shadow in '+when+'.']
+  if(p==='orbit'&&s.leg===0&&s.time<firstEarthrise+80){
+    const lens=s.time<firstEarthrise?'Earthrise in '+duration(firstEarthrise-s.time)+'. Houston is behind the Moon.':'Earth in view. Houston has the signal again.'
+    return [s.order?m.fast?'Skip to burn':'Advance to burn':'Arm circularization',lens]
+  }
+  if(p==='low')return [m.fast?'Skip to descent':'Advance to descent',s.time<ridgeSunrise?
+    'Coasting in lunar shadow. Sunrise in '+duration(ridgeSunrise-s.time)+'.':'Eagle is flying feet first. Braking starts in '+when+'.']
+  if(p==='outward'&&s.time>=approachAt)return ['',s.time<earthsetAt?'Earth is setting behind the Moon.':'Flying behind the Moon. Preparing for lunar orbit insertion.']
+  if((p==='outward'||p==='inward')&&s.leg&&m.travelling)return ['',p==='outward'?'The midcourse correction is complete. Closing on the Moon.':'Returning to Earth after the midcourse correction.']
+  if((p==='outward'||p==='inward')&&s.order&&!m.rate&&!m.hard)return [m.fast?'Correction armed':'Advance to crossing','Correction armed. Following the transfer to '+(p==='outward'?'the Moon.':'Earth.'),m.fast]
+  if(p==='outward'&&s.age<12&&!s.order)return ['Approve correction',s.age<9?'Eagle is leaving the adapter. Watch the engine bell clear the rim.':'The third stage is clear. Confirm the midcourse burn.']
+  if(p==="orbit"&&s.leg===1)return ["","Circularization burn. Engine cutoff in "+when+"."]
+  if(p==='rendezvous'){
+    const pulse=activePulse(s)
+    const action=['Coast to first burn','Coast to orbit match','Coast to intercept','Advance to braking','Hold formation','Approach Columbia'][s.leg]
+    const turn=rendezvousTurn(s)
+    const hint=pulse?'Firing two jets for '+(pulse.end-s.time).toFixed(1)+' s.':
+      turn?turn.roll?'Eagle’s jets turn the docking port toward Columbia.':'Short jet pulses turn Eagle for the next burn.':s.leg===5?'Both spacecraft are holding position. Move in for capture.':'In '+when+', '+maneuver[s.leg]+'.'
+    return [m.fast?'Skip to next event':action,hint]
+  }
+  if(p==='landed'&&s.order)return [m.fast?'Skip to moonwalk':'Advance to moonwalk','Preparing for EVA. Hatch opens in '+when+'.']
+  if(p==='return'&&s.order)return [m.fast?'Skip to liftoff':'Advance to liftoff','Crew rest and ascent checks. Liftoff in '+when+'.']
+  if(p==='link'&&s.order)return [m.fast?'Skip to release':'Advance to release','Crew and samples aboard Columbia. Releasing Eagle in '+when+'.']
+  if(p==='tei'&&s.order){
+    const cue=['Separating from Eagle.',s.time<GET.finalSep-803?'Coasting clear of Eagle.':
+      s.time<GET.finalSep-90?'Jet pulses turn Columbia for clearance.':'Holding clearance attitude.',
+      'Firing four service module jets.',s.time>GET.tei-450&&s.time<GET.tei-27?'Jet pulses align the main engine.':'Coasting to the return burn.'][s.leg]
+    const next=['Clearance coast','Thruster firing','Cutoff','Ignition'][s.leg]
+    return [m.fast?'Skip to next event':'Advance to '+next.toLowerCase(),cue+' '+next+' in '+when+'.']
+  }
+  if(coastJump(m)){
+    const label=s.leg?'Advance to arrival':'Coast to burn'
+    return [m.fast?'Skip to next event':label,'Next maneuver in '+when+'.']
+  }
+  if(sequenced.includes(p)){
+    if(s.leg)return ['','Coasting to the next maneuver.']
+    const name=p==='sic'?'Arm S-IC separation':p==='sii'?!s.tower&&!m.guided?'Arm tower jettison':'Arm S-II separation':p==='sivb'?'Arm cutoff':p==='park'?'Arm lunar injection':p==='orbit'?'Arm circularization':'Approve correction'
+    if(s.order)return ['Armed','Flight computer will execute in '+when+'.',true]
+    if(!m.guided&&between(p,'sic','sivb')&&m.pending>stageWindow)return [name,'Arm in the last 15 seconds. Window opens in '+duration(m.pending-stageWindow)+'.',m.medium]
+    return [name,s.hold?'Flight paused at the decision point. Confirm to proceed.':'Confirm before the burn window closes in '+when+'.']
+  }
+  switch(p){
+    case 'arm':return [s.walk?'Stop walking':'Cross access arm','Board Columbia through the white room.']
+    case 'hatch':return ['Check intercom','Confirm crew communications with the hatch sealed.']
+    case 'ready':return ['Start countdown','Clear the launch team to begin the final count.']
+    case 'count':return ['','Ignition sequence in progress.']
+    case 'tli':{
+      const light=firstLight-s.time
+      const whenLit=light>4?'Sunrise in '+duration(light):light>-12?'Sunrise over the Pacific':'Accelerating toward the Moon'
+      const pitch='Match '+pitchProgram(s.time).toFixed(1)+'° with A / D'
+      return [s.manualInjection?'Return to guidance':'Take pitch control',(s.manualInjection?pitch:whenLit)+'. Cutoff in '+when+'.']
+    }
+    case 'dock':case 'transpose':
+      if(s.docking.roll>0)return ['',s.age<2?'Watch the four adapter panels release.':s.age<20?'Columbia is backing away from the third stage.':'The command module pilot is turning Columbia.']
+      if(s.docking.contactAge>=0)return ['',s.docking.contactAge<retractStart?'Soft capture. Hold translation.':p==='dock'&&s.docking.contactAge<2.6?'Both crews are correcting the yaw.':'Probe retracting. Waiting for all twelve latches.']
+      if(!m.hard&&!s.docking.auto){
+        const d=s.docking
+        if(d.az<-.001&&d.closing>.005){
+          const stop=d.closing**2*s.telemetry.mass/(8*jetThrust)
+          return ['Assist docking','Braking · '+stop.toFixed(2)+' m to stop at full thrust.']
+        }
+        if(d.closing>=assistedCap-1e-6)return ['Assist docking','Speed limit reached. Hold Brake to slow down.']
+      }
+      return [m.hard?'':s.docking.auto?'Take control':'Assist docking','Align both axes. Close below 0.25 m/s at contact.']
+    case 'loi':return ['Start capture burn','Fire the service engine to enter lunar orbit.']
+    case 'capture':return ['','Braking behind the Moon. Cutoff in '+when+', then Earthrise.']
+    case 'undock':
+      if(!s.gear)return ['Deploy gear and undock','Transfer to Eagle and extend the landing legs.']
+      if(s.leg===1)return ['Descent orbit armed',s.time<GET.doi-750?'Leaving Columbia. Ignition in '+when+'.':'Turning the engine forward to slow down. Ignition in '+when+'.',true]
+      return [s.order?'Descent orbit armed':'Arm descent orbit',s.age<gearTime?'Extending all four legs.':s.age<3?'Gear locked. Stand by for release.':s.age<107?'Back away to 40 feet for inspection.':s.running?'Columbia is checking each landing leg.':'Leave Columbia and coast to the braking burn.',s.age<gearTime||s.order]
+    case 'doi':return ['','Braking on the night side. Cutoff in '+when+'.']
+    case 'pdi':return ['Ignite descent engine','Start program 63 and brake from lunar orbit.']
+    case 'brake':return ['',s.age<214?'Flying feet first. Forward exhaust slows Eagle.':s.age<263?'Rolling windows up. The engine keeps braking.':'Pitching upright to slow the descent.']
+    case 'approach':return ['','Check the site at the indicated angle on the window scale.']
+    case 'final':return [s.hold?'Take command':m.hard?'':d.manual?'Use P66':'Direct throttle',s.hold?'Final approach is on hold. Resume to descend.':d.manual?'Control thrust and attitude. Arrest drift before contact.':m.guided?'P66 is guiding the landing. Use the controls to intervene.':'Set descent rate. Ease below 1 m/s near the surface.']
+    case 'landed':return ['Exit Eagle','Open the forward hatch and climb down the ladder.']
+    case 'eva':
+      if(a.ladder<1)return egressGuide(s)
+      if(firstView(s))return ['','']
+      if(a.work)return fieldGuide(s)
+      {
+        const {target,ready,distance}=objective(s)
+        if(ready)return [target.action,target.hint]
+        return [m.hard?'':a.move?'Stop walking':'Walk to '+target.walk,target.name+' · '+distance.toFixed(1)+' m']
+      }
+    case 'return':return ['Launch ascent stage','Lift off from Tranquility Base.']
+    case 'rise':return ['',s.age>=10&&s.age<23?'Small jets pitch Eagle toward orbit.':'Climbing toward Columbia’s orbit.']
+    case 'link':return ['Jettison Eagle','Transfer the crew and release the ascent stage.']
+    case 'tei':return ['Depart lunar orbit',s.age<4.2?'Tunnel vented. Watch Eagle separate.':'Clear Eagle with the thrusters and start the return burn.',s.running&&s.age<2.2]
+    case 'depart':return ['','Building Earth return velocity.']
+    case 'service':return ['Release service module','Separate the crew capsule for atmospheric entry.']
+    case 'orient':{
+      const aligned=s.shield&&s.time-(s.approvedAt||GET.sm)>=116
+      return [s.shield?aligned?'Shield aligned':'Aligning shield':'Align heat shield',s.age<8?'The service module is clearing Columbia.':aligned?'Entry attitude set. Watch for the first sign of drag.':s.shield?'Short jet pulses turn Columbia shield-first.':'Turn the blunt end into the airflow.',s.shield]
+    }
+    case 'entry':case 'drogue':{
+      const entry=p==='entry'
+      if(entry&&s.heat.cover>=0)return ['','Forward cover clear. Watch for both drogues.']
+      if(entry&&s.heat.switchAt>=0)return ['','24K pressure switch closed. Cover releasing.']
+      if(!entry&&s.heat.drogue<1.56&&m.guided)return ['','Two drogues are pulling out their lines.']
+      if(m.guided||s.order){
+        if(!entry)return ['',s.heat.drogue<11?'Drogues opening. Main chutes armed.':'Watch for the pilot chutes at the 10K pressure switch.']
+        const h=s.heat
+        return ['',h.blackout?'Signal lost in the plasma. Bank controls the range.':
+          h.program===65?'Hold the shallow skip as Columbia climbs back up.':
+          h.program===67?'Final entry. Drogues armed.':'Follow the bank program. Drogues armed.']
+      }
+      const max=entry?10000:4450
+      return [entry?'Arm drogues':'Arm mains','Arm below '+max.toLocaleString('en-US')+' m.',m.medium&&s.orbit.r-EARTH.radius>max]
+    }
+    case 'mains':{
+      const h=s.heat
+      const burn=h.dumped>0&&h.dumped<entryPropellant-h.rollFuel-h.damperFuel
+      return ['',h.mains<1.76?'The pilot chutes are pulling out the mains.':h.mains<13?'Watch the ringsails open in stages.':
+        burn?'Ten control jets are burning off residual propellant.':s.orbit.r-EARTH.radius<180?'Stand by to release the parachutes at splashdown.':'Three mains open. Check descent speed and wind drift.']
+    }
+    case 'splash':{
+      const b=s.sea
+      if(b.stableAt>=0)return ['Flight report','Stable I. Radio contact with recovery.']
+      if(b.released<0)return ['Release parachutes',b.inverted?'The mains have pulled us over.':b.pull>1620?'The wind has filled the mains.':'Cut the lines to prevent a rollover.']
+      if(!b.inverted)return ['','Mains free. Check flotation.']
+      if(b.pumpAt<0)return ['Inflate bags','Stable II. Start both compressors to bring the hatch upright.']
+      return ['',b.pressure>0&&!b.amps&&b.filled<1?'Check recovery power. The compressors have stopped.':b.pitch<112*DEG?'The bags are lifting the nose. Stand by for radio contact.':'Both compressors running. Radio antennas submerged.']
+    }
+    case 'complete':return ['Flight report','Mission complete.']
+    default:return ['','']
+  }
+}
+export function allowSkip(m:Mission){
+  const s=m.s,p=s.phase
+  if(m.hard&&!['park','separate','extract','undock','outward','inward','orbit','rendezvous','low','link','tei','landed','return'].includes(p))return false
+  if(!s.running||s.hold||s.failure||p==='final')return false
+  if(p==='splash')return s.sea.pumpAt>=0&&s.sea.pitch>111*DEG&&s.sea.stableAt<0
+  if(p==='eva')return s.astronaut.work===job.board&&!s.astronaut.staging
+  if(isDock(p)&&!s.docking.auto&&!s.docking.roll)return false
+  if(!m.guided&&!s.order&&sequenced.includes(p)&&!s.leg&&m.pending<=13)return false
+  if(!s.shield&&p==='orient')return false
+  if(!m.guided&&!s.order&&(p==='entry'||p==='drogue')&&s.orbit.r-EARTH.radius<(p==='entry'?9700:4100))return false
+  return true
+}
+export function axes(s:State){
+  const p=s.phase
+  if(isDock(p)&&(s.docking.roll||s.docking.contactAge>=0))return []
+  if(isDock(p))return [['a','Left'],['d','Right'],['w','Up'],['s','Down'],['q','Brake'],['e','Close']]
+  if(p==='final')return [['a','Left'],['d','Right'],['q','Back'],['e','Fwd'],['s',s.descent.manual?'Cut':'Sink'],['w',s.descent.manual?'Thrust':'Lift']]
+  if(aligning(s))return [['a','Az −'],['d','Az +'],['w','Tilt −'],['s','Tilt +']]
+  if(p==='eva')return [['a','Turn left'],['d','Turn right'],['q','Step left'],['e','Step right'],['s','Back'],['w','Fwd'],['j','Jump']]
+  if(p==='arm')return [['s','Back'],['w','Walk']]
+  if(between(p,'sic','sivb')||['tli','capture','depart','rise','entry','approach'].includes(p))return [['a',p==='entry'?'Bank −':'Trim −'],['d',p==='entry'?'Bank +':'Trim +']]
+  return []
+}
+export function controls(s:State){
+  if(s.phase==='eva'&&!aligning(s))return '<button id="steer" aria-label="Walk and turn" tabindex="-1">'+icon('Move',26)+'</button><span class="move-keys"><kbd>W S</kbd>Walk <kbd>A D</kbd>Turn <kbd>Q E</kbd>Step</span><div class="moon-actions"><button class="jump" data-control="j" aria-label="Jump"><kbd>Space</kbd>'+icon('ArrowUp',16)+'Jump</button><div class="sidesteps"><button data-control="q" aria-label="Step left">'+icon('ArrowLeft',18)+'</button><button data-control="e" aria-label="Step right">'+icon('ArrowRight',18)+'</button></div></div>'
+  return axes(s).map(([k,text])=>'<button data-control="'+k+'" aria-label="'+text+'"><kbd>'+k.toUpperCase()+'</kbd>'+text+'</button>').join('')
+}
+const number=(x:number)=>Number.isFinite(x)?x.toLocaleString('en-US',{maximumFractionDigits:x<10&&x>-10?2:1}):'—'
+const distance=(x:number)=>x>=10000?number(x*.001)+' km':number(x)+' m'
+export function measurements(s:State){
+  const p=s.phase,e=s.telemetry,o=s.orbit,d=s.descent,a=s.astronaut
+  const h=isMoon(p)?lunarHeight(s):o.r-EARTH.radius
+  const v=between(p,'arm','sivb')?Math.hypot(o.u,o.v-ROT*o.r):speed(o)
+  if(p==='hatch')return [['Hatch','Sealed'],['Main bus',s.power.main.toFixed(1)+' V'],['Crew','3 / 3']]
+  if(p==='arm')return [['Deck','320 ft'],['Hatch',distance(hatchDistance-s.armPosition)],['Crew','3 / 3']]
+  if(p==="park"||p==="tli"||p==="separate"){
+    const readings=[["Altitude",distance(h)],["Velocity",number(v)+" m/s"],["Ground track",coordinates(groundTrack(s))]]
+    if(p==="tli")readings.push(["Pitch",e.pitch.toFixed(1)+"°"],s.manualInjection&&s.level!=='hard'?['Target pitch',pitchProgram(s.time).toFixed(1)+'°']:["Thrust",number(e.thrust/1000)+" kN"])
+    if(p==='separate')readings.push(['Separation',duration(GET.csm-s.time)])
+    return readings
+  }
+  if(isDock(p)){
+    const q=s.docking
+    if(q.roll>0)return [['Turn',(180-q.roll*180/Math.PI).toFixed(1)+'°'],['Time left',duration(turnEnd-s.age)],['Drift',(-q.closing).toFixed(2)+' m/s']]
+    if(q.contactAge>=0)return [['Probe','Captured'],['Retraction',Math.round(retract(q.contactAge)*100)+'%'],['Contact',s.stats.dockRate.toFixed(3)+' m/s']]
+    const signed=(v:number)=>(Math.abs(v)<.005?0:v).toFixed(2)
+    return [['Range',distance(q.range)],['Closing',signed(q.closing)+' m/s'],['Target speed',signed(closingTarget(s))+' m/s'],['Lateral',signed(q.x)+' m'],['Vertical',signed(q.y)+' m']]
+  }
+  if(p==='rendezvous'&&s.encounter){
+    const q=relativePosition(o,s.encounter.columbia)
+    const hot=activePulse(s)
+    return [['Altitude',distance(h)],['Columbia',distance(q.range)],['Closing',number(Math.abs(q.closing)<.05?0:q.closing)+' m/s'],['LM jets',hot?number(e.thrust)+' N':rendezvousTurn(s)?'Steering':'Off'],['Houston',s.signal?'In contact':'Out of sight']]
+  }
+  if(p==='tei'){
+    const thrust=s.leg===2
+    if(s.leg>=2)return [['Altitude',distance(h)],['Velocity',number(v)+' m/s'],['SM jets',thrust?number(e.thrust)+' N':s.time>GET.tei-450&&s.time<GET.tei-27?'Steering':'Off'],['SM RCS',s.smRcs.toFixed(1)+' kg'],['Ignition',duration(GET.tei-s.time)]]
+    return [['Crew','3 / 3'],['Eagle clear',distance(driftAfterRelease(s.age))],['Altitude',distance(h)]]
+  }
+  if(p==='undock'){
+    const q=inspection(s.age)
+    if(s.leg===1){
+      const split=splitMotion(s.time,s.orbit.r)
+      return [['Gear','Locked'],['Separation',distance(Math.hypot(q.gap+split.x,split.y))],['Ignition',duration(GET.doi-s.time)]]
+    }
+    return [['Gear',!s.gear?'Stowed':s.age<gearTime?'Extending':'Locked'],['Separation',distance(q.gap)],['Inspection',Math.round(q.angle*180/Math.PI)+'°']]
+  }
+  if(p==='extract')return [['Docking','12 latches'],['Contact',s.stats.dockRate.toFixed(3)+' m/s'],['Altitude',distance(h)]]
+  if(p==='outward'&&s.age<120)return [['Extraction',distance(pullback(s.age))],['Altitude',distance(h)],['Velocity',number(v)+' m/s']]
+  if((p==='outward'||p==='inward')&&s.path){
+    const moon=relative(s.path,moonAt(s.time))
+    const clearance=Math.hypot(moon.x,moon.y,moon.z)-MOON.radius
+    const remaining=s.target-s.time
+    const event=!s.leg?'Correction':p==='outward'?'Insertion':'Separation'
+    const action=s.path.pulse?[p==='outward'?'SPS burn':'SM jets',duration(s.path.pulse.at+s.path.pulse.span-s.time)]:[event,duration(remaining)]
+    return [['Above Earth',distance(h)],['Above Moon',distance(clearance)],
+      ['Earth speed',number(v)+' m/s'],['Moon speed',number(Math.hypot(moon.vx,moon.vy,moon.vz))+' m/s'],action]
+  }
+  if(p==='eva'&&a.work===job.reflector&&!a.staging&&a.workAt>=21.43){
+    const {wings,mast}=seismicDeployment(a.workAt)
+    return [['Antenna',mast===1?'Extended':mast?'Rising':'Stowed'],['Solar wings',wings+' / 2'],
+      ['Cells deployed',number(wings*3*420)],['PCU input','16 V rated']]
+  }
+  if(p==='eva'&&a.work===job.reflector&&!a.staging&&a.workAt>16.8&&a.workAt<20.51){
+    const {yaw,slope}=aimError(s,a.workAt)
+    const error=(v:number)=>(v>=0?'+':'')+(v/DEG).toFixed(1)+'°'
+    return [['Azimuth',error(yaw)],['Level',error(slope)],['Limit','±5°']]
+  }
+  if(p==='eva'&&isCore(a.work)&&!a.staging){
+    const drive=tubeDrive(a.workAt,+(a.work===job.coreB))
+    return [['Tube',a.work===job.coreA?'01 / 02':'02 / 02'],['Penetration',(drive.depth*100).toFixed(1)+' cm'],['Blows',String(drive.impacts)]]
+  }
+  if(p==='eva'){
+    const crew=a.support?.crew
+    const oxygen=crew?crew.map(q=>Math.round(oxygenFraction(q)*100)+'%').join(' / '):Math.round(a.oxygen*100)+'%'
+    const rows=[[crew?'O₂ · CDR / LMP':'Oxygen',oxygen],['Eagle',distance(Math.hypot(a.x,a.z))],['Walked',distance(s.stats.walked)],['Samples',a.sampleMass.toFixed(3)+' kg']]
+    if(crew){
+      const limits=crew.map(reserve)
+      const id=limits[0].time<limits[1].time?0:1
+      const {time,resource}=limits[id]
+      if(time<1800)rows[2]=[(id?'LMP':'CDR')+' · '+resource,Math.floor(time/60)+' min']
+    }
+    return rows
+  }
+  if(p==='final'){
+    const target=d.manual?verticalSpeedFor(d.h):rateCommand(s)
+    const display=(x:number)=>x.toFixed(2)+' m/s'
+    return [['Altitude',distance(d.h)],['Vertical speed',display(o.u)],
+      d.manual&&s.level==='hard'?['Pitch',e.pitch.toFixed(1)+'°']:[d.manual?'Suggested speed':'Target speed',display(target)],
+      ['Drift',display(Math.hypot(d.vx,d.dz))],['Throttle',number(d.throttle*100)+'%']]
+  }
+  if(between(p,'brake','landed')){
+    const guidance=p==='approach'?['LPD',lmReadings(s).lpd.toFixed(1)+'°']:p==='landed'?['Slope',d.slope.toFixed(1)+'°']:['Pitch',e.pitch.toFixed(1)+'°']
+    const rows=[['Altitude',distance(d.h)],['Vertical',o.u.toFixed(2)+' m/s'],[p==='landed'?'Drift':'Horizontal',Math.hypot(d.vx,d.dz).toFixed(2)+' m/s']]
+    if(p!=='landed'){
+      const rate=horizontalRate(s)
+      rows.push([Math.abs(rate)<.005?'Rate of change':rate<0?'Slowing by':'Speeding up',Math.abs(rate).toFixed(2)+' m/s²'])
+    }
+    return [...rows,['Throttle',number(d.throttle*100)+'%'],guidance]
+  }
+  if(p==='return')return [['Above surface','0 m'],['Ground speed','0 m/s'],['Landing site',coordinates(lunarTrack(s))],['Houston',s.signal?'In contact':'Out of sight']]
+  if(isMoon(p)){
+    const rows=[['Altitude',distance(h)],['Velocity',number(v)+' m/s'],['Ground track',coordinates(lunarTrack(s))]]
+    if(e.thrust>0)rows.push(['Pitch',e.pitch.toFixed(1)+'°'],['Thrust',number(e.thrust/1000)+' kN'])
+    else rows.push(['Houston',s.signal?'In contact':'Out of sight'])
+    return rows
+  }
+  if(p==='splash'||p==='complete'){
+    const b=s.sea
+    const full=bagFill(b,0),small=bagFill(b,2)
+    return [['Flotation',b.stableAt>=0?'Stable I':b.inverted?'Stable II':b.elapsed<1.2?'Impact':'Afloat'],['Tilt',Math.abs(b.pitch/DEG).toFixed(0)+'°'],
+      ['Wind','18 kn'],b.released>=0?['Mains','Free']:['Line load',number(b.tension/1000)+' kN'],
+      ['Bags',b.pumpAt<0?'Stowed':Math.round(full*100)+' · '+Math.round(full*100)+' · '+Math.round(small*100)+'%']]
+  }
+  if(p==='mains'||p==='drogue'){
+    const a=s.heat,wind=surfaceWind(h)
+    const canopies=p==='mains'?(a.mains<1.39?'Pilots':a.mains<7.39?'1st reef':a.mains<12.86?'2nd reef':'3 open'):
+      a.drogue<.58?'Lines out':a.drogue<11.16?'Reefed':'2 open'
+    return [['Altitude',distance(h)],['Descent',number(-a.nav.u)+' m/s'],['Load',e.g.toFixed(2)+' g'],
+      ['Canopies',canopies],p==='drogue'?['To mains',distance(Math.max(0,(pressureAltitude(h)-mainSwitch)/.948))]:['Wind',number(Math.hypot(wind.n,wind.e)*3600/1852)+' kn']]
+  }
+  if(p==='entry'){
+    const a=s.heat
+    return [['Altitude',distance(h)],['Airspeed',number(a.speed)+' m/s'],['Load',e.g.toFixed(2)+' g'],
+      ['Shield',number(a.layers[0]-273.15)+' °C'],h<25000?['To cover',distance(Math.max(0,(pressureAltitude(h)-drogueAlt)/.948))]:['Bank',a.bank.toFixed(0)+'°']]
+  }
+  if(p==='service'||p==='orient'){
+    const sep=serviceMotion(s.age)
+    return [['Altitude',distance(h)],['Velocity',number(v)+' m/s'],['Entry in',duration(GET.entry-s.time)],
+      p==='orient'&&s.age<25?['SM range',distance(sep.distance)]:['Main bus',s.power.main.toFixed(1)+' V']]
+  }
+  return [['Altitude',distance(h)],['Velocity',number(v)+' m/s'],['Load',e.g.toFixed(2)+' g'],['Pitch',e.pitch.toFixed(1)+'°'],[p==='sic'?'Dynamic Q':'Thrust',p==='sic'?(e.q/1000).toFixed(2)+' kPa':number(e.thrust/1000)+' kN']]
+}
+export class Hud{
+  captionTime=0
+  last=''
+  cache=''
+  private rateNotice=new RateNotice()
+  private timing=new MissionTimeNotice()
+  timeJump(seconds:number){this.timing.jump(seconds)}
+  private sizes?:ResizeObserver
+  create(){
+    app.className='hud'
+    app.innerHTML=`
+    ${playbackBar()}
+    <div class="hud-head">
+      <div class="phase"><span class="program"></span><b id="phase-name"></b></div>
+      <button id="cockpit" class="tool cockpit" data-do="cockpit" aria-keyshortcuts="V" hidden></button>
+      <div class="tools"><button class="tool rate" data-do="rate" title="Time acceleration and orbital views (R)"></button>${tool('skip','Advance to next event (N)','SkipForward')}${tool('view','Change camera (C)','Camera')}${tool('systems','Spacecraft systems (I)','Gauge')}${learnTool()}${tool('sound','Sound settings · M to mute',prefs.audio&&prefs.volume?'Volume2':'VolumeX')}${tool('settings','Settings · Music, sound and graphics (,)','Settings')}${tool('pause','Flight menu (Esc)','Menu')}</div>
+    </div>
+    <div class="time-cue" aria-hidden="true">
+      ${icon('ChevronsRight',20)}<span aria-live="polite"></span><b></b>
+    </div>
+    <div class="radio" id="radio" aria-live="polite" hidden></div>
+    <div class="readouts"></div><div class="countdown" hidden></div>
+    <div class="target" hidden aria-hidden="true">
+      <svg viewBox="-100 -100 200 200" fill="none">
+        <defs>
+          <path id="sight-mark" d="M0 -90V-9 M-6 -66H6 M-4 -46H4 M-4 -26H4 M-38 -66l-6 -10 M38 -66l6 -10"/>
+          <g id="sight">
+            <circle r="86"/>
+            <use href="#sight-mark"/><use href="#sight-mark" transform="rotate(90)"/>
+            <use href="#sight-mark" transform="rotate(180)"/><use href="#sight-mark" transform="rotate(270)"/>
+            <circle r="2"/>
+          </g>
+        </defs>
+        <use href="#sight" stroke="#010a16" stroke-opacity=".92" stroke-width="4.4"/>
+        <use href="#sight" stroke="#f9fcff" stroke-width="1.9"/>
+        <g class="aim"><circle r="9" stroke="#150d06" stroke-width="6"/><circle r="9" stroke="#ff832e" stroke-width="3.2"/></g>
+      </svg>
+    </div>
+    <div class="route" hidden></div><div id="pin" hidden><em></em><b></b><i></i></div>
+    <div class="specimen" hidden>
+      <div class="spec-notes">
+        <span class="overline">Apollo 11 · 10072</span>
+        <h2>Vesicular basalt</h2>
+        <strong>447 g  ·  100 × 80 × 40 mm</strong>
+        <p>Gas bubbles left these cavities as the lava cooled about 3.6 billion years ago.</p>
+      </div>
+      <div class="optics">
+        <div class="sample-scale"><span>10 mm</span><i></i></div>
+        <div class="lens-tools">
+          ${tool('lens-out','Zoom out (−)','ZoomOut')}${tool('lens-in','Zoom in (+)','ZoomIn')}${tool('lens-light','Change light direction (L)','Sun')}${tool('lens-reset','Reset the inspection view','RotateCcw')}
+        </div>
+      </div>
+    </div>
+    <div class="hud-foot">
+      <div class="order">
+        <button id="task" data-do="task" aria-haspopup="dialog" title="Task instructions (?)" hidden>
+          <span class="task-name">${icon('Hand',17)}Hands on <strong></strong>${icon('CircleHelp',17)}</span>
+          <span id="task-goal" aria-live="polite"></span>
+          <span class="walk-intro" hidden>
+            <span class="walk-keyboard">
+              <span><kbd>W</kbd><kbd>S</kbd> Walk</span><span><kbd>A</kbd><kbd>D</kbd> Turn</span>
+              <span><kbd>Q</kbd><kbd>E</kbd> Sidestep</span><span><kbd>Shift W</kbd> Lope</span>
+            </span>
+            <span class="walk-touch">Try the stick to walk and turn. Push fully forward to lope. The arrows let you sidestep.</span>
+          </span>
+        </button>
+        <div id="objective" aria-live="polite"></div>
+        <button class="primary" id="act" data-do="act"></button>
+        <button id="take-control" data-do="take-control" hidden>${icon('Play',15)}Auto play <b>Take control</b></button>
+      </div>
+      <div class="inputs"></div>
+      <div class="fuel"></div>
+    </div>
+    <div class="view-name"></div><div class="notice"></div>`
+    this.timing=new MissionTimeNotice()
+    this.rateNotice=new RateNotice()
+    this.sizes?.disconnect()
+    this.sizes=new ResizeObserver(entries=>{
+      if(!app.classList.contains('hud'))return
+      for(const item of entries){
+        const classes=item.target.classList
+        const key=classes.contains('inputs')?'--controls-h':classes.contains('hud-head')?'--head-h':
+          classes.contains('readouts')?'--measure-h':'--foot-h'
+        app.style.setProperty(key,Math.ceil(item.borderBoxSize[0]?.blockSize??item.contentRect.height)+'px')
+      }
+    })
+    this.sizes.observe($('.inputs'))
+    this.sizes.observe($('.hud-foot'))
+    this.sizes.observe($('.hud-head'))
+    this.sizes.observe($('.readouts'))
+    this.cache=''
+    this.last=''
+  }
+  marker(s:State,cam:Camera){
+    const pin=$('#pin')
+    if(!pin)return
+    if(s.phase!=='eva'||firstFocus(s)>.12||s.astronaut.ladder<1||s.level==='hard'||s.astronaut.work){pin.hidden=true;return}
+    const {distance,target,n,ready}=objective(s)
+    if(ready||distance<.9){pin.hidden=true;return}
+    pin.hidden=false
+    const x=s.descent.x+target.x,z=s.descent.z+target.z
+    const pos=V(x,ground(x,z)+.27,z)
+    const to=pos.clone().sub(cam.eye)
+    const ndc=cam.ndc(pos)
+    const behind=to.dot(cam.forward)<=.1
+    const nx=behind?(to.dot(cam.right)>=0?1:-1):ndc.x
+    const ny=behind?0:ndc.y
+    const right=innerWidth>800?.835:.76
+    const top=innerHeight<510?.5:.59
+    const factor=Math.max(1,Math.abs(nx)/right,Math.abs(ny)/top)
+    const tx=(nx/factor+1)*.5*innerWidth,ty=(1-ny/factor)*.5*innerHeight
+    pin.style.transform='translate3d('+tx.toFixed(1)+'px,'+ty.toFixed(1)+'px,0) translate(-50%,-100%)'
+    const side=behind||factor>1
+    pin.classList.toggle('edge',side)
+    if(side)pin.style.setProperty('--heading',Math.atan2(nx*innerWidth,ny*innerHeight)+'rad')
+    markup(pin.firstElementChild as HTMLElement,icon(tasks[n].icon,15))
+    put(pin.children[1] as HTMLElement,distance.toFixed(1)+' m')
+  }
+  scale(cam:Camera,light:boolean){
+    const ruler=$('.sample-scale i')
+    if(!ruler)return
+    const meters=2*cam.eye.distanceTo(cam.target)*Math.tan(cam.fov*Math.PI/360)
+    const pixels=.01*innerHeight/meters
+    ruler.style.width=pixels.toFixed(2)+'px'
+    $('[data-do=lens-light]').setAttribute('aria-pressed',String(light))
+  }
+  say(call:Transmission,seconds=0){
+    const box=$('#radio')
+    if(!box)return
+    box.dataset.origin=call.mode
+    box.dataset.audible=String(seconds>0)
+    markup(box,'<strong>'+icon('AudioLines',16)+' '+esc(originLabel(call))+'</strong><span>'+esc(call.words)+'</span>')
+    box.dataset.reaction=call.reaction??''
+    this.captionTime=call.reaction?2.15:call.line==='count'?10:Math.max(seconds+.23,clamp(call.words.length*.066,3.4,7))
+    this.captionVisibility()
+  }
+  captionVisibility(){
+    const box=$('#radio')
+    if(!box)return
+    const badge=(box.dataset.origin==='guidance'||box.dataset.reaction==='laugh')&&box.dataset.audible==='true'
+    box.hidden=this.captionTime<=0||!prefs.captions&&!badge
+    box.classList.toggle('voice-badge',!prefs.captions&&badge)
+  }
+  dismissRadio(){
+    this.captionTime=0
+    const box=$('#radio')
+    if(box){box.hidden=true;delete box.dataset.markup;box.replaceChildren()}
+  }
+  refresh(m:Mission,mode:number,dt:number,force=false,frozen=false){
+    const s=m.s,e=s.telemetry,p=s.phase
+    if(!force&&this.cache===p&&dt<=0)return
+    this.captionTime-=dt
+    if(this.captionTime<=0)$('#radio').hidden=true
+    const next=stepAction(m)
+    const [label,tip,off]=next
+    const task=brief(m,next)
+    const inspect=inspecting(s)
+    const field=p==='eva'&&s.astronaut.work!==0
+    app.classList.toggle('examine',inspect)
+    app.classList.toggle('fieldwork',field)
+    $('.specimen').hidden=!inspect
+    const trim=aligning(s)
+    app.classList.toggle('aligning',trim)
+    const unoccupied=m.autoPlay||p==='eva'&&(field||s.astronaut.ladder<1||firstView(s))&&!trim
+    const token=p+String(s.descent.manual)+String(mode)+String(isDock(p)&&!!s.docking.roll)+String(s.docking.contactAge>=0)+String(unoccupied)+Number(trim)+Number(cabinSeats(s).pilot)
+    if(this.cache!==token){
+      this.cache=token
+      put($('.program'),two(chapterIndex(p)+1)+' / '+levels[s.level])
+      put($('#phase-name'),phases[p])
+      app.classList.toggle('on-moon',p==='eva')
+      markup($('.inputs'),unoccupied?'':controls(s))
+      const cockpit=$('#cockpit')
+      cockpit.hidden=!hasCockpit(s)
+      if(!cockpit.hidden){
+        const label=mode===2?'Exterior':'Cockpit'
+        const ship=inEagle(s,2)?'Eagle':'Columbia'
+        cockpit.title=mode===2?'Return to exterior view (V)':ship+' cockpit view (V)'
+        cockpit.setAttribute('aria-label',cockpit.title)
+        markup(cockpit,icon(mode===2?'Orbit':'PanelTop',17)+'<span>'+label+'</span>')
+      }
+      put($('.view-name'),inCabin(s,mode)?(cabinSeats(s).pilot?'CM pilot seat':'Commander seat'):inEagle(s,mode)?'Eagle · CDR':p==='arm'?['Access arm','Gantry','Crew'][mode]:p==='eva'?['Tracking','Overhead','Helmet'][mode]:cameras[mode])
+      $('#act').classList.toggle('manual',m.hard)
+    }
+    const deployed=p==='eva'&&s.astronaut.work===job.reflector&&s.astronaut.workAt>=21.43
+    if(p==='eva')put($('#phase-name'),deployed?'Seismic station':field?tasks[s.astronaut.work-1].name:phases[p])
+    const clock=$('#clock'),elapsed=signedGET(s.time,false)
+    put(clock,elapsed)
+    clock.setAttribute('aria-label','Mission time '+elapsed+'. Open mission clock')
+    const rate=m.indicatedRate
+    const cue=$('.time-cue'),change=this.rateNotice.update(rate,dt)
+    const timing=this.timing.update(p==='eva',s.age,s.time,rate,dt)
+    const shown=!!timing||change.visible
+    put(cue.querySelector('span')!,timing?.label??change.label)
+    const split=timing?.state==='clock'
+    put(cue.querySelector('b')!,split?'Crew '+rateText(rate)+'  ·  Mission clock '+timing.multiplier:timing?.text??rateText(rate))
+    cue.dataset.direction=timing?.state??change.state
+    cue.classList.toggle('shown',shown)
+    cue.classList.toggle('compact',timing?.compact??change.compact)
+    cue.classList.toggle('automatic',!timing&&!m.rate)
+    cue.setAttribute('aria-hidden',String(!shown))
+    const motion=$('.rate')
+    motion.title=p==='eva'?'Crew movement speed (R). The mission clock also covers shortened intervals.':'Time acceleration and orbital views (R)'
+    motion.classList.toggle('crew-rate',p==='eva'&&rate>0)
+    put(motion,frozen?'Paused':rate?rateText(rate,true):m.rate?rateText(m.rate,true):'Auto')
+    const skip=$('[data-do=skip]')
+    skip.hidden=!allowSkip(m)
+    const guide=p==='approach'&&mode!==2?'Use the onboard view to check the landing site.':tip
+    const invite=$('#task')
+    invite.hidden=!task
+    app.classList.toggle('autoplay',m.autoPlay)
+    app.classList.toggle('awaiting',!!task?.held)
+    $('#take-control').hidden=!m.autoPlay
+    if(task){
+      if(invite.dataset.mode!==task.kind)invite.dataset.mode=task.kind
+      put(invite.querySelector('strong'),task.pressure)
+      const a=s.astronaut
+      const intro=p==='eva'&&task.kind==='walk'&&a.done===0&&a.printAt>=0&&s.age-a.printAt<24
+      $('.walk-intro').hidden=!intro
+      put($('#task-goal'),intro?'Try moving before you collect the first sample.':task.goal)
+    }
+    put($('#objective'),task||m.autoPlay&&label||m.hard&&!inspect?'':guide)
+    const act=$<HTMLButtonElement>('#act')
+    act.hidden=m.autoPlay||!label
+    act.disabled=!!off
+    markup(act,esc(label)+'<kbd>Enter</kbd>'+icon('ChevronRight',18))
+    const route=$('.route')
+    const feature=p==='eva'&&mode===0?firstFocus(s):0
+    app.classList.toggle('first-print',feature>.28)
+    app.classList.toggle('egress',p==='eva'&&s.astronaut.ladder<1)
+    route.hidden=p!=='eva'||s.astronaut.ladder<1
+    if(!route.hidden){
+      const {n,target}=objective(s)
+      const current=fieldRoute.find(j=>j>n)
+      const taskList=fieldRoute.map(j=>'<i title="'+tasks[j-1].name+'" class="'+(n>=j?'done':current===j?'current':'')+'">'+icon(n>=j?'Check':tasks[j-1].icon,15)+'</i>').join('')
+      markup(route,'<div>'+taskList+'</div><strong>'+(deployed?'Seismic station':target.name)+'</strong><progress max="1"></progress>')
+      const progress=route.querySelector('progress')!
+      progress.hidden=!s.astronaut.work
+      if(!progress.hidden)progress.value=clamp(s.astronaut.workAt/target.seconds)
+    }
+    put($('.notice'),s.notice)
+    const list=measurements(s)
+    const box=$('.readouts')
+    if(box.children.length!==list.length)box.innerHTML=list.map(()=>'<div><span></span><b></b></div>').join('')
+    list.forEach(([label,val],i)=>{
+      const row=box.children[i]
+      const guided=p==='final'&&!m.hard
+      if(trim&&i<2){
+        const error=i?s.astronaut.laserSlope:s.astronaut.reflectorYaw
+        row.classList.toggle('outside',Math.abs(error)>tolerance)
+        ;(row as HTMLElement).style.setProperty('--angle',clamp(.5+error/(24*DEG))*100+'%')
+      }else if(row.classList.contains('outside'))row.classList.remove('outside')
+      const contact=guided&&i===0&&!!s.descent.probe&&s.power.batteryBus>22
+      row.classList.toggle('contact',contact)
+      row.classList.toggle('setpoint',isDock(p)&&label==='Target speed'||guided&&i===2||(p==='brake'||p==='approach')&&i===3)
+      const packAlert=p==='eva'&&(label.startsWith('LMP ·')||label.startsWith('CDR ·')||
+        label==='O₂ · CDR / LMP'&&!!s.astronaut.support?.crew.some(pack=>oxygenFraction(pack)<.15))
+      row.classList.toggle('unsafe',isDock(p)&&label==='Closing'&&s.docking.closing>contactLimit||packAlert||guided&&s.descent.h<15&&
+        (i===3&&Math.hypot(s.descent.vx,s.descent.dz)>driftLimit(s.orbit.u)||i===1&&s.orbit.u<-2))
+      put(row.firstElementChild as HTMLElement,contact?'Contact light':label)
+      put(row.lastElementChild as HTMLElement,val)
+    })
+    const count=$('.countdown')
+    count.hidden=p!=='count'
+    if(!count.hidden)put(count,String(Math.ceil(-s.time)))
+    const gauge=$('.fuel')
+    gauge.hidden=!e.capacity||p==='eva'||p==='arm'||p==='hatch'
+    if(!gauge.hidden){
+      const part=p==='return'?'Ascent':isDock(p)?(p==='dock'?'LM RCS':'SM RCS'):p==='rendezvous'?'LM RCS':['','S-IC','S-II','S-IVB','SPS','Descent','Ascent','CM'][e.stage]
+      const fuel=p==='return'?APS.fuel:e.prop
+      const percent=p==='return'?100:100*clamp(e.prop/e.capacity)
+      markup(gauge,'<div>'+part+' · Propellant</div><b>'+number(Math.round(fuel))+' kg</b><div class="tank"><i style="width:'+percent.toFixed(2)+'%"></i></div>')
+    }
+    const target=$('.target')
+    target.hidden=!isDock(p)||s.docking.roll>0||s.docking.contactAge>=0
+    if(!target.hidden){
+      const d=s.docking,scale=76/Math.max(1,d.range*.27)
+      const k=Math.min(scale,84/Math.max(.001,Math.hypot(d.x,d.y)))
+      target.querySelector('.aim')!.setAttribute('transform','translate('+(d.x*k).toFixed(2)+' '+(-d.y*k).toFixed(2)+')')
+    }
+  }
+}

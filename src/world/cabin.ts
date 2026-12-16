@@ -1,0 +1,164 @@
+import type {Matrix4} from 'three'
+import {Frame, M, V, X, Z, child} from '../gpu/geometry.ts'
+import {DEG, clamp, mix, smooth} from '../flight/math.ts'
+import {EARTH, MOON, speed} from '../flight/dynamics.ts'
+import {GET, LB, SPS} from '../flight/transfer.ts'
+import {entryPropellant} from '../flight/entry.ts'
+import {recoveryAir} from '../flight/entryMotion.ts'
+import {between, isMoon, type State} from '../flight/state.ts'
+import {cabinSeats,columbiaClothes, type Seat} from '../flight/clothing.ts'
+import {ESCAPE} from '../flight/saturn.ts'
+import {boostPose} from './discard.ts'
+import geometry from '../data/spacecraft.json'
+import type {CrewMember} from './astronaut.ts'
+import layout from '../../models/console-layout.json' with {type:'json'}
+
+// All dimensions in this table are in mm on the face of the console.
+// Group consecutive instances by fitting to avoid a draw per switch.
+const selectors=layout.switches.flatMap(([x,y,dx,names,kind])=>{
+  const row=String(names).split('|')
+  return row.map((name,i)=>({
+    x:(+x+(i+.5-row.length*.5)*(+dx))*.001, y:+y*.001,
+    mesh:({guard:'guard',knob:'selector',switch:'toggle'} as Record<string,string>)[kind],
+    name
+  }))
+}).sort((a,b)=>a.mesh.localeCompare(b.mesh))
+const warnings=layout.annunciators.flatMap(([x,y,names])=>String(names).split('|').map((name,i)=>({
+  x:(+x+(i-2.5)*63)*.001, y:(+y+8)*.001,name
+})))
+
+export function panelReadings(s:State) {
+  const t=s.time,p=s.phase,o=s.orbit,e=s.telemetry,w=s.power
+  const planet=isMoon(p)?MOON:EARTH
+  const height=Math.max(0,o.r-planet.radius)
+  const velocity=between(p,'arm','count')?0:speed(o)
+  const afterSeparation=t>=GET.sm
+  const live=afterSeparation?w.entry>0:w.stacks.some(Boolean)&&w.oxygen>0&&w.hydrogen>0
+  const volts=live?w.main:0
+  const powered=Number(volts>22)
+  const program=t<0?2:between(p,'sic','sivb')?11:between(p,'orient','mains')?s.heat.program:e.thrust>0?40:0
+  const cmRcs=1-(s.heat.rollFuel+s.heat.damperFuel+s.heat.dumped)/entryPropellant
+  const remaining=afterSeparation?clamp(cmRcs):s.rcs/320
+  const outside=afterSeparation?recoveryAir(height).p/101325:0
+  const pressure=Math.max(mix(.99,.335,smooth(2,172,t)),outside)
+  const pitch=between(p,'arm','count')?90:e.pitch
+  const meters:Record<string,number[]>={
+    SPS:afterSeparation?[0,0]:[s.sps/SPS.load,s.sps/SPS.load],
+    RATE:[.5+s.trim/30,.5+s.trimTarget/30],
+    RCS:[remaining,remaining],
+    CABIN:[pressure,.51],
+    'H₂':afterSeparation?[0,0]:[w.hydrogen/(54.1*LB),w.hydrogen/(54.1*LB)],
+    'O₂':afterSeparation?[0,0]:[w.oxygen/(615*LB),w.oxygen/(615*LB)],
+    'DC AMPS':[w.amps/200,w.amps/200],
+    'DC VOLTS':[volts/40,volts/40]
+  }
+  const warnings=new Set<string>()
+  if(!afterSeparation&&w.stacks.some(v=>!v))warnings.add('FUEL CELL')
+  if(w.main<25.5){warnings.add('MAIN A');warnings.add('MAIN B')}
+  if(!afterSeparation&&w.oxygen<.08*615*LB)warnings.add('OXYGEN')
+  if(s.heat.bank>100)warnings.add('GIMBAL')
+  if(s.rcs<32)warnings.add('SM RCS')
+  return {program,velocity,vertical:o.u,height,pitch,meters,powered,warnings}
+}
+
+const seats=[-.61,0,.61]
+export function drawCabin(f:Frame,s:State,m:Matrix4,crew?:CrewMember[]){
+  const r=panelReadings(s),w=s.power
+  const postSM=s.time>=GET.sm
+  f.params.set([r.pitch*DEG,r.velocity,r.height,s.time,
+      r.powered,Number(w.cabinLight)*r.powered,w.stacks.filter(Boolean).length,Number(postSM)],120)
+  f.draw('coverLiner',m,1,0,false)
+  f.draw('cabinHull',m,1,0,false)
+  f.draw('portFrames',m,1,0,false)
+  f.draw('commandPanes',m,1,0,false)
+  if(s.time<ESCAPE+.56){
+    const stack=child(M(),0,geometry.commandDatum,0,0,Math.PI/2)
+    const base=m.clone().multiply(stack.clone().invert())
+    f.draw('boostMasks',boostPose(base,s.time-ESCAPE).multiply(stack),1,0,false)
+  }
+  for(const x of seats)f.draw('couch',child(m,x,0,0),1,0,false)
+  for(const x of [-.61,.61])f.draw('armrests',child(m,x,0,0),1,0,false)
+  const b=child(m,0,1.57,.038,60*DEG)
+  f.draw('instrumentPanel',b,1,0,false)
+  for(const [x,y] of layout.fdai)f.draw('flightBall',child(b,x/1000,y/1000,0),1,r.pitch*DEG,false)
+  for(const {name,mesh,x,y} of selectors){
+    let setting= !['START','STOP','TEST','ABORT','SXT','SPS','VENT','PURGE','FREE','DIRECT','MAN','OPT','DIR'].includes(name)
+    if(name.startsWith('FC '))setting=!postSM&&w.stacks[+name.slice(-1)-1]
+    if(name==='CMC'||name==='IMU')setting=!!r.powered
+    if(name==='LAMP'||name==='FLOOD')setting=w.cabinLight
+    if(name==='LV'||name==='TVC')setting=between(s.phase,'arm','separate')
+    if(name==='SPS')setting=between(s.phase,'capture','depart')
+    const rotation=mesh==='selector'?(setting?(.497+Math.sin(x*93)*.912):-2.28):setting?0:Math.PI
+    f.draw(mesh,child(b,x,y,0,0,0,rotation),1,0,false)
+  }
+  for(const [x,y,width,title] of layout.meters) {
+    const data=r.meters[title]
+    for(const i of [0,1]){
+      const offset=(i?1:-1)*.211*(+width)
+      f.draw('meterNeedle',child(b,(+x+offset)/1000,+y/1000+.078*(clamp(data[i])*r.powered-.5),0),1,0,false)
+    }
+  }
+  for(const {x,y,name} of warnings)f.draw('warningLight',child(b,x,y,0),1,r.powered*Number(r.warnings.has(name)),false)
+  const dsky=child(b,-.337,.092,0)
+  function digit(u:number,v:number,code:number){
+    f.draw('dskyDigit',child(dsky,u/1000,v/1000,.003),r.powered,code,false)
+  }
+  function pair(u:number,v:number,n:number) {
+    digit(u-7,v,Math.floor(n/10)%10)
+    digit(u+7,v,n%10)
+  }
+  pair(59,85,r.program)
+  pair(5,54,6); pair(59,54,62)
+  // Visual V06 / N62 readout, in ft/s, ft/s and tenths of a nautical mile.
+  const registers=[r.velocity/.3048,r.vertical/.3048,r.height/185.2]
+  registers.forEach((value,j)=>{
+    const v=34-22*j
+    const n=clamp(Math.round(Math.abs(value)),0,99999)
+    digit(-7,v,value<0?10:11)
+    for(let i=0;i<5;i++)digit(7+14*i,v,Math.floor(n/10**(4-i))%10)
+  })
+  if(!crew)return
+  const door=child(m,0,1.125,1.521,-28.8*DEG)
+  f.draw('hatchFrame',door,1,0,false)
+  f.draw('hatchDoor',door,1,0,false)
+  const {solo,pilot}=cabinSeats(s)
+  const assignment:readonly Seat[]=pilot?[2,1,0]:[0,1,2]
+  for(const i of [0,1,2]){
+    const role=assignment[i]
+    if(solo&&role!==2)continue
+    const clothing=columbiaClothes(s.time,role)
+    const seat=child(m,seats[i],0,0)
+    const light=clothing==='coveralls'
+    // Take up the slack over the much thinner flight clothing.
+    const belt=light?child(seat,0,.086,0).scale(V(.871,.861,1)):seat
+    f.draw('harness',belt,1,0,false)
+    crew[role].render(f,seat,{
+      direct:i===0,seated:true,centerSeat:i===1,clothing,clipMic:role===2,
+      variant:[.453,.088,.61][role],step:0,move:0,eva:false,phase:role*2.3
+    })
+  }
+}
+
+export function cabinView(f:Frame,s:State,crew:CrewMember[],aspect:number,yaw:number,pitch:number,zoom:number,shake:boolean){
+  f.air=0; f.mode=6; f.light=0
+  f.sun.set(.15,-.61,.77).normalize()
+  f.shadowAt.set(0,1,0);f.shadowWidth=3.5;f.shadowDepth=6
+  const cam=f.cam,clock=f.clock
+  const vibration=shake?.0016*clamp(s.telemetry.thrust/3e7)+.00091*clamp(s.telemetry.q/38000):0
+  cam.eye.set(-.61+vibration*Math.sin(clock*68),.861+.0026*Math.sin(2.2*clock),.713+vibration*Math.cos(clock*79))
+  cam.vertical.set(0,0,1)
+  const opening=smooth(-6,4,s.time)
+  const glance=opening*(1-smooth(ESCAPE+6,ESCAPE+55,s.time))
+  const idle=-.702+.241*opening+.224*glance
+  const direction=V(0,1,0).applyMatrix4(X(clamp(idle+pitch,-1.51,1.43))).applyMatrix4(Z(clamp(-.218+.066*glance+yaw,-2.38,2.38)))
+  cam.target.copy(cam.eye).add(direction)
+  cam.fov=2*Math.atan(Math.tan(.506+.091*opening+.067*glance)*clamp(zoom,.4,1.62)*Math.max(1,Math.min(1.56,.85/aspect)))/DEG
+  cam.near=.012
+  cam.build(aspect)
+  drawCabin(f,s,M(),crew)
+}
+
+export function inCabin(s:State,mode:number){
+  return (s.phase==='hatch'&&mode===0)||
+    (mode===2&&(between(s.phase,'hatch','separate')||between(s.phase,'extract','undock')||between(s.phase,'link','splash')))
+}

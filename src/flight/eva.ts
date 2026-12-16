@@ -1,0 +1,705 @@
+import {jumpLanding,padStep,plannedContact,pushOff,touchdown,type BootContact} from './bootSoil.ts'
+import {bulkObserver,flagBearing,staffOffset} from './flagAccess.ts'
+import {stationDelay} from './mesa.ts'
+import {awayFromTools,bulkCrew,weighed} from './bulk.ts'
+import {sealCrew,returnCrew,pilotInside,secondLift,padApproach,lockFilm,pilotPorch,recoverFilm,secondPorch,secondLanding} from './closeout.ts'
+import access from '../data/egress.json' with {type:'json'}
+import {avoidOverlap,clearTime,keepDistance,navigate,tableSpace,walkingSpace} from './crewClearance.ts'
+import {oxygenFraction} from './lifeSupport.ts'
+import {leap,preload,launchSpeed} from './leap.ts'
+import {advanceTools} from './toolMotion.ts'
+import {advanceStep,onMarks,stance} from './steps.ts'
+import {experimentPrints,plantedFeet,startMarks} from './experimentSteps.ts'
+import {unloadTime,bayPilot,bayObserver,laserObserver,observerHold,crossingSpace,loadedClearance,traverseSeconds,reflectorSite,setLaser,registered} from './science.ts'
+import {bayCrew,carryIn,scienceCrew,setupCrew,kickAt,returnFoil,collectFoilTime,flagPartner,staffSite,retimeCollector} from './operations.ts'
+import {exitCrawl,topRung} from './ladder.ts'
+import {egress,facingEagle,firstView,firstClearance,footSite,offAt,testAt,padAt,mesaPause} from './firstStep.ts'
+import { angle,clamp,approach,smooth,TAU } from './math.ts'
+import {gaitParameters,EVA_WALK,EVA_LOPE,footWidth} from './locomotion.ts'
+import {ground} from './terrain.ts'
+import {MOON_G} from './dynamics.ts'
+import type {State,Input} from './state.ts'
+import type {Callout} from './pilot.ts'
+
+import {job,tasks,aligning,isCore,isMesa,coreMass,earlyMass,rockMass,ladderTime,secondExit,seismicSite,buddyReturn,
+  boardSite,nextStop,samplerPath,scoopTime,pilotRoute,tableYaw,lmpStation,pullAt,coreTimeStep,samplerTimeStep,windSite,coreSites,cdrStation} from './fieldwork.ts'
+export {tasks,ladderTime,secondExit,secondLanding,boardTime,buddyReturn,seismicSite} from './fieldwork.ts'
+
+// Re-time old porch, footpad and ingress checkpoints by event. Exact
+// action gates survive a reload, including the failed pilot return hop
+// and both pauses during the two independent sample-box transfers.
+export function migrateLadder(s:State,oldBulk=false){
+  const a=s.astronaut
+  if(a.ladderVersion>=2)return
+  const previous=a.ladderVersion===1
+  a.ladderVersion=2
+  if(previous){
+    // Keep the same foot and hand contacts on either side of the added
+    // pause. GET is monotonic under Mission.clock on the old timeline.
+    if(a.ladder>=1)a.exitTime=offAt
+    else{
+      if(a.exitTime>topRung)a.exitTime+=mesaPause
+      a.ladder=a.exitTime/offAt
+    }
+    return
+  }
+  const oldPad=8.53,oldCrawl=7.64,oldApproach=1.74
+  const porch=oldApproach+oldPad,inside=porch+oldCrawl
+  const second=inside+28.01+8.52
+  const map=(v:number,values:number[][])=>{
+    let t0=0,v0=0
+    for(const [t1,v1] of values){
+      if(Math.abs(v-t1)<1e-7)return v1
+      if(v<t1)return v0+(v-t0)*(v1-v0)/(t1-t0)
+      t0=t1;v0=v1
+    }
+    return v0+(v-t0)
+  }
+  const exit=[[3.48,exitCrawl],[oldPad,padAt],[oldPad+6.4,testAt]]
+  if(a.ladder>=1)a.exitTime=offAt
+  else{
+    a.exitTime=Math.min(offAt,map(a.exitTime,exit))
+    a.ladder=a.exitTime/offAt
+  }
+  if(a.pilotAt>=0&&s.age>a.pilotAt){
+    const dt=s.age-a.pilotAt
+    a.pilotAt=Math.max(0,s.age-map(dt,[[3.48,exitCrawl],[oldPad,ladderTime]]))
+  }
+  if(a.work===job.board-Number(oldBulk)){
+    a.workAt=map(a.workAt,[[oldApproach,padApproach],[porch,pilotPorch],[inside,pilotInside],
+      [inside+6.87,recoverFilm],[inside+17.09,lockFilm],[second-oldApproach,secondExit-padApproach],
+      [second,secondExit],[second+oldPad,secondPorch],[second+oldPad+oldCrawl,secondLanding]])
+  }
+}
+
+
+export function migratePocket(s:State){
+  const a=s.astronaut
+  if(a.pocketVersion)return
+  if(a.work===job.contingency){
+    const t=a.workAt
+    a.workAt=t<=4?t*2:t<=21.47?t+4:25.47+(t-21.47)*(tasks[0].seconds-25.47)/(26.216-21.47)
+  }
+  a.pocketVersion=1
+}
+
+// A save paused at the old first checkpoint must still require the
+// deploy action. Once confirmed, continue from the same mission fraction.
+export function migrateStation(s:State){
+  const a=s.astronaut
+  if(a.stationVersion>=2)return
+  if(!a.stationVersion&&a.work===job.station&&a.workAt>8.18){
+    const fraction=clamp((a.workAt-8.18)/(9.146-8.18))
+    a.workAt+=stationDelay*fraction
+  }
+  if(a.work===job.station)a.workAt=retimeCollector(a.workAt)
+  a.stationVersion=2
+}
+export function migrateUnload(s:State){
+  const a=s.astronaut
+  if(a.unloadVersion>=2)return
+  if(!a.unloadVersion&&a.work===job.fetch)a.workAt=unloadTime(a.workAt)
+  if(a.done===job.fetch&&(!a.work||a.staging)){
+    // A prior traverse took 19.89 s. Preserve its progress. If the
+    // commander occupies the revised line, wait on the approach side.
+    const target=traverseSeconds*clamp(a.carryTime/19.89)
+    let t=target
+    const occupied=(carryTime:number)=>{
+      const p=carryIn(carryTime)
+      const {x,z,r}=loadedClearance({partnerX:p.x,partnerZ:p.z,carryTime})
+      return Math.hypot(x-a.x,z-a.z)<r
+    }
+    while(t>0&&occupied(t))t=Math.max(0,t-.05)
+    if(occupied(t)){
+      t=target
+      while(t<traverseSeconds&&occupied(t))t=Math.min(traverseSeconds,t+.05)
+    }
+    const p=carryIn(t)
+    a.carryTime=t
+    a.partnerX=p.x;a.partnerZ=p.z;a.partnerAngle=p.heading;a.partnerTurn=0;a.partnerSpeed=0
+    a.partnerFeet=stance({x:p.x,z:p.z,yaw:p.heading},plantedFeet(a,true))
+  }else if(a.done>=job.fetch)a.carryTime=traverseSeconds
+  a.unloadVersion=2
+}
+export function taskIndex(s:State){
+  return Math.min(s.astronaut.done,tasks.length-1)
+}
+const stopDistance=(id:number)=>id===job.basalt?.665:.024
+// Programs written before the separate bulk survey used task IDs 4–11.
+// Keep the documented sample and its mass. A player already past the flag
+// with tools in hand completes the original single equipment transfer.
+export function migrateBulk(s:State){
+  const a=s.astronaut
+  a.bulkMass=0
+  a.legacyTransfer=a.done>=job.bulk||a.work>=job.bulk
+  if(a.legacyTransfer){
+    if(a.done>=job.flag)a.done++
+    if(a.work>=job.bulk)a.work++
+    if(a.work===job.board&&a.workAt>=pilotInside)a.workAt+=secondLift-pilotInside
+  }
+}
+// Older saves used a brief scripted lift and an independent pilot timer.
+// Resume at a defined two-person checkpoint with any completed kit intact.
+export function migrateScience(s:State){
+  const a=s.astronaut
+  a.reflectorYaw=0
+  if(a.foilTime>=23.68||a.done>=job.seal)a.foilTime=collectFoilTime
+  if(a.done>=job.reflector||a.laser){
+    a.carryTime=traverseSeconds;a.seismic=true
+  }else if(a.done===job.fetch){
+    const p=carryIn(traverseSeconds)
+    a.partnerX=p.x;a.partnerZ=p.z;a.partnerAngle=p.heading;a.partnerTurn=0;a.partnerSpeed=0
+    a.carryTime=traverseSeconds;a.seismic=false;a.seismicAge=0
+  }
+  if(a.work===job.fetch||a.work===job.reflector){
+    a.work=a.workAt=0;a.staging=false;a.move=false
+    if(s.phase==='eva')s.hold=false
+  }
+}
+export function objective(s:State){
+  const a=s.astronaut,n=taskIndex(s),target=tasks[n],id=n+1
+  const distance=Math.hypot(target.x-a.x,target.z-a.z)
+  const onGround=!a.work&&a.ladder>=1&&a.h===0&&a.dy===0&&a.jumpDelay<=0
+  const safe=id===job.flag&&Math.hypot(a.x,a.z)>6.4&&tasks.every((t,j)=>
+    j===n||Math.hypot(t.x-a.x,t.z-a.z)>1.56)
+  const clear=awayFromTools(a.x,a.z)&&[...coreSites,windSite].every(p=>Math.hypot(a.x-p.x,a.z-p.z)>2.04)
+  const ready=onGround&&(id===job.flag?safe&&clear:distance<=target.reach)
+  return {n,target,distance,ready}
+}
+export const atLadder=(s:State)=>Math.hypot(s.astronaut.x-boardSite.x,s.astronaut.z)<1.65
+export const canPlant=(s:State)=>taskIndex(s)+1===job.flag&&objective(s).ready&&flagBearing(s.astronaut)!=null
+
+export function evaAction(s:State){
+  const a=s.astronaut
+  if(a.ladder<1){s.hold=!s.hold;return}
+  if(firstView(s))return
+  if(s.hold&&a.work){
+    if(aligning(s)&&!registered(s)){s.notice='Alignment outside ±5°';return}
+    s.hold=false;s.notice='';return
+  }
+  if(a.work||a.h>0||a.dy||a.jumpDelay>0)return
+  const {n,target,ready,distance}=objective(s)
+  if(ready){
+    if(n+1===job.flag){
+      const yaw=flagBearing(a)
+      if(yaw==null){
+        s.notice='The flag would block the crew’s route. Move a few steps and try again.'
+        return
+      }
+      a.flagYaw=yaw
+    }
+    const id=a.work=n+1
+    a.workAt=0;a.move=false;a.staging=true
+    const bearing=id===job.basalt?2.68:distance<.008?a.heading:Math.atan2(target.x-a.x,target.z-a.z)
+    const r=id===job.basalt?stopDistance(id):0
+    a.stanceX=target.x-Math.sin(bearing)*r
+    a.stanceZ=target.z-Math.cos(bearing)*r
+    a.stanceAngle=id===job.board?facingEagle:isMesa(id)?tableYaw:id===job.contingency?.393:
+      id===job.fetch?bayObserver.heading:id===job.reflector?laserObserver.heading:bearing+(id===job.basalt?.337:0)
+    if(id===job.reflector)setLaser(s)
+    if(id===job.flag){
+      a.stanceX=a.x;a.stanceZ=a.z
+      a.stanceAngle=a.flagYaw+Math.PI/2
+      a.flagX=a.x+Math.sin(a.stanceAngle)*staffOffset
+      a.flagZ=a.z+Math.cos(a.stanceAngle)*staffOffset
+    }
+  }else if(s.level!=='hard')a.move=!a.move
+  else s.notice=target.name+' out of reach.'
+}
+export function recordFoot(s:State,id:number,k:number,impact:number,forward=0,event?:BootContact){
+  const a=s.astronaut
+  const yaw=id?a.partnerAngle:a.heading
+  const co=Math.cos(yaw),si=Math.sin(yaw)
+  const x=(id?a.partnerX:a.x)+footWidth*k*co+forward*si
+  const z=(id?a.partnerZ:a.z)-footWidth*k*si+forward*co
+  const contact=event??touchdown({x,z},s.age,undefined,.5)
+  a.prints.push({x,z,yaw:yaw+k*.075,foot:k,crew:id,time:s.age,impact,contact})
+}
+function gait(s:State,id:number,distance:number,impact:number,speed:number,dt=0){
+  // Preserve specific surveyed placements during the instrument route.
+  // All remaining footfalls come from the per-boot physics state below.
+  if(dt>0&&experimentPrints(s,id===1,dt,impact)){
+    const {stride}=gaitParameters(speed),a=s.astronaut
+    const step=TAU*distance/stride
+    if(id)a.partnerStep+=step
+    else a.step+=step
+  }
+}
+
+/** Mass inside the box resting on the gloves. The early collection
+ * travels in the thigh pocket and the parked box loses support as
+ * the overhead line takes the load. Container tare is added in steps. */
+export function carriedSamples(s:State){
+  const {work,workAt:t,done,bulkMass,sampleMass,legacyTransfer}=s.astronaut
+  if(done<job.seal&&work!==job.seal)return 0
+  const documented=Math.max(0,sampleMass-bulkMass-earlyMass)
+  if(work===job.seal)return t<(legacyTransfer?8.86:12.88)?0:legacyTransfer?documented:bulkMass
+  if(work!==job.board)return legacyTransfer?documented:bulkMass
+  if(legacyTransfer)return t<secondLift+1.18?documented:0
+  if(t<pilotInside+1.18)return bulkMass
+  if(t>=lockFilm&&t<secondLift+1.18)return documented
+  return 0
+}
+function footprints(s:State,id:number,dt:number){
+  const a=s.astronaut,pilot=id===1,key=pilot?'partnerFeet':'feet'
+  const elapsed=s.age-a.pilotAt
+  if(pilot?(a.pilotAt<0||elapsed<ladderTime||a.work===job.board&&!a.staging):a.work===job.board&&a.workAt>=secondExit-padApproach){
+    // Retain the stopped, planted pair while the first boot transfers
+    // onto the landing pad. Climbing cannot lay new regolith tracks.
+    if(a.work!==job.board||a.workAt>(pilot?padApproach:secondExit))a[key]=null
+    return
+  }
+  const c=pilot?{x:a.partnerX,z:a.partnerZ,yaw:a.partnerAngle}:{x:a.x,z:a.z,yaw:a.heading}
+  if(!pilot&&(a.h>0||a.feet?.liftoff)){
+    leap(a.feet??=stance(c),c,dt,a.h,carriedSamples(s))
+    return
+  }
+  const planned=plantedFeet(a,pilot)
+  if(planned){
+    // Keep the last real stance as the starting point for free walking.
+    // stance() plants a pair of soles. Keep the actual swing height
+    // for the carried load's support response during scripted steps.
+    const pair=stance(c,planned)
+    for(let i=0;i<2;i++)pair.pads[i].sole.clearance=planned[i].clearance
+    pair.tool=a[key]?.tool
+    a[key]=pair
+    return
+  }
+  const feet=a[key]??=stance(c)
+  if(Math.hypot(c.x-feet.previous.x,c.z-feet.previous.z)>.45){
+    a[key]=stance(c)
+    return
+  }
+  advanceStep(feet,c,dt,s.age,id,print=>{
+    a.prints.push(print)
+  },id?0:carriedSamples(s),startMarks(a,pilot))
+  const keyStep=pilot?'partnerStep':'step'
+  a[keyStep]=feet.phase
+}
+// Match the prescribed starting point to sub-millimetre tolerance
+// before changing controllers, even for 120 Hz slow-motion inspection.
+const sharedMark=.00017
+function work(s:State,dt:number,call:Callout){
+  const a=s.astronaut,id=a.work
+  if(!id)return
+  const target=tasks[id-1]
+  if(a.staging){
+    const delta=angle(a.stanceAngle-a.heading)
+    a.heading+=clamp(delta,-dt*2.42,dt*2.42)
+    const gap=Math.hypot(a.stanceX-a.x,a.stanceZ-a.z)
+    const pinned=id===job.fetch||id===job.bulk||id===job.reflector
+    const tolerance=pinned?sharedMark:id===job.seal?.0012:.012
+    if(Math.abs(delta)>.013||gap>tolerance||Math.hypot(a.dx,a.dz)>.032)return
+    if(id===job.seal&&a.foilTime<collectFoilTime)return
+    if(id===job.contingency&&a.printAt>=0&&s.age-a.printAt<5.54)return
+    if(id===job.flag){
+      const p=flagPartner(a,0)
+      if(Math.hypot(a.partnerX-p.x,a.partnerZ-p.z)>sharedMark||Math.abs(angle(a.partnerAngle-p.heading))>.029)return
+    }
+    if(id===job.fetch&&(Math.hypot(a.partnerX-bayPilot.x,a.partnerZ-bayPilot.z)>sharedMark||Math.abs(angle(a.partnerAngle-bayPilot.heading))>.031))return
+    if(id===job.reflector&&a.carryTime<traverseSeconds)return
+    if(!onMarks(a.feet,startMarks(a,false))||!onMarks(a.partnerFeet,startMarks(a,true)))return
+    // Let a pivot finish before gripping something fixed to the lander.
+    // Otherwise the bespoke tool choreography starts on a different foot.
+    if(a.feet?.pads.some(p=>p.moving)||a.feet&&(a.feet.speed>.044||id===job.fetch&&a.feet.cadence>.057))return
+    if((id===job.fetch||id===job.board||isCore(id)||id===job.flag)&&a.partnerFeet&&
+       (a.partnerFeet.speed>.044||a.partnerFeet.pads.some(p=>p.moving)||id===job.fetch&&a.partnerFeet.cadence>.057))return
+    if(id===job.board||isCore(id)){
+      const q=id===job.board?buddyReturn:lmpStation
+      if(Math.hypot(a.partnerX-q.x,a.partnerZ-q.z)>(isCore(id)?sharedMark:.024)||Math.abs(angle(a.partnerAngle-(id===job.board?facingEagle:tableYaw)))>.037||!a.seismic)return
+      // The partner is already standing here. Beginning a shared task
+      // cannot create a second stamp or launch dust from a stationary boot.
+    }
+    a.staging=false
+    a.dx=a.dz=0
+    if(id===job.coreA)call('drive')
+    if(id===job.reflector)call('laserReady')
+  }
+  const last=a.workAt,stop=nextStop(s)
+  const waiting=id===job.station&&s.age<a.pilotAt+ladderTime
+  a.workAt=Math.min(target.seconds,stop,waiting?4.21:Infinity,id===job.contingency?samplerTimeStep(last,dt):isCore(id)?coreTimeStep(id===job.coreB,last,dt):last+dt)
+  if(a.legacyTransfer&&id===job.board&&last<pilotInside&&a.workAt>=pilotInside)a.workAt+=secondLift-pilotInside
+  if(a.workAt===stop)s.hold=true
+  if(id===job.board&&last<padApproach)pilotPads(s,last,a.workAt,false)
+  if(id===job.bulk){
+    const weighedMass=weighed(a.workAt)
+    a.sampleMass+=weighedMass-a.bulkMass
+    a.bulkMass=weighedMass
+  }
+  const shipping=!a.legacyTransfer&&(id===job.seal||id===job.board&&a.workAt<secondExit-padApproach)
+  if(id===job.contingency||id===job.station||id===job.reflector||id===job.fetch||id===job.bulk||shipping){
+    const p=id===job.bulk?bulkCrew(a.workAt):id===job.seal?sealCrew(a.workAt):id===job.board?returnCrew(a.workAt):
+      id===job.station?setupCrew(false,a.workAt):id===job.fetch?bayCrew(false,a.workAt):
+      id===job.reflector?scienceCrew(false,a.workAt):samplerPath(scoopTime(a.workAt))
+    const step=Math.hypot(p.x-a.x,p.z-a.z)
+    a.heading=p.heading;a.x=p.x;a.z=p.z
+    a.sweepSpeed=step/dt
+    gait(s,0,step,.45,a.sweepSpeed,a.workAt-last)
+    s.stats.walked+=step
+  }
+  if(id===job.reflector&&last<30.731&&a.workAt>=30.731){a.seismic=true;call('seismic')}
+  if(id===job.station&&last<kickAt&&a.workAt>=kickAt)a.knockedAt=s.age-a.workAt+kickAt
+  if(id===job.coreA&&last<pullAt&&a.workAt>=pullAt)call('resist')
+  if(a.workAt>=target.seconds&&id!==job.board){
+    if(id===job.bulk)a.boxClosedAt=s.age
+    a.work=0;a.workAt=0;a.done=id
+    switch(id){
+      case job.contingency:
+        a.sampleMass+=earlyMass
+        a.pilotAt=s.age+1.82
+        call('contingency');break
+      case job.flag:
+        a.flag=true;a.flagT=target.seconds;call('flag');break
+      case job.fetch:a.carryTime=0;break
+      case job.reflector:a.seismic=true;a.laser=true;call('laserSet');break
+      case job.coreA:a.sampleMass+=coreMass[0];call('secondCore');break
+      case job.coreB:a.core=true;a.sampleMass+=coreMass[1];call('coreTaken');break
+      case job.tools:call('rockJob');break
+      case job.basalt:a.sample=true;a.sampleMass+=rockMass;call('rockTaken');break
+    }
+  }
+}
+// The pilot crosses the rim in two sideways transfers (boarding.ts).
+// Include the intermediate stance and the separate landings of both
+// boots, instead of stamping both soles when control changes hands.
+function pilotPads(s:State,before:number,t:number,out:boolean){
+  const a=s.astronaut
+  for(let j=out?3:0;out?j>=0:j<2;j+=out?-1:1){
+    const at=padApproach*(out?1-.195*j:.195*(j+1)-.004)
+    if(before>=at||t<at)continue
+    const k=2*(j%2)-1
+    const mid={x:4.794,z:.544+k*footWidth}
+    const site={x:buddyReturn.x,z:buddyReturn.z+k*footWidth}
+    const goal=out&&j<2?site:mid
+    const time=s.age-t+at,duration=.191*padApproach
+    const contact=j>=2?padStep(mid,k,time,duration,true,s.descent.impact?.sink):
+      plannedContact(out?mid:site,goal,.141-.127*.149,duration,time)
+    const yaw=goal===mid?facingEagle:facingEagle+.075*k
+    a.prints.push({...goal,foot:k,yaw,crew:1,impact:k===1 ? .63 : .68,time,contact})
+  }
+}
+function partner(s:State,dt:number){
+  const a=s.astronaut
+  if(a.seismic){a.seismicAge+=dt}
+  const arrival=a.pilotAt+ladderTime
+  if(a.pilotAt<0)return
+  const t=s.age-arrival+padApproach
+  if(t>0&&s.age-dt<arrival)pilotPads(s,t-dt,t,true)
+  if(s.age<arrival)return
+  if(s.age-dt<arrival){
+    a.partnerX=buddyReturn.x;a.partnerZ=buddyReturn.z;a.partnerAngle=facingEagle
+    a.partnerFeet=stance({...buddyReturn,yaw:facingEagle})
+    // Finish the last foot plant before integrating a free step or turn.
+    a.partnerTurn=0;a.partnerSpeed=0
+    return
+  }
+  if(a.done===job.fetch||a.work===job.fetch&&!a.staging){
+    const fetch=a.work===job.fetch
+    const deploy=a.work===job.reflector&&!a.staging
+    const clock=a.carryTime
+    if(!fetch&&!deploy)a.carryTime=clearTime(a,carryIn,clock,Math.min(traverseSeconds,clock+dt),crossingSpace)
+    const p=fetch?bayCrew(true,a.workAt):deploy?scienceCrew(true,a.workAt):carryIn(a.carryTime)
+    const step=Math.hypot(p.x-a.partnerX,p.z-a.partnerZ)
+    a.partnerSpeed=Math.min(EVA_LOPE,step/dt)
+    a.partnerX=p.x;a.partnerZ=p.z;a.partnerAngle=p.heading;a.partnerTurn=0
+    gait(s,1,step,.69,a.partnerSpeed,fetch||deploy?dt:a.carryTime-clock)
+    return
+  }
+  const roll=a.done>=job.coreB&&a.foilTime<collectFoilTime
+  if(roll||a.done===job.contingency||(isCore(a.work)||a.work===job.flag)&&!a.staging){
+    if(roll){
+      const sharing=Math.hypot(a.x-cdrStation.x,a.z-cdrStation.z)<.46
+      a.foilTime=clearTime(a,returnFoil,a.foilTime,Math.min(collectFoilTime,a.foilTime+dt),sharing?tableSpace:walkingSpace)
+    }
+    const p=a.work===job.flag?flagPartner(a,a.workAt):roll?returnFoil(a.foilTime):a.done===job.contingency?setupCrew(true,a.staging?0:a.workAt):pilotRoute(a.work===job.coreB,a.workAt)
+    const step=Math.hypot(p.x-a.partnerX,p.z-a.partnerZ)
+    a.partnerSpeed=Math.min(EVA_LOPE,step/dt)
+    a.partnerX=p.x;a.partnerZ=p.z;a.partnerAngle=p.heading;a.partnerTurn=0
+    gait(s,1,step,.54,a.partnerSpeed)
+    return
+  }
+  const board=a.work===job.board||a.done>=job.seal||a.work===job.seal&&!a.staging
+  // After stowing the solar wind reel the pilot is already at the
+  // sample table. Remain there until the commander starts sealing the
+  // box, then head for the ladder in a single turn out of the station.
+  const station=!board&&a.done>=job.reflector
+  if(board&&a.work===job.board&&!a.staging)return
+  // Move to the next fixed work station once the kit is ready. Waiting
+  // for the command to arrive on the other side of the lander caused a
+  // sharp turn with a long swing already committed to the old heading.
+  const meet=a.done===job.flag?bulkObserver:a.work===job.flag?flagPartner(a,0):a.done===job.bulk?bayPilot:undefined
+  const clear=station&&a.partnerZ<seismicSite.z+1.63
+  const out=a.partnerX>seismicSite.x-1.459
+  const assigned=!!meet||board||station
+  let tx=meet?meet.x:clear?seismicSite.x-1.541:board?buddyReturn.x:station?lmpStation.x:a.x+(a.flag?-2.22:2.02)
+  let tz=meet?meet.z:clear?seismicSite.z+(out?-1.4:2):board?buddyReturn.z:station?lmpStation.z:a.z-1.25
+  // A following position can be inside the lander. Project the *goal*
+  // onto accessible ground, never the walking astronaut. This also
+  // keeps the pilot on the assigned side when waiting for the rock box.
+  const exclusion=station?4.719+.299*(1-smooth(.57,1.76,a.partnerZ)):4.991
+  const targetRadius=Math.hypot(tx,tz)
+  if(targetRadius<exclusion+.043){
+    const heading=Math.atan2(tx,tz)
+    tx=(exclusion+.043)*Math.sin(heading);tz=(exclusion+.043)*Math.cos(heading)
+  }
+  const staff=staffSite(a)
+  if(staff&&Math.hypot(tx-staff.x,tz-staff.z)<.521){
+    // A free following position can fall on the pole itself. Wait on
+    // the approach side until the destination is clear again.
+    const angle=Math.atan2(a.partnerX-staff.x,a.partnerZ-staff.z)
+    tx=staff.x+.521*Math.sin(angle);tz=staff.z+.521*Math.cos(angle)
+  }
+  const dx=tx-a.partnerX,dz=tz-a.partnerZ,r=Math.hypot(dx,dz)
+  const left=Math.max(0,r-(assigned?0:.12))
+  const targetSpeed=Math.min(.57+.35*smooth(.52,3.3,r)+.43*smooth(3.83,6.18,r),Math.sqrt(2*1.087*left),left*(assigned?4.17:1.97))
+  const radius=station||a.work===job.flag?tableSpace:walkingSpace
+  const disks=[{x:0,z:0,r:exclusion},{x:a.x,z:a.z,r:station?tableSpace:radius+.079}]
+  if(staff)disks.push({...staff,r:.473})
+  if(a.flag&&Math.hypot(a.partnerX-a.flagX,a.partnerZ-a.flagZ)<3.1)disks.push({x:a.flagX,z:a.flagZ,r:.52})
+  const drive=navigate({x:a.partnerX,z:a.partnerZ},{x:tx,z:tz},disks)
+  const course=Math.atan2(drive.x,drive.z)
+  const turn=Math.abs(angle(course-a.partnerAngle))
+  // Don't run sideways to catch up after rounding the gear. Gather
+  // the feet and turn into the next leg before pushing off again.
+  const slow=1-.936*smooth(.12,1.36,turn)
+  // Slide the last few centimetres to each rendezvous while facing
+  // the work. Leaving a step unfinished would move the wrists too
+  // quickly as the next activity takes control of the pilot's pose.
+  const settle=(station||!!meet)&&left<.184&&!clear
+  const stepSpeed=settle?approach(a.partnerSpeed,Math.max(.015,targetSpeed),dt*1.21):
+    left<.016?0:approach(a.partnerSpeed,targetSpeed*slow,dt*1.21)
+  const turnSpeed=settle?stepSpeed:Math.min(stepSpeed,.109+1.28*slow*slow)
+  // Release the working stance before turning under the backpack.
+  const release=a.work===job.seal&&!a.staging?smooth(0,.41,a.workAt):1
+  const q=Math.min(1,release*turnSpeed*dt/Math.max(1e-8,Math.hypot(drive.x,drive.z)))
+  const delta=avoidOverlap(a.partnerX-a.x,a.partnerZ-a.z,drive.x*q,drive.z*q,radius)
+  const move=Math.hypot(delta.x,delta.z)
+  a.partnerSpeed=move/dt
+  const desired=left>.138?course:meet?meet.heading:board?facingEagle:station?tableYaw:Math.atan2(a.x-a.partnerX,a.z-a.partnerZ)
+  // The next short waypoint can change direction abruptly at a tangent.
+  // A loaded pilot needs time to reverse the yaw of the suit and pack.
+  // Use stopping distance to decelerate into the requested bearing.
+  const error=angle(desired-a.partnerAngle)
+  const yawAccel=5.7
+  const speed=Math.min(2.17,Math.sqrt(2*yawAccel*Math.abs(error)),7.2*Math.abs(error))
+  const initial=a.partnerTurn??0
+  a.partnerTurn=approach(initial,Math.sign(error)*speed*release,dt*yawAccel)
+  a.partnerAngle+=(initial+a.partnerTurn)*dt*.5
+  a.partnerX+=delta.x;a.partnerZ+=delta.z
+  if(move>1e-8)gait(s,1,move,.46,a.partnerSpeed)
+}
+function solid(s:State,x:number,z:number){
+  const a=s.astronaut
+  if(Math.hypot(x,z)<3.48||Math.hypot(x,z)>=275)return true
+  const mx=Math.max(Math.abs(x),Math.abs(z)),mn=Math.min(Math.abs(x),Math.abs(z))
+  if(mn<.54&&mx<4.81)return true
+  // Reserve the lower rungs and the whole dismount while the pilot is
+  // committed to the ladder. A collision test only at his landing mark
+  // permits the commander to run underneath the descending boots.
+  if(a.pilotAt>=0&&s.age<a.pilotAt+ladderTime){
+    const u=x-access.bottomZ,dx=buddyReturn.x-access.bottomZ,dz=buddyReturn.z
+    const t=clamp((u*dx+z*dz)/(dx*dx+dz*dz))
+    if(Math.hypot(u-t*dx,z-t*dz)<walkingSpace||
+       Math.hypot(clamp(u,-2*access.railSlope,0)-u,z)<walkingSpace)return true
+  }
+  if(a.flag&&Math.hypot(x-a.flagX,z-a.flagZ)<.31)return true
+  const staff=staffSite(a)
+  if(staff&&Math.hypot(x-staff.x,z-staff.z)<.377)return true
+  if(a.laser&&Math.hypot(x-reflectorSite.x,z-reflectorSite.z)<.57)return true
+  return a.seismic&&Math.abs(x-seismicSite.x)<1.168&&Math.abs(z-seismicSite.z)<1.169
+}
+/** Locomotion is local to the touchdown point. User steering changes
+ * horizontal momentum only when planted. The arc of a jump is integrated
+ * analytically in uniform lunar gravity and clipped against the live DTM. */
+export function walk(s:State,i:Input,dt:number,call:Callout) {
+  const a=s.astronaut,d=s.descent
+  if(a.oxygen<.15||a.support&&oxygenFraction(a.support.crew[1])<.15)call('oxygen')
+  if(a.ladder<1){
+    egress(s,dt,call)
+    if(a.ladder>=1)a.feet=stance({x:a.x,z:a.z,yaw:a.heading})
+    return
+  }
+  if(a.flag)a.flagT+=dt
+  if(a.printAt>=0&&s.age>a.printAt+4.13&&!a.done)call('outside')
+  a.landedAgo+=dt
+  const working=a.work!==0
+  work(s,dt,call)
+  partner(s,dt)
+  const clearing=firstView(s)
+  if(clearing){
+    // Clear the ladder in a straight, backward shuffle. A pivot on the
+    // original contact would stamp a second sole across the left print.
+    const t=s.age-a.printAt+firstClearance
+    i={turn:0,x:0,z:1-smooth(2.17,2.93,t),y:0,jump:false,yaw:0}
+  }
+  if(!working&&!a.h&&!a.dy){
+    const turn=i.turn??0
+    if(turn)a.move=false
+    const speed=Math.hypot(a.dx,a.dz)
+    const goal=turn*(1.66-.85*smooth(.35,1.47,speed))
+    const prev=a.turnSpeed??0
+    a.turnSpeed=approach(prev,goal,dt*(goal===0?8.1:6.2))
+    a.heading+=.5*(prev+a.turnSpeed)*dt
+  }else a.turnSpeed=0
+  const bearing=i.turn===undefined?i.yaw:a.heading+Math.PI
+  const c=Math.cos(bearing),k=Math.sin(bearing)
+  let x=c*i.x+k*i.z,z=c*i.z-k*i.x
+  if(working){x=z=0}
+  const side=!!i.x&&!i.z,backing=i.z>0
+  const carrier=a.done===job.fetch&&(a.staging||!a.work)?loadedClearance(a):undefined
+  const wait=carrier&&a.carryTime<traverseSeconds
+  const distance=a.move?objective(s).distance:0
+  const pace=i.run&&!backing&&!side?EVA_LOPE:a.move?
+    .48+(EVA_WALK-.48)*smooth(.5,4.8,distance)+(1.32-EVA_WALK)*smooth(5.8,10,distance):
+    backing||side?.42:.56
+  if(a.move){
+    if(x||z||i.jump)a.move=false
+    else{
+      const goal=objective(s),n=goal.n
+      const target=wait?observerHold:goal.target
+      const distance=wait?Math.hypot(a.x-target.x,a.z-target.z):goal.distance
+      const tx=target.x-a.x,tz=target.z-a.z
+      const gap=distance-stopDistance(n+1)
+      let magnitude=clamp(Math.sqrt(Math.max(0,2*1.08*gap))/pace)
+      if(gap<.078){a.move=!!wait;magnitude=0}
+      const r=Math.max(.01,distance)
+      x=tx/r*magnitude;z=tz/r*magnitude
+      // The commander walks back past the reflector on the way from
+      // the seismometer. Aim for the clear side of each experiment.
+      if(a.laser&&a.z<reflectorSite.z+2){
+        const clear=navigate(a,target,[{x:reflectorSite.x,z:reflectorSite.z,r:.876},
+          {x:seismicSite.x,z:seismicSite.z,r:1.881}])
+        const length=Math.max(.01,Math.hypot(clear.x,clear.z))
+        x=magnitude*clear.x/length;z=magnitude*clear.z/length
+      }
+      const near=Math.hypot(a.x,a.z)
+      // Follow the tangent around the landing gear if a direct line is obstructed.
+      if(near<5.53&&distance>1.39&&a.x*x+a.z*z<-.03&&n+1!==job.flag){
+        const sign=Math.sign(a.z*target.x-a.x*target.z)||1
+        x=(sign*a.z+.12*a.x)/near*magnitude
+        z=(-sign*a.x+.12*a.z)/near*magnitude
+      }
+      // Both crew approach the ladder foot from the experiments. The
+      // pilot reaches it first. Treat the landing leg and the pilot as
+      // separate obstacles to keep a clear tangent past both at once.
+      if(a.done===job.reflector&&a.z> -6.3&&a.z<1.37&&a.x>0){
+        const clear=navigate(a,target,[{x:0,z:0,r:4.635},
+          {x:4.23,z:0,r:1.02},{x:a.partnerX,z:a.partnerZ,r:1.174}])
+        const length=Math.max(.01,Math.hypot(clear.x,clear.z))
+        x=magnitude*clear.x/length;z=magnitude*clear.z/length
+      }
+      if(a.flag){
+        const ux=a.x-a.flagX,uz=a.z-a.flagZ,away=Math.hypot(ux,uz)
+        if(away<.81&&ux*x+uz*z<0){
+          const sign=Math.sign(ux*z-uz*x)||1
+          x=-sign*uz/away*magnitude;z=sign*ux/away*magnitude
+        }
+      }
+    }
+  }
+  const m=Math.max(1,Math.hypot(x,z))
+  if(i.jump&&!a.jumpHeld&&a.h===0&&a.landedAgo>.28&&!working)a.jumpDelay=preload
+  a.jumpHeld=i.jump
+  if(a.jumpDelay>0){
+    // Transfer impulse through a supporting sole. During the flight
+    // portion of a lope, gather the knees and wait for support.
+    const unsupported=a.feet?.pads.every(b=>b.moving)
+    if(!unsupported||a.jumpDelay>preload*.55)a.jumpDelay-=dt
+    if(a.jumpDelay<1e-9){
+      a.jumpDelay=0;a.dy=launchSpeed;a.jumps++
+      const count=a.feet?.pads.filter(p=>!p.moving).length??0
+      for(const [i,pad] of a.feet?.pads.entries()??[]){
+        if(pad.moving)continue
+        const {x,z,yaw}=pad.sole
+        const contact=pushOff(s.age-dt,count,launchSpeed,preload)
+        a.prints.push({x,z,yaw,time:s.age,foot:2*i-1,crew:0,impact:1.12,contact})
+      }
+      if(a.jumps===2)call('jump')
+    }
+  }
+  if(!a.h&&a.dy===0){
+    let tx=x*pace/m,tz=z*pace/m
+    if(a.staging){
+      const u=(wait?observerHold.x:a.stanceX)-a.x,v=(wait?observerHold.z:a.stanceZ)-a.z,r=Math.hypot(u,v)
+      const velocity=Math.min(.643,Math.sqrt(3.3*r),r*6.14)/Math.max(.001,r)
+      tx=u*velocity;tz=v*velocity
+    }
+    if(a.pilotAt>=0&&s.age>=a.pilotAt+ladderTime&&(a.move||a.staging)){
+      const staff=staffSite(a)
+      if(carrier){
+        if(wait){
+          const space=keepDistance(a.x-carrier.x,a.z-carrier.z,tx,tz,carrier.r)
+          tx=space.x;tz=space.z
+        }else{
+          const path=navigate(a,laserObserver,[carrier])
+          const gain=Math.hypot(tx,tz)/Math.max(.001,Math.hypot(path.x,path.z))
+          tx=path.x*gain;tz=path.z*gain
+        }
+      }else if(staff&&Math.hypot(a.x-staff.x,a.z-staff.z)<2.78){
+        // The direct tangent around the carrier can lead straight
+        // into the collector. Permit a short step away from the table
+        // to get around both, including after a manual interception.
+        const target=a.staging?{x:a.stanceX,z:a.stanceZ}:tasks[taskIndex(s)]
+        const disks=[{...staff,r:.566},{x:a.partnerX,z:a.partnerZ,r:walkingSpace+.141}]
+        if(a.flag)disks.push({x:a.flagX,z:a.flagZ,r:.52})
+        const path=navigate(a,target,disks)
+        const distance=Math.hypot(path.x,path.z)
+        const speed=Math.min(Math.hypot(tx,tz),Math.max(.31,Math.sqrt(1.25*distance)))
+        const gain=speed/Math.max(.01,distance)
+        tx=path.x*gain;tz=path.z*gain
+      }else{
+        const space=keepDistance(a.x-a.partnerX,a.z-a.partnerZ,tx,tz,tableSpace)
+        tx=space.x;tz=space.z
+      }
+    }
+    const dx=tx-a.dx,dz=tz-a.dz
+    const amount=Math.min(1,(working?2.72:1.21)*dt/Math.max(1e-8,Math.hypot(dx,dz)))
+    a.dx+=amount*dx;a.dz+=amount*dz
+  }
+  const visible=a.pilotAt>=0&&s.age>=a.pilotAt+ladderTime
+  const contact=visible&&(a.staging||!a.work)
+  const cx=carrier?.x??a.partnerX,cz=carrier?.z??a.partnerZ
+  const clearance=carrier?.r??(a.staging||a.work||a.move&&objective(s).distance<1.8?tableSpace:walkingSpace)
+  const u=a.x,v=a.z
+  if(contact){
+    const delta=avoidOverlap(u-cx,v-cz,a.dx*dt,a.dz*dt,clearance)
+    a.dx=delta.x/dt;a.dz=delta.z/dt
+  }
+  const nextX=u+a.dx*dt,nextZ=v+a.dz*dt
+  if(!solid(s,nextX,nextZ)){a.x=nextX;a.z=nextZ}
+  else{
+    // Dropping either component of the slide against equipment can
+    // undo the suit constraint. Check the actually accepted segment.
+    const limit=contact?Math.min(clearance,Math.hypot(u-cx,v-cz)):0
+    const open=(x:number,z:number)=>!solid(s,x,z)&&(!contact||Math.hypot(x-cx,z-cz)>=limit-1e-10)
+    if(open(nextX,v))a.x=nextX
+    else a.dx=0
+    if(open(a.x,nextZ))a.z=nextZ
+    else a.dz=0
+  }
+  const travel=Math.hypot(a.x-u,a.z-v)
+  s.stats.walked+=travel
+  if(a.firstPrint&&a.printAt<0&&Math.hypot(a.x-footSite,a.z-footWidth)>1.13&&!a.h)a.printAt=s.age
+  const speed=Math.hypot(a.dx,a.dz)
+  if(!working&&!a.h&&!a.dy&&a.move&&speed>.08){
+    // Guided travel may follow a curving path. Manual walking retains
+    // its heading through a reversal, lateral step or change of camera.
+    const error=angle(Math.atan2(a.dx,a.dz)-a.heading)
+    a.heading+=clamp(error*(1-Math.exp(-9*dt)),-2.36*dt,2.36*dt)
+  }
+  if(a.h>0||a.dy!==0){
+    const dy=ground(d.x+u,d.z+v)-ground(d.x+a.x,d.z+a.z)
+    a.h+=a.dy*dt-.5*MOON_G*dt*dt+dy
+    a.dy-=MOON_G*dt
+    if(a.h<=0){
+      const impact=Math.max(.5,-a.dy)
+      const contact=jumpLanding(s.age,a.h,(a.x-u)/dt,(a.z-v)/dt,-a.dy-dy/dt)
+      a.landedAgo=clamp(a.h/Math.min(-.1,a.dy+dy/dt),0,dt)
+      a.h=a.dy=0
+      for(const sign of [-1,1])recordFoot(s,0,sign,impact,0,{...contact})
+    }
+  }
+  footprints(s,0,dt)
+  footprints(s,1,dt)
+  advanceTools(s,dt)
+}

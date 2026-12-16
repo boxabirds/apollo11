@@ -1,0 +1,126 @@
+/* During a preview the physical render target follows the visible pane,
+   leaving the whole vehicle in frame on a phone as well as a monitor. */
+body.clock-open{--time-panel:clamp(390px,34vw,505px)}
+.clock-open #app{visibility:hidden}
+.clock-open #viewport{width:calc(100% - var(--time-panel))}
+.clock-open #overlay{padding:0;place-items:stretch}
+.time-sheet{display:grid;grid-template-columns:minmax(0,1fr) var(--time-panel);min-width:0;min-height:0}
+.time-scene{position:relative;display:flex;flex-direction:column;justify-content:space-between;min-width:0;min-height:0;padding:calc(3.6vh + var(--safeT)) 3vw calc(3.6vh + var(--safeB)) calc(3vw + var(--safeL));background:linear-gradient(#000a,transparent 28%,transparent 74%,#020613ad);text-shadow:0 1px 4px #000b}
+.time-caption .overline,.time-body .overline,.time-arrival span{color:#ff9c65}
+.time-caption h3{font-size:clamp(25px,3.1vw,48px);line-height:1.08;margin-top:9px;letter-spacing:-.027em}
+#time-readings{display:flex;gap:clamp(12px,3vw,42px);font:500 clamp(13px,1.3vw,19px) var(--mono)}
+#time-readings span,.time-arrival span{display:block;font:500 11px var(--mono);text-transform:uppercase;letter-spacing:.115em;margin-bottom:5px}
+#time-readings span{color:#cedcec}
+.time-progress{position:absolute;inset:0;background:#040c19a3;display:grid;place-content:center;justify-items:center;gap:12px;font:500 13px var(--mono)}
+.time-progress progress{accent-color:var(--warm);width:220px;height:5px}
+.clock-busy .time-caption,.clock-busy #time-readings{visibility:hidden}
+.time-body{--inset:clamp(21px,2.4vw,40px);display:flex;flex-direction:column;justify-content:center;min-width:0;min-height:0;background:linear-gradient(145deg,#101e2f,#09131f);border-left:1px solid var(--rule);padding-right:var(--safeR)}
+.time-body header,.time-line,.time-extents{display:flex;justify-content:space-between;align-items:center;gap:6px}
+.time-body header{padding:calc(22px + var(--safeT)) var(--inset) 19px;border-bottom:1px solid var(--rule)}
+.time-body h2{font-size:clamp(26px,2.2vw,32px);line-height:1.05;margin-top:7px;letter-spacing:-.025em}
+.time-content{padding:14px var(--inset) 18px;min-height:0;overflow:auto;scrollbar-width:thin;overscroll-behavior:contain}
+.time-line{font-size:14px;font-weight:650;min-height:33px}
+#time-now{color:#ff9d61;font-size:13px;height:36px}
+.time-edit,.time-select{display:flex;align-items:center;background:#07111e;border:1px solid #55677a;border-radius:7px;position:relative;min-width:0}
+.time-edit:focus-within,.time-select:focus-within{outline:2px solid #ffae76;outline-offset:1px}
+.time-edit:has([aria-invalid=true]){border-color:#ff9984}
+#time-get{padding:10px 0 10px 13px;min-width:0;flex:1;outline:none;font:500 clamp(24px,2.08vw,31px)/1.14 var(--mono);cursor:text;letter-spacing:-.035em;user-select:text;-webkit-user-select:text}
+#time-type{width:42px;height:46px;color:#9bafc7}
+#time-utc,#time-reference,.time-extents{font:400 12px var(--mono);color:#b5c8dc}
+#time-utc,#time-reference{margin-top:9px}
+.time-edit:has([aria-invalid=true])+#time-utc{color:#ffae94}
+.time-strip{padding:18px 0;margin:19px 0 10px;border-block:1px solid var(--rule)}
+.time-spans,.time-nudge,.time-picker{display:flex;gap:6px}
+.time-spans button,.time-nudge button{font-size:13px;border-radius:6px;padding:0 11px;min-height:34px;background:#809ec212;border:1px solid #809ec228}
+.time-spans button[aria-pressed=true]{color:#ffa36c;background:#ff853018;border-color:#ff8f4cb3}
+.time-nudge button{flex:1;padding:0;min-height:38px;font:500 13px var(--mono)}
+.time-nudge{margin-top:15px}
+.time-scale{position:relative;height:40px;display:flex;align-items:center;margin-top:6px}
+#time-zero{position:absolute;width:1px;height:21px;background:#e5effeaa;pointer-events:none}
+#time-slider{width:100%;height:40px;appearance:none;touch-action:pan-y;position:relative}
+#time-slider::-webkit-slider-runnable-track{height:6px;background:linear-gradient(to right,var(--warm) var(--played),#4a5e75 var(--played));border-radius:4px}
+#time-slider::-moz-range-track{height:6px;background:linear-gradient(to right,var(--warm) var(--played),#4a5e75 var(--played));border-radius:4px}
+#time-slider::-webkit-slider-thumb{appearance:none;width:19px;height:19px;background:#f9f9fc;border-radius:50%;box-shadow:0 1px 4px #0009;margin-top:-7px}
+#time-slider::-moz-range-thumb{width:19px;height:19px;background:#f9f9fc;border:0;border-radius:50%}
+.time-extents{font-size:11px}
+#time-source{font:400 11px var(--mono);color:#9ab3cb}
+.time-picker .tool{width:43px;height:44px;flex-shrink:0}
+.time-select{flex:1;gap:5px;padding:0 11px}
+#time-events{position:absolute;inset:0;width:100%;height:100%;opacity:0;background:#0d1926;font-size:16px}
+#time-event{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:14px}
+.time-actions{display:grid;gap:8px;padding:17px var(--inset) calc(22px + var(--safeB));border-top:1px solid var(--rule)}
+.time-actions p{font-size:14px;line-height:1.42;color:#b1c1d2;margin-bottom:5px}
+.time-actions button{gap:10px}
+.time-actions .btn{font-size:14px}
+.time-arrival{align-self:end;display:flex;align-items:center;gap:9px;background:#091726ef;border-radius:12px;border:1px solid #70879d87;padding:10px 10px 10px 17px;box-shadow:0 6px 20px #01051075;margin-bottom:calc(var(--safeB) + 19vh)}
+.time-arrival strong{font:500 15px var(--mono)}
+.time-arrival .primary{gap:8px;min-height:44px}
+.time-arrival .tool{margin-left:11px}
+@media (hover:hover){
+  .time-body button:not(:disabled,.primary,.tool):hover{background:#293e51}
+}
+@media(max-width:830px),(max-height:720px){
+  body.clock-open{--time-panel:clamp(330px,44vw,390px)}
+  .time-body{--inset:17px}
+  .time-body header{padding-block:calc(12px + var(--safeT)) 12px}
+  .time-body header .overline{display:none}
+  .time-body h2{margin:0;font-size:24px}
+  .time-content{padding-block:3px 12px}
+  #time-utc,#time-reference{margin-top:6px}
+  .time-strip{margin-block:12px 5px;padding-block:10px}
+  .time-line{min-height:29px;font-size:13px}
+  .time-spans button{padding:0 8px;min-height:32px;font-size:12px}
+  .time-scale{height:34px;margin-top:3px}
+  .time-nudge{margin-top:10px}
+  .time-actions{padding-block:10px calc(var(--safeB) + 11px);gap:6px}
+  .time-actions p{font-size:12px;margin:0}
+  .time-actions button{min-height:42px}
+  #time-readings{gap:15px;font-size:12px}
+  #time-readings span,.time-arrival span{font-size:10px}
+  .time-arrival{gap:6px;padding:8px 8px 8px 12px}
+  .time-arrival .primary{padding:0 12px;font-size:14px}
+  .time-arrival .tool{width:38px;margin-left:0}
+  .time-arrival strong{font-size:13px}
+}
+@media(max-width:670px) and (orientation:portrait){
+  body.clock-open{--time-head:clamp(150px,calc(100dvh - 582px),42dvh)}
+  body.clock-open:has(.time-actions .btn){--time-head:clamp(145px,calc(100dvh - 626px),40dvh)}
+  .clock-open #viewport{width:100%;height:var(--time-head)}
+  .time-sheet{grid-template-columns:100%;grid-template-rows:var(--time-head) minmax(0,1fr)}
+  .time-body{border-top:1px solid var(--rule);border-left:0;justify-content:flex-start}
+  .time-body header{padding-block:8px}
+  .time-content{flex:1}
+  .time-scene{padding:calc(var(--safeT) + 13px) 16px 13px}
+  .time-caption .overline{font-size:10px}
+  .time-caption h3{font-size:21px;margin-top:4px}
+  #time-readings{justify-content:space-between;gap:7px}
+  .time-arrival{max-width:100%}
+  .time-arrival .primary{padding:0 9px}
+}
+@media(max-height:490px){
+  .time-body header{padding-block:6px}
+  .time-actions{padding-top:7px}
+  .time-actions p{font-size:11px;line-height:1.3}
+  .time-arrival{margin-bottom:32px}
+}
+@media(max-width:370px),(max-height:340px){
+  .time-arrival .primary{font-size:13px;padding:0 8px}
+  .time-arrival .primary svg,#time-readings>div:nth-child(3){display:none}
+  .time-strip .time-line label{font-size:12px}
+  #time-get{font-size:21px}
+}
+
+.open-clock{width:100%;margin-top:12px;gap:10px}
+.chutes #time-readings{flex-direction:column;gap:12px}
+@media(max-width:830px),(max-height:600px){
+  .chutes #time-readings{flex-direction:row;justify-content:space-between}
+  .chutes #time-readings>div:nth-child(3){display:none}
+  .chutes .time-caption h3{max-width:42%;font-size:clamp(17px,2.6vw,24px)}
+}
+@media(max-height:300px){
+  .time-body{display:block;overflow:auto}
+  .time-content{overflow:visible}
+}
+
+.clock-drag .time-progress{background:transparent;align-content:end;padding:0 0 calc(12px + var(--safeB))}
+.clock-drag .time-progress span{background:#081422c7;border-radius:5px;padding:5px 10px}

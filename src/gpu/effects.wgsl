@@ -1,0 +1,61 @@
+struct Billboard{
+  @builtin(position) pos:vec4f,
+  @location(0) coords:vec2f,
+  @location(1) @interpolate(flat) color:vec4f,
+  @location(2) @interpolate(flat) prop:vec4f,
+}
+@vertex fn sprite(@builtin(instance_index) id:u32,@builtin(vertex_index) i:u32)->Billboard{
+  let e=sprites[id];
+  let uv=array<vec2f,6>(vec2f(-1.,-1.),vec2f(1.,-1.),vec2f(-1.,1.),vec2f(-1.,1.),vec2f(1.,-1.),vec2f(1.,1.))[i];
+  let pos=e.p.xyz+uv.x*e.u.xyz+uv.y*e.v.xyz;
+  return Billboard(g.vp*vec4f(pos,1.),uv,vec4f(e.rgb.xyz,e.p.w),vec4f(e.u.w,e.v.w,e.rgb.w,e.params.x));
+}
+fn particle(in:Billboard)->vec4f{
+  let p=in.coords;
+  let k=i32(in.prop.x);
+  let seed=in.prop.y;
+  let a=in.prop.z;
+  let b=in.prop.w;
+  let color=in.color.rgb;
+  let alpha=in.color.a;
+  let rad=dot(p,p);
+  if(rad>1.){discard;}
+  if(k==1||k==5||k==6){
+    // Advected optical depth. Offsets on each octave avoid the repeating
+    // puff silhouette when the cryogenic vents intersect.
+    let q=p*2.39+seed*41.72;
+    let clock=g.eye.w*.29+seed;
+    let low=grain(q+clock).g;
+    let mid=grain(q*2.73-clock).r;
+    var f=low*.52+mid*.28+grain(q*6.43+clock).b*.14;
+    if(g.screen.z>.57){f+=grain(q*16.8-clock*.6).b*.06;}
+    let edge=sat((1.-rad)*.93+f*1.39-.895);
+    let depth=alpha*edge*edge;
+    let weight=1.-exp(-2.41*depth);
+    let shade=.44+f*.777+p.y*.36;
+    var col=color*shade;
+    if(k==5){col+=vec3f(2.6,.88,.232)*a*max(0.,1.-rad+mid-.45);}
+    return vec4f(col*weight,weight);
+  }
+  let edge=max(0.,1.-rad);
+  if(k==8){
+    let cover=select(edge*edge*edge,smoothstep(0.,.77,edge),seed>.16)*alpha;
+    return vec4f(color*cover,cover);
+  }
+  if(k==7){
+    let falloff=edge*edge/(1.+81.*rad);
+    return vec4f(color*alpha*falloff,0.);
+  }
+  return vec4f(color*alpha*pow(edge,3.),0.);
+}
+@fragment fn fx(in:Billboard)->@location(0) vec4f{
+  let rgba=particle(in);
+  if(earthLight()<=.0001){return rgba;}
+  let cover=cloudAt(in.pos.xy/g.screen.xy,1./max(.000001,in.pos.w));
+  return vec4f(rgba.rgb*(1.-cover.w)+cover.rgb*rgba.a,rgba.a);
+}
+@fragment fn identifyParticle(in:Billboard)->@location(0) vec4f{
+  let rgba=particle(in);
+  if(rgba.a<.125&&dot(rgba.rgb,vec3f(.269,.628,.103))<.217){discard;}
+  return vec4f(0.,0.,0.,-200.-in.prop.x);
+}

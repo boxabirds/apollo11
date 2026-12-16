@@ -1,0 +1,398 @@
+{
+  "welcome": [
+    "CMP",
+    "Commander, we're at the white room. I'll follow you in."
+  ],
+  "cross": [
+    "LMP",
+    "Watch your step on the swing arm."
+  ],
+  "boarded": [
+    "CMP",
+    "Crew aboard. Hatch is locked. Check your headset."
+  ],
+  "check": [
+    "Houston",
+    "Columbia, Houston. Loud and clear on all three suits."
+  ],
+  "ready": [
+    "LMP",
+    "Guidance is internal. All systems go."
+  ],
+  "count": [
+    "Launch",
+    "Ten, nine, eight, seven, six, five, four, three, two, one."
+  ],
+  "lift": [
+    "Launch",
+    "Liftoff. We have liftoff. The tower is clear."
+  ],
+  "roll": [
+    "CMP",
+    "Roll program. Pitch is coming in."
+  ],
+  "maxq": [
+    "Houston",
+    "You are past peak dynamic pressure. Looking good."
+  ],
+  "cut": [
+    "LMP",
+    "Center engine cutoff. Four outboards running."
+  ],
+  "stage": [
+    "CMP",
+    "First stage is clear. We've got five good lights."
+  ],
+  "tower": [
+    "CMP",
+    "Interstage is clear. Tower is away."
+  ],
+  "guidance": [
+    "Houston",
+    "Tracking you on the downrange stations. You're right on the line."
+  ],
+  "second": [
+    "LMP",
+    "Second stage away. Third stage ignition."
+  ],
+  "park": [
+    "Houston",
+    "Columbia, you're go for Earth orbit. Check your platform."
+  ],
+  "tli": [
+    "Houston",
+    "Columbia, you are cleared for translunar injection."
+  ],
+  "restart": [
+    "CMP",
+    "Restart confirmed. Acceleration is building."
+  ],
+  "escape": [
+    "LMP",
+    "Cutoff. We're on our way to the Moon."
+  ],
+  "extract": [
+    "CMP",
+    "I'll fly the turnaround. You have the translation controls."
+  ],
+  "approach": [
+    "CMP",
+    "Closing on Eagle. Keep the crosshairs centered."
+  ],
+  "contact": [
+    "LMP",
+    "Capture confirmed. Docking latches secured."
+  ],
+  "dockSpeed": [
+    "CMP",
+    "Closing too fast. Back it down."
+  ],
+  "dockOffset": [
+    "CMP",
+    "We're off center. Check your alignment."
+  ],
+  "detach": [
+    "CMP",
+    "Eagle is clear of the adapter. Starting the separation burn."
+  ],
+  "fix": [
+    "Houston",
+    "New coordinates are aboard. Ready for the midcourse correction."
+  ],
+  "fixed": [
+    "CMP",
+    "Correction complete. Residuals look good."
+  ],
+  "moon": [
+    "Houston",
+    "Columbia, you're go for lunar orbit insertion. See you on the other side."
+  ],
+  "loi": [
+    "CMP",
+    "Service engine is on. Deceleration looks good."
+  ],
+  "capture": [
+    "LMP",
+    "We've got a bound orbit. Look at those craters."
+  ],
+  "loi2": [
+    "CMP",
+    "Second burn complete. Orbit is nearly circular."
+  ],
+  "undock": [
+    "CMP",
+    "Eagle, Columbia. You're clear. I'll be up here waiting for you."
+  ],
+  "gear": [
+    "LMP",
+    "Four legs down and locked. Descent engine armed."
+  ],
+  "doi": [
+    "LMP",
+    "We have ignition. Descent orbit insertion."
+  ],
+  "pdi": [
+    "Houston",
+    "Eagle, Houston. You are go for powered descent."
+  ],
+  "ignition": [
+    "LMP",
+    "Descent engine is running. Good pressure."
+  ],
+  "full": [
+    "LMP",
+    "Full power. Our speed is dropping."
+  ],
+  "radar": [
+    "LMP",
+    "Landing radar is locked. I'm updating our altitude."
+  ],
+  "alarm": [
+    "LMP",
+    "Computer alarm. Code one two zero two."
+  ],
+  "goalarm": [
+    "Houston",
+    "Eagle, you're go on that alarm. Continue."
+  ],
+  "throttle": [
+    "LMP",
+    "The engine is throttling down. Right on time."
+  ],
+  "approachMoon": [
+    "LMP",
+    "Program sixty-four. There's the landing site."
+  ],
+  "terminal": [
+    "LMP",
+    "Four hundred feet. You've got control."
+  ],
+  "hundred": [
+    "LMP",
+    "A hundred feet. I'm getting a little dust."
+  ],
+  "sixty": [
+    "Houston",
+    "Eagle, sixty seconds."
+  ],
+  "thirty": [
+    "Houston",
+    "Thirty seconds."
+  ],
+  "fast": [
+    "LMP",
+    "Rate of descent is high."
+  ],
+  "drift": [
+    "LMP",
+    "Watch that horizontal drift."
+  ],
+  "low": [
+    "LMP",
+    "Ten feet. Easy does it."
+  ],
+  "landed": [
+    "LMP",
+    "Contact light. Engine stop. We're down."
+  ],
+  "base": [
+    "Houston",
+    "Tranquility Base, we copy. Welcome to the Moon."
+  ],
+  "eva": [
+    "LMP",
+    "You're clear of the hatch. I've got your line."
+  ],
+  "backUp": [
+    "CDR",
+    "I can get back to the bottom rung. Takes a good little jump."
+  ],
+  "stepOff": [
+    "CDR",
+    "I'm going to step off the lunar module now."
+  ],
+  "smallStep": [
+    "CDR",
+    "That's one small step for a man, one giant leap for mankind."
+  ],
+  "firstDust": [
+    "CDR",
+    "Fine, almost like powder. It sticks to the sides of my boots."
+  ],
+  "outside": [
+    "LMP",
+    "I can see your tracks from up here. Let's get that first sample."
+  ],
+  "flag": [
+    "LMP",
+    "The staff is holding. Take a look back at the lander."
+  ],
+  "oxygen": [
+    "LMP",
+    "Watch your oxygen. Time to head back."
+  ],
+  "back": [
+    "LMP",
+    "We're both inside. Cabin pressure is rising."
+  ],
+  "rise": [
+    "Houston",
+    "Tranquility Base, Houston. You are cleared for liftoff."
+  ],
+  "aps": [
+    "LMP",
+    "Ascent engine running. We're clear of the base."
+  ],
+  "insert": [
+    "CMP",
+    "Eagle, I have you on radar. Let's get you aboard."
+  ],
+  "returnDock": [
+    "CMP",
+    "I see you now. Bring it in slowly."
+  ],
+  "rejoin": [
+    "CMP",
+    "Hard dock. Welcome back, both of you."
+  ],
+  "discard": [
+    "LMP",
+    "Eagle is clear. The service engine is ready."
+  ],
+  "tei": [
+    "CMP",
+    "Good ignition. We're heading home."
+  ],
+  "home": [
+    "Houston",
+    "Columbia, the return corridor looks good. Prepare for separation."
+  ],
+  "sm": [
+    "CMP",
+    "Service module is clear. Bring the heat shield forward."
+  ],
+  "entry": [
+    "Houston",
+    "Columbia, entry confirmed. Radio blackout coming up."
+  ],
+  "hot": [
+    "CMP",
+    "We're seeing plasma outside. Keep an eye on the load."
+  ],
+  "reacquire": [
+    "Houston",
+    "Columbia, Houston. We read you again."
+  ],
+  "drogues": [
+    "CMP",
+    "Both stabilizing parachutes are out. We are stable."
+  ],
+  "mains": [
+    "LMP",
+    "Three good mains. There's the Pacific."
+  ],
+  "clearCover": [
+    "CMP",
+    "Forward cover's gone."
+  ],
+  "pilotOut": [
+    "CDR",
+    "Drogues away. Here come the pilots."
+  ],
+  "reefed": [
+    "CMP",
+    "All three are out. Still reefed."
+  ],
+  "impact": [
+    "CMP",
+    "We're in the water."
+  ],
+  "freeMains": [
+    "CDR",
+    "Mains released."
+  ],
+  "inverted": [
+    "CMP",
+    "We're upside down. Check the vent valve."
+  ],
+  "compressors": [
+    "CDR",
+    "Both compressors are on."
+  ],
+  "rolling": [
+    "CMP",
+    "There she goes. We're coming up."
+  ],
+  "water": [
+    "Recovery",
+    "Columbia, this is Recovery. We have you upright. Welcome home."
+  ],
+  "danger": [
+    "CMP",
+    "We're getting outside the flight envelope."
+  ],
+  "abort": [
+    "Houston",
+    "We have a loss of telemetry."
+  ],
+  "standby": [
+    "CMP",
+    "Copy. Standing by."
+  ],
+  "aid": [
+    "LMP",
+    "I have the controls."
+  ],
+  "manual": [
+    "LMP",
+    "You have the controls."
+  ],
+  "contingency": [
+    "CDR",
+    "The contingency sample is secure in my thigh pocket."
+  ],
+  "drive": [
+    "LMP",
+    "I've got the hammer and the core tube. Watch how far it'll go in."
+  ],
+  "resist": [
+    "LMP",
+    "It's getting harder to drive. That's as far as I can get it."
+  ],
+  "secondCore": [
+    "LMP",
+    "That's one core. I'll take the next one about fifteen feet away."
+  ],
+  "rockJob": [
+    "LMP",
+    "See that dark rock? Let's take a closer look at those little holes."
+  ],
+  "rockTaken": [
+    "LMP",
+    "I see the rock in the bag. Bring it back to the sample box."
+  ],
+  "coreJob": [
+    "Houston",
+    "Tranquility, we'd like a core tube from that level patch."
+  ],
+  "coreTaken": [
+    "LMP",
+    "Both tubes are capped. The cores are in the box."
+  ],
+  "laserReady": [
+    "Houston",
+    "That looks good, Eagle. Get the reflector pointed back at Earth."
+  ],
+  "laserSet": [
+    "LMP",
+    "Reflector's level. Let's get the core tubes from the equipment bay."
+  ],
+  "seismic": [
+    "LMP",
+    "Seismic station deployed. The solar panels are open."
+  ],
+  "jump": [
+    "LMP",
+    "Easy there. Takes a second to come back down, doesn't it?"
+  ]
+}

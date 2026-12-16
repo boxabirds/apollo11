@@ -1,0 +1,84 @@
+const captions:Record<string,string>={
+  installing:'Saving for offline play…',checking:'Checking files…',ready:'Ready',
+  incomplete:'Incomplete · reconnect to retry',unavailable:'Unavailable',updating:'Update in progress',refresh:'Update ready · reload to play'
+}
+export const offlineLabel=()=>captions[document.documentElement.dataset.offline??'']??'Unavailable'
+function mark(value:string){
+  document.documentElement.dataset.offline=value
+  const label=document.querySelector('#offline-status')
+  if(label)label.textContent=offlineLabel()
+}
+
+type Receipt={bundle:string;ready:boolean}
+
+// A cache name is allocated at the start of installation. Only the
+// controlling worker can report that its full set of files is present.
+function status(worker:ServiceWorker){
+  return new Promise<Receipt|undefined>(resolve=>{
+    const channel=new MessageChannel()
+    const timer=setTimeout(()=>finish(),4000)
+    function finish(check?:Receipt){
+      channel.port1.close();clearTimeout(timer);resolve(check)
+    }
+    channel.port1.onmessage=event=>finish(event.data)
+    try{worker.postMessage('check-offline',[channel.port2])}catch{finish()}
+  })
+}
+
+export async function offline(){
+  if(!import.meta.env.PROD||!('serviceWorker' in navigator))return
+  const workers=navigator.serviceWorker,html=document.documentElement
+  const build=html.dataset.bundle
+  if(!build)return
+  const scope=new URL(import.meta.env.BASE_URL,location.href)
+  const verify=async()=>{
+    const worker=workers.controller
+    if(!worker)return
+    const check=await status(worker)
+    if(worker!==workers.controller||!check)return
+    mark(!check.ready?'incomplete':check.bundle===build?'ready':'refresh')
+  }
+  const register=async()=>{
+    const reg=await workers.register(new URL('sw.js',scope),{updateViaCache:'none'})
+    const pending=reg.installing
+    pending?.addEventListener('statechange',()=>{
+      if(pending.state==='redundant'&&!workers.controller)mark('incomplete')
+    })
+    return reg
+  }
+  workers.addEventListener('controllerchange',verify)
+  // A partly filled store survives a dropout. Resume on reconnect
+  // without reloading the page or interrupting a running mission.
+  window.addEventListener('online',()=>{
+    void register().then(async reg=>{
+      await verify()
+      if(!reg.installing&&!reg.waiting)await reg.update()
+    }).catch(()=>{})
+  })
+  try{
+    const controller=workers.controller
+    mark(controller?'checking':'installing')
+    const registration=await register()
+    // Returning from the original, network-first service worker can
+    // deliver new HTML before the matching models and atlas are ready.
+    if(controller&&controller===workers.controller&&!await caches.has('apollo-11-'+scope.href+'#'+build)){
+      mark('updating')
+      await new Promise<void>(resolve=>{
+        const timeout=setTimeout(done,8500)
+        function done(){
+          clearTimeout(timeout)
+          workers.removeEventListener('controllerchange',done)
+          resolve()
+        }
+        workers.addEventListener('controllerchange',done)
+        if(workers.controller!==controller)done()
+        else if(!registration.installing&&!registration.waiting)void registration.update().catch(done)
+      })
+    }
+    void workers.ready.then(verify).catch(()=>{})
+  }catch{
+    // Local loopback and the normal HTTP cache work without SW permission.
+    mark('unavailable')
+    if(workers.controller)void verify()
+  }
+}

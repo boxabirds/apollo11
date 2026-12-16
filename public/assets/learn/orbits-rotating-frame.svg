@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1000" viewBox="0 0 800 500">
+  <title>The crossing in a rotating frame</title>
+  <desc>Equal-time positions on the projected outbound trajectory. The spacecraft starts after extraction. At half of the journey time its projection along the Earth–Moon line reaches 65.8 percent of the separation.</desc>
+  <defs>
+    <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
+      <path d="M40 0H0V40" fill="none" stroke="#a9c6df" stroke-width="1" opacity=".11"/>
+    </pattern>
+    <radialGradient id="ocean" cx=".75" cy=".2" r=".84">
+      <stop stop-color="#4978a2"/><stop offset=".64" stop-color="#1d405f"/><stop offset="1" stop-color="#13253a"/>
+    </radialGradient>
+    <radialGradient id="rock" cx=".3" cy=".24" r=".78">
+      <stop stop-color="#aab7c7"/><stop offset=".66" stop-color="#647487"/><stop offset="1" stop-color="#283746"/>
+    </radialGradient>
+  </defs>
+  <rect width="800" height="500" fill="#0a1626"/>
+  <rect width="800" height="500" fill="url(#grid)"/>
+  <g font-family="Arial, Helvetica, sans-serif">
+  <text x="30" y="47" text-anchor="start" fill="#edf6fc" font-size="31" font-weight="700">The crossing in a rotating frame</text>
+  <text x="768" y="44" text-anchor="end" fill="#ff985c" font-size="16" font-weight="700" letter-spacing="1">ASSISTED ROUTE</text>
+  <path d="M30 69L770 69" stroke="#6b879f" stroke-width="1" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M74 302L724 302" stroke="#6b879f" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="5 6"/>
+  <path d="M74 295L74 311" stroke="#6b879f" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M236.5 295L236.5 311" stroke="#6b879f" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="236.5" y="340" text-anchor="middle" fill="#b1c5d6" font-size="18" font-weight="500">25%</text>
+  <path d="M399 295L399 311" stroke="#6b879f" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="399" y="340" text-anchor="middle" fill="#b1c5d6" font-size="18" font-weight="500">50%</text>
+  <path d="M561.5 295L561.5 311" stroke="#6b879f" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="561.5" y="340" text-anchor="middle" fill="#b1c5d6" font-size="18" font-weight="500">75%</text>
+  <path d="M724 295L724 311" stroke="#6b879f" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="74" cy="302" r="10.4" fill="url(#ocean)" stroke="#64d8ea" stroke-width="1.5"/>
+  <circle cx="724" cy="302" r="2.79" fill="url(#rock)" stroke="#edf6fc" stroke-width="1.7"/>
+  <path d="M124.07 308.72L124.16 308.69L124.4 308.61L124.8 308.46L125.37 308.26L126.09 308L126.96 307.68L127.97 307.3L129.13 306.87L130.43 306.37L131.86 305.82L133.41 305.21L135.08 304.54L136.86 303.82L138.75 303.04L140.73 302.2L142.82 301.31L144.99 300.37L147.25 299.38L149.59 298.34L152 297.25L154.48 296.11L157.03 294.93L159.64 293.71L162.31 292.45L165.04 291.15L167.82 289.81L170.64 288.43L173.52 287.03L176.43 285.59L179.39 284.12L182.39 282.62L185.43 281.1L188.5 279.56L191.6 277.99L194.74 276.4L197.91 274.8L201.11 273.18L204.33 271.54L207.58 269.89L210.86 268.22L214.16 266.55L217.49 264.87L220.83 263.18L224.2 261.48L227.59 259.78L231 258.08L234.43 256.37L237.88 254.67L241.34 252.96L244.82 251.26L248.32 249.56L251.84 247.87L255.37 246.18L258.91 244.5L262.47 242.83L266.04 241.17L269.62 239.52L273.22 237.88L276.83 236.25L280.45 234.64L284.09 233.04L287.73 231.46L291.38 229.89L295.05 228.34L298.72 226.81L302.4 225.3L306.09 223.81L309.79 222.35L313.49 220.9L317.21 219.48L320.93 218.08L324.65 216.7L328.39 215.35L332.13 214.03L335.87 212.73L339.62 211.46L343.37 210.21L347.13 209L350.88 207.81L354.65 206.65L358.41 205.52L362.18 204.43L365.95 203.36L369.72 202.33L373.49 201.32L377.26 200.35L381.03 199.41L384.8 198.51L388.57 197.64L392.34 196.8L395.66 196.09L396.1 195.99L399.85 195.22L403.59 194.48L407.33 193.77L411.07 193.1L414.8 192.47L418.53 191.87L422.25 191.3L425.97 190.77L429.68 190.28L433.38 189.82L437.08 189.4L440.76 189.02L444.44 188.67L448.11 188.35L451.77 188.08L455.43 187.83L459.07 187.63L462.7 187.46L466.31 187.32L469.92 187.23L473.52 187.16L477.1 187.14L480.67 187.14L484.22 187.19L487.76 187.26L491.29 187.38L494.8 187.52L498.29 187.71" stroke="#ff985c" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M498.29 187.71L501.77 187.92L505.24 188.17L508.68 188.45L512.11 188.77L515.52 189.12L518.91 189.5L522.29 189.91L525.64 190.35L528.97 190.83L532.29 191.33L535.58 191.87L538.86 192.43L542.11 193.03L545.34 193.65L548.55 194.31L551.73 194.99L554.89 195.7L558.03 196.43L561.15 197.2L564.24 197.98L567.31 198.8L570.35 199.63L573.37 200.5L576.36 201.38L579.33 202.29L582.27 203.22L585.19 204.18L588.08 205.15L590.94 206.15L593.78 207.16L596.59 208.2L599.37 209.25L602.12 210.32L604.85 211.41L607.54 212.51L610.21 213.64L612.85 214.77L615.47 215.92L618.05 217.09L620.6 218.27L623.13 219.46L625.62 220.66L628.09 221.87L630.53 223.1L632.93 224.33L635.31 225.58L637.66 226.83L639.97 228.09L642.26 229.36L644.52 230.63L646.74 231.91L648.94 233.19L651.11 234.48L653.24 235.77L655.35 237.07L657.42 238.36L659.46 239.66L661.48 240.96L663.46 242.26L665.41 243.56L667.34 244.86L669.23 246.15L671.09 247.45L672.92 248.74L674.72 250.02L676.49 251.31L678.23 252.58L679.94 253.86L681.62 255.12L683.27 256.38L684.89 257.63L686.48 258.88L688.04 260.11L689.57 261.34L691.07 262.56L692.54 263.77L693.98 264.96L695.39 266.15L696.77 267.33L698.13 268.49L699.45 269.64L700.75 270.78L702.01 271.9L703.25 273.02L704.46 274.11L705.64 275.2L706.79 276.27L707.92 277.32L709.01 278.36L710.08 279.39L711.12 280.39L712.13 281.39L713.11 282.36L714.06 283.32L714.99 284.27L715.89 285.2L716.76 286.11L717.6 287L718.41 287.88L719.19 288.74L719.94 289.59L720.66 290.42L721.36 291.24L722.02 292.04L722.64 292.82L723.23 293.59L723.79 294.34L724.31 295.07L724.79 295.79L725.22 296.49L725.61 297.16L725.95 297.81L726.23 298.43L726.46 299L726.64 299.53L726.78 299.99L726.87 300.38L726.93 300.68L726.97 300.91L726.99 301.04L726.99 301.09" stroke="#64d8ea" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="6 6"/>
+  <path d="M124.07 297.72L124.07 238" stroke="#6b879f" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="124.07" y="224" text-anchor="middle" fill="#ff985c" font-size="16" font-weight="700" letter-spacing="1">START</text>
+  <text x="124.07" y="195" text-anchor="middle" fill="#edf6fc" font-size="21" font-weight="500">004:16:59</text>
+  <circle cx="124.07" cy="308.72" r="6" fill="#0a1626" stroke="#ff985c" stroke-width="2"/>
+  <circle cx="124.07" cy="308.72" r="2.28" fill="#ff985c" stroke="none" stroke-width="0"/>
+  <path d="M354.65 194.65L354.65 155.65" stroke="#6b879f" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="354.65" y="142.65" text-anchor="middle" fill="#b1c5d6" font-size="20" font-weight="500">¼ time</text>
+  <circle cx="354.65" cy="206.65" r="6" fill="#0a1626" stroke="#ff985c" stroke-width="2"/>
+  <circle cx="354.65" cy="206.65" r="2.28" fill="#ff985c" stroke="none" stroke-width="0"/>
+  <path d="M501.77 201.92L501.77 305" stroke="#edf6fc" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="4 4"/>
+  <path d="M501.77 171.92L501.77 147" stroke="#ff985c" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="501.77" y="132" text-anchor="middle" fill="#ff985c" font-size="23" font-weight="700">Half the time</text>
+  <text x="501.77" y="106" text-anchor="middle" fill="#edf6fc" font-size="21" font-weight="500">040:03:25</text>
+  <text x="501.77" y="343" text-anchor="middle" fill="#ff985c" font-size="19" font-weight="700">65.8%</text>
+  <circle cx="501.77" cy="187.92" r="15" fill="none" stroke="#ff985c" stroke-width="1.8"/>
+  <circle cx="501.77" cy="187.92" r="5" fill="#ff985c" stroke="#0a1626" stroke-width="1"/>
+  <path d="M623.13 207.46L623.13 168.46" stroke="#6b879f" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="623.13" y="155.46" text-anchor="middle" fill="#b1c5d6" font-size="20" font-weight="500">¾ time</text>
+  <circle cx="623.13" cy="219.46" r="6" fill="#0a1626" stroke="#64d8ea" stroke-width="2"/>
+  <circle cx="623.13" cy="219.46" r="2.28" fill="#64d8ea" stroke="none" stroke-width="0"/>
+  <path d="M726.99 312.09L726.99 350" stroke="#6b879f" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="770" y="380" text-anchor="end" fill="#64d8ea" font-size="16" font-weight="700" letter-spacing="1">CAPTURE</text>
+  <text x="770" y="404" text-anchor="end" fill="#edf6fc" font-size="21" font-weight="500">075:49:50</text>
+  <circle cx="726.99" cy="301.09" r="6" fill="#0a1626" stroke="#64d8ea" stroke-width="2"/>
+  <circle cx="726.99" cy="301.09" r="2.28" fill="#64d8ea" stroke="none" stroke-width="0"/>
+  <text x="74" y="351" text-anchor="middle" fill="#edf6fc" font-size="23" font-weight="700">Earth</text>
+  <text x="767" y="261" text-anchor="end" fill="#edf6fc" font-size="23" font-weight="700">Moon</text>
+  <text x="30" y="401" text-anchor="start" fill="#b1c5d6" font-size="19" font-weight="500">Distance along the Earth–Moon line</text>
+  <path d="M30 437L770 437" stroke="#6b879f" stroke-width="1" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="30" y="476" text-anchor="start" fill="#b1c5d6" font-size="19" font-weight="500">Equal time steps after extraction</text>
+  <text x="770" y="476" text-anchor="end" fill="#edf6fc" font-size="19" font-weight="600">Elapsed flight 71 h 33 min</text>
+  </g>
+</svg>

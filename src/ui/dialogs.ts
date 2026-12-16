@@ -1,0 +1,186 @@
+import type {Brief} from './task.ts'
+import {offlineLabel} from '../offline.ts'
+import {availableOxygen,reserve,type Pack} from '../flight/lifeSupport.ts'
+import {GET} from '../flight/transfer.ts'
+import {voices,accent} from '../sound/voices.ts'
+import {overlay,esc,prefs,percent,tool,icon,flagImage,levels,selected,fieldStart,two,$,met,duration} from './kit.ts'
+import {chapters,phases,chapterIndex,type State} from '../flight/state.ts'
+import flags from '../data/flags.json'
+import {controls} from './hud.ts'
+import {logMessages,originLabel,source} from '../sound/missionVoices.ts'
+
+const button=(a:string,b:string,c='btn')=>'<button class="'+c+'" data-do="'+a+'">'+b+'</button>'
+const data=(k:string,v:string)=>'<div class="datum"><span>'+k+'</span><b>'+v+'</b></div>'
+export function dialog(title:string,body:string,kind='plain',close=true){
+  overlay.innerHTML='<div class="shade" data-do="'+(close?'close':'')+'"></div><section role="dialog" aria-modal="true" aria-label="'+esc(title)+'" class="panel '+kind+'"><header><div><div class="overline">Apollo 11</div><h2>'+title+'</h2></div>'+(close?tool('close','Close panel','X'):'')+'</header><div class="panel-main">'+body+'</div></section>'
+  overlay.querySelector<HTMLButtonElement>('button')?.focus({preventScroll:true})
+}
+export function chooseFlag(){
+  dialog('Mission flag','<label class="search">'+icon('Search')+'<input id="search" placeholder="Find a country or territory" type="search" autocomplete="off" aria-label="Find a flag"></label><div id="nations"></div>','selector')
+  const search=$<HTMLInputElement>('#search')
+  const render=()=>{
+    const q=search.value.trim().toLowerCase()
+    const rows=flags.filter(x=>x.name.toLowerCase().includes(q)||x.code===q)
+    $('#nations').innerHTML=rows.map(x=>button('flag:'+x.code,flagImage(x.code,true)+esc(x.name)+(prefs.flag===x.code?icon('Check'):''),'country')).join('')||'<p>No matches found.</p>'
+  }
+  search.oninput=render
+  render()
+  search.focus()
+}
+export function chooseChapter(){
+  const cards=chapters.map(([p,t,,desc],i)=>{
+    const item=(id:string,n:string,title:string,detail:string,active:boolean)=>button(id,'<em>'+n+'</em><div><strong>'+title+'</strong><small>'+detail+'</small></div>'+icon(active?'Check':'ChevronRight',17),'chapter '+(active?'selected':''))
+    let row=item('chapter:'+p,two(i+1),t,desc,selected===p&&!fieldStart)
+    if(p==='landed'){
+      row+=item('field:contingency','08a','Contingency sample','Unfold the sampler, make five sweeps and secure the bag in your thigh pocket.',fieldStart==='contingency')
+      row+=item('field:station','08b','Equipment bay','Release the work table, unload the equipment and prepare the flag kit.',fieldStart==='station')
+      row+=item('field:flag','08c','Mission flag','Join your crewmate to assemble and plant the flag.',fieldStart==='flag')
+      row+=item('field:bulk','08d','Bulk sample','Fill the first return box with 22 scoop loads and seal it.',fieldStart==='bulk')
+      row+=item('field:science','08e','Science package','Unload the instruments, aim the reflector and deploy the seismic station.',fieldStart==='science')
+      row+=item('field:cores','08f','Soil cores','Guide the pilot through both tube samples.',fieldStart==='cores')
+      row+=item('field:basalt','08g','Basalt sample','Pick up, examine and pack a volcanic rock.',fieldStart==='basalt')
+    }
+    if(p==='landed')row+=item('field:boarding','08h','Board Eagle','Hoist both sample boxes and bring the crew through the forward hatch.',fieldStart==='boarding')
+    if(p==='service'){
+      row+=item('chapter:mains','11a','Main parachutes','Watch the deployment and inflation of all three canopies.',selected==='mains')
+      row+=item('chapter:splash','11b','Splashdown','Start five seconds above the Pacific. Release the mains and secure the capsule.',selected==='splash')
+    }
+    return row
+  })
+  dialog('Mission select','<p>Start at a flight checkpoint. You can continue through splashdown from any chapter.</p><div class="chapters">'+cards.join('')+'</div>','wide')
+}
+export function flightTime(rate:number,views:{label:string,time:number}[],outside=false){
+  const rates=[0,1,2,5,10,50,100,1000].map(n=>button('speed:'+n,n?n+'×':'Adaptive','btn '+(n===rate?'enabled':''))).join('')
+  const stops=views.map(v=>button('flyTo:'+v.time,icon('FastForward',16)+v.label+'<time>'+met(v.time)+'</time>','fly-to')).join('')
+  const note=outside?'This sets how quickly the crew moves. The mission clock also counts time omitted from the reconstruction. For example, a 70-second carry takes about 28 seconds of movement. At normal speed that reads Crew 1× and Mission clock 2.5×.':'Adaptive time slows at key maneuvers. Your selection lasts until the next phase.'
+  dialog(outside?'Crew movement speed':'Time acceleration','<p>'+note+'</p><div class="rates">'+rates+'</div>'+
+    button('timeline',icon('Clock',17)+'Mission clock','btn open-clock')+
+    (stops?'<h3>Advance to a view</h3><p>The flight resumes at 1×.</p>'+stops:''),'acceleration')
+}
+function mixerRows(){
+  const check=(k:'audio'|'radio'|'captions'|'music'|'tones'|'authentic'|'generated',label:string)=>
+    '<label class="setting"><span>'+label+'</span><input type="checkbox" id="'+(k==='radio'?'intercom':k)+'" '+(k==='music'?'':'data-audio="'+k+'" ')+(prefs[k]?'checked ':'')+((k==='tones'||k==='generated')&&!prefs.radio?'disabled':'')+'></label>'
+  const slider=(label:string,key:'volume'|'musicVolume')=>
+    '<div class="setting music-level"><label for="slider-'+key+'">'+label+'</label><input id="slider-'+key+'" data-slider="'+key+'" type="range" min="0" max="1" step="'+(key==='musicVolume'?'.0001':'.01')+'" value="'+prefs[key]+'" '+(key==='musicVolume'&&!prefs.music?'disabled':'')+'><output for="slider-'+key+'" id="'+key+'-percent">'+percent(prefs[key])+'</output></div>'
+  return '<div class="mix-group">'+check('audio','Sound')+slider('Master volume','volume')+'</div>'+
+    '<div class="mix-group">'+check('music','Music')+slider('Music volume','musicVolume')+'</div>'+
+    '<div class="radio-group">'+check('radio','Crew intercom')+check('tones','Radio beeps')+check('captions','Radio captions')+
+    check('authentic','Authentic mission voices')+
+    '<div id="game-voices" '+(prefs.authentic?'':'hidden')+'>'+check('generated','AI voices for game guidance')+
+    '<p class="voice-note">Tape replay marks a laugh from the hatch exchange reused on your first jump. '+ 
+    '<span id="guide-policy">'+policy()+'</span></p></div>'+
+    '<a class="hear" href="./listen.html" target="_blank" rel="noopener">'+icon('Headphones',16)+'Compare original and AI voices ↗</a></div>'
+}
+const policy=()=>prefs.generated?'Extra guidance and later reactions use labelled AI voices.':'Extra instructions appear as captions only.'
+export function radioOptions(){
+  const details=$('#game-voices')
+  if(!details)return
+  details.hidden=!prefs.authentic
+  for(const id of ['tones','generated'])$<HTMLInputElement>('#'+id).disabled=!prefs.radio
+  $('#guide-policy').textContent=policy()
+  const accents=$('#accent-row')
+  if(accents)accents.hidden=prefs.authentic
+}
+export function sound(){
+  dialog('Sound settings',mixerRows()+
+    '<div class="dialog-actions">'+button('preview',icon('AudioLines',18)+'Test radio')+button('close','Done','primary')+'</div>','preferences sound')
+}
+export function settings(flag=prefs.flag){
+  const options=Object.entries(voices).map(([key,label])=>'<option value="'+key+'" '+(prefs.voice===key?'selected':'')+'>'+label+'</option>').join('')
+  const dialect=accent(flag,prefs.voice)
+  const speaker=dialect==='gb'?'Command and lunar module pilots':'Lunar module pilot'
+  const switchRow=(k:'fps'|'shake')=>'<div class="setting"><span>'+(k==='shake'?'Camera vibration':'Frame rate')+'</span>'+button('toggle:'+k,prefs[k]?'On':'Off','toggle '+(prefs[k]?'enabled':''))+'</div>'
+  dialog('Settings',
+    '<label class="setting auto-play"><span>Auto play: no interactions</span><input type="checkbox" id="auto-play" '+(prefs.autoPlay?'checked':'')+'></label>'+
+    '<div class="setting-group">'+mixerRows()+
+    '<div id="accent-row" '+(prefs.authentic?'hidden':'')+'><label class="setting">Crew accent<select id="voice">'+options+'</select></label><p class="voice-help">'+speaker+' · '+voices[dialect]+' English. Mission Control stays on the US channel.</p></div></div>'+
+    '<label class="setting">Graphics<select id="quality">'+['auto','high','balanced','low'].map((k,i)=>'<option value="'+k+'" '+(prefs.quality===k?'selected':'')+'>'+['Adaptive','Native','Balanced','Battery saver'][i]+'</option>').join('')+'</select></label>'+
+    switchRow('shake')+switchRow('fps')+
+    '<label class="setting"><span>Show flight briefing at Start</span><input type="checkbox" id="flightBriefing" '+(prefs.flightBriefing?'checked':'')+'></label>'+
+    '<label class="setting"><span>Show moonwalk controls on arrival</span><input type="checkbox" id="walkBriefing" '+(prefs.walkBriefing?'checked':'')+'></label>'+
+    (document.documentElement.dataset.bundle?'<div class="setting"><span>Offline play</span><output id="offline-status" aria-live="polite">'+offlineLabel()+'</output></div>':'')+
+    '<div class="dialog-actions">'+(document.fullscreenEnabled?button('fullscreen',icon(document.fullscreenElement?'Minimize':'Maximize',18)+(document.fullscreenElement?'Exit full screen':'Full screen')):'')+button('close','Done','primary')+'</div>','preferences')
+
+}
+export function task(brief:Brief){
+  const {title,goal,detail,pressure,action,key}=brief
+  dialog('Hands on',
+    '<div class="task-heading"><span class="overline">'+esc(pressure)+'</span><h3>'+esc(title)+'</h3></div>'+
+    (goal&&goal!==title?'<p>'+esc(goal)+'</p>':'')+
+    (detail?'<p>'+esc(detail)+'</p>':'')+
+    '<div class="menu-list">'+
+    (action?button('task-act',esc(action)+'<kbd>'+key+'</kbd>'+icon('ChevronRight',17),'primary'):'')+
+    button('close',action?'Back to controls':'Return to flight',action?'btn':'primary')+
+    '</div>','task-panel')
+  overlay.querySelector<HTMLButtonElement>('.task-panel .primary')?.focus({preventScroll:true})
+}
+export function pause(s:State){
+  dialog('Flight paused','<p>'+phases[s.phase]+' · '+met(s.time)+' · '+levels[s.level]+'</p><div class="menu-list">'+button('close',icon('Play',18)+'Resume flight','primary')+button('learn',icon('GraduationCap',19)+'Explore this scene')+button('marble',icon('Earth',18)+'Blue Marble')+button('timeline',icon('Clock',18)+'Mission clock')+button('systems',icon('Gauge',18)+'Spacecraft systems')+button('manual',icon('BookOpen',18)+'Flight manual')+button('settings',icon('Settings',18)+'Settings')+button('retry',icon('RotateCcw',18)+'Retry checkpoint')+button('quit',icon('House',18)+'Save and exit')+'</div>')
+}
+export function report(s:State,origin?:number,playingMusic=false){
+  const st=s.stats
+  dialog(s.failure?'Flight ended':'Mission complete',
+    '<p class="result">'+(s.failure?esc(s.failure):'The crew of Apollo 11 is safely back on Earth.')+'</p>'+
+    data('Start',phases[s.start])+(s.flags.includes('auto-play')?data('Crew assistance','Auto play used'):'')+data('Mission elapsed time',met(s.time))+data('Peak acceleration',st.g.toFixed(2)+' g')+data('Touchdown speed',Math.abs(st.landingV).toFixed(2)+' m/s')+data('Lunar traverse',st.walked.toFixed(1)+' m')+data('Samples stowed',s.astronaut.sampleMass.toFixed(3)+' kg')+data('Peak heat flux',(st.maxHeat/1e6).toFixed(2)+' MW/m²')+data('Splashdown',st.splash.toFixed(2)+' m/s')+
+    (st.waterAt?data('Water contact',met(st.waterAt))+data('Flotation',s.sea.inverted?s.sea.stableAt>=0?'Upright in '+duration(s.sea.stableTime):'Stable II':'Stable I'):'')+
+    '<div class="dialog-actions">'+(origin===undefined?'':button('returnFlight','Return to '+met(origin)))+button('quit','Main menu')+(s.failure?button('retry','Retry checkpoint','primary'):button('restart','Fly again','primary'))+'</div>','plain',false)
+  if(playingMusic)overlay.querySelector('header')?.insertAdjacentHTML('beforeend',tool('stop-score','Fade out music','VolumeX'))
+}
+function surfaceSystems(s:State){
+  const crew=s.astronaut.support?.crew
+  if(s.phase!=='eva'||!crew)return ''
+  const row=(name:string,value:(pack:Pack,id:number)=>string)=>
+    '<tr><th scope="row">'+name+'</th>'+crew.map((p,i)=>'<td>'+value(p,i)+'</td>').join('')+'</tr>'
+  return '<h3>Surface life support</h3><table class="suit-loads" aria-label="Portable systems remaining on the lunar surface">'+
+    '<thead><tr><th scope="col">Pack</th><th scope="col">Commander</th><th scope="col">LM pilot</th></tr></thead><tbody>'+
+    row('Usable O₂',p=>Math.round(availableOxygen(p)*1000)+' g')+
+    row('Feedwater',p=>p.water.toFixed(2)+' kg')+
+    row('Battery',p=>p.battery.toFixed(1)+' Wh')+
+    row('Metabolic rate',p=>Math.round(p.watts)+' W')+
+    row('Heat rejected',p=>Math.round(p.heat)+' W')+
+    row('CO₂ removed',p=>Math.round(p.co2*1000)+' g')+
+    row('First limit',(p,i)=>{
+      const {time,resource}=reserve(p,i)
+      return '<small>'+resource+'</small>'+Math.floor(time/60)+' min'
+    })+
+    '</tbody></table><p class="suit-note">Estimates at the current workload. The packs have separate oxygen, cooling water and electrical supplies.</p>'
+}
+export function systems(s:State){
+  const w=s.power,e=s.telemetry
+  dialog('Spacecraft systems',surfaceSystems(s)+'<h3>Propulsion</h3>'+data('Mass',e.mass.toFixed(1)+' kg')+data('Flow',e.flow.toFixed(2)+' kg/s')+data('Thrust',(e.thrust/1000).toFixed(1)+' kN')+(s.time<GET.sm?data('SM thrusters',s.smRcs.toFixed(1)+' kg'):'')+
+    (s.time<GET.discard?data('LM thrusters',s.rcs.toFixed(1)+' kg'):'')+
+    '<h3>Electrical power</h3>'+data('Main bus',w.main.toFixed(2)+' V · '+w.amps.toFixed(1)+' A')+
+    data('Fuel cell output',w.energy.toFixed(2)+' kWh')+data('Hydrogen',w.hydrogen.toFixed(2)+' kg')+data('Oxygen',w.oxygen.toFixed(2)+' kg')+data('Product water',w.water.toFixed(2)+' kg')+data('LM batteries',w.descent.toFixed(0)+' / '+w.ascent.toFixed(0)+' Ah')+
+    (s.time>=GET.sm?data('Entry batteries',w.entry.toFixed(1)+' Ah'):'<div class="dialog-actions">'+w.stacks.map((on,i)=>button('stack:'+i,'FC '+(i+1)+' · '+(on?'On':'Off'),'btn '+(on?'enabled':''))).join('')+'</div>')+
+    '<div class="dialog-actions">'+button('lighting','Cabin lights · '+(w.cabinLight?'On':'Off'),'btn '+(w.cabinLight?'enabled':''))+'</div>'+
+    '<h3>Radio log</h3>'+s.log.slice(-14).reverse().map(x=>logMessages(x).map(call=>{
+      const tape=call.tape&&source(call.tape)
+      const link=tape?' <a class="tape-source" target="_blank" rel="noopener" href="'+esc(tape.url)+'">GET '+esc(tape.met)+' ↗</a>':''
+      const label=x.delivered?.length?originLabel(call):'Flight cue'
+      return '<p class="logged-call"><time>'+esc(met(x.time))+'</time><b>'+esc(label)+'</b> · '+esc(call.words)+link+'</p>'
+    }).join('')).join(''),'wide')
+}
+export function manual(){
+  dialog('Flight manual',`
+  <p>You fly as commander. The command module pilot handles Columbia and the lunar module pilot assists with Eagle. The orange control sends your order.</p>
+  <h3>Controls</h3>
+  ${data('Confirm action','Enter')}${data('Jump on the Moon','Space')}${data('Next event','N')}${data('Camera','C · drag · scroll')}${data('Cockpit or exterior','V')}${data('Pause','Esc / P')}${data('Systems','I')}${data('Settings','Comma')}${data('Toggle sound','M')}
+  <h3>Hands on</h3><p>Select the Hands on banner or press ? for instructions. At Your turn, press Play or the named action to continue. The top bar lets you pause and move through the mission. Select the time to enter an exact value or return to the saved flight. Use the gear or press the comma key to choose Auto play. The crew then handles flight and surface tasks while you control the camera. Select Take control to resume flying.</p>
+  <h3>Camera</h3><p>Drag to look around. Hold Shift and drag to slide the camera sideways or up and down. On touchscreens, slide two fingers together to pan. Pinch or scroll to zoom. Double-click to recenter. C cycles the views. Select Cockpit or press V to look through a spacecraft window. Drag to turn your head. Select Exterior or press V again to go back.</p>
+  <h3>Field guide</h3><p>Press K or choose the graduation cap to pause and explore. Tap a part of the spacecraft, a cloud, a footprint or a flight reading. Switch between Plain English and Technical for the calculations. Use Library to find a topic or photograph. Press K again to return to your original view.</p>
+  <h3>Blue Marble</h3><p>Press B to compare Earth from Apollo 11 with Apollo 17’s Blue Marble. Drag the globe to rotate it. Shift-drag moves the frame. Use the wheel or pinch to zoom. NASA scan shows the whole original photograph. Tap the background to hide the controls. Press B or Escape to return.</p>
+  <h3>Mission clock</h3><p>Select the clock to scrub the flight, choose an event or type a signed time such as T−000:00:06.25 or 109:24:15. The preview follows a guided reconstruction. Flight record times mark events as reported, so the simulation may reach them a little earlier or later. Jump pauses at your chosen instant. Open the clock again to return to your original flight. Press R to set playback speed.</p>
+  <h3>Launch</h3><p>Cross the arm with W or the walking command. Check the intercom. Use Systems for the lights and fuel cells. Start the count. Arm each cutoff and separation. In Medium and Hard, wait until the final 15 seconds of each window. Arm tower jettison before second-stage separation.</p>
+  <h3>Orbit and docking</h3><p>Restart the third stage, separate and let your pilot turn the spacecraft. Translate with A/D and W/S. Close with E and brake with Q. Null your rates before contact. Keep the offset under 0.18 m and closing speed below 0.25 m/s.</p>
+  <h3>Lunar descent</h3><p>Approve the midcourse correction, enter lunar orbit, undock and ignite the descent engine. At final approach W/S adjust descent rate in P66 or throttle in direct mode. A/D and Q/E control tilt and drift. Aim below 2 m/s down, 1 m/s sideways and 9° tilt. The gear tolerates up to 1.22 m/s sideways at gentle sink rates. Above 2.13 m/s down, the drift limit drops to zero at 3.05 m/s.</p>
+  <h3>Moonwalk</h3><p>The speed control sets crew movement. During a shortened task, the Clock readout shows how fast mission time passes. The suits still move under lunar gravity.</p>
+  <p>You are first out. Test the climb back from the footpad and step onto the surface with your left boot. W walks forward and S backs up. A and D turn the suit. Q and E or Shift+A and Shift+D step sideways. Hold Shift+W to lope. On touchscreens, push the stick forward to walk, pull back to reverse, and lean it sideways to turn. Push fully forward to lope. Space or J makes a short hop. Press Enter for equipment and other actions. Build momentum before liftoff. You can’t steer in flight.</p>
+  <p>The oxygen readings show the commander (CDR) on the left and the lunar module pilot (LMP) on the right. Open Systems to check both backpacks and see which supply will run out first.</p>
+  <p>Press Enter to work. Secure the contingency sample, prepare the equipment bay and plant the flag at least 6.4 m from Eagle. Set up the reflector with the pilot’s help.</p>
+  <h3>Sampling</h3><p>Open the first sample case and unfold the scoop. Follow the prompts to cut and pour 22 loads of soil and rock. Seal the case. Unload the instruments and deploy the science package.</p>
+  <p>Steady the first drive tube, then guide the pilot’s hammer blows. Invert the tube and cap it at the table. Repeat at the second site. Take the tongs and the bag to the dark basalt. Close the wire jaws around it.</p>
+  <p>During inspection, drag or use the arrow keys to turn the view. Pinch, scroll or use + and − to zoom. L switches the inspection light. Press 0 to reset the view. Press Enter to put the rock in the bag. Seal the second box and use the transfer line to hoist both boxes and the film to the cabin.</p>
+  <h3>Rendezvous</h3><p>After ascent, watch Columbia’s range and closing speed. The crew flies the thruster burns. Use the clock menu to see either course correction or the final braking maneuver. From 18 metres, dock using the translation controls. Wait for all twelve latches, transfer the crew, then jettison Eagle.</p>
+  <h3>Return</h3><p>Release Eagle, leave lunar orbit, correct course, separate the service module and orient the heat shield. A/D trim bank angle. Arm drogues below 10 km, then mains below 4.45 km. Easy deploys automatically. On water contact, release the mains. If wind tips Columbia over, start the air compressors to inflate three bags. Choose 1× for real-time inflation. Easy handles recovery unless you intervene. Open the flight report when you are ready.</p>
+  `,'wide')
+}

@@ -1,0 +1,153 @@
+import g from '../data/spacecraft.json'
+import {clamp, DEG, G0, smooth} from './math.ts'
+import type {Input,Line,State} from './state.ts'
+import {LB} from './transfer.ts'
+
+export const reach=g.commandRing+g.landerRing
+export const soft=reach+g.extension
+export const separationOffset=g.commandDatum-g.landerDatum-2*g.csmCentre-soft
+export const turnEnd=156
+// Mission Report §8.1 gives 6–8 seconds of gas retraction for
+// each rendezvous. Leave a short interval for capture and latch proof.
+export const retractStart=.62
+export const retractTime=6.5
+export const captureTime=retractStart+retractTime+.35
+export const inspectTime=222
+export const smRcs=1340*LB
+export const lmRcs=634*LB
+export const jetThrust=444.82
+export const jetIsp=289
+export function port(extraction:boolean) {
+  return {x:extraction?0:-2.45,y:extraction?0:1.66,range:extraction?separationOffset:18,roll:extraction?Math.PI:0,
+    dx:0,dy:0,closing:0,auto:false,locked:false,contactAge:-1,ax:0,ay:0,az:0}
+}
+
+/** Symmetric finite acceleration at both ends of the back-away. */
+export function drift(t:number,duration:number,burn:number,distance:number){
+  const v=distance/(duration-burn)
+  const u=clamp(t,0,duration)
+  const edge=Math.min(u,duration-u)
+  const half=edge<burn?.5*v*edge*edge/burn:v*(edge-.5*burn)
+  return {x:u<duration/2?half:distance-half,v:v*clamp(edge/burn),a:t<duration&&t>=0&&edge<burn?(u<duration/2?1:-1)*v/burn:0}
+}
+
+// Mission report 4.4. Pitch-up was interrupted several times before
+// reaching the 2 deg/s manoeuvre. Timing within the interruptions is fitted.
+export function turnover(t:number){
+  const starts=smooth(20,26,t)*3+smooth(32,38,t)*3+smooth(45,51,t)*3
+  // 2°/s steady rate with finite acceleration at the two ends.
+  return (starts+drift(t-55,turnEnd-55,15.5,171).x)*DEG
+}
+
+export function pullback(t:number){
+  // Spring ejection then slow drift away from the aft adapter.
+  return t<.6?.5*.32*t*t/.6:.32*(t-.3)
+}
+export function inspection(t:number){
+  const gap=drift(t-3,104,4,40*.3048).x
+  return {gap,angle:drift(t-111,105,8,2*Math.PI).x}
+}
+export const retract=(capture:number)=>smooth(retractStart,retractStart+retractTime,capture)
+
+function consume(s:State,impulse:number,sm:boolean) {
+  const spent=impulse/(G0*jetIsp)
+  if(sm)s.smRcs-=spent
+  else s.rcs-=spent
+  s.telemetry.mass-=spent
+  s.telemetry.prop=sm?s.smRcs:s.rcs
+  return s.telemetry.prop<0?'RCS propellant exhausted':''
+}
+
+export const assistedCap=.58
+// The allowed squared speed falls linearly with range, retaining 29% of
+// axial thrust in reserve. Predict range at the END of the step using the
+// same trapezoid as translate(). Solving for v1 prevents a one-step
+// overshoot on the moving boundary without clipping velocity or fuel.
+function maxNextSpeed(range:number,v0:number,a:number,dt:number) {
+  const slope=2*.71*a
+  const h=.25*slope*dt
+  const v1=Math.sqrt(.068**2+slope*Math.max(0,range-.5*v0*dt)+h*h)-h
+  return Math.min(assistedCap,v1)
+}
+
+// Share the active controller's setpoint with both displays. A negative
+// value outside the approach corridor is an instruction to back away.
+export const contactLimit=.25
+export function closingTarget(s:State){
+  const d=s.docking
+  if(Math.hypot(d.x,d.y)>=Math.max(.12,.6*d.range))return -.04
+  return clamp(.03048+Math.max(0,d.range)*.039,.03048,s.phase==='transpose'?.12945:.194)
+}
+
+type Callout = (line:Line,tag?:string)=>void
+/** Relative motion in the local port frame. Columbia flies the first
+ * approach and the lunar ascent stage flies the second. */
+export function translate(s:State,i:Input,dt:number,call:Callout) {
+  const d=s.docking,first=s.phase==='transpose'
+  const easy=s.level==='easy', guard=s.level!=='hard',mass=s.telemetry.mass
+  if(d.contactAge>=0){
+    d.contactAge+=dt
+    const damping=Math.exp(-dt*4.28)
+    d.x*=damping;d.y*=damping
+    d.dx=d.dy=d.closing=d.ax=d.ay=d.az=0
+    if(d.contactAge>=captureTime){d.locked=true;d.x=d.y=0}
+    return ''
+  }
+  if(d.roll>0){
+    const t=s.age
+    const flight=drift(t,149,7.1,31.72)
+    d.range=separationOffset+flight.x
+    d.closing=-flight.v
+    d.roll=Math.max(0,Math.PI-turnover(t))
+    const slide=drift(t,149,7.1,1)
+    d.x=1.4*slide.x;d.y=-.86*slide.x;d.dx=1.4*slide.v;d.dy=-.86*slide.v
+    d.ax=1.4*slide.a;d.ay=-.86*slide.a;d.az=-flight.a
+    if(t>=turnEnd-1e-7){d.roll=0;call('approach')}
+    // Approximate combined pitch and roll impulse using effective inertia
+    // and two opposed jets. Include intermittent attitude corrections.
+    const alpha=(turnover(t)-2*turnover(t-dt)+turnover(t-2*dt))/(dt*dt)
+    const steering=Math.abs(alpha)*130000/1.97+smRcs*.000072*jetIsp*G0
+    return consume(s,(mass*(Math.abs(d.ax)+Math.abs(d.ay)+Math.abs(d.az))+steering)*dt,true)
+  }
+  if(d.auto&&(i.x||i.y||i.z))d.auto=false
+  const a=jetThrust*2/mass,azLimit=2*a
+  function axis(error:number,v:number,input:number) {
+    if(input)return a*input
+    if(d.auto||easy||(guard&&Math.abs(error)<.24))
+      return clamp(-.069*error-.56*v,-a,a)
+    if(guard)return clamp(-1.35*v,-a,a)
+    return 0
+  }
+  const offset=Math.hypot(d.x,d.y)
+  const target=closingTarget(s),safe=target>=0
+  d.ax=axis(d.x,d.dx,i.x);d.ay=axis(d.y,d.dy,i.y)
+  d.az=i.z*azLimit
+  if(d.auto)d.az=clamp((target-d.closing)*1.6,-azLimit,azLimit)
+  else if(guard){
+    if(!i.z&&d.closing<0)d.az=clamp(((safe?0:-.04)-d.closing)*2,-azLimit,azLimit)
+    // Constrain thrust toward the target. Never weaken a pilot's brake,
+    // even outside the corridor or after restoring an overspeed save.
+    const maximum=safe?(maxNextSpeed(d.range,d.closing,azLimit,dt)-d.closing)/dt:(-.04-d.closing)*2
+    d.az=Math.max(-azLimit,Math.min(d.az,maximum))
+  }
+  const impulse=(Math.abs(d.ax)+Math.abs(d.ay)+Math.abs(d.az))*dt*mass
+  const error=consume(s,impulse,first)
+  if(error)return error
+  d.x+=dt*(d.dx+d.ax*dt*.5);d.dx+=d.ax*dt
+  d.y+=dt*(d.dy+d.ay*dt*.5);d.dy+=d.ay*dt
+  d.range-=dt*(d.closing+d.az*dt*.5);d.closing+=d.az*dt
+  if(guard&&d.range<4){
+    if(d.closing>.26)call('dockSpeed',s.phase+'-speed')
+    if(offset>.55)call('dockOffset',s.phase+'-offset')
+  }
+  if(d.range<=0){
+    if(offset>.18||Math.hypot(d.dx,d.dy)>.12)return 'Docking probe missed the drogue'
+    if(d.closing>contactLimit)return 'Docking impact exceeded 0.25 m/s'
+    d.range=0
+    d.contactAge=0
+    s.stats.dockRate=d.closing
+    d.closing=0
+  }
+  if(d.range>58||offset>18)return 'Lost the docking corridor'
+  return ''
+}

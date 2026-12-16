@@ -1,0 +1,153 @@
+import {legDust,coating} from './soil.ts'
+import type {Soil} from '../flight/regolith.ts'
+import type {Matrix4} from 'three'
+import {Frame,Mesh,child,V} from '../gpu/geometry.ts'
+import {clamp,mix} from '../flight/math.ts'
+import {drawHand} from './glove.ts'
+import {PressureCover} from '../cloth/cover.ts'
+import {PocketBinding} from '../cloth/pocketBinding.ts'
+import {solvePose,type Pose,type Skeleton} from './body.ts'
+export type {Pose} from './body.ts'
+import {MOON_G} from '../flight/dynamics.ts'
+import {Garment,type Part} from '../cloth/garment.ts'
+import {grid} from '../cloth/grid.ts'
+
+import {type Pack,oxygenFraction} from '../flight/lifeSupport.ts'
+import {controller,needleAngle} from '../data/rcu.ts'
+
+export function drawController(f:Frame,chest:Matrix4,pilot:boolean,pack?:Pack,exterior=false){
+  const {dial,needle}=controller
+  const pointer=child(chest,dial.x,needle,dial.z,0,-needleAngle(pack?oxygenFraction(pack):1))
+  f.draw('rcu',chest,1,pilot?1:0,true,0,exterior)
+  f.draw('rcuNeedle',pointer,1,0,true,0,exterior)
+}
+
+export function drawPack(f:Frame,chest:Matrix4,pilot:boolean,pack?:Pack,exterior=false){
+  f.draw('lifeSupport',chest,1,0,true,0,exterior)
+  drawController(f,chest,pilot,pack,exterior)
+}
+
+type Piece={shape:Garment,mesh:Mesh}
+export class CrewMember{
+  pieces=new Map<string,Piece>()
+  shell?:{fabric:PressureCover,mesh:Mesh}
+  binding?:{fabric:PocketBinding,mesh:Mesh}
+  lastTime=-100
+  motion=0
+  skeleton?:Skeleton
+  constructor(readonly device:GPUDevice){}
+  panel(type:Part,side:number){
+    const key=type+side
+    let fabric=this.pieces.get(key)
+    if(!fabric){
+      const shape=new Garment(type,side,true)
+      const mesh=grid(this.device,shape,17,(i,j)=>{
+        if(j===0||j===shape.h-1)return 0xd6d1c3
+        if((i===0||i===shape.w)&&type!=='coat')return 0xced0cd
+        return j>shape.h-5&&type==='leg'?0xd6d2cc:0xf2f1eb
+      })
+      fabric={shape,mesh};this.pieces.set(key,fabric)
+    }
+    return fabric
+  }
+  render(f:Frame,base:Matrix4,pose:Pose,pilot=false,soil?:Soil|null,pack?:Pack){
+    const elapsed=f.clock-this.lastTime,dt=clamp(elapsed,0,.06)
+    this.lastTime=f.clock
+    this.motion=elapsed>.3?pose.move:mix(this.motion,pose.move,1-Math.exp(-19*dt))
+    const prior=pose.eva&&elapsed>=0&&elapsed<.28?this.skeleton:undefined
+    const skeleton=this.skeleton=solvePose(base,{...pose,move:this.motion},f.clock,prior,dt)
+    const {chest,helmet,limbs}=skeleton
+    const light=pose.clothing==='coveralls'
+    const sealed=!pose.clothing||pose.clothing==='sealed'
+    const gravity=pose.controls?.specificForce??(pose.seated?0:pose.eva?MOON_G:9.807)
+    if(pose.direct&&pose.eva){
+      // Keep the pilot's silhouette in the shadow map and in the other
+      // visor, even when the main camera is inside this helmet.
+      f.draw('helmet',helmet,1,0,true,0,true)
+      drawPack(f,chest,pilot,pack,true)
+      f.draw('torso',chest,1,0,true,0,true)
+    }else if(pose.direct&&pose.controls){
+      f.draw('torso',chest)
+      f.draw('pressureHelmet',child(chest,0,.624,0))
+    }else if(!pose.direct||pose.seated){
+      f.draw(light?'jacket':'torso',chest)
+      const origin=V(0,.162,.021).applyMatrix4(helmet)
+      const range=origin.distanceTo(f.cam.eye)
+      if(pose.direct){
+        // The eye is inside the head. Keep the clothed shoulders and
+        // pressure collar in the downward view, clear of the sight line.
+      }else if(pose.eva){
+        const reflect=range<13?f.probe(origin):0
+        f.draw('helmet',helmet,1,reflect)
+        drawPack(f,chest,pilot,pack)
+      }else if(light){
+        f.draw(pose.clipMic?'headsetClip':(pose.variant??0)>.27?'headsetAlt':'headset',helmet,1,pose.variant??0)
+      }else{
+        const ring=child(chest,0,.624,0)
+        const coat=sealed&&range<3.8&&f.cam.forward.dot(origin.clone().sub(f.cam.eye))>.16
+        const reflection=coat?f.probe(V(0,.15,.019).applyMatrix4(ring)):0
+        if(sealed)f.draw('pressureHelmet',ring)
+        f.draw('carrier',helmet,1,pose.variant??0)
+        if(sealed)f.draw('bubble',ring,1,reflection,false)
+      }
+      if(light){
+        const coat=this.panel('coat',0)
+        coat.shape.update(0,dt,gravity,Math.atan2(-chest.elements[9],chest.elements[5]))
+        f.cloth(coat.mesh,chest,coat.shape)
+      }
+    }
+    if(!light){
+      if(!this.shell){
+        const fabric=new PressureCover()
+        this.shell={fabric,mesh:fabric.mesh(this.device)}
+      }
+      const {fabric,mesh}=this.shell
+      fabric.update(skeleton,pose.eva,elapsed,gravity,pose.crawl??pose.aperture,pose.controls?base:undefined)
+      if(pose.pocketFrame){
+        if(!this.binding){
+          const panel=new PocketBinding()
+          this.binding={fabric:panel,mesh:grid(this.device,panel,17,(i,j)=>j===0||j===panel.h-1?0xdad7c8:0xeeece4)}
+        }
+        const gusset=this.binding
+        gusset.fabric.update(fabric.p,chest,pose.pocketFrame,elapsed,gravity)
+        f.cloth(gusset.mesh,pose.pocketFrame,gusset.fabric)
+      }
+      const start=f.count
+      f.cloth(mesh,chest,fabric,1,Number(!!pose.pocketFrame))
+      if(f.count>start){
+        const at=start*24
+        if(soil&&pose.eva){
+          f.instances[at+18]=legDust(soil,2*Number(pilot)+1)
+          f.instances[at+19]=legDust(soil,2*Number(pilot))
+        }
+      }
+    }
+    for(const hand of limbs){
+      const first=f.count
+      const {k,arm,glove,leg,sole,holding}=hand
+      f.draw(light?'flightSleeve':'arm',arm.upper,1,pose.eva?101.5:101,true,arm.flex)
+      if(light){
+        const sleeve=this.panel('arm',k)
+        sleeve.shape.update(arm.flex,dt,gravity,Math.atan2(arm.upper.elements[6],arm.upper.elements[5]))
+        f.cloth(sleeve.mesh,arm.upper,sleeve.shape,1,k===1?1:0)
+      }
+      if(pose.eva)drawHand(f,hand,pilot)
+      else if(pose.controls){
+        f.draw('lmCuff',hand.wrist)
+        f.draw(k>0?'lmThrottleGlove':'lmStickGlove',glove.clone().scale(V(-k,1,1)),1,0,true,k>0?-103:0)
+      }else{
+        const id=sealed?(holding?'ivaGrip':'ivaGlove'):(holding?'handGrip':'hand')
+        f.draw(id,glove.clone().scale(V(-k,1,1)),1,pose.variant??0,true,k>0?-103:0)
+      }
+      if(pose.direct&&!pose.seated&&!pose.eva)continue
+      f.draw(light?'flightLeg':'leg',leg.upper,1,102,true,leg.flex)
+      if(light){
+        const cover=this.panel('leg',k)
+        cover.shape.update(leg.flex,dt,gravity,Math.atan2(leg.upper.elements[6],leg.upper.elements[5]))
+        f.cloth(cover.mesh,leg.upper,cover.shape,1,0,true,'leg')
+      }
+      f.draw(pose.eva?'boot':light?'bootie':'cabinBoot',sole)
+      if(soil&&pose.eva)coating(f,first,2*Number(pilot)+Number(k>0),soil)
+    }
+  }
+}

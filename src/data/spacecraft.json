@@ -1,0 +1,21 @@
+{
+  "commandDatum":98.28,
+  "adapterTop":94.08,
+  "adapterHinge":87.6808,
+  "adapterRadius":2.9728,
+  "landerDatum":84.7248,
+  "enginePlane":68.81,
+  "propulsionExit":-7.59,
+  "commandRing":3.147,
+  "landerRing":6.446,
+  "extension":0.254,
+  "probeLength":0.722,
+  "csmCentre":1.923,
+  "knee":[2.956,2.578],
+  "clevis":[0.859,3.837],
+  "trussRoot":[1.449,2.256],
+  "trussJoint":[1.015,3.003],
+  "socket":[0.161,4.256278],
+  "fold":0.657,
+  "probeDrop":1.7272
+}

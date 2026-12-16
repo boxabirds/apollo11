@@ -1,0 +1,144 @@
+import {isDock,type Input,type State} from './flight/state.ts'
+import type {World} from './world/world.ts'
+import {clamp} from './flight/math.ts'
+import {suitControls} from './flight/suitControls.ts'
+import {aligning} from './flight/fieldwork.ts'
+import {canvas,prefs} from './ui/kit.ts'
+
+const keys:Record<string,string>={ArrowUp:'w',ArrowDown:'s',ArrowLeft:'a',ArrowRight:'d'}
+export class Controls{
+  held=new Set<string>()
+  points=new Map<number,{x:number,y:number}>()
+  touches=new Map<number,string>()
+  jumpPulse=false
+  stick={id:-1,x:0,z:0}
+  consume(){this.jumpPulse=false}
+  constructor(world:()=>World|undefined,playing:()=>boolean,act:(name:string)=>void,eva:()=>boolean,canFrame=playing){
+    const key=(e:KeyboardEvent)=>e.key===' '&&eva()?'j':keys[e.key]??e.key.toLowerCase()
+    const mark=(k:string,state:boolean)=>{
+      if(state){
+        if(k==='j'&&!this.held.has(k))this.jumpPulse=true
+        this.held.add(k)
+      }
+      else this.held.delete(k)
+      document.querySelector('[data-control="'+k+'"]')?.classList.toggle('held',state)
+    }
+    window.addEventListener('keydown',e=>{
+      if(e.metaKey||e.ctrlKey||e.altKey)return
+      if(e.key==='Escape'){e.preventDefault();if(!e.repeat)act('pause');return}
+      if(e.target instanceof HTMLInputElement||e.target instanceof HTMLSelectElement)return
+      const k=key(e)
+      if(!e.repeat&&(k==='p'||e.code==='BracketLeft'||e.code==='BracketRight')){
+        e.preventDefault()
+        act(k==='p'?'play':(e.code==='BracketLeft'?'rewind':'forward')+(e.shiftKey?':minute':''))
+        return
+      }
+      if(k==='b'){e.preventDefault();if(!e.repeat)act('marble');return}
+      if(k==='k'&&canFrame()){e.preventDefault();if(!e.repeat)act('learn');return}
+      if((k==='v'||k==='c')&&canFrame()){e.preventDefault();if(!e.repeat)act(k==='v'?'cockpit':'view');return}
+      if(!playing())return
+      const lens=world()?.lens
+      if(lens?.active){
+        const cmd=({'+':'lens-in','=':'lens-in','-':'lens-out',l:'lens-light','0':'lens-reset'} as Record<string,string>)[k]
+        if(cmd){e.preventDefault();if(!e.repeat)act(cmd);return}
+        if(['a','s','d','w'].includes(k)){
+          e.preventDefault()
+          lens.yaw+=k==='a'?.123:k==='d'?-.123:0
+          lens.tilt(k==='w'?.093:k==='s'?-.093:0)
+          return
+        }
+      }
+      if(e.key===' '&&document.activeElement instanceof HTMLButtonElement&&document.activeElement.matches(':focus-visible'))return
+      const action=({' ':'act',enter:'act',p:'play',n:'skip',m:'mute',',':'settings','?':'task',i:'systems',f:'fullscreen',r:'rate',h:'photo'} as Record<string,string>)[k]
+      if(action){
+        if((e.key==='Enter'||e.key===' ')&&document.activeElement instanceof HTMLButtonElement&&document.activeElement.matches(':focus-visible'))return
+        e.preventDefault()
+        if(!e.repeat)act(action)
+        return
+      }
+      if(['a','s','d','w','q','e','j','shift'].includes(k)){e.preventDefault();mark(k,true)}
+    })
+    window.addEventListener('keyup',e=>{if(this.held.has(key(e)))mark(key(e),false)})
+    window.addEventListener('blur',()=>this.clear())
+    const steer=(e:PointerEvent)=>{
+      const pad=document.getElementById('steer')
+      if(!pad||e.pointerId!==this.stick.id)return
+      const bounds=pad.getBoundingClientRect()
+      const x=e.clientX-bounds.x-bounds.width/2,z=e.clientY-bounds.y-bounds.height/2
+      const r=Math.hypot(x,z),max=bounds.width*.32
+      const strength=clamp((r/max-.1)/.9)/Math.max(r,.1)
+      this.stick.x=x*strength;this.stick.z=z*strength
+      pad.style.setProperty('--x',this.stick.x*max+'px')
+      pad.style.setProperty('--z',this.stick.z*max+'px')
+    }
+    document.addEventListener('pointermove',steer)
+    document.addEventListener('pointerdown',e=>{
+      const t=e.target as HTMLElement
+      if(t===canvas&&canFrame()){
+        canvas.setPointerCapture(e.pointerId)
+        this.points.set(e.pointerId,{x:e.clientX,y:e.clientY})
+        return
+      }
+      if(!playing())return
+      if(t.id==='steer'&&this.stick.id===-1){
+        e.preventDefault()
+        this.stick.id=e.pointerId
+        t.setPointerCapture(e.pointerId)
+        steer(e)
+      }
+      if(t.dataset.control){
+        e.preventDefault()
+        t.setPointerCapture(e.pointerId)
+        this.touches.set(e.pointerId,t.dataset.control)
+        mark(t.dataset.control,true)
+      }
+    })
+    const up=(e:PointerEvent)=>{
+      if(this.stick.id===e.pointerId)this.center()
+      this.points.delete(e.pointerId)
+      const k=this.touches.get(e.pointerId)
+      if(k){this.touches.delete(e.pointerId);mark(k,false)}
+    }
+    document.addEventListener('pointerup',up)
+    document.addEventListener('pointercancel',up)
+    canvas.addEventListener('lostpointercapture',up)
+    canvas.addEventListener('pointermove',e=>{
+      const p=this.points.get(e.pointerId)
+      const w=world()
+      if(!p||!w)return
+      const dx=e.clientX-p.x,dy=e.clientY-p.y
+      if(this.points.size>1){
+        const b=[...this.points.values()].find(x=>x!==p)!
+        w.orbitInput.zoom=clamp(w.orbitInput.zoom*Math.hypot(p.x-b.x,p.y-b.y)/Math.max(4,Math.hypot(e.clientX-b.x,e.clientY-b.y)),.4,3)
+        w.strafe(dx*.5,dy*.5,canvas.clientHeight)
+      }else if(e.shiftKey||e.buttons===4){
+        w.strafe(dx,dy,canvas.clientHeight)
+      }else if(canFrame()){
+        const orbit=w.orbitInput
+        orbit.yaw-=dx*.005*prefs.sensitivity
+        const tilt=dy*.005*prefs.sensitivity
+        if(orbit===w.lens)w.lens.tilt(tilt)
+        else orbit.pitch=clamp(orbit.pitch+tilt,-1.53,1.53)
+      }
+      p.x=e.clientX;p.y=e.clientY
+    })
+    canvas.addEventListener('wheel',e=>{
+      const w=world()
+      if(w&&canFrame()){e.preventDefault();w.orbitInput.zoom=clamp(w.orbitInput.zoom*Math.exp(e.deltaY*.001),.4,3)}
+    },{passive:false})
+    canvas.addEventListener('dblclick',()=>{const w=world();if(w?.studyOrbit)w.studyOrbit.reset();else if(w?.lens.active)w.lens.reset();else w?.reset(false)})
+  }
+  center(){
+    this.stick={id:-1,x:0,z:0}
+    document.getElementById('steer')?.removeAttribute('style')
+  }
+  clear(){this.consume();this.center();this.held.clear();this.touches.clear();this.points.clear();document.querySelectorAll('.held').forEach(x=>x.classList.remove('held'))}
+  input(s:State,_w:World):Input{
+    const k=(name:string)=>Number(this.held.has(name))
+    if(s.phase==='eva'&&!aligning(s))return suitControls(this.held,this.stick,this.jumpPulse)
+    const walk=s.phase==='arm'||s.phase==='eva'
+    // Let the pilot brake before lifting their other finger from Close.
+    const axial=isDock(s.phase)&&k('q')?-1:k('e')-k('q')
+    return {x:k('d')-k('a'),y:walk?0:k('w')-k('s'),z:walk?(k('w')-k('s'))*(s.phase==='eva'?-1:1):axial,jump:false,yaw:0}
+  }
+}

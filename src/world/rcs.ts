@@ -1,0 +1,277 @@
+import type {Matrix4,Vector3} from 'three'
+import {V,M,X,Y,Z,child,type Frame} from '../gpu/geometry.ts'
+import {DEG,TAU,smooth,mix,angle} from '../flight/math.ts'
+import type {State} from '../flight/state.ts'
+import {inspection,jetThrust,turnover,turnEnd,drift} from '../flight/docking.ts'
+import {attitude,activePulse,dockPitch} from '../flight/rendezvous.ts'
+import {burnBank,burnPitch,leveling} from '../flight/guidance.ts'
+import {descentYaw,landingYaw} from '../flight/eagle.ts'
+import {GET} from '../flight/transfer.ts'
+import {coastOrientation,rollTimes,spinUp} from './coastAttitude.ts'
+import {jet,hypergolic} from './plumes.ts'
+
+// Apollo 11 Mission Report table A-I. Diagonal moments in slug ft²,
+// reordered for the mesh axes (Y is the spacecraft's +X) and converted
+// to kg m². Ignore products of inertia and interpolate during APS flight.
+const inertia=(x:number,y:number,z:number)=>V(y,x,z).multiplyScalar(1.355817948)
+const full=inertia(23658,26065,25922)
+const liftoff=inertia(6808,3475,5971)
+const inserted=inertia(3457,3082,2273)
+const eagle=inertia(3369,3044,2167)
+const columbia=inertia(34445,76781,79530)
+const returning=inertia(20681,56775,63303)
+const home=inertia(15406,49739,51338)
+const outbound=inertia(56770,531482,534354)
+
+// Exit centres and bores follow cluster() in models/apollo.mjs. Keep
+// both canted outlets as well as both axial outlets on all four quads.
+function nozzles(lm:boolean){
+  const outlets:{point:Vector3,axis:Vector3,force:Vector3,torque:Vector3,r:number}[]=[]
+  const lever=V()
+  function outlet(quad:Matrix4,p:Vector3,dir:Vector3,r:number){
+    const point=p.applyMatrix4(quad),axis=dir.transformDirection(quad)
+    const arm=point.clone()
+    // Balanced transverse couples cancel the offset along the axis.
+    arm.y=0
+    const torque=V().crossVectors(axis,arm).multiplyScalar(jetThrust)
+    const force=axis.clone().multiplyScalar(-jetThrust)
+    outlets.push({point,axis,force,torque,r})
+    for(let i=0;i<3;i++){
+      lever.setComponent(i,lever.getComponent(i)+Math.max(0,torque.getComponent(i)))
+    }
+  }
+  for(let i=0;i<4;i++){
+    const k=i%2?1:-1,side=i<2?1:-1
+    const quad=lm?child(M(),1.685*k,4.62,1.432*side,0,k*(side>0?49:131)*DEG):
+      Y((i*90+43)*DEG).multiply(M(0,-1.15,2.096))
+    for(const n of [-1,1]){
+      outlet(quad,V(0,.455*n,.11),V(0,n,0),.101)
+      outlet(quad,V(.494*n,0,.293),V(n,0,.45),.093)
+    }
+  }
+  return {outlets,lever}
+}
+const lmBank=nozzles(true),smBank=nozzles(false)
+type Orientation=(time:number)=>Matrix4
+
+// Estimate angular momentum from the neighbouring attitude samples.
+// sin(omega dt) is linear over the 1/60 s baseline at these slew rates.
+// Returning it in a common frame includes the gyroscopic term during
+// simultaneous pitch and roll. A constant free spin gives zero impulse.
+function momentum(pose:Orientation,I:Vector3,t:number){
+  const h=1/120
+  const r=pose(t-h).invert().multiply(pose(t+h)).elements
+  const w=V(r[6]-r[9],r[8]-r[2],r[1]-r[4]).multiplyScalar(.25/h)
+  return w.multiply(I).applyMatrix4(pose(t))
+}
+
+export function angularImpulse(pose:Orientation,I:Vector3,start:number,end:number){
+  return momentum(pose,I,end).sub(momentum(pose,I,start)).applyMatrix4(pose((start+end)/2).invert())
+}
+
+// The dynamics advance the commanded attitude and translational burns.
+// This reconstructs plausible individual pulses from their impulses.
+// Time compression can put a whole firing between two rendered frames.
+// Keep a short optical decay in screen time without adding impulse.
+function flash(time:number,duration:number,width:number,rate:number){
+  if(width<.001||time<0)return 0
+  const decay=Math.min(.42*duration,.108*Math.max(1,rate))
+  width=Math.min(duration,width)
+  const since=time-.5*Math.max(0,duration-width-decay)
+  return since<0?0:1-smooth(width,width+decay,since)
+}
+function quads(f:Frame,frame:Matrix4,lm:boolean,rate:number){
+  const {outlets,lever}=lm?lmBank:smBank
+  const power=new Float32Array(outlets.length)
+  const light=(i:number,value:number)=>{power[i]=Math.max(power[i],value)}
+  function steer(time:number,start:number,stop:number,slices:number,I:Vector3,pose:Orientation){
+    if(time<start||time>=stop)return
+    const dt=(stop-start)/slices
+    const first=start+Math.floor((time-start)/dt)*dt
+    const duty=angularImpulse(pose,I,first,first+dt).divide(lever)
+    for(let i=0;i<outlets.length;i++){
+      const a=outlets[i].torque
+      const width=Math.sign(a.x)*duty.x+Math.sign(a.y)*duty.y+Math.sign(a.z)*duty.z
+      if(width>0)light(i,flash(time-first,dt,width,rate))
+    }
+  }
+  function translate(force:Vector3,time:number,period=1){
+    // Fire the outlets with the largest useful component. Opposed
+    // canted nozzles cancel each other's transverse and roll impulses.
+    for(let j=0;j<3;j++){
+      const requested=force.getComponent(j)
+      if(Math.abs(requested)<1)continue
+      const direction=Math.sign(requested)
+      let total=0
+      for(const v of outlets){
+        const component=v.force.getComponent(j)*direction
+        if(component>jetThrust*.75)total+=component
+      }
+      const value=flash(time%period,period,period*Math.abs(requested)/total,rate)
+      for(let i=0;i<outlets.length;i++)if(outlets[i].force.getComponent(j)*direction>jetThrust*.75)light(i,value)
+    }
+  }
+  function axialPair(){
+    for(let i=0;i<outlets.length;i++){
+      const {point,axis}=outlets[i]
+      if(axis.y>.99&&point.x*point.z>0)light(i,1)
+    }
+  }
+  function fire(){
+    for(let i=0;i<outlets.length;i++){
+      const k=power[i]
+      if(k<.002)continue
+      const {point,axis,r}=outlets[i]
+      jet(f,point.clone().applyMatrix4(frame),axis.clone().transformDirection(frame),r,2.68,hypergolic,k,(lm?70:50)+i,1)
+    }
+  }
+  return {steer,translate,axialPair,fire}
+}
+
+export function rendezvousTurn(s:State){
+  const pulses=s.encounter?.pulses
+  if(!pulses?.length||activePulse(s))return
+  const next=pulses.findIndex(q=>q.begin>s.time)
+  const start=next<0?pulses.at(-1)!.end:Math.max(next?pulses[next-1].end:0,pulses[next].begin-116)
+  const stop=next<0?GET.station+100:pulses[next].begin-2
+  if(s.time>=start&&s.time<stop)return {start,stop,roll:next<0}
+}
+
+export function rendezvousOrientation(s:State,t:number){
+  const roll=landingYaw+Math.PI*smooth(GET.station,GET.station+100,t)
+  return Z(attitude(s,t)-TAU/4).multiply(Y(roll))
+}
+
+export function departureOrientation(t:number,pitch:number){
+  const turn=smooth(GET.doi-742,GET.doi-132,t)
+  const roll=smooth(GET.doi-1132,GET.doi-532,t)
+  return Z(mix(-87,pitch-90,turn)*DEG).multiply(Y(-landingYaw-.91*(1-roll)))
+}
+
+export function contactYaw(t:number){
+  return 15*DEG*smooth(0,.82,t)*Math.cos((t-.82)*2.4)*Math.exp(-.95*Math.max(0,t-.82))*(1-smooth(2.6,3.8,t))
+}
+
+export function returnPitch(time:number,angle:number){
+  const coast=mix(dockPitch,0,smooth(GET.finalSep-803,GET.finalSep-90,time))
+  return mix(coast,angle*DEG,smooth(GET.tei-450,GET.tei-27,time))
+}
+
+export function descentJets(f:Frame,s:State,lm:Matrix4,rate:number){
+  if(s.phase==='rise'&&s.burn){
+    const b=s.burn,start=b.vertical
+    const level=b.pad&&s.age<leveling.end
+    if(!level&&(s.age<start||s.age>=start+13))return
+    const bank=quads(f,lm,true,rate)
+    const moment=liftoff.clone().lerp(inserted,s.age/b.duration)
+    bank.steer(s.age,level?leveling.start:start,level?leveling.end:start+13,8,moment,t=>
+      Z((burnPitch(b,t)-90)*DEG).multiply(X(burnBank(b,t)*DEG)).multiply(Y(landingYaw)))
+    bank.fire()
+  }else if(s.phase==='brake'){
+    const t=s.time-GET.pdi
+    if(t<214||t>=263)return
+    const bank=quads(f,lm,true,rate)
+    // DPS pitch can use the gimbal. The 180° roll uses the quads.
+    bank.steer(t,214,263,14,full,u=>Y(descentYaw(u)))
+    bank.fire()
+  }
+}
+
+export function orbitalJets(f:Frame,s:State,cm:Matrix4,lm:Matrix4,rate:number){
+  const p=s.phase,t=s.time,d=s.docking
+  if(p==='rendezvous'&&s.encounter){
+    const b=quads(f,lm,true,rate)
+    const pulse=activePulse(s)
+    if(pulse){
+      if(pulse.axis==='down')b.axialPair()
+      else b.translate(V(0,0,pulse.axis==='forward'?1:-1).multiplyScalar(2*jetThrust),t)
+    }else{
+      const turn=rendezvousTurn(s)
+      if(!turn)return
+      const {start,stop,roll}=turn
+      const travel=roll?Math.PI:Math.abs(angle(attitude(s,stop)-attitude(s,start)))
+      const slices=travel<.45?2:travel<1.05?4:8
+      b.steer(t,start,stop,slices,inserted,u=>rendezvousOrientation(s,u))
+    }
+    b.fire()
+  }else if(p==='transpose'||p==='dock'){
+    const first=p==='transpose'
+    const b=quads(f,first?cm:lm,!first,rate)
+    if(d.contactAge>=0){
+      if(first)return
+      // Mission Report §5.7. Eagle continued +X thrust after capture,
+      // followed by the two crews' alignment corrections. The pivot is
+      // constrained by the probe, so part of the torque is mechanical.
+      const u=d.contactAge
+      if(u<.97)b.translate(V(0,4*jetThrust,0),u)
+      const recover=(v:number)=>Z(contactYaw(v))
+      b.steer(u,.82,3.8,6,eagle,recover)
+      // Control switched back to AUTO aboard Columbia. With the
+      // spacecraft facing each other the +Z axes point opposite ways.
+      // Match the effective reaction torque at the captured joint.
+      if(u>=.82&&u<2.81){
+        const c=quads(f,cm,false,rate)
+        c.steer(u,.82,3.8,6,eagle,recover)
+        c.fire()
+      }
+    }else{
+      // d is Columbia relative to Eagle, measured along the port axes.
+      // Columbia flies the outward approach, Eagle the return approach.
+      const acceleration=V(d.ax,d.ay,-d.az)
+      if(first)acceleration.applyMatrix4(Y(-d.roll/2).multiply(X(TAU/4-d.roll)))
+      else acceleration.negate().applyMatrix4(X(-TAU/4))
+      b.translate(acceleration.multiplyScalar(s.telemetry.mass),s.age)
+      if(first&&d.roll>0){
+        const pose=(u:number)=>{
+          const angle=Math.PI-turnover(u)
+          return X(-TAU/4+angle).multiply(Y(angle/2))
+        }
+        for(const begin of [20,32,45])b.steer(s.age,begin,begin+6,4,columbia,pose)
+        b.steer(s.age,55,turnEnd,20,columbia,pose)
+      }
+    }
+    b.fire()
+  }else if(p==='undock'&&s.gear){
+    const b=quads(f,lm,true,rate)
+    if(s.leg===1)b.steer(t,GET.doi-1132,GET.doi-132,8,full,u=>departureOrientation(u,s.descent.doiPitch))
+    else{
+      const push=drift(s.age-3,104,4,40*.3048)
+      b.translate(V(0,-push.a*33683.5*.45359237,0),s.age)
+      b.steer(s.age,111,216,22,full,u=>Y(inspection(u).angle))
+    }
+    b.fire()
+  }else if(p==='tei'){
+    // Released Eagle drifts and tumbles without commanded jets. The
+    // service module turns first for clearance and then for the SPS.
+    const b=quads(f,cm,false,rate)
+    const pose=(u:number)=>X(returnPitch(u,s.leg===3?s.burn!.startAngle:0))
+      .multiply(Z(-(s.leg===3?s.burn?.yaw??0:0)*DEG*smooth(GET.tei-450,GET.tei-27,u)))
+    b.steer(t,GET.finalSep-803,GET.finalSep-90,6,returning,pose)
+    if(s.leg===3)b.steer(t,GET.tei-450,GET.tei-27,2,returning,pose)
+    b.fire()
+  }else if(p==='inward'&&t>GET.sm-238){
+    const b=quads(f,cm,false,rate)
+    b.steer(t,GET.sm-238,GET.sm-21,8,home,u=>Z(TAU/8*smooth(GET.sm-238,GET.sm-21,u)))
+    b.fire()
+  }else if((p==='outward'||p==='inward')&&!s.path?.pulse){
+    const out=p==='outward',origin=t-s.age,I=out?outbound:home
+    const fix=out?GET.outboundFix:GET.inboundFix
+    const roll=rollTimes(out,origin)
+    const b=quads(f,cm,false,rate)
+    const pose=(u:number)=>coastOrientation(s,u).multiply(X(-TAU/4))
+    // Propellant for unresolved attitude changes belongs to the coast
+    // allowance. Do not charge it a second time on rendered frames.
+    const steer=(start:number,stop:number,n=6)=>b.steer(t,start,stop,n,I,pose)
+    for(const q of [roll.first,roll.stop-spinUp,roll.second,roll.last-spinUp])steer(q,q+spinUp,4)
+    steer(fix-580,fix-24);steer(fix+48,fix+630)
+    if(out){
+      steer(origin+75,GET.clearance-24,12)
+      steer(GET.clearance+48,GET.clearance+630)
+      steer(GET.loi-2700,GET.loi-280,12)
+    }else{
+      steer(origin+140,origin+3800,12)
+      steer(GET.sm-2700,GET.sm-315,12)
+    }
+    b.fire()
+  }
+}

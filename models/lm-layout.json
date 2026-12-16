@@ -1,0 +1,43 @@
+{
+  "eye": [-0.535, 5.318, 1.324],
+  "distance": 0.408,
+  "paneGap": 0.026,
+  "normal": [0.533, 0.331, 0.779],
+  "neutral": [0.153, 0.165],
+  "aperture": [[-0.356, 0.241], [0.356, 0.241], [0, -0.321]],
+  "faceZ": -0.642,
+  "controllers": {
+    "offset": 0.254,
+    "left": [-0.735, -0.221],
+    "lever": 0.070,
+    "stem": 0.045,
+    "headTilt": -28,
+    "right": [-0.756, -0.131],
+    "rake": -16,
+    "grip": 0.103,
+    "stanceZ": 0.222,
+    "lean": 0.09
+  },
+  "fdai": [[-178,-111],[192,-111]],
+  "tapes": [[-285,-117],[-259,-117]],
+  "switches": [
+    [-189,37,41,"GUID CONT|MODE SEL|RNG/ALT|X-POINTER|RATE SCALE","toggle"],
+    [194,37,41,"ATTITUDE|ATT MON|RATE SCALE|RADAR|TEMP","toggle"],
+    [-218,-229,44,"GYRO TEST|RATE|DEADBAND|ATT CONT|MODE","selector"],
+    [218,-229,44,"PROP|PRESS|QTY MON|OXYGEN|WATER","selector"],
+    [-167,-303,47,"RCS A|RCS B|ENG ARM|DESC|ASC|GIMBAL|THRUST","guard"],
+    [167,-303,47,"CABIN|LIGHTS|BAT 1|BAT 2|BAT 3|BAT 4|BUS TIE","guard"],
+    [-238,-399,53,"ALT|ATT|DPS|AGS|SLEW","toggle"],
+    [238,-399,53,"S-BAND|VHF A|VHF B|ANT|POWER","toggle"],
+    [-248,-487,59,"MODE|YAW|PITCH|ROLL","selector"],
+    [248,-487,59,"POWER|AUDIO|VOLUME|SQUELCH","selector"],
+    [-558,-585,43,"MODE|RATE|ENG GIMBAL|THR CONT|THR TEST|MON","toggle"],
+    [558,-585,43,"ECS|SUIT|CABIN|OXYGEN|TEMP|HATCH","toggle"]
+  ],
+  "alerts": [
+    [-191,128,"MASTER|ISS|PGNS|AGS|RCS A|RCS B"],
+    [-191,99,"LUNAR|ALT|VEL|GIMBAL|PROG|RADAR"],
+    [191,128,"MASTER|POWER|DC BUS|BATTERY|INVERTER|HEATER"],
+    [191,99,"OXYGEN|GLYCOL|H₂O|SUIT|CO₂|CABIN"]
+  ]
+}

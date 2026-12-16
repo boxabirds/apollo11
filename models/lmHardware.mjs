@@ -1,0 +1,307 @@
+// LM-5 cladding, ascent stage side panels, cable runs, EVA hatch and
+// navigation aids. References include AS11-40-5864, 5867, 5927, 5928.
+import {sides,arc,polar} from './kit.mjs'
+import layout from './lm-layout.json' with {type:'json'}
+
+export function flightDeck(d){
+  // Removable shields run from the lower decks to the RCS cluster.
+  // Projected vane surfaces taper at the nozzle end.
+  d.circle(4,i=>{
+    const panel=(v,t)=>{
+      const half=.345-.252*v, x=(2*t-1)*half
+      return [x,3.19+v*.961,2.525-.19*v-.35*x*x]
+    }
+    d.sheet(i%2?'heatShield':'titanium',arc(3,v=>arc(8,t=>panel(v,t))),.015)
+    for(const k of sides){
+      d.rod('aluminium',panel(0,k>0?1:0),panel(1,k>0?1:0),.011,6)
+      d.rod('steel',[k*.441,3.23,2.004],panel(.88,k>0?1:0),.018,6)
+      d.rod('darkMetal',[k*.619,3.019,2.188],panel(0,k>0?1:0),.022,6)
+    }
+    d.rod('steel',[-.367,3.181,2.489],[.367,3.181,2.489],.019,6)
+  },45)
+  d.circle(4,k=>{
+    // RCS rail, cabling and retainers over the MLI.
+    for(const i of sides){
+      d.box('insulation',[i*.61,3.144,2.088],[.389,.16,.322],.028)
+      d.rod('gold',[.692*i,3.075,2.267],[.406*i,3.212,2.447],.031,6)
+      d.rod('aluminium',[i*.63,3.21,2.133],[i*.955,3.184,2.119],.016,7)
+      d.box('kapton',[i*.816,2.517,2.238],[.092,.816,.053],.009)
+      for(let j=0;j<3;j++)d.cyl('iron',[i*.819,2.261+j*.274,2.273],.018,.025,7,[90,0,0])
+    }
+  })
+  // Beams, throttle plumbing and the insulated lower bay around the engine.
+  d.circle(4,i=>{
+    d.box('insulation',[0,1.269,1.598],[1.216,.216,.62],.043)
+    d.box('copperFilm',[.33,1.154,1.621],[.568,.102,.595],.027)
+    d.tube('aluminium',[[-.399,1.207,1.818],[-.399,1.124,1.562],[-.293,1.11,1.259],[-.133,1.183,.965]],.031,7)
+    d.rod('darkMetal',[.692,1.23,1.992],[.428,1.087,1.079],.051)
+    d.box('titanium',[-.71,1.125,1.207],[.193,.14,.241],.019)
+    if(i===2){
+      d.box('cream',[0,1.085,1.791],[.871,.188,.667],.031)
+      for(const k of sides)d.box('iron',[k*.2,.984,1.801],[.366,.031,.455],.011,[8,0,0])
+    }
+  })
+  // Crinkled copper fields between corners and lower cruciform.
+  d.circle(8,i=>{
+    if(i===1||i===3||i===7)return
+    // Blanket ties impose a shallow edge tuck. The free material between
+    // them has small, irregular creases with independent orientations.
+    let seed=237175+191*i
+    const scatter=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296)
+    const pleats=Array.from({length:16},()=>{
+      const a=scatter()*Math.PI
+      return [scatter(),scatter(),Math.cos(a),Math.sin(a),.024+.043*scatter(),(scatter()-.5)*.106]
+    })
+    const sample=(v,t)=>{
+      const x=t*2-1
+      let crease=.012*(scatter()-.5)
+      for(const [a,b,c,s,w,k] of pleats){
+        const u=(t-a)*c+(v-b)*s,h=(v-b)*c-(t-a)*s
+        crease+=k*Math.exp(-u*u/(w*w)-h*h/.088)
+      }
+      return [.795*x,1.533+1.222*v,2.263+Math.max(-.033,Math.min(.032,crease))-.012*x*x]
+    }
+    const panels=arc(16,v=>{
+      const wave=arc(18,t=>{const [x,,z]=sample(v,t);return [x,z]})
+      return [1.533+1.222*v,[...wave,[.795,2.19],[-.795,2.19]]]
+    })
+    d.loft(i%3?'copperFilm':'kapton',panels)
+    for(const k of sides){
+      const rows=arc(9,v=>arc(2,t=>[(v-.5)*1.52,1.664+v*1.016+.08*t+.137*k,2.29+.01*Math.sin(v*61+k)]))
+      d.sheet('foil',rows,.005)
+    }
+    d.sheet('blanketBlack',arc(4,v=>arc(11,t=>[(t-.5)*1.671,2.838+v*.305,2.25+.019*Math.cos(t*43+i+v*6)])),.011)
+  })
+  // Quad II. Both pallets ride on rails below the boom mechanisms.
+  // Closing doors and lanyards are articulated separately in world/seq.ts.
+  d.frame([0,0,0],135,()=>{
+    d.box('iron',[0,1.83,2.123],[1.621,1.098,.028])
+    d.box('blanketBlack',[0,2.711,2.267],[1.662,.772,.285],.045)
+    d.box('copperFilm',[0,2.462,2.528],[1.608,.287,.394],.041,[-23,0,0])
+    d.box('aluminium',[0,1.288,2.477],[1.628,.056,.718],.007)
+    d.box('steel',[0,2.316,2.477],[1.628,.056,.718],.007)
+    d.box('gray',[0,1.799,2.485],[.027,.982,.69])
+    for(const k of sides){
+      d.box('copperFilm',[k*.79,1.804,2.492],[.084,1.084,.726],.01)
+      d.box('gold',[k*.797,1.798,2.836],[.072,1.063,.071],.012)
+      d.rod('aluminium',[k*.753,1.282,2.843],[k*.753,2.311,2.843],.019,8)
+      d.cyl('steel',[k*.751,2.167,2.835],.031,.088,10,[0,0,90])
+      d.box('iron',[k*.780,1.372,2.857],[.094,.128,.041],.009)
+      for(const s of sides){
+        const x=k*.378+s*.293
+        d.box('aluminium',[x,1.324,2.488],[.058,.028,.694])
+        d.box('steel',[x,1.337,2.489],[.028,.012,.67])
+        d.box('dark',[x,2.245,2.471],[.04,.114,.619])
+        d.rod('steel',[x,2.195,2.656],[k*.376,2.096,2.72],.017)
+        d.cyl('gold',[x,2.218,2.771],.03,.067,10,[90,0,0])
+      }
+      d.box('chalk',[k*.375,2.183,2.475],[.096,.089,.639],.008)
+      d.rod('steel',[k*.378,2.104,2.205],[k*.378,2.104,2.748],.024,10)
+      d.cyl('aluminium',[k*.378,2.11,2.75],.048,.135,10,[0,0,90])
+      d.cyl('iron',[k*.378,2.059,2.728],.022,.082,10)
+      d.box('darkMetal',[k*.385,1.262,2.521],[.517,.089,.483],.017)
+    }
+  })
+}
+
+export function ascentFinish(d){
+  // Panel seams, flash tape and fasteners on the side tank shrouds.
+  for(const k of sides){
+    d.frame([k*1.533,4.39,0],[90,0,0],()=>{
+      d.circle(8,i=>{
+        d.rod('aluminium',[0,-1.252,.831],[0,-.036,.831],.013,6)
+        d.rod('steel',[0,-.06,.83],[0,.165,.473],.013,6)
+        for(const y of [-1.142,-.634,-.135])d.cyl('titanium',[0,y,.846],.016,.013,6,[90,0,0])
+        if(i%2===0)d.box('black',[0,-.297,.847],[.041,.078,.012])
+      })
+      d.ring('darkMetal',[0,-.634,0],.838,.012,8,4)
+      d.ring('steel',[0,.149,0],.473,.016,8,5)
+      d.circle(4,()=>d.rod('aluminium',[0,.173,0],[0,.173,.451],.012,5),45)
+    })
+    d.tube('aluminium',[[k*.396,3.359,1.636],[k*.878,3.483,1.658],[k*1.277,4.466,1.708],[k*1.161,4.739,1.705]],.023)
+    d.tube('insulation',[[k*.446,3.362,1.699],[k*.705,3.605,1.711],[k*.789,3.985,1.726],[k*.997,4.37,1.732]],.029)
+    d.box('titanium',[k*.451,4.916,1.835],[.072,.091,.056],.008)
+    // Rim and separate bevel band on the triangular windows.
+    const e=[[k*.441,5.755,1.864],[k*.974,5.158,1.864],[k*1.118,5.608,1.864]]
+    for(let i=0;i<3;i++){
+      const u=e[i],v=e[(i+1)%3]
+      d.rod('darkMetal',u,v,.017,7)
+      for(let j=0;j<5;j++){
+        const t=.07+j*.177
+        d.cyl('aluminium',[u[0]+(v[0]-u[0])*t,u[1]+(v[1]-u[1])*t,1.882],.008,.008,6,[90,0,0])
+      }
+    }
+    d.rod('foil',[k*1.354,5.343,1.797],[k*1.211,5.717,1.797],.018)
+    d.rod('titanium',[k*.473,5.869,1.836],[k*1.084,5.708,1.839],.014)
+    d.rod('insulation',[k*.537,4.927,1.753],[k*1.232,4.84,1.746],.04)
+    // Aft equipment bay edges.
+    for(const [x,h] of [[.273,1.93],[.756,1.93],[1.206,1.35]]){
+      d.box('titanium',[k*x,4.039+.5*h,-2.015],[.008,h,.012])
+      for(let j=0;j<5;j++)d.cyl('steel',[k*x,4.116+j*h*.214,-2.026],.012,.015,6,[90,0,0])
+    }
+    d.rod('chrome',[k*.056,5.58,-2.022],[k*.943,5.58,-2.022],.011,5)
+    d.tube('aluminium',[[k*1.081,5.827,.611],[k*1.139,5.662,-.376],[k*1.335,5.605,-.942],[k*1.321,5.417,-1.801]],.018,7)
+    d.rod('black',[k*1.188,5.904,.373],[k*1.617,6.344,.416],.029,6)
+    d.rod('aluminium',[k*1.445,6.212,.405],[k*1.742,6.477,.445],.011,5)
+  }
+  // Overhead tracking target. The T stands proud of the dark sight
+  // plate to give the command pilot a parallax cue.
+  d.frame([-.767,6.17,-1.467],0,()=>{
+    d.cyl('black',[0,.022,0],.231,.039,32)
+    d.ring('pearl',[0,.046,0],.204,.012,32,5)
+    d.box('pearl',[0,.045,0],[.317,.011,.018])
+    d.box('pearl',[0,.045,.071],[.017,.012,.185])
+    d.cyl('steel',[0,.149,0],.012,.226,8)
+    d.box('chalk',[0,.262,.013],[.013,.014,.081])
+    d.box('chalk',[0,.262,-.024],[.136,.014,.015])
+  })
+  d.ring('chrome',[0,6.169,0],.622,.019,40,6)
+  d.cyl('black',[0,5.427,1.949],.156,.064,28,[90,0,0])
+  d.ring('pearl',[0,5.427,1.989],.116,.022,28,6,[90,0,0])
+  for(const k of sides){
+    d.rod('copperFilm',[k*.422,4.929,1.938],[k*.311,6.219,1.921],.026,6)
+    d.rod('aluminium',[k*.327,5.966,1.942],[k*.198,6.277,1.942],.016,5)
+    d.box('blanketBlack',[k*.467,4.215,2.129],[.108,1.168,.097],.026)
+    d.box('steel',[k*.4264,4.167,2.186],[.04,1.059,.041],.009)
+    d.tube('aluminium',[[k*.467,3.574,2.213],[k*.487,3.594,2.312],[k*.487,4.422,2.312],[k*.477,4.517,2.18]],.022)
+    d.box('foil',[k*.525,4.202,2.07],[.054,1.331,.069])
+    for(let j=0;j<6;j++)d.cyl('steel',[k*.468,3.773+.133*j,2.227],.013,.032,6,[90,0,0])
+  }
+  d.box('iron',[0,3.676,2.143],[.916,.12,.113],.011)
+  d.box('blanketBlack',[0,4.6338,2.136],[.918,.17,.092],.018)
+  d.box('caution',[.311,3.681,2.204],[.193,.046,.017])
+  d.cyl('lamp',[0,3.521,2.101],.049,.065,14,[90,0,0])
+}
+
+// The forward hatch swings into the pilot's station. Leave a clear square
+// 32 in on a side (LM Operations Handbook, vol. 1, section 1.2) and a real
+// passage between the front ring and midstep. Closed latch and door solids
+// share these LM coordinates so their locks and hinge axes stay concentric.
+export function pressureCabin(d){
+  // Pressure shell, two cheek panels and the reinforcement behind the rim.
+  d.panel('gray',[[-1.35,4.608],[1.35,4.608],[1.176,5.344],[.67,5.827],[0,6.005],[-.67,5.827],[-1.176,5.344]],1.604,.057)
+  d.panel('steel',[[-.963,3.702],[.963,3.702],[.672,3.471],[0,3.292],[-.672,3.471]],1.604,.052)
+  d.box('aluminium',[0,5.18,1.744],[.923,1.16,.373],.041)
+  d.box('insulation',[0,4.74,1.908],[1.132,.325,.334],.036)
+  d.box('insulation',[0,3.556,1.9],[1.101,.322,.355],.027)
+  d.box('dark',[0,3.667,1.355],[1.53,.106,1.479],.013)
+  d.box('interior',[0,3.858,.306],[1.54,.508,.111],.031)
+  d.box('cabinCloth',[0,4.725,.279],[1.733,1.791,.049],.021)
+  d.box('darkMetal',[0,3.714,1.843],[1.299,.024,.468])
+  d.box('steel',[0,3.726,2.118],[.848,.02,.155])
+  for(let j=0;j<6;j++)d.box('iron',[0,3.736,2.093+j*.018],[.778,.002,.006])
+  d.box('darkMetal',[0,4.639,1.855],[1.26,.08,.437])
+  // LEC webbing turns over the guide just inside the upper edge.
+  d.cyl('titanium',[.103,4.579,1.937],.052,.089,18,[0,0,90])
+  for(const k of sides){
+    d.cyl('aluminium',[.103+k*.047,4.579,1.937],.059,.009,16,[0,0,90])
+    d.cyl('iron',[.103+k*.059,4.579,1.937],.016,.018,8,[0,0,90])
+    d.box('titanium',[.103+k*.056,4.601,1.937],[.009,.069,.041])
+  }
+  d.box('iron',[0,4.577,2.136],[.855,.0564,.09])
+  for(const k of sides){
+    d.panel('aluminium',[[k*.644,3.664],[k*.945,3.696],[k*1.181,4.007],[k*1.377,4.67],[k*.645,4.67]],1.604,.065)
+    d.box('titanium',[k*.741,4.159,1.823],[.192,.951,.481],.019)
+    d.box('insulation',[k*.633,4.149,2.08],[.351,.891,.047],.018)
+    // The sealing face and latch keeper are behind the outer weather lip.
+    d.box('steel',[k*.4364,4.1424,2.127],[.06,.866,.088],.006)
+    d.box('rubber',[k*.434,4.1424,2.081],[.051,.845,.007])
+    d.box('rubber',[0,4.1424+k*.432,2.081],[.88,.046,.007])
+    d.box('interior',[k*.786,4.667,1.096],[.079,1.928,1.142],.025)
+    d.tube('aluminium',[[k*.748,4.227,.916],[k*.693,4.227,.919],[k*.693,4.751,.919],[k*.748,4.751,.916]],.016)
+    // Textured deck, covers and a mid-step recess for the helmet on entry.
+    d.box('console',[k*.358,4.414,.318],[.657,.453,.067],.018)
+    d.box('cabinCloth',[k*.459,3.979,.378],[.488,.262,.079],.033)
+    for(const x of [.31,.589])d.box('webbing',[k*x,3.977,.421],[.024,.245,.011])
+    for(let j=0;j<8;j++)d.box('titanium',[k*(.07+j*.083),3.719,1.33],[.004,.004,1.313])
+    for(let j=0;j<4;j++){
+      d.box('dark',[k*(.115+j*.151),4.456,.353],[.13,.205,.022],.008)
+      d.box('chalk',[k*(.115+j*.151),4.527,.367],[.077,.009,.009])
+      d.cyl('gauge',[k*(.115+j*.151),4.418,.374],.026,.036,8,[90,0,0])
+      d.rod('chrome',[k*(.115+j*.151),4.306,.341],[k*(.115+j*.151),4.322,.4],.01,6)
+    }
+    d.tube('insulation',[[k*.694,3.931,.638],[k*.69,4.113,.656],[k*.537,4.124,.617],[k*.423,4.34,.516]],.03,6)
+    d.box('lamp',[k*.586,4.565,.376],[.123,.01,.016])
+    // Quick-release hinge pedestals and a stop at the fixed end of each pin.
+    d.box('iron',[-.463,4.1424+k*.282,2.068],[.095,.081,.045],.008)
+    for(const s of sides)d.cyl('chrome',[-.459,4.1424+k*.282+s*.057,2.034],.019,.034,9)
+  }
+  d.box('iron',[.452,4.168,2.078],[.067,.148,.046],.011)
+  d.rod('chrome',[.444,4.116,2.044],[.444,4.224,2.044],.01,8)
+}
+
+function lunarHatch(d){
+  // The rear panel is larger than the cut-out. Cabin pressure pushes this
+  // panel onto the seal when the cabin is pressurised.
+  d.box('aluminium',[0,4.1424,2.051],[.874,.874,.054],.018)
+  d.box('steel',[0,4.1424,2.082],[.799,.799,.019],.008)
+  d.box('blanket',[0,4.1424,2.103],[.738,.752,.027],.011)
+  d.box('interior',[0,4.1424,2.018],[.775,.775,.017],.007)
+  d.rod('darkMetal',[-.264,4.168,2.128],[.278,4.168,2.128],.017,9)
+  d.cyl('aluminium',[.086,4.168,2.128],.068,.064,16,[90,0,0])
+  d.cyl('steel',[.086,4.168,1.992],.059,.049,16,[90,0,0])
+  for(const k of sides){
+    d.cyl('chrome',[k*.226,4.362,2.12],.043,.026,12,[90,0,0])
+    d.cyl('black',[k*.226,4.362,2.134],.02,.013,8,[90,0,0])
+    d.box('steel',[k*.342,4.1424,2.119],[.039,.721,.03],.007)
+    d.box('titanium',[0,4.1424+k*.342,2.121],[.697,.045,.021])
+    d.cyl('steel',[-.459,4.1424+k*.282,2.034],.024,.071,10)
+    d.box('iron',[-.408,4.1424+k*.282,2.022],[.109,.06,.027],.007)
+    d.box('gray',[k*.343,4.1424,2.001],[.036,.679,.026])
+    for(let j=0;j<5;j++)d.cyl('iron',[k*.342,3.86+j*.143,2.136],.009,.012,6,[90,0,0])
+  }
+  d.box('black',[0,3.992,2.121],[.233,.105,.013])
+  d.box('chalk',[0,3.992,2.13],[.192,.026,.006])
+  d.box('red',[.209,3.911,2.121],[.118,.061,.014])
+}
+function lunarLatch(d){
+  // Inside and outside handles on one common camshaft.
+  d.cyl('chrome',[.086,4.168,2.064],.027,.23,12,[90,0,0])
+  for(const z of [1.96,2.175]){
+    d.rod('iron',[.086,4.168,z],[.313,4.241,z],.022,9)
+    d.rod('red',[.209,4.208,z],[.306,4.239,z],.025,9)
+    d.cyl('aluminium',[.086,4.168,z],.041,.024,12,[90,0,0])
+    d.cyl('darkMetal',[.086,4.168,z],.022,.03,6,[90,0,0])
+  }
+  d.rod('iron',[.086,4.168,1.991],[.401,4.168,1.991],.016,8)
+  d.rod('titanium',[.401,4.168,1.991],[.444,4.168,2.029],.016,8)
+}
+function lecHook(d){
+  // Gated snap hook. Origin at the closed SRC carrying handle.
+  d.tube('chrome',[[-.024,.032,0],[-.026,-.001,0],[-.017,-.016,0],[.004,-.022,0],[.02,-.013,0],[.024,.023,0],[.007,.052,0],[.007,.081,0]],.005,8)
+  d.rod('iron',[-.023,.022,0],[.006,.063,0],.004,7)
+  d.cyl('brass',[.007,.068,0],.012,.021,8)
+  d.ring('aluminium',[.007,.093,0],.018,.005,14,6,[90,0,0])
+}
+// The lower cockpit face seen by a crew member crouched on the deck.
+// Preserve the panel's original millimetre coordinates and artwork atlas.
+// The full cabin renderer takes over after repressurisation.
+function lunarPanels(d){
+  const z=layout.faceZ
+  for(const [x,y,w,h] of [[0,-.047,.684,.443],[0,-.307,.698,.078],[0,-.45,.774,.214],[-.558,-.604,.33,.147],[.558,-.604,.33,.147]]){
+    d.box('rubber',[x,y,z-.011],[w+.011,h+.008,.023],.003)
+    d.box('lmFace',[x,y,z+.005],[w,h,.009],.003)
+    for(const k of sides)for(const s of sides)d.cyl('steel',[x+k*(w/2-.009),y+s*(h/2-.009),z+.012],.004,.006,7,[90,0,0])
+  }
+  for(const [x,y,spacing,row,type] of layout.switches){
+    const names=row.split('|')
+    names.forEach((_,i)=>{
+      const u=(x+spacing*(i-(names.length-1)/2))/1000,v=y/1000
+      if(type==='selector'){
+        d.cyl('iron',[u,v,z+.016],.013,.016,10,[90,0,0])
+        d.box('cream',[u,v,z+.024],[.004,.012,.003])
+      }else{
+        d.cyl('titanium',[u,v,z+.012],.007,.008,8,[90,0,0])
+        d.rod('steel',[u,v,z+.013],[u,v+(i%3?.008:-.008),z+.028],.003,6)
+        if(type==='guard')d.box('darkMetal',[u-.01,v,z+.018],[.003,.027,.023])
+      }
+    })
+  }
+  for(const [x,y] of layout.fdai){
+    d.ring('steel',[x/1000,y/1000,z+.015],.052,.006,22,6,[90,0,0])
+    d.cyl('glass',[x/1000,y/1000,z+.012],.05,.008,22,[90,0,0])
+  }
+  d.box('black',[0,-.45,z+.013],[.163,.195,.006])
+  d.box('lmFace',[0,-.45,z+.017],[.156,.187,.003])
+}
+export const lunarDetails={lunarHatch,lunarLatch,lecHook,lunarPanels}

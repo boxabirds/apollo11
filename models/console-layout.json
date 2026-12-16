@@ -1,0 +1,32 @@
+{
+  "fdai": [[-679,95],[-87,95]],
+  "switches": [
+    [-952,201,44,"SCS|TVC|LV","guard"],
+    [-955,-30,53,"GUID|EDS|CM|SM","switch"],
+    [-721,-64,48,"MODE|S/C|FREE|ATT|DAMP|MAN","switch"],
+    [-707,-158,48,"ROLL|PITCH|YAW|TVC|SYS 1|SYS 2","switch"],
+    [-703,-249,54,"MAIN|START|STOP|ABORT|SPS","guard"],
+    [-701,-342,61,"GDC|ALIGN|RCS|LAMP|TEST","knob"],
+    [-336,-112,53,"CMC|IMU|PIPA|SXT","guard"],
+    [-337,-213,49,"ACCEL|GYRO|OPT|TRACK","switch"],
+    [-339,-318,51,"DIM|FLOOD|NUM|INT","knob"],
+    [-77,-60,47,"A/C 1|A/C 2|A/C 3|AUTO|RATE|DIR","switch"],
+    [-80,-160,52,"HE A|HE B|O2|H2|FAN","guard"],
+    [-82,-250,46,"REG 1|REG 2|FUEL|OXID|PRESS|VENT","switch"],
+    [-83,-342,52,"TEMP|FLOW|SUIT|CABIN|O2","knob"],
+    [217,-40,49,"QUAD A|B|C|D","guard"],
+    [217,-142,47,"RCS A|B|C|D","switch"],
+    [215,-244,49,"AUTO|DIRECT|HE 1|HE 2","switch"],
+    [214,-342,49,"FUEL|OXID|PRESS|TEST","knob"],
+    [568,42,48,"PUMP|H2|O2|RAD|PUMP|COOL|FAN|TEST","switch"],
+    [566,-49,49,"FC 1|FC 2|FC 3|MAIN A|MAIN B|AC 1|AC 2|INV","guard"],
+    [565,-143,49,"DC 1|DC 2|DC 3|DC 4|DC 5|BAT A|BAT B|BAT C","switch"],
+    [563,-245,54,"VOL|PWR|INT|VHF|S-BAND|SQUELCH|UP","knob"],
+    [565,-337,53,"VHFA|VHFB|XMTR|REC|TLM|DATA|AUDIO","switch"],
+    [932,196,44,"O2|H2|H2O","switch"],
+    [939,96,43,"PURGE|H2|O2","guard"],
+    [936,-8,45,"A|B|C","knob"]
+  ],
+  "meters":[[-929,87,96,"SPS"],[-506,86,68,"RATE"],[161,133,90,"RCS"],[277,133,90,"CABIN"],[429,168,91,"H₂"],[544,168,91,"O₂"],[659,168,91,"DC AMPS"],[776,168,91,"DC VOLTS"]],
+  "annunciators":[[-701,313,"LV ENGINES|S-IC|S-II|S-IVB|LV RATE|GUID"],[-297,313,"SPS|GIMBAL|CMC|IMU|GDC|TEMP"],[116,313,"SM RCS|CM RCS|SUIT|CABIN|GLYCOL|OXYGEN"],[526,313,"MAIN A|MAIN B|AC 1|AC 2|FUEL CELL|BAT"]]
+}

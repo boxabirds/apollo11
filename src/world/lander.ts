@@ -1,0 +1,108 @@
+import {closedCarrier} from './flagCarrier.ts'
+import g from '../data/spacecraft.json'
+import {M,V,X,Y,Z,child,type Frame} from '../gpu/geometry.ts'
+import {mesaLatch} from './mesaRelease.ts'
+import {scienceBay,seqDoors} from './seq.ts'
+import {angles,seat,type Support} from '../flight/footpads.ts'
+import {footprint} from '../flight/terrain.ts'
+import {landingYaw} from '../flight/eagle.ts'
+import {TAU,smooth} from '../flight/math.ts'
+import {extension,linkage} from '../flight/gear.ts'
+import {probePosition,seatedFoot} from '../flight/scuffs.ts'
+import {sensorHeight,sensorOutboard} from '../flight/landing.ts'
+import type {Matrix4} from 'three'
+
+const [py,pz]=g.knee,[hy,hz]=g.trussRoot,[ty,tz]=g.trussJoint,[fy,fz]=g.socket
+
+export function surfaceFrame(x:number,h:number,z:number){
+  const bed=footprint(x,z)
+  return M(x,h,z).multiply(Z(Math.atan(bed.dx))).multiply(X(-Math.atan(bed.dz))).multiply(Y(landingYaw))
+}
+
+export function padContact(leg:Matrix4,yaw=landingYaw,support?:Support|null){
+  // Crush stroke along the slider. The pad swivels about its socket so
+  // its contact plane follows the local slope independently of the bus.
+  const contact=V(0,0,fz).applyMatrix4(leg)
+  let piston=leg, shoe=leg
+  {
+    const dir=V(0,py-fy,pz-fz).transformDirection(leg)
+    const stroke=seat(contact,dir,support)
+    piston=leg.clone().setPosition(V().setFromMatrixPosition(leg).addScaledVector(dir,stroke))
+    const ball=V(0,fy,fz).applyMatrix4(piston)
+    const {x,z}=ball
+    const {bank,pitch}=angles(x,z)
+    shoe=M(ball.x,ball.y,ball.z).multiply(Z(bank)).multiply(X(pitch)).multiply(Y(yaw)).multiply(M(0,-fy,-fz))
+  }
+  return {piston,shoe}
+}
+
+export function ladderBracket(leg:Matrix4){
+  return child(leg,-.477,.758,4.161,-.537)
+}
+export function closedFlag(f:Frame,leg:Matrix4){
+  closedCarrier(f,ladderBracket(leg))
+}
+// Once a sensor touches regolith, rotate the simplified boom outboard
+// until its tip clears the actual ground. Rotating about the mount
+// avoids a visible stretch or a premature bend beneath a tilted cabin.
+function switchAt(mount:Matrix4){
+  const m=mount.elements
+  const vector=(j:number)=>({x:m[j],y:m[j+1],z:m[j+2]})
+  return probePosition(vector(12),vector(4),vector(8))
+}
+export function bendProbe(mount:Matrix4){
+  return switchAt(mount)?.angle??0
+}
+export function lowerStage(f:Frame,m:Matrix4,deploy:number,h=Infinity,landed=false,support?:Support|null){
+  f.draw('descent',m)
+  if(!landed||f.mode!==3||f.menu||h>=240){
+    seqDoors(f,scienceBay(m))
+    f.draw('mesaCase',m)
+    mesaLatch(f,m)
+  }
+  for(let k=0;k<4;k++){
+    const frame=m.clone().multiply(Y(k*TAU/4))
+    const spread=extension(deploy,k)
+    const q=linkage(spread)
+    const leg=child(frame,0,py,pz,q.theta).multiply(M(0,-py,-pz))
+    const rocker=child(frame,0,hy,hz,q.rocker).multiply(M(0,-hy,-hz))
+    const pair=child(frame,0,q.jointY,q.jointZ,q.brace).multiply(M(0,-ty,-tz))
+    f.draw('strut',leg)
+    f.draw('truss',rocker)
+    f.draw('strutPair',pair)
+    if(k===0){
+      f.draw('stair',leg)
+      if(!landed||f.mode!==3||f.menu||h>=240)closedFlag(f,leg)
+    }
+
+    const {piston,shoe}=landed?padContact(leg,landingYaw+k*TAU/4,support):{piston:leg,shoe:leg}
+    f.draw('piston',piston)
+    f.draw('shoe',shoe)
+    if(landed&&f.scour)(f.scour.pads??=[])[k]=seatedFoot(V(0,0,fz).applyMatrix4(shoe))
+    // The ladder side carried no sensing boom on Apollo 11. Approximate
+    // plastic bending once the switch at the tip has met the terrain.
+    if(k){
+      const mount=child(shoe,0,sensorHeight,fz+sensorOutboard)
+      const contact=h>4?undefined:switchAt(mount),bend=contact?.angle??0
+      if(landed&&f.scour&&contact)(f.scour.tips??=[])[k-1]=contact.tip
+      const fold=-(1-smooth(.44,1,spread))*(Math.PI+.05+q.theta)
+      f.draw('feeler',mount.multiply(X(fold-bend)))
+    }
+  }
+}
+export interface HatchPose{angle:number,latch:number}
+// Y is the hinge pin axis and Z is the through-shaft of the two handles.
+// Both meshes use the same closed-door datum as the upper Sculta model.
+export function hatchFrames(m:Matrix4,pose:HatchPose){
+  const door=child(m,-.459,0,2.034,0,pose.angle).multiply(M(.459,0,-2.034))
+  const lock=child(door,.086,4.168,0,0,0,pose.latch).multiply(M(-.086,-4.168,0))
+  return {door,lock}
+}
+export function eagle(f:Frame,m:Matrix4,lower:boolean,deploy=2,h=Infinity,landed=false,hatch:HatchPose|false=false,stowed=false,support?:Support|null){
+  if(lower)lowerStage(f,m,deploy,h,landed,support)
+  f.draw('upper',m)
+  f.draw(stowed?'stowed':'drogue',m)
+  const frames=hatch?hatchFrames(m,hatch):undefined
+  f.draw('lunarHatch',frames?.door??m)
+  f.draw('lunarLatch',frames?.lock??m)
+}

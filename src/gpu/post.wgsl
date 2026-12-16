@@ -1,0 +1,142 @@
+@group(0) @binding(0) var image:texture_2d<f32>;
+@group(0) @binding(1) var glow:texture_2d<f32>;
+@group(0) @binding(2) var clampS:sampler;
+@group(0) @binding(3) var<uniform> params:vec4f;
+@group(0) @binding(4) var previous:texture_2d<f32>;
+@group(0) @binding(5) var<uniform> optic:array<vec4f,2>;
+@vertex fn vs(@builtin(vertex_index) i:u32)->@builtin(position) vec4f{
+  return vec4f(select(-1.,3.,i==1u),select(-1.,3.,i==2u),0.,1.);
+}
+fn img(st:vec2f)->vec3f{return textureSampleLevel(image,clampS,st,0.).rgb;}
+fn tap(st:vec2f)->vec3f{return textureSampleLevel(glow,clampS,st,0.).rgb;}
+fn bright(c:vec3f)->vec3f{
+  let v=max(max(c.r,c.g),c.b);
+  return c*smoothstep(.82,2.46,v)*min(1.,5./max(v,.1));
+}
+// Paired horizons in view space. Opposite directions cancel on a flat
+// inclined panel. Bound the search in metres to reject distant silhouettes.
+fn gap(p:vec2i,q:vec2i,z:f32,pixel:f32,limit:vec2i)->f32{
+  let depth=textureLoad(image,clamp(p+q,vec2i(0),limit),0).w;
+  let dz=z-depth;
+  let u=vec2f(q)*pixel;
+  let r2=dz*dz+dot(u,u);
+  let radius=optic[0].z;
+  let falloff=1.-smoothstep(.016,1.,r2/(radius*radius));
+  return dz*inverseSqrt(max(r2,1.e-9))*falloff;
+}
+fn occlusion(st:vec2f)->f32{
+  let size=vec2i(textureDimensions(image));
+  let p=vec2i(st*vec2f(size));
+  let z=textureLoad(image,p,0).a;
+  if(z>310.||z<=.02||optic[0].w<.55){return 1.;}
+  let pixel=max(1.e-6,z*2.*optic[0].y/f32(size.y));
+  let radius=min(f32(size.y)*.043,optic[0].z*.6/pixel);
+  if(radius<1.25){return 1.;}
+  var sum=0.;
+  let dirs=array<vec2f,4>(vec2f(.992,.119),vec2f(.59,.81),vec2f(-.119,.992),vec2f(-.81,.59));
+  for(var k=0;k<4;k++){
+    let dir=dirs[k];
+    var pos=-1.;
+    var neg=-1.;
+    for(var j=1;j<=3;j++){
+      let q=vec2i(round(dir*(1.+radius*f32(j*j)/9.)));
+      pos=max(pos,gap(p,q,z,pixel,size-1));
+      neg=max(neg,gap(p,-q,z,pixel,size-1));
+    }
+    sum+=max(0.,neg+pos-.081);
+  }
+  return exp(-sum*.242);
+}
+@fragment fn down(@builtin(position) pos:vec4f)->@location(0) vec4f{
+  let st=pos.xy/params.xy;
+  let e=.24/params.xy;
+  let a=vec2f(e.x,-e.y);
+  let b=vec2f(-e.x,e.y);
+  return vec4f((bright(img(st+a))+bright(img(st+b))+bright(img(st+e))+bright(img(st-e)))*.25,occlusion(st));
+}
+@fragment fn blur(@builtin(position) pos:vec4f)->@location(0) vec4f{
+  let st=pos.xy/params.xy;
+  let d=params.zw/params.xy;
+  let g=img(st)*.147+
+     (img(st+d*1.457)+img(st-d*1.457))*.248+
+     (img(st+d*3.407)+img(st-d*3.407))*.132+
+     (img(st+d*5.398)+img(st-d*5.398))*.0465;
+  let ambient=textureSampleLevel(image,clampS,st,0.).a*.5+
+    (textureSampleLevel(image,clampS,st+d,0.).a+textureSampleLevel(image,clampS,st-d,0.).a)*.25;
+  return vec4f(g,ambient);
+}
+fn film(color:vec3f)->vec3f{
+  let x=max(vec3f(0.),color);
+  let c=clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),vec3f(0.),vec3f(1.));
+  return pow(c,vec3f(.454545));
+}
+fn luma(c:vec3f)->f32{return dot(c,vec3f(.299,.587,.114));}
+fn antialias(st:vec2f,pixel:vec2f)->vec3f{
+  let core=img(st);
+  let e=pixel*.53;
+  let a=vec2f(e.x,-e.y);
+  let ul=luma(img(st-e));let ur=luma(img(st+a));
+  let ll=luma(img(st-a));let lr=luma(img(st+e));let c=luma(core);
+  let low=min(c,min(min(ll,ur),min(ul,lr)));
+  let high=max(c,max(max(ll,ur),max(ul,lr)));
+  if(high-low<max(.021,.099*high)){return core;}
+  let dir=vec2f(-ul-ur+ll+lr,ul-ur+ll-lr);
+  let inv=1./(min(abs(dir.x),abs(dir.y))+max(.01,(ul+ur+ll+lr)*.044));
+  let axis=clamp(dir*inv,vec2f(-4.),vec2f(4.))*pixel;
+  let p=.5*(img(st-axis/6.)+img(st+axis/6.));
+  let q=.5*p+.25*(img(st-axis*.5)+img(st+axis*.5));
+  let x=luma(q);
+  return mix(core,select(q,p,x<low||x>high),.825);
+}
+@fragment fn present(@builtin(position) pos:vec4f)->@location(0) vec4f{
+  let st=pos.xy/params.xy;
+  let e=1./vec2f(textureDimensions(image));
+  var c=img(st);
+  if(params.z>.5){c=antialias(st,e);}
+  // Aperture sampling is restricted to close work. Reject samples from
+  // nearer surfaces so the tool silhouette and the rock remain distinct.
+  if(optic[1].x>.001){
+    let z=textureSampleLevel(image,clampS,st,0.).a;
+    let relative=abs(z-optic[1].y)/max(.001,optic[1].y);
+    let far=smoothstep(.24,1.12,relative)*optic[1].x;
+    if(far>.01){
+      let radius=far*.012*vec2f(params.y/params.x,1.);
+      var dv=vec2f(.924,.381);
+      var accum=c;
+      var total=1.;
+      for(var i=1;i<=13;i++){
+        let p=textureSampleLevel(image,clampS,st+dv*radius*sqrt(f32(i)/13.),0.);
+        let allow=smoothstep(.13,.45,abs(p.a-optic[1].y)/max(.001,optic[1].y));
+        accum+=allow*p.rgb;
+        total+=allow;
+        dv=mat2x2f(-.73737,.67549,-.67549,-.73737)*dv;
+      }
+      c=mix(c,accum/total,far)*(1.-.714*far*optic[1].z);
+    }
+  }
+  let combined=textureSampleLevel(glow,clampS,st,0.);
+  let bloom=combined.rgb;
+  c*=mix(combined.w,1.,smoothstep(.73,1.81,luma(c)));
+  let rad=dot(st-.5,st-.5);
+  let exposure=params.w*mix(1.052,.708,smoothstep(.006,.52,rad));
+  var mapped=film((c+.254*bloom)*exposure);
+  if(optic[0].x<1.){
+    let a=smoothstep(0.,1.,optic[0].x);
+    let old=textureSampleLevel(previous,clampS,st,0.).rgb;
+    mapped=mix(old,mapped,a);
+  }
+  let noise=fract(52.982*fract(dot(pos.xy,vec2f(.06711056,.00583715))))-.5;
+  return vec4f(mapped+noise*.0086,1.);
+}
+
+struct AirSample {
+  @builtin(position) pos:vec4f,
+  @location(0) uv:vec2f,
+}
+@vertex fn grid(@builtin(vertex_index) i:u32)->AirSample{
+  let p=vec2f(select(-1.,3.,i==1u),select(-1.,3.,i==2u));
+  return AirSample(vec4f(p,0.,1.),p*vec2f(.5,-.5)+.5);
+}
+@fragment fn atmosphere(sample:AirSample)->@location(0) vec4f{
+  return vec4f(img(sample.uv),60000.);
+}

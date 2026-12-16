@@ -1,0 +1,99 @@
+// NASA SP-4029, Apollo 11 timeline. Ground elapsed time is relative to
+// range zero. The hold-downs and umbilical released 0.30 and 0.63 s later.
+// https://www.nasa.gov/wp-content/uploads/static/history/SP-4029/Apollo_11i_Timeline.htm
+const epoch=Date.UTC(1969,6,16,13,32,0)
+export const firstTime=-9300,lastTime=703575 // through CM uprighting
+export const hatchClose=-(2*3600+7*60+11) // launch director recording index
+
+const pad=(n:number,w=2)=>String(n).padStart(w,'0')
+export const millis=(t:number)=>Math.round(t*1000)/1000
+
+/** Hours are elapsed, continuous across day boundaries. Round once so
+ * e.g. a fractional second never formats as a spurious :60. */
+export function signedGET(time:number,precise=true){
+  const t=precise?millis(time):Math.floor(time+.00001)
+  const whole=Math.floor(Math.abs(t)),fraction=Math.round(Math.abs(t)*1000)%1000
+  return (t<0?'T−':'T+')+pad(Math.floor(whole/3600),3)+':'+pad(Math.floor(whole/60)%60)+':'+pad(whole%60)+
+    (fraction?'.'+pad(fraction,3).replace(/0+$/,''):'')
+}
+
+export function readGET(raw:string):number|null{
+  const value=raw.trim().replace(/^[Tt]\s*/,'').replace(/^([+−-])\s*/,'$1')
+  // The compact form lets a phone user enter GET without a colon key.
+  const match=/^([+−-]?)(\d{1,3})(:?)([0-5]\d)\3([0-5]\d)([.,]\d{1,3})?$/.exec(value)
+  if(!match)return null
+  const [,sign,h,,m,s,f]=match
+  const t=millis((+h*3600+ +m*60+ +s+Number(f?.replace(',','.')||0))*(sign&&sign!=='+'?-1:1))
+  return t>=firstTime&&t<=lastTime?t||0:null
+}
+
+export function missionUTC(time:number){
+  const iso=new Date(epoch+Math.round(time*1000)).toISOString()
+  const clock=iso.slice(11,-1).replace(/0{1,3}$/,'').replace(/\.$/,'')
+  return iso.slice(8,10)+' Jul 1969 · '+clock+' UTC'
+}
+
+export type Landmark={time:number,name:string,model?:boolean}
+const at=(get:string,name:string,model?:boolean):Landmark=>({time:readGET(get)!,name,model})
+// Keep the published instants independent of the integrator. The UI
+// identifies estimated gameplay markers and reports the actual simulated
+// phase at the selected time, including differences from the record.
+export const landmarks:Landmark[]=[
+  at('-002:35:00','Crew ingress',true),
+  at('-002:07:11','First hatch closure'),
+  at('-000:00:10','Final countdown',true),
+  at('-000:00:08.9','Engine start command'),
+  at('000:00:00','Range zero'),
+  at('000:00:00.63','Liftoff'),
+  at('000:01:23','Maximum dynamic pressure'),
+  at('000:02:42.3','First stage separation'),
+  at('000:03:17.9','Escape tower jettison'),
+  at('000:09:09','Second stage separation'),
+  at('000:11:49.33','Earth orbit insertion'),
+  at('002:44:16.2','S-IVB restart'),
+  at('002:50:13.03','Translunar injection'),
+  at('003:17:04.6','Columbia separation burn'),
+  at('003:24:03.7','Docking with Eagle'),
+  at('004:17:03','Eagle extraction'),
+  at('026:44:58.64','Outbound correction'),
+  at('075:49:50.37','Lunar orbit insertion'),
+  at('080:11:36.75','Circularization'),
+  at('100:12:00','Eagle undocking'),
+  at('101:36:14','Descent orbit insertion'),
+  at('102:33:05.01','Powered descent'),
+  at('102:41:32','Landing approach'),
+  at('102:43:22','Final descent'),
+  at('102:45:39.9','Lunar landing'),
+  at('109:16:34','Begin egress',true),
+  at('109:19:16','Eagle porch'),
+  at('109:21:09','Release MESA'),
+  at('109:21:18','MESA deployed'),
+  at('109:24:15','First step'),
+  // The air-to-ground transcript times the transmission separately.
+  at('109:24:23','One small step'),
+  at('109:33:58','Contingency sample'),
+  at('109:43:16','Second crew member on surface'),
+  at('110:03:20','Solar wind experiment'),
+  at('110:09:43','Flag deployment'),
+  at('110:20:06','Bulk sampling'),
+  at('110:55:42','Seismometer deployment'),
+  at('111:03:57','Laser reflector'),
+  at('111:11:00','Documented samples'),
+  at('111:35:51','Sample transfer complete'),
+  at('111:39:13','Eagle hatch closure'),
+  at('124:22:00.79','Lunar liftoff'),
+  at('125:19:35','Coelliptic sequence'),
+  at('126:17:49.6','Height adjustment'),
+  at('127:03:51.8','Terminal phase'),
+  at('128:03:00','Rendezvous docking'),
+  at('130:09:31.2','Eagle jettison'),
+  at('135:23:42.28','Transearth injection'),
+  at('150:29:57.4','Return correction'),
+  at('194:49:12.7','Service module separation'),
+  at('195:03:05.7','Entry interface'),
+  at('195:12:06.9','Drogue deployment'),
+  at('195:12:57','Main parachutes',true),
+  at('195:18:35','Splashdown'),
+  at('195:26:15','Columbia upright'),
+]
+

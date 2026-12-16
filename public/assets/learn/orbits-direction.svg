@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1000" viewBox="0 0 800 500">
+  <title>Velocity at the cutoff command</title>
+  <desc>The velocity is resolved into horizontal and outward components, drawn to scale. Their vector sum points 6.91 degrees above horizontal.</desc>
+  <defs>
+    <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
+      <path d="M40 0H0V40" fill="none" stroke="#a9c6df" stroke-width="1" opacity=".11"/>
+    </pattern>
+  </defs>
+  <rect width="800" height="500" fill="#0a1626"/>
+  <rect width="800" height="500" fill="url(#grid)"/>
+  <g font-family="Arial, Helvetica, sans-serif">
+  <text x="30" y="47" text-anchor="start" fill="#edf6fc" font-size="31" font-weight="700">Velocity at the cutoff command</text>
+  <text x="768" y="44" text-anchor="end" fill="#ff985c" font-size="16" font-weight="700" letter-spacing="1">T + 002:50:03</text>
+  <path d="M30 69L770 69" stroke="#6b879f" stroke-width="1" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M92 305L704 305" stroke="#64d8ea" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M704 305L704 230.8" stroke="#edf6fc" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M691 305v-13h13" stroke="#b1c5d6" stroke-width="1.7" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M92 305L692.09 232.25" stroke="#ff985c" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M704 230.8L692.66 237.01L691.51 227.48Z" stroke="#ff985c" stroke-width="1" fill="#ff985c" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M367.98 271.54A278 278 0 0 1 370 305" stroke="#ff985c" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M92 305L92 241" stroke="#b1c5d6" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="4 5"/>
+  <path d="M60 305L92 305" stroke="#b1c5d6" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="4 5"/>
+  <circle cx="92" cy="305" r="6" fill="#0a1626" stroke="#ff985c" stroke-width="2"/>
+  <circle cx="92" cy="305" r="2.28" fill="#ff985c" stroke="none" stroke-width="0"/>
+  <text x="77" y="195" text-anchor="start" fill="#b1c5d6" font-size="16" font-weight="700" letter-spacing="1">LOCAL VERTICAL</text>
+  <path d="M92 206L92 240" stroke="#6b879f" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="735" y="123" text-anchor="end" fill="#edf6fc" font-size="16" font-weight="700" letter-spacing="1">OUTWARD</text>
+  <text x="735" y="154" text-anchor="end" fill="#edf6fc" font-size="26" font-weight="700">1.305 km/s</text>
+  <path d="M704 171V216.8" stroke="#b1c5d6" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="350" y="134" text-anchor="middle" fill="#ff985c" font-size="16" font-weight="700" letter-spacing="1">TOTAL VELOCITY</text>
+  <text x="350" y="168" text-anchor="middle" fill="#edf6fc" font-size="29" font-weight="700">10.842 km/s</text>
+  <path d="M350 181L350 262" stroke="#ff985c" stroke-width="1.7" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="425" y="293" text-anchor="middle" fill="#edf6fc" font-size="21" font-weight="700">6.91°</text>
+  <text x="397" y="355" text-anchor="middle" fill="#64d8ea" font-size="26" font-weight="700">10.763 km/s</text>
+  <text x="397" y="386" text-anchor="middle" fill="#b1c5d6" font-size="16" font-weight="700" letter-spacing="1">LOCAL HORIZONTAL</text>
+  <path d="M30 437L770 437" stroke="#6b879f" stroke-width="1" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="30" y="476" text-anchor="start" fill="#b1c5d6" font-size="19" font-weight="500">S-IVB restart · assisted flight</text>
+  <text x="770" y="476" text-anchor="end" fill="#edf6fc" font-size="19" font-weight="600">Before thrust tails off</text>
+  </g>
+</svg>

@@ -1,0 +1,390 @@
+{
+  "count": {
+    "voice": "Public affairs",
+    "met": "-000:00:10",
+    "words": "Ten, nine, ignition sequence start. Six, five, four, three, two, one.",
+    "reel": "a11_t-0000135",
+    "start": 87.81,
+    "end": 97.718
+  },
+  "lift": {
+    "voice": "Public affairs",
+    "met": "000:00:00",
+    "words": "Zero. All engine running. Liftoff! We have a liftoff, 32 minutes past the hour. Liftoff on Apollo 11.",
+    "reel": "a11_t-0000135",
+    "start": 97.905,
+    "end": 106.543
+  },
+  "roll": {
+    "voice": "Armstrong",
+    "met": "000:00:13",
+    "words": "Roger. We got a roll program.",
+    "reel": "a11_0000000ag",
+    "start": 24.55,
+    "end": 26.37
+  },
+  "cut": {
+    "voice": "Armstrong",
+    "met": "000:02:17",
+    "words": "Inboard cutoff.",
+    "reel": "a11_0000000ag",
+    "start": 146.85,
+    "end": 148.45
+  },
+  "stage": {
+    "voice": "McCandless",
+    "met": "000:02:55",
+    "words": "11, Houston. Thrust is Go, all engines. You’re looking good.",
+    "reel": "a11_0000000ag",
+    "start": 185.723,
+    "end": 188.745
+  },
+  "tower": {
+    "voice": "Armstrong",
+    "met": "000:03:17",
+    "words": "Tower’s gone.",
+    "reel": "a11_0000000ag",
+    "start": 208.922,
+    "end": 209.962
+  },
+  "guidance": {
+    "voice": "McCandless",
+    "met": "000:03:44",
+    "words": "11, Houston. Your guidance has converged. You’re looking good.",
+    "reel": "a11_0000000ag",
+    "start": 234.749,
+    "end": 237.671
+  },
+  "second": {
+    "voice": "Armstrong",
+    "met": "000:09:15",
+    "words": "Staging, and ignition.",
+    "reel": "a11_0000000ag",
+    "start": 562.94,
+    "end": 565.164
+  },
+  "park": {
+    "voice": "McCandless",
+    "met": "000:11:51",
+    "words": "Roger. Shutdown. We copy 101.4 by 103.6.",
+    "reel": "a11_0000000ag",
+    "start": 719.112,
+    "end": 722.872
+  },
+  "tli": {
+    "voice": "McCandless",
+    "met": "002:26:38",
+    "words": "Apollo 11, this is Houston. You are Go for TLI. Over.",
+    "reel": "a11_0022500",
+    "start": 97.088,
+    "end": 101.211
+  },
+  "restart": {
+    "voice": "McCandless",
+    "met": "002:44:27",
+    "words": "We confirm ignition, and the thrust is Go.",
+    "reel": "a11_0024020",
+    "start": 248.812,
+    "end": 251.299
+  },
+  "escape": {
+    "voice": "McCandless",
+    "met": "002:50:35",
+    "words": "Apollo 11, this is Houston. We show cutoff and we copy the numbers in Noun 62.",
+    "reel": "a11_0024020",
+    "start": 616.64,
+    "end": 623.14
+  },
+  "extract": {
+    "voice": "McCandless",
+    "met": "003:14:08",
+    "words": "Apollo 11, this is Houston. You’re Go for separation.",
+    "reel": "a11_0030901",
+    "start": 309.478,
+    "end": 313.323
+  },
+  "contact": {
+    "voice": "Aldrin",
+    "met": "003:57:12",
+    "words": "Hey, Houston, Apollo 11. All 12 latches are locked.",
+    "reel": "a11_0035712",
+    "start": 2.982,
+    "end": 6.16
+  },
+  "detach": {
+    "voice": "McCandless",
+    "met": "004:16:45",
+    "words": "Roger. You’re Go for LM ejection.",
+    "reel": "a11_0041638",
+    "start": 10.19,
+    "end": 12.053
+  },
+  "moon": {
+    "voice": "McCandless",
+    "met": "075:30:46",
+    "words": "11, this is Houston. You are Go for LOI. Over.",
+    "reel": "a11_0752600",
+    "start": 264.916,
+    "end": 268.14
+  },
+  "undock": {
+    "voice": "Armstrong",
+    "met": "100:18:01",
+    "words": "Roger. Eagle’s undocked.",
+    "reel": "a11_1001400",
+    "start": 223.66,
+    "end": 225.384
+  },
+  "doi": {
+    "voice": "Aldrin",
+    "met": "101:18:00",
+    "words": "Roger. Go for DOI.",
+    "reel": "a11_1011316",
+    "start": 286.71,
+    "end": 288.744
+  },
+  "pdi": {
+    "voice": "Duke",
+    "met": "102:28:08",
+    "words": "Eagle, Houston. If you read, you’re Go for powered descent. Over.",
+    "reel": "a11a1021133-3114",
+    "start": 994.914,
+    "end": 998.388
+  },
+  "radar": {
+    "voice": "Aldrin",
+    "met": "102:38:04",
+    "words": "Okay. We got good lock-on.",
+    "reel": "a11a1023114-4746",
+    "start": 409.067,
+    "end": 410.723
+  },
+  "alarm": {
+    "voice": "Eagle & Houston",
+    "met": "102:38:26",
+    "words": "“That’s affirmative.” “Program alarm.” “It’s looking good to us. Over.” “It’s a 1202.” “1202.”",
+    "reel": "a11a1023114-4746",
+    "start": 430.12,
+    "end": 438.17
+  },
+  "goalarm": {
+    "voice": "Duke",
+    "met": "102:38:53",
+    "words": "Roger. We got you. We’re Go on that alarm.",
+    "reel": "a11a1023114-4746",
+    "start": 458.047,
+    "end": 460.17
+  },
+  "throttle": {
+    "voice": "Eagle",
+    "met": "102:39:34",
+    "words": "“Wow! Throttle down.” “Throttle down on time.”",
+    "reel": "a11a1023114-4746",
+    "start": 498.713,
+    "end": 500.679
+  },
+  "approachMoon": {
+    "voice": "Duke",
+    "met": "102:42:08",
+    "words": "Eagle, Houston. You’re Go for landing. Over.",
+    "reel": "a11a1023540HSK",
+    "start": 392.736,
+    "end": 394.681
+  },
+  "terminal": {
+    "voice": "Aldrin",
+    "met": "102:43:26",
+    "words": "Okay, 400 feet, down at 9.",
+    "reel": "a11a1023114-4746",
+    "start": 729.346,
+    "end": 731.718
+  },
+  "hundred": {
+    "voice": "Aldrin",
+    "met": "102:44:45",
+    "words": "100 feet, three and a half down, 9 forward.",
+    "reel": "a11a1023114-4746",
+    "start": 808.533,
+    "end": 811.379
+  },
+  "sixty": {
+    "voice": "Duke",
+    "met": "102:45:02",
+    "words": "60 seconds.",
+    "reel": "a11a1023114-4746",
+    "start": 825.576,
+    "end": 826.418
+  },
+  "thirty": {
+    "voice": "Duke",
+    "met": "102:45:31",
+    "words": "30 seconds.",
+    "reel": "a11a1023540HSK",
+    "start": 590.47,
+    "end": 591.495
+  },
+  "landed": {
+    "voice": "Aldrin",
+    "met": "102:45:40",
+    "words": "Contact light.",
+    "reel": "a11a1023114-4746",
+    "start": 863.09,
+    "end": 864.317
+  },
+  "base": {
+    "voice": "Armstrong",
+    "met": "102:45:58",
+    "words": "Houston, Tranquility Base here. The Eagle has landed.",
+    "reel": "a11a1023114-4746",
+    "start": 882.693,
+    "end": 889.088
+  },
+  "copyBase": {
+    "voice": "Duke",
+    "met": "102:46:06",
+    "words": "Roger, Twan… Tranquility. We copy you on the ground. You got a bunch of guys about to turn blue. We’re breathing again. Thanks a lot.",
+    "reel": "a11a1023114-4746",
+    "start": 889.457,
+    "end": 896.105
+  },
+  "eva": {
+    "voice": "McCandless",
+    "met": "109:22:48",
+    "words": "Okay. Neil, we can see you coming down the ladder now.",
+    "reel": "a11a1091545-1101226",
+    "start": 422.257,
+    "end": 425.552
+  },
+  "backUp": {
+    "voice": "Armstrong",
+    "met": "109:23:11",
+    "words": "Takes a pretty good little jump.",
+    "reel": "a11a1091545-1101226",
+    "start": 443.838,
+    "end": 446.396
+  },
+  "stepOff": {
+    "voice": "Armstrong",
+    "met": "109:24:12",
+    "words": "Okay. I’m going to step off the LM now.",
+    "reel": "a11a1091545-1101226",
+    "start": 506.91,
+    "end": 508.93
+  },
+  "smallStep": {
+    "voice": "Armstrong",
+    "met": "109:24:23",
+    "words": "That’s one small step for [a] man, one giant leap for mankind.",
+    "reel": "a11a1091545-1101226",
+    "start": 517.965,
+    "end": 526.382
+  },
+  "firstDust": {
+    "voice": "Armstrong",
+    "met": "109:24:48",
+    "words": "Yes, the surface is fine and powdery. I can kick it up loosely with my toe.",
+    "reel": "a11a1091545-1101226",
+    "start": 541.116,
+    "end": 550.71
+  },
+  "jumpLaugh": {
+    "voice": "Armstrong",
+    "met": "109:41:53",
+    "words": "[Laughs]",
+    "reel": "a11a1091545-1101226",
+    "start": 1565.594,
+    "end": 1566.32
+  },
+  "outside": {
+    "voice": "Armstrong",
+    "met": "109:24:48",
+    "words": "It does adhere in fine layers, like powdered charcoal, to the sole and sides of my boots.",
+    "reel": "a11a1091545-1101226",
+    "start": 551.375,
+    "end": 562.638
+  },
+  "contingency": {
+    "voice": "Armstrong",
+    "met": "109:37:08",
+    "words": "Contingency sample is in the pocket.",
+    "reel": "a11a1091545-1101226",
+    "start": 1283.78,
+    "end": 1286.228
+  },
+  "flag": {
+    "voice": "Collins",
+    "met": "110:09:50",
+    "words": "Beautiful. Just beautiful.",
+    "reel": "a11a1091545-1101226",
+    "start": 3243.91,
+    "end": 3245.605
+  },
+  "seismic": {
+    "voice": "Aldrin",
+    "met": "111:02:08",
+    "words": "Houston. I have the seismic experiment flipped over now.",
+    "reel": "a11a1105253-1113910",
+    "start": 557.314,
+    "end": 565.481
+  },
+  "laserSet": {
+    "voice": "Armstrong",
+    "met": "111:03:57",
+    "words": "The laser reflector is installed and the bubble is level and the alignment appears to be good.",
+    "reel": "a11a1105253-1113910",
+    "start": 665.656,
+    "end": 684.378,
+    "pause": [
+      672.3,
+      677.69
+    ]
+  },
+  "resist": {
+    "voice": "Aldrin",
+    "met": "111:15:13",
+    "words": "I hope you’re watching how hard I have to hit this into the ground, to the tune of about 5 inches, Houston.",
+    "reel": "a11a1105253-1113910",
+    "start": 1341.36,
+    "end": 1348.17
+  },
+  "back": {
+    "voice": "Aldrin",
+    "met": "111:39:13",
+    "words": "Okay. The hatch is closed and latched.",
+    "reel": "a11a1113856-1115625",
+    "start": 17.756,
+    "end": 20.545
+  },
+  "aps": {
+    "voice": "Aldrin",
+    "met": "124:22:09",
+    "words": "26, 36 feet per second up.",
+    "reel": "a11a1234747-1243113",
+    "start": 2053.718,
+    "end": 2055.902
+  },
+  "tei": {
+    "voice": "Collins",
+    "met": "135:36:28",
+    "words": "Hey, Charlie boy, looking good here. That was a beautiful burn. They don’t come any finer.",
+    "reel": "a11_1353310",
+    "start": 199.41,
+    "end": 203.555
+  },
+  "entry": {
+    "voice": "Evans",
+    "met": "195:03:01",
+    "words": "And 11, Houston. You’re going over the hill there shortly. You’re looking mighty fine to us.",
+    "reel": "a11_1945440",
+    "start": 504.439,
+    "end": 507.62
+  },
+  "drogues": {
+    "voice": "Evans",
+    "met": "195:12:09",
+    "words": "Drogues.",
+    "reel": "a11_1950336",
+    "start": 515.901,
+    "end": 516.621
+  }
+}

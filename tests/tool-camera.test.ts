@@ -1,0 +1,71 @@
+import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
+import {test} from 'node:test'
+import {Ray,type Matrix4,type Vector3} from 'three'
+import {job} from '../src/flight/fieldwork.ts'
+import {Mission} from '../src/flight/mission.ts'
+import {DEG} from '../src/flight/math.ts'
+import {setTerrain} from '../src/flight/terrain.ts'
+import {Frame,V} from '../src/gpu/geometry.ts'
+import {fieldCamera,SurveyLens} from '../src/world/fieldCamera.ts'
+import {origin} from '../src/world/fieldKit.ts'
+import {lowerStage,surfaceFrame} from '../src/world/lander.ts'
+import {equipment,lead,assistant} from '../src/world/moonwalk.ts'
+import {World} from '../src/world/world.ts'
+import {SightMesh} from './sight-line.ts'
+
+setTerrain(Uint8Array.from(readFileSync('public/assets/world/tranquility.bin')).buffer)
+test('the collector to flag move decelerates at the pin and never threads the lens through the bracket',()=>{
+  const m=Mission.field('station','easy'),s=m.s,a=s.astronaut
+  const f=new Frame(new Map()),lens=new SurveyLens()
+  const w:World=Object.assign(Object.create(World.prototype),{lens,mode:0,yaw:0,pitch:0,zoom:1,panX:0,panY:0})
+  const obstacles=['stair','strut','strutPair','truss','flagBracket','flagPin','flagWrap','piston','shoe','flagSpring']
+  const shapes=new Map(obstacles.map(id=>[id,SightMesh.read(id)]))
+  const meshes:[SightMesh,Matrix4][]=[]
+  f.draw=(id,frame)=>{
+    const shape=typeof id==='string'&&shapes.get(id)
+    if(shape)meshes.push([shape,frame])
+  }
+  const craft=surfaceFrame(s.descent.x,s.descent.floor,s.descent.z)
+  const last=new Map<number,Vector3>()
+  let angles=0,rays=0,peak=0,time=0
+  for(let i=0;i<6000;i++){
+    if(s.hold||i%30===0&&a.ladder>=1&&!a.move&&!a.work)m.act()
+    m.step(1/60)
+    if(a.work!==job.station||a.staging||a.workAt<18)continue
+    const t=a.workAt
+    if(t>58.25)break
+    f.reset();f.clock=s.age;f.mode=3;meshes.length=0
+    const actor=lead(s),pilot=assistant(s)
+    if(t>54.52)lowerStage(f,craft,2,0,true,s.descent.impact)
+    const field=equipment(s,f,actor,pilot)
+    for(const aspect of [390/844,1472/848,844/390]){
+      const view={at:origin(actor.frame),eye:origin(actor.frame).add(V(-2,1,4)),fov:55}
+      lens.work.track(s,0)
+      fieldCamera(f,s,view,aspect,actor,field,lens)
+      w.aspect=aspect;w.look(f,view.at,view.eye,view.fov);w.frameCamera(f,s)
+      const eye=f.cam.eye,look=f.cam.target,axis=look.clone().sub(eye)
+      const previous=last.get(aspect)
+      if(previous){
+        angles++
+        const speed=axis.angleTo(previous)*60/DEG
+        if(speed>peak){peak=speed;time=t}
+      }
+      last.set(aspect,axis)
+      if(t<=54.52)continue
+      assert(meshes.some(([mesh])=>mesh.name==='flagBracket'))
+      rays++
+      // The staff itself is the focus. A centre ray should never
+      // be intercepted by the wrap, mounting bracket or ladder ahead.
+      const ahead=Math.min(.88,axis.length()-.082)
+      for(const [shape,frame] of meshes){
+        const inv=frame.clone().invert()
+        const ray=new Ray(eye.clone().applyMatrix4(inv),axis.clone().transformDirection(inv))
+        const hit=shape.firstHit(ray)
+        if(hit)assert(ray.origin.distanceTo(hit)>ahead,shape.name+' at '+t+' aspect '+aspect)
+      }
+    }
+  }
+  assert(rays>660&&angles>7100)
+  assert(peak<104,'peak camera turn '+peak+'°/s at '+time)
+})

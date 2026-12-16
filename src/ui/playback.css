@@ -1,0 +1,145 @@
+.hud{--transport:41px;--offset:max(9px,calc(var(--space) * .58))}
+.playback{
+  position:absolute;top:calc(var(--safeT) + var(--offset));left:calc(var(--safeL) + var(--edge));right:calc(var(--safeR) + var(--edge));
+  display:flex;align-items:center;height:var(--transport);padding-inline:3px 1px;gap:1px;
+  color:#f6f8fc;border:1px solid #b6d3ff38;border-radius:8px;background:linear-gradient(100deg,#061322ed,#0a1728d6);
+  pointer-events:auto;z-index:3;box-shadow:0 2px 12px #0002;transition:opacity .25s
+}
+.hud .playback .tool{
+  height:calc(var(--transport) - 6px);width:var(--transport);min-height:0;position:static;
+  border:0;background:none;padding:0;border-radius:5px;color:#d8e4f4
+}
+.playback .tool svg{fill:currentColor;stroke-width:1}
+.playback .tool:disabled{opacity:.36}
+.hud .playback [data-do=play]{color:white}
+.hud .playback [data-mode=Play]{background:#ff843d;color:#170d05}
+.hud .playback .tool:enabled:is(:hover,:focus-visible){background:#384b63;color:white}
+.hud .playback #clock{
+  height:calc(var(--transport) - 6px);width:auto;position:static;min-height:0;padding:0 14px;
+  border-radius:4px;font:600 13px/1 var(--mono);color:#eff6ff
+}
+.hud .playback #clock:hover{color:#ffb680}
+.play-track{position:relative;flex:auto;height:100%;margin-inline:9px 4px;min-width:0}
+#scrub{position:absolute;inset:0;appearance:none;-webkit-appearance:none;cursor:ew-resize;touch-action:none;
+  width:100%;height:100%;margin:0;padding:0;border:0;background:none;box-shadow:none;accent-color:#ff813e}
+.play-line{position:absolute;inset:calc(50% - 2px) 7px auto;height:4px;border-radius:4px;pointer-events:none;
+  background:linear-gradient(90deg,#ff863d var(--progress),#7389a873 var(--progress))}
+.play-line i{position:absolute;top:-1.5px;width:1px;height:7px;background:#f0f6ff99}
+#scrub::-webkit-slider-runnable-track{height:4px;background:none}
+#scrub::-webkit-slider-thumb{-webkit-appearance:none;box-sizing:border-box;margin-top:-5px;width:14px;height:14px;border:2px solid #fff0df;border-radius:50%;background:#ff803b;box-shadow:0 0 0 2px #0a1826cc}
+#scrub::-moz-range-track{height:4px;background:none}
+#scrub::-moz-range-thumb{box-sizing:border-box;width:14px;height:14px;border:2px solid #fff0df;border-radius:50%;background:#ff803b;box-shadow:0 0 0 2px #0a1826cc}
+#scrub:focus-visible{outline:2px solid #ffb680;outline-offset:1px}
+#play-preview{
+  position:absolute;top:calc(100% + 7px);background:#081523f7;border:1px solid #7790ad88;color:#fff;
+  font:500 12px var(--mono);line-height:1.4;transform:translateX(-50%);text-align:center;
+  width:max-content;max-width:min(35vw,241px);border-radius:6px;padding:7px 10px;pointer-events:none
+}
+.hud .hud-head{top:calc(var(--safeT) + var(--offset) + var(--transport) + 13px)}
+.hud .view-name{top:calc(var(--safeT) + var(--offset) + var(--transport) + 67px)}
+.hud.frozen .time-cue,.hud.scrubbing>:not(.playback){visibility:hidden}
+.hud.frozen:not(.awaiting) :is(.inputs,.order,.radio,.route){visibility:hidden}
+.hud.frozen .playback{border-color:#ffb37d88}
+.hud.scrubbing .playback{border-color:#a2eadcaa}
+.hud.scrubbing .playback [data-do=play]{pointer-events:none}
+#fps{font-size:10px;padding:1px 6px}
+@media(max-width:1000px),(max-height:610px){
+  .hud{--transport:37px;--offset:7px}
+  .hud .hud-head{top:calc(var(--safeT) + var(--offset) + var(--transport) + 8px)}
+  .hud .playback #clock{font-size:12px;padding:0 9px}
+  .hud .phase b{font-size:clamp(17px,2.35vw,23px)}
+}
+@media(max-width:800px) and (orientation:portrait){
+  .hud{--transport:40px;--offset:10px}
+  .hud .hud-head{gap:6px}
+  .hud .phase{width:auto;min-height:27px}
+  .hud .phase b{font-size:clamp(17px,4.75vw,21px)}
+  .hud .playback #clock{font-size:11px;padding:0 7px}
+  .hud .playback .tool:not(#clock){width:35px}
+  .play-track{margin-inline:3px}
+  #play-preview{left:50%!important;max-width:calc(100vw - 82px)}
+}
+@media(max-height:510px) and (orientation:landscape){
+  .hud{--transport:33px;--offset:5px}
+  .hud .hud-head{top:calc(var(--safeT) + var(--offset) + var(--transport) + 5px)}
+  .hud .program{display:none}
+  .hud .phase{align-self:center}
+  .hud .phase b{font-size:17px}
+  .hud .readouts{gap:4px}
+}
+@media(max-width:375px) and (orientation:portrait){
+  .hud{--transport:37px;--offset:7px}
+  .hud .playback .tool:not(#clock){width:30px}
+  .hud .playback #clock{font-size:10.5px;padding:0 5px}
+}
+@media(prefers-reduced-motion:reduce){.hud .playback{transition:none}}
+
+/* Position the measurements and optical sight below the real wrapping
+   header. Rotation, full-screen mode and touch all change its height. */
+.hud{--under-tools:calc(var(--safeT) + var(--offset) + var(--transport) + var(--head-h,70px) + 17px)}
+@media(max-width:800px) and (orientation:portrait){
+  .hud:not(.charting) :is(.readouts,.target:not([hidden])){top:var(--under-tools)}
+  .hud:not(.charting) .fuel{top:calc(var(--under-tools) + 5px)}
+  .hud:has(.target:not([hidden])) .readouts{top:var(--under-tools);gap:7px}
+  .hud:has(.target:not([hidden])) .fuel{top:calc(var(--under-tools) + 10px + clamp(125px,36vw,175px))}
+}
+@media(max-height:675px) and (orientation:portrait){
+  .hud:has(.target:not([hidden])) .fuel{top:calc(var(--under-tools) + 114px)}
+}
+@media(max-height:700px) and (orientation:landscape){
+  .hud .target:not([hidden]){top:var(--under-tools)}
+}
+@media(max-height:455px) and (orientation:landscape){
+  .hud:not(.charting) .readouts,.hud:has(.target:not([hidden])) .readouts,.hud:has(#task:not([hidden])) .readouts{
+    top:calc(var(--under-tools) - 6px);transform:none;gap:4px
+  }
+  .hud .readouts div{display:flex;align-items:baseline;justify-content:space-between;gap:9px}
+  .hud .readouts b{font-size:11px}
+  .hud .readouts span{font-size:8px}
+  .hud .readouts{padding:5px 7px}
+}
+
+/* Reserve the actual height of the transport and wrapping tool row. */
+.hud.examine .spec-notes{top:calc(var(--safeT) + var(--offset) + var(--transport) + 13px)}
+@media(orientation:portrait) and (max-width:800px){
+  .hud.examine .spec-notes{top:var(--under-tools);max-width:calc(100% - var(--edge)*2)}
+}
+@media(orientation:portrait) and (max-width:369px){
+  .hud.on-moon .route div{gap:2px}
+  .hud.on-moon .route i{width:18px;height:18px}
+  .hud.on-moon .route i svg{width:11px}
+}
+@media(orientation:landscape) and (max-height:580px){
+  .hud.fieldwork .radio{top:var(--under-tools)}
+}
+
+/* Keep the sight below both velocities and the two lateral readings.
+   Account for the measured header, gauges and confirmation card. */
+@media(min-height:701px) and (orientation:landscape),(min-width:801px) and (orientation:portrait){
+  .hud:has(.target:not([hidden])){
+    --gauge-block:calc(var(--sight) + var(--measure-h,172px) + 12px);
+    --gauge-y:max(calc(var(--under-tools) + 6px),min(calc(48vh - var(--gauge-block) * .5),
+      calc(100vh - var(--space) - var(--safeB) - var(--foot-h,167px) - var(--gauge-block) - 11px)));
+  }
+  .hud:has(.target:not([hidden])) .readouts{top:var(--gauge-y);transform:none}
+  .hud .target:not([hidden]){top:calc(var(--gauge-y) + var(--measure-h,172px) + 12px);transform:none}
+}
+@media(min-height:456px) and (max-height:910px) and (orientation:landscape){
+  .hud:has(.target:not([hidden])) .readouts{gap:9px;padding:11px 15px}
+  .hud:has(.target:not([hidden])) .readouts div{display:flex;align-items:baseline;justify-content:space-between;gap:13px}
+  .hud:has(.target:not([hidden])) .readouts b{font-size:15px}
+  .hud:has(.target:not([hidden])) .readouts span{font-size:10px}
+}
+@media(orientation:portrait){
+  .hud.examine .optics{bottom:calc(var(--safeB) + var(--space) + var(--foot-h,145px) + 14px)}
+}
+@media(orientation:landscape) and (pointer:coarse){
+  .hud.on-moon:not(.fieldwork) .route{top:var(--under-tools);bottom:auto}
+  .hud.on-moon .inputs:has(#steer){bottom:0}
+}
+@media(orientation:landscape) and (pointer:coarse) and (max-height:510px){
+  .hud.on-moon:not(.fieldwork) .radio{top:var(--under-tools);bottom:auto;right:calc(var(--edge) + var(--safeR));max-width:min(34vw,225px);width:max-content}
+  .hud.on-moon:has(.radio:not([hidden])):not(.fieldwork) .route{visibility:hidden}
+  .hud.on-moon .order:has(.walk-intro:not([hidden])) #task-goal{display:none}
+  .hud.on-moon .order:has(.walk-intro:not([hidden])) .walk-touch{line-height:1.2}
+}

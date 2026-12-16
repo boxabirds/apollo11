@@ -1,0 +1,776 @@
+import {upgradeFlag} from './flight/flagProgram.ts'
+import {contact,recoveryState} from './flight/flotation.ts'
+import {migrateLaunch} from './flight/launchSave.ts'
+import {migrateEntry} from './flight/entry.ts'
+import {migrateLunar} from './flight/lunarSave.ts'
+import {migrateTransfer} from './flight/transferSave.ts'
+import {transferOrbit} from './flight/transferFrame.ts'
+import {firstView,offAt} from './flight/firstStep.ts'
+import {restoreSuits} from './flight/lifeSupport.ts'
+import {migrateBulk,migrateScience,migratePocket,migrateStation,migrateUnload,migrateLadder} from './flight/eva.ts'
+import {canWalk,isBriefing,showBriefing,rememberBriefing} from './ui/briefings.ts'
+import {EarthGallery} from './ui/marble.ts'
+import {FlightChart} from './ui/chart.ts'
+import {FlightRecording} from './flight/recording.ts'
+import {Playback} from './ui/playback.ts'
+import {Timeline,pausedAt} from './ui/timeline.ts'
+import {port,smRcs} from './flight/docking.ts'
+import {loadPower} from './flight/power.ts'
+import './ui/style.css'
+import './ui/hud.css'
+import './ui/playback.css'
+import './ui/dialogs.css'
+import {offline} from './offline.ts'
+import {Renderer} from './gpu/renderer.ts'
+import {World} from './world/world.ts'
+import {CockpitDirector} from './world/cockpit.ts'
+import {inCabin} from './world/cabin.ts'
+import {cabinLook} from './flight/clothing.ts'
+import {inEagle} from './world/lmCabin.ts'
+import {Mission} from './flight/mission.ts'
+import {loadRehearsal,installRehearsal} from './flight/rehearsal.ts'
+import {noteDelivery} from './sound/missionVoices.ts'
+import {surfaceCrew,sequence,type Difficulty,type Phase,type Line,type State,type RadioEntry} from './flight/state.ts'
+import {GET} from './flight/transfer.ts'
+import {AudioSystem} from './audio.ts'
+import {Controls} from './controls.ts'
+import {trainingPoint} from './flight/mission.ts'
+import {app,overlay,canvas,prefs,percent,settingsChanged,selected,fieldStart,selectChapter,saveFlight,resumeFlight,type FlightPoint,$,icon,tool,put,esc} from './ui/kit.ts'
+import {home} from './ui/home.ts'
+import {brief} from './ui/task.ts'
+import {Hud,allowSkip,coastJump,stepAction} from './ui/hud.ts'
+import * as panel from './ui/dialogs.ts'
+import {clamp} from './flight/math.ts'
+
+const localReady=offline()
+const cockpitDirector=new CockpitDirector()
+const initialView=new URLSearchParams(location.search).get('view')
+const startInside=initialView==='cockpit'
+let gallery:EarthGallery|undefined
+const chart=new FlightChart(),timeline=new Timeline(),playback=new Playback()
+let frozen=false,fromPause=false,offerWalk=false
+let origin:FlightPoint|undefined
+const hud=new Hud(),audio=new AudioSystem(),recording=new FlightRecording()
+audio.onSignalLoss=()=>hud.dismissRadio()
+let renderer:Renderer|undefined,world:World|undefined,flight:Mission|undefined
+let showcase=0,modal='',parent='',fatal='',starting=false
+let initialSubject=''
+let guide:import('./learn/guide.ts').Guide|undefined
+let prior=''
+let clock=0,visual=0,saved=0,lastTick=0,lastHud=0
+let lastStat=0,frames=0,scale=1
+const fps=document.createElement('div')
+fps.id='fps';fps.hidden=true;document.body.append(fps)
+const playing=()=>!!flight&&!modal&&!starting&&!frozen&&!playback.seeking
+const controls=new Controls(()=>world,playing,id=>void action(id),()=>flight?.s.phase==='eva',()=>(!modal||modal==='learn')&&!starting)
+function save(){
+  const m=flight
+  if(!m||m.s.phase==='complete')return
+  const active=modal==='timeline'?parent:modal
+  const paused=active==='jump'||active==='restored'?active:undefined
+  saveFlight({s:m.s.failure?m.checkpoint:m.s,checkpoint:m.checkpoint,origin,paused,...(frozen?{frozen}:{}),
+    ...(paused||frozen?{rate:m.rate,fast:m.fast,accum:m.accum}:{})})
+}
+function message(s:string){
+  const el=$('#status')
+  if(el)put(el,s)
+}
+function radio(line:Line,entry:RadioEntry){
+  audio.say(line,flight?.s.flag??prefs.flag,flight?.s.signal!==false,(call,seconds)=>{
+    noteDelivery(entry,call,seconds)
+    hud.say(call,seconds)
+  })
+}
+function latestRadio(m:Mission){
+  const last=m.s.log.at(-1)
+  if(last&&!last.delivered?.some(c=>c.reaction)&&Math.abs(m.s.time-last.time)<6)radio(last.line,last)
+}
+// A single command can fly through hours of intermediate radio traffic.
+// Keep the complete flight log, but transmit only calls at our destination.
+function command(m:Mission,run:()=>void){
+  recording.boundary()
+  const t=m.s.time,prior=m.s.log.at(-1)
+  const emit=m.onRadio,lines:RadioEntry[]=[]
+  m.onRadio=(_,entry)=>lines.push(entry)
+  try{run()}finally{m.onRadio=emit}
+  if(Math.abs(m.s.time-t)>6){
+    renderer?.transition(1.72)
+    if(world)world.riseView=false
+    audio.clearRadio()
+    hud.dismissRadio()
+    hud.timeJump(m.s.time-t)
+    if(m.s.log.at(-1)!==prior)latestRadio(m)
+  }else for(const entry of lines)emit?.(entry.line,entry)
+}
+function syncHud(dt:number,force=false){
+  if(!flight||!world)return
+  hud.refresh(flight,world.mode,dt,force,frozen)
+  playback.update(flight.s,frozen,flight.autoPlay)
+}
+function refresh(){syncHud(0,true)}
+function pausePlayback(value:boolean){
+  frozen=value
+  controls.clear()
+  if(audio.ctx&&!modal){
+    if(value)void audio.ctx.suspend()
+    else void audio.ctx.resume()
+  }
+  lastTick=performance.now()
+  refresh()
+}
+function createHud(){
+  hud.create()
+  playback.connect({
+    begin(){
+      fromPause=frozen
+      pausePlayback(true)
+    },
+    preview(time,done){
+      if(flight)timeline.peek(flight.s,time,done)
+    },
+    commit(s){
+      timeline.close()
+      jumpTo(s,true)
+    },
+    cancel(){
+      timeline.close()
+      pausePlayback(fromPause)
+    }
+  })
+}
+function changed(){
+  controls.clear()
+  if(world)cockpitDirector.changePhase(world)
+  const phase=flight?.s.phase??''
+  const adjacent=!!phase&&sequence.indexOf(phase)===sequence.indexOf(prior as Phase)+1
+  const continuous=adjacent&&['count','sic','sii','sivb','park','tli','separate','transpose','extract','outward','loi','capture','orbit','undock','doi','low','pdi','brake','approach','final','landed','eva','return','rise','rendezvous','dock','link','tei','depart','inward','service','orient','entry','drogue','mains','splash','complete'].includes(phase)
+  const joined=prior==='link'&&phase==='tei'||prior==='transpose'&&phase==='extract'||prior==='dock'&&phase==='link'
+  const aboard=flight&&world&&inEagle(flight.s,world.mode)&&['doi','low','pdi','brake','approach','final','landed','return','rise'].includes(prior)
+  const cockpit=world?.mode===2
+  const newView=cockpit&&['transpose','extract','doi','eva','return','dock','link'].includes(phase)
+  if(!aboard&&(!continuous&&!joined||newView))renderer?.transition(1.22)
+  if(playing()&&flight&&(phase==='splash'||phase==='landed'))audio.tick(flight.s)
+  prior=phase
+  visual=0
+  if(!aboard&&!continuous&&(!joined||world?.mode))world?.reset()
+  if(world&&phase!=='orbit')world.riseView=false
+  save()
+  refresh()
+}
+function viewHome(){
+  if(gallery)endGallery()
+  guide?.dispose();guide=undefined
+  playback.cancel()
+  frozen=false
+  timeline.destroy()
+  recording.reset()
+  origin=undefined
+  if(flight)renderer?.transition(.96)
+  chart.reset()
+  prior='home'
+  flight=undefined;modal='';parent='';starting=false
+  overlay.innerHTML='';app.inert=false
+  audio.stop();world?.reset()
+  home(showcase)
+  if(renderer&&renderer.requested!==prefs.flag)void renderer.country(prefs.flag).catch(error)
+  if(fatal)message(fatal)
+}
+function error(e:unknown){
+  console.error(e)
+  fatal=e instanceof Error?e.message:String(e)
+  save()
+  if(modal==='learn'&&!flight){guide?.unavailable();return}
+  viewHome()
+}
+// This small, versioned asset is optional. Development builds and a
+// damaged/missing cache can always integrate from the access arm.
+const seedPath=document.querySelector<HTMLMetaElement>('meta[name=rehearsal]')?.content
+const starts=localReady.then(()=>seedPath?loadRehearsal(seedPath):undefined).catch(()=>undefined)
+const load=localReady.then(()=>Renderer.open(canvas,prefs.flag)).then(r=>{
+  renderer=r
+  world=new World(r.device)
+  r.fault=error
+  requestAnimationFrame(draw)
+  return Promise.all([r.pending,starts]).then(([,data])=>{
+    if(data)installRehearsal(data)
+    document.documentElement.dataset.rehearsal=data?'loaded':'live'
+    document.documentElement.dataset.flight='loaded'
+    const page=new URLSearchParams(location.search).get('learn')
+    if(page&&!flight&&!modal&&!starting){initialSubject=page;show('learn')}
+    else if((initialView==='marble'||initialView==='marble11')&&!flight&&!modal&&!starting)show(initialView)
+  })
+}).catch(error)
+async function start(resume=false){
+  if(starting)return
+  starting=true
+  if(!renderer?.ready)message('Preparing the spacecraft…')
+  try{
+    await load
+    if(!renderer||fatal||!renderer.ready){message(fatal||'WebGPU is unavailable.');return}
+    const snapshot=resume?resumeFlight():null
+    const m=snapshot?new Mission(snapshot.s.level,snapshot.s.flag):
+      fieldStart?Mission.field(fieldStart,prefs.level,prefs.flag):
+      selected==='splash'?Mission.recovery(prefs.level,prefs.flag):Mission.start(selected,prefs.level,prefs.flag)
+    if(snapshot){
+      for(const state of [snapshot.s,snapshot.checkpoint,...(snapshot.origin?[snapshot.origin.s,snapshot.origin.checkpoint]:[])]){
+        if(state.phase==='rendezvous'&&!state.encounter){
+          // Builds before the dual-orbit solver saved just one state
+          // vector. Restore both from insertion and keep the crew's EVA.
+          const start=Mission.start('rendezvous',state.level,state.flag).s
+          for(const key of ['encounter','orbit','age','time','leg','target','telemetry','rcs','burn','signal'] as const){
+            Object.assign(state,{[key]:start[key]})
+          }
+          state.notice='Rendezvous updated. Continue from orbital insertion.'
+        }
+        if(!state.sea){
+          state.power.afloat=state.phase==='splash'
+          state.power.pumps=0
+          state.stats.waterAt=state.power.afloat?state.time:0
+          state.sea=state.power.afloat?contact(state.stats.splash,state.time-GET.splash):recoveryState()
+          if(state.power.afloat)state.age=0
+        }
+        if(!state.sea.mains){
+          const b=state.sea
+          if(state.phase==='splash'&&b.released<0)state.sea=contact(state.stats.splash,state.stats.waterAt-GET.splash)
+          else state.sea=Object.assign(recoveryState(),b)
+        }
+        state.sea.cuts??=[]
+        state.approvedAt??=0
+        state.smRcs??=smRcs
+        migrateLaunch(state)
+        migrateEntry(state,Mission.start)
+        migrateLunar(state,Mission.start)
+        migrateTransfer(state,Mission.start)
+        state.manualInjection??=false
+        if(state.phase==='separate'&&!state.target&&state.path){
+          state.orbit=transferOrbit(state.path,state.time);state.target=GET.csm;state.running=true
+        }
+        if(state.phase==='extract'&&!state.target&&state.time<GET.extract){
+          state.target=GET.extract;state.running=true
+        }
+        if(state.docking.contactAge==null&&state.phase==='transpose'&&state.docking.roll>0){
+          state.time-=state.age;state.age=0;state.docking=port(true)
+        }
+        state.docking={...port(state.phase==='transpose'),...state.docking}
+        const legacy=state.astronaut.exitTime==null
+        const oldBulk=state.astronaut.bulkMass==null
+        const oldScience=state.astronaut.carryTime==null
+        const oldRoute=state.astronaut.done==null
+        // Missing version fields identify earlier save formats.
+        const defaults={...surfaceCrew(),ladderVersion:0,stationVersion:0,unloadVersion:0,pocketVersion:0,flagVersion:0}
+        state.astronaut={...defaults,...state.astronaut}
+        if(legacy){
+          const a=state.astronaut
+          a.exitTime=a.ladder>=1?offAt:Math.min(7,a.ladder*8.53)
+          if(a.ladder>=1){a.pilotAt=9.16;a.printAt=-10}
+        }
+        if(oldRoute){
+          const a=state.astronaut
+          // Map earlier five-stop excursions onto the expanded checklist.
+          // Keep surface position, prints and all completed sampling.
+          a.done=a.laser&&a.core&&a.sample?10:a.sample&&a.core?7:a.flag?3:a.pilotAt>=0?1:0
+          if(a.work){a.work=a.workAt=0;a.staging=false;if(a.ladder===1)state.hold=false}
+          a.move=false
+        }
+        migrateLadder(state,oldBulk)
+        if(oldBulk)migrateBulk(state)
+        if(oldScience)migrateScience(state)
+        migratePocket(state)
+        migrateStation(state)
+        upgradeFlag(state)
+        migrateUnload(state)
+        restoreSuits(state)
+        if(state.phase==='orbit'&&state.leg===1&&state.target>289000)state.leg=2
+      }
+      restorePoint(m,snapshot)
+    }
+    await renderer.country(m.s.flag)
+    audio.stop()
+    origin=snapshot?.origin
+    flight=m
+    offerWalk=!snapshot||m.s.phase!=='eva'||m.s.astronaut.ladder<1||firstView(m.s)
+    m.setAutoPlay(prefs.autoPlay)
+    m.onPhase=changed
+    m.onRadio=radio
+    modal=parent=''
+    overlay.innerHTML=''
+    app.inert=false
+    frozen=!!snapshot?.frozen
+    createHud()
+    saved=clock
+    if(!snapshot?.paused&&!frozen)latestRadio(m)
+    if(frozen)pausePlayback(true)
+    changed()
+    if(!snapshot&&startInside&&world&&cockpitDirector.toggle(world,m.s))refresh()
+    if(snapshot?.paused)show(snapshot.paused)
+    lastTick=performance.now()
+  }catch(e){error(e)}
+  finally{starting=false}
+}
+function restorePoint(m:Mission,point:FlightPoint){
+  m.s=point.s;m.checkpoint=point.checkpoint
+  m.accum=point.accum??0;m.rate=point.rate??0;m.fast=point.fast??false
+}
+// The first confirmed jump detaches the old flight. Further jumps replace
+// only the replay. The return point and active checkpoint share one atomic
+// localStorage record, even after the browser has been closed.
+function jumpTo(target?:State|FlightPoint,inline=false){
+  if(!target||!('s' in target))recording.reset()
+  const m=flight
+  if(!m)return
+  if(target){
+    origin??={s:m.s,checkpoint:m.checkpoint,rate:m.rate,fast:m.fast,accum:m.accum}
+    restorePoint(m,'s' in target?target:{s:target,checkpoint:structuredClone(target)})
+  }else{
+    if(!origin)return
+    restorePoint(m,origin)
+    origin=undefined
+  }
+  audio.stop()
+  hud.dismissRadio()
+  chart.reset()
+  prior=''
+  frozen=inline
+  createHud()
+  if(inline)pausePlayback(true)
+  else show(target?'jump':'restored')
+  changed()
+  saved=clock
+}
+const mixing=(panel:string)=>panel==='sound'||panel==='settings'
+function show(name:string,back=''){
+  timeline.close()
+  controls.clear()
+  parent=back;modal=name
+  if(flight)save()
+  app.inert=true
+  // Keep the sound mix audible while the mission clock is stopped, including
+  // when Settings was opened from the already suspended pause menu.
+  if(flight&&audio.ctx){
+    if(mixing(name)||name==='report'&&audio.music?.current&&!document.hidden)void audio.ctx.resume()
+    else void audio.ctx.suspend()
+  }
+  if(isBriefing(name))showBriefing(name)
+  if(name==='learn'){
+    overlay.innerHTML='<button class="btn" data-do="close">Opening guide…</button>'
+    void import('./learn/guide.ts').then(({Guide})=>{
+      if(modal==='learn'&&!guide){
+        guide=new Guide(()=>renderer,()=>world,flight?.s,showcase,close,!!fatal)
+        if(initialSubject)guide.openSubject(initialSubject)
+      }
+      initialSubject=''
+    }).catch(e=>{
+      console.error(e)
+      if(modal==='learn')overlay.innerHTML='<button class="btn" data-do="close">Unable to load guide · Close</button>'
+    })
+  }
+  if(renderer&&(name==='marble'||name==='marble11')){
+    renderer.transition(.74)
+    gallery=new EarthGallery(renderer,name==='marble'?17:11)
+    document.body.classList.add('marble-open')
+  }
+  if(name==='sound'){panel.sound();syncIcons()}
+  if(name==='pause'&&flight)panel.pause(flight.s)
+  if(name==='report'&&flight){
+    const finale=audio.music?.current
+    panel.report(flight.s,origin?.s.time,!!finale)
+    finale?.source.addEventListener('ended',()=>{
+      if(modal!=='report'||audio.music?.current)return
+      overlay.querySelector('[data-do=stop-score]')?.remove()
+      void audio.ctx?.suspend()
+    },{once:true})
+  }
+  if(name==='timeline'&&flight)timeline.open(flight.s,origin?.s.time,jumpTo)
+  if((name==='jump'||name==='restored')&&flight)pausedAt(flight.s,name==='restored')
+  if(name==='task'&&flight){
+    const task=brief(flight,stepAction(flight))
+    if(task)panel.task(task)
+    else close()
+  }
+  if(name==='systems'&&flight)panel.systems(flight.s)
+  if(name==='chapters')panel.chooseChapter()
+  if(name==='flags')panel.chooseFlag()
+  if(name==='settings')panel.settings(flight?.s.flag)
+  if(name==='manual')panel.manual()
+  if(name==='rate'&&flight)panel.flightTime(flight.rate,flight.views,flight.s.phase==='eva')
+}
+function endGallery(){
+  gallery=undefined
+  document.body.classList.remove('marble-open')
+}
+function close(){
+  if(modal==='report')return
+  if(isBriefing(modal))rememberBriefing(modal)
+  const fromGallery=!!gallery
+  if(gallery){endGallery();renderer?.transition(.68)}
+  guide?.dispose();guide=undefined
+  controls.clear()
+  if(parent){show(parent);return}
+  const arrived=modal==='jump',resumed=arrived||modal==='restored'
+  timeline.close()
+  if(modal==='sound')audio.stopPreview()
+  modal=''
+  app.inert=false;overlay.innerHTML=''
+  if(!flight){if(!fromGallery)viewHome()}
+  else {
+    if(audio.ctx){
+      if(frozen)void audio.ctx.suspend()
+      else void audio.ctx.resume()
+    }
+    if(arrived)latestRadio(flight)
+    if(resumed)save()
+    refresh()
+    lastTick=performance.now()
+  }
+}
+async function action(id:string){
+  if(!id||starting)return
+  if(playback.seeking&&!['rewind','forward'].includes(id.split(':')[0])&&playback.cancel())return
+  if(!modal&&!frozen)audio.enable()
+  const [name,arg]=id.split(':')
+  if(!modal&&!frozen&&!mixing(name)&&!['mute','play','rewind','forward'].includes(name))audio.tone()
+  const m=flight
+  switch(name){
+    case 'play':
+      if(!m||modal)break
+      if(!m.autoPlay&&(!m.s.running||m.s.hold)){
+        if(frozen)pausePlayback(false)
+        const current=brief(m,stepAction(m))
+        if(current&&!current.action)return action('task')
+        return action('act')
+      }
+      pausePlayback(!frozen)
+      save()
+      return
+    case 'rewind':case 'forward':
+      if(m&&!modal){
+        const delta=(name==='rewind'?-1:1)*(arg==='minute'?60:10)
+        const sample=!playback.seeking&&recording.select(m,delta)
+        if(sample)jumpTo(sample,true)
+        else playback.step(delta)
+      }
+      return
+    case 'marble':
+      if(gallery)close()
+      else if(!modal||modal==='pause'){
+        if(!renderer?.ready&&!fatal){message('Preparing the Earth view…');await load;message('')}
+        if(renderer?.ready&&!starting&&(!modal||modal==='pause'))show(arg==='11'?'marble11':'marble',modal)
+      }
+      break
+    case 'learn':
+      if(modal==='learn')close()
+      else if(!modal||modal==='pause')show('learn',modal)
+      break
+    case 'close':close();break
+    case 'pause':
+      if(modal)close()
+      else if(m)show('pause')
+      break
+    case 'stop-score':
+      if(modal==='report')audio.music?.stop(.24)
+      break
+    case 'quit':save();viewHome();break
+    case 'retry':
+      if(m){audio.stop();hud.dismissRadio();modal='';close();recording.reset();m.retry();latestRadio(m)}
+      break
+    case 'restart':viewHome();await start();break
+    case 'timeline':if(m)show('timeline',modal);break
+    case 'returnFlight':jumpTo();break
+    case 'settings':case 'systems':case 'manual':case 'flags':case 'chapters':case 'rate':
+      show(name,modal==='pause'?'pause':'');break
+    case 'start':
+      if(prefs.flightBriefing&&!prefs.autoPlay)show('flightBriefing')
+      else await start()
+      break
+    case 'begin':
+      if(modal==='walkBriefing')close()
+      else if(modal==='flightBriefing'){
+        rememberBriefing(modal)
+        modal=''
+        overlay.innerHTML='';app.inert=false
+        await start()
+      }
+      break
+    case 'resume':await start(true);break
+    case 'level':prefs.level=arg as Difficulty;settingsChanged();home(showcase);break
+    case 'chapter':selectChapter(arg as Phase);close();break
+    case 'field':selectChapter('eva',trainingPoint(arg));close();break
+    case 'flag':
+      prefs.flag=arg
+      settingsChanged()
+      close()
+      await load
+      if(renderer&&renderer.requested!==prefs.flag)await renderer.country(prefs.flag)
+      break
+    case 'lens-in':case 'lens-out':case 'lens-light':case 'lens-reset':{
+      const lens=world?.lens
+      if(lens?.active){
+        if(name==='lens-reset')lens.reset()
+        else if(name==='lens-light')lens.light=!lens.light
+        else lens.zoom=clamp(lens.zoom*(name==='lens-in'?.82:1/.82),.407,2.43)
+      }
+      break
+    }
+    case 'sound':show('sound');break
+    case 'preview':await audio.preview();break
+    case 'mute':prefs.audio=!prefs.audio;settingsChanged();audio.configure();syncIcons();break
+    case 'toggle':{
+      const k=arg as 'shake'|'fps'
+      prefs[k]=!prefs[k];settingsChanged();audio.configure();syncIcons();panel.settings(flight?.s.flag);break
+    }
+    case 'lighting':case 'stack':
+      if(m){
+        recording.boundary()
+        const w=m.s.power
+        if(name==='stack')w.stacks[+arg]=!w.stacks[+arg]
+        else w.cabinLight=!w.cabinLight
+        loadPower(w,m.s.time)
+        const el=$('.panel-main')
+        const scroll=el.scrollTop
+        panel.systems(m.s)
+        $('.panel-main').scrollTop=scroll
+        refresh()
+      }
+      break
+    case 'speed':if(m){m.fast=false;m.rate=+arg;close()}break
+    case 'flyTo':
+      if(m&&modal==='rate'){
+        renderer?.transition(1.54)
+        close()
+        world?.reset()
+        const rise=m.views.some(v=>v.time===+arg&&v.label==='Earthrise')
+        command(m,()=>m.advanceView(+arg))
+        if(world)world.riseView=rise
+      }
+      break
+    case 'fullscreen':
+      try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}
+      catch{message('Use your browser’s full screen control.')}
+      break
+    case 'prev':case 'next':
+      await load
+      renderer?.transition(.62)
+      showcase=(showcase+(name==='next'?1:2))%3
+      world?.reset()
+      home(showcase)
+      break
+    case 'cockpit':
+      if(m&&world&&!modal&&cockpitDirector.toggle(world,m.s)){
+        renderer?.transition(.84);refresh()
+      }
+      break
+    case 'view':
+      if(!m||modal)break
+      cockpitDirector.manual()
+      renderer?.transition(.72);world?.next();refresh()
+      break
+    case 'take-control':
+      if(m?.autoPlay&&playing()){
+        prefs.autoPlay=false;settingsChanged()
+        controls.clear();m.setAutoPlay(false)
+      }
+      break
+    case 'task':
+      if(m&&!modal&&brief(m,stepAction(m)))show('task')
+      break
+    case 'task-act':
+      if(modal!=='task'||!m||!brief(m,stepAction(m))?.action)break
+      close()
+      return action('act')
+    case 'act':
+      if(m&&frozen&&!modal&&(!m.s.running||m.s.hold))pausePlayback(false)
+      if(playing()&&m&&!m.autoPlay){
+        if(coastJump(m))advanceEvent(m)
+        else command(m,()=>m.proceed())
+      }
+      break
+    case 'skip':if(m&&playing()&&allowSkip(m))advanceEvent(m);break
+    case 'photo':
+      if(app.classList.toggle('photo'))app.insertAdjacentHTML('beforeend',tool('photo','Show flight controls','Eye',19,'photo-exit'))
+      else $('.photo-exit')?.remove()
+      break
+  }
+  if(m&&!modal){refresh();save();finish()}
+}
+function advanceEvent(m:Mission){
+  const s=m.s,p=s.phase
+  if((p==='outward'||p==='inward')&&(s.leg||s.order)&&!m.travelling&&!m.fast){
+    m.fast=true;m.rate=0
+    return
+  }
+  const supported=['sic','sii','sivb','park','tli','separate','extract','capture','orbit','undock','doi','low','brake','approach','depart','rise','rendezvous','link','tei','landed','return','orient','entry','drogue','mains','splash'].includes(p)
+    ||p==='transpose'&&s.docking.roll>0
+  if(!m.hard&&!m.fast&&supported&&!s.manualInjection&&
+    (m.guided||s.order||!['sic','sii','sivb','park','orbit'].includes(p))){
+    m.fast=true;m.rate=0
+    if(world)world.riseView=false
+    return
+  }
+  renderer?.transition(1.42)
+  command(m,()=>m.expedite())
+}
+function syncIcons(){
+  const sound=$('[data-do=sound]')
+  if(sound){
+    sound.innerHTML=icon(prefs.audio&&prefs.volume?'Volume2':'VolumeX',19)
+    sound.title='Sound settings'+(prefs.audio&&prefs.volume?'':' · Muted')
+    sound.setAttribute('aria-label',sound.title)
+  }
+  const preview=$<HTMLButtonElement>('[data-do=preview]')
+  if(preview)preview.disabled=!prefs.audio||!prefs.radio||!prefs.volume
+  const button=$('.preferences [data-do=fullscreen]')
+  if(button)button.innerHTML=icon(document.fullscreenElement?'Minimize':'Maximize',18)+(document.fullscreenElement?'Exit full screen':'Full screen')
+  const full=$('.tools [data-do=fullscreen]')
+  if(full){full.innerHTML=icon(document.fullscreenElement?'Minimize':'Maximize',19);full.title=document.fullscreenElement?'Exit full screen':'Full screen'}
+}
+function finish(){
+  if(!flight||modal)return
+  if(flight.s.phase==='complete'||flight.s.failure){
+    if(!flight.s.failure)saveFlight(origin?{...origin,paused:'restored'}:null)
+    audio.stop(!flight.s.failure)
+    show('report')
+  }
+}
+document.addEventListener('click',e=>{
+  const target=(e.target as HTMLElement).closest<HTMLElement>('[data-do]')
+  if(target){
+    if(e.detail>0)target.blur()
+    const id=target.dataset.do!
+    void action(e.shiftKey&&(id==='rewind'||id==='forward')?id+':minute':id).catch(error)
+  }
+})
+document.addEventListener('input',e=>{
+  const t=e.target as HTMLInputElement
+  if(t.dataset.slider==='volume'){
+    prefs.volume=+t.value
+    put($('#volume-percent'),percent(prefs.volume))
+    audio.configure();settingsChanged();syncIcons()
+  }
+  if(t.dataset.audio){
+    const key=t.dataset.audio as 'audio'|'radio'|'captions'|'tones'|'authentic'|'generated'
+    prefs[key]=t.checked
+    if(key==='captions')hud.captionVisibility()
+    if(key==='authentic'||key==='generated'||key==='radio'||key==='audio'){
+      audio.stopPreview()
+      audio.clearRadio()
+      hud.dismissRadio()
+      panel.radioOptions()
+    }
+    settingsChanged();audio.configure();syncIcons()
+  }
+  if(isBriefing(t.id)){
+    prefs[t.id]=t.checked
+    settingsChanged()
+  }
+  if(t.id==='auto-play'){
+    prefs.autoPlay=t.checked
+    settingsChanged()
+    controls.clear()
+    flight?.setAutoPlay(prefs.autoPlay)
+    refresh()
+  }
+  if(t.id==='music'){
+    prefs.music=t.checked
+    $<HTMLInputElement>('[data-slider=musicVolume]').disabled=!t.checked
+    settingsChanged();audio.configure()
+    if(flight&&mixing(modal))audio.tick(flight.s)
+  }
+  if(t.dataset.slider==='musicVolume'){
+    prefs.musicVolume=+t.value
+    put($('#musicVolume-percent'),percent(prefs.musicVolume))
+    settingsChanged();audio.configure()
+  }
+  if(t.id==='voice'){
+    prefs.voice=t.value;settingsChanged();panel.settings(flight?.s.flag)
+    $('#voice')?.focus()
+  }
+  if(t.id==='quality'){prefs.quality=t.value;scale=1;settingsChanged()}
+  if(t.id==='search')return
+})
+document.addEventListener('fullscreenchange',syncIcons)
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden){save();if(playing())show('pause')}
+  if(modal==='report'&&audio.music?.current){
+    if(document.hidden)void audio.ctx?.suspend()
+    else void audio.ctx?.resume()
+  }
+  lastTick=performance.now()
+})
+window.addEventListener('pagehide',save)
+function draw(now:number){
+  const r=renderer!,w=world!,f=r.frame
+  const dt=clamp((now-lastTick)*.001,0,.12)
+  lastTick=now
+  frames++
+  if(now-lastStat>=1000){
+    const rate=frames*1000/(now-lastStat)
+    if(lastStat&&prefs.quality==='auto'&&!document.hidden){
+      if(rate<50)scale=clamp(scale-.08,.58,1)
+      else if(rate>58&&scale<1)scale=clamp(scale+.02,.58,1)
+    }
+    lastStat=now;frames=0
+    fps.hidden=!prefs.fps
+    if(prefs.fps)put(fps,rate.toFixed(0)+' FPS · '+r.target?.width+' × '+r.target?.height)
+  }
+  if(!modal&&!frozen){clock+=dt;visual+=dt}
+  const width=(timeline.preview||guide?canvas.clientWidth:innerWidth)*devicePixelRatio
+  const height=(timeline.preview||guide?canvas.clientHeight:innerHeight)*devicePixelRatio
+  const quality=prefs.quality==='auto'?scale:prefs.quality==='low'?.54:prefs.quality==='balanced'?.76:1
+  r.quality=quality
+  f.reset();f.clock=clock
+  const aspect=width/height
+  w.shake=prefs.shake
+  if(gallery)gallery.draw(aspect)
+  else if(guide?.equipment)guide.drawEquipment(f,aspect)
+  else if(timeline.preview)timeline.draw(f,r.device,aspect)
+  else if(flight){
+    const m=flight
+    if(playing()&&offerWalk&&canWalk(m.s)){
+      offerWalk=false
+      if(!m.autoPlay&&prefs.walkBriefing)show('walkBriefing')
+    }
+    if(playing()){
+      const before=m.s.age,crew=m.s.astronaut,jumps=crew.jumps,loading=crew.jumpDelay>0
+      const cabin=inCabin(m.s,w.mode)?cabinLook(m.s):''
+      recording.advance(m,dt,controls.input(m.s,w))
+      if(m.s.phase==='eva'&&m.s.astronaut===crew){
+        if(!loading&&crew.jumpDelay>0)audio.prepareJump(jumps+1)
+        if(crew.jumps>jumps){
+          const s=m.s,entry:RadioEntry={line:'jump',time:s.time}
+          audio.jump(crew.jumps,(call,seconds)=>{
+            if(flight?.s!==s)return
+            noteDelivery(entry,call,seconds)
+            s.log.push(entry)
+            if(s.log.length>160)s.log.shift()
+            hud.say(call,seconds)
+          })
+        }
+      }
+      if(cockpitDirector.update(w,m,dt)){
+        r.transition(.98)
+        refresh()
+      }else if(cabin&&inCabin(m.s,w.mode)&&cabinLook(m.s)!==cabin)r.transition(.94)
+      if(before!==m.s.age)controls.consume()
+      if(now-lastHud>60){
+        syncHud(Math.min(.15,(now-lastHud)*.001))
+        lastHud=now
+        if(m.s.phase!=='complete')audio.tick(m.s)
+      }
+      if(clock-saved>3){saved=clock;save()}
+      finish()
+    }
+    if(!chart.draw(m,r,w)){
+      w.draw(f,m.s,aspect,visual,m.speedFactor)
+      w.frameCamera(f,m.s)
+      hud.marker(m.s,f.cam)
+      if(w.lens.active)hud.scale(f.cam,w.lens.light)
+    }
+  }else {w.preview(f,guide?.showcase??showcase,aspect,!!guide);w.frameCamera(f)}
+  r.resize(width,height,quality)
+  r.render()
+  requestAnimationFrame(draw)
+}
+viewHome()
+if(import.meta.env.DEV||location.search.includes('diagnostics')){
+  Object.defineProperties(window,{r:{get:()=>renderer},flight:{get:()=>flight},world:{get:()=>world},mixer:{get:()=>audio},study:{get:()=>guide}})
+}

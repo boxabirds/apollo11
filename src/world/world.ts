@@ -1,0 +1,881 @@
+import {siteEarth,ascentEarth,arrivalEarth,lunarEarth,returnEarth} from './earthrise.ts'
+import {SuitContact} from './clothContact.ts'
+import {FlagLiner} from '../cloth/flagLiner.ts'
+import {clearEagle,fieldCamera,SurveyLens} from './fieldCamera.ts'
+import {job,inMacro,secondPorch} from '../flight/fieldwork.ts'
+import {meanDepth} from '../flight/bulk.ts'
+import {crawlTime} from '../flight/ladder.ts'
+import {footSite} from '../flight/firstStep.ts'
+import {footWidth} from '../flight/locomotion.ts'
+import {stepCamera,composeView} from './firstCamera.ts'
+import g from '../data/spacecraft.json'
+import {orbitalJets,descentJets} from './rcs.ts'
+import {coupler,booster,ships,stowedAntenna,splitAt,discardedRing,serviceJets,serviceView} from './vehicles.ts'
+import {ingressHatch,boardingCamera} from './boarding.ts'
+import {eagle,lowerStage,surfaceFrame} from './lander.ts'
+import {GET} from '../flight/transfer.ts'
+import {burnBank,burnPitch,leveling} from '../flight/guidance.ts'
+import {DPS,descentYaw,landingYaw} from '../flight/eagle.ts'
+import {inCabin, cabinView, drawCabin} from './cabin.ts'
+import {inEagle,lmParallax,lmView} from './lmCabin.ts'
+import {commandJets} from './commandJets.ts'
+import {shieldLight} from '../flight/shock.ts'
+import {returnPose,returnShot,serviceRemnant,plasmaLayer} from './reentry.ts'
+import {pacific} from '../flight/sea.ts'
+import {earthView,lunarView,transferView,sitePosition} from "./celestial.ts"
+import {armLevel} from './access.ts'
+import {gantryWalk} from './gantryWalk.ts'
+import type { Matrix4,Vector3 } from 'three'
+import {Frame,M,V,Z,Y,X,child,Mesh,Vertices,gridIndices} from '../gpu/geometry.ts'
+import {between,isMoon,isDock,type State} from '../flight/state.ts'
+import {angle,DEG,TAU,mix,smooth,smoother as ease,clamp} from '../flight/math.ts'
+import {EARTH,MOON,MOON_G,ROT} from '../flight/dynamics.ts'
+import {SEP1,SEP2,ESCAPE,RING} from '../flight/saturn.ts'
+import {complex,stack,hatch,engines,padLight,showroom} from './launcher.ts'
+import {boostPose,discardPose,discarded} from './discard.ts'
+import {sunrise} from './sunrise.ts'
+import {frameLaunch} from './launchFrame.ts'
+import {launchAir} from '../flight/launchAir.ts'
+import {jet,padCloud,stageVfx,vents} from './plumes.ts'
+import {bedView} from '../flight/scour.ts'
+import {ground,rocks,SITE,footprint} from '../flight/terrain.ts'
+import {EARTH_WALK} from '../flight/locomotion.ts'
+import {bayView} from './mesaRelease.ts'
+import {approachView,DustTrail} from './approach.ts'
+import {dust,lead,surfaceMission,equipment,storedPayload} from './moonwalk.ts'
+import {solvePose} from './body.ts'
+import {tasks,boardTime} from '../flight/eva.ts'
+import {CrewMember} from './astronaut.ts'
+import {grid} from '../cloth/grid.ts'
+import {LunarFlag} from '../cloth/flag.ts'
+import {Collector,collectorSlot} from '../cloth/collector.ts'
+import {Pouch} from '../cloth/pouch.ts'
+import {SampleBag} from '../cloth/sampleBag.ts'
+import {Recovery} from './recovery.ts'
+import {dockingCamera,separationView} from './dockingCamera.ts'
+
+export const cameras=['Tracking','Chase','Onboard']
+export class World{
+  riseView=false
+  lens=new SurveyLens()
+  studyOrbit?:{zoom:number;yaw:number;pitch:number;panX:number;panY:number;reset:()=>void}
+  get orbitInput():Pick<World,'zoom'|'yaw'|'pitch'|'panX'|'panY'>{
+    return this.studyOrbit??(this.lens.active?this.lens:this.lens.work.amount>0?this.lens.work:this)
+  }
+  yaw=0
+  pitch=0
+  zoom=1
+  panX=0
+  panY=0
+  mode=0
+  visorHeading?:number
+  shake=true
+  stones?:{kind:string,matrix:Matrix4,shade:number}[]
+  flag?:Mesh
+  nylon?:LunarFlag
+  private bannerContact=new SuitContact(49,31)
+  private wrapContact=new SuitContact(9,37)
+  liner?:{shape:FlagLiner,mesh:Mesh}
+  collector?:{shape:Collector,mesh:Mesh}
+  pouch?:{shape:Pouch,mesh:Mesh}
+  bag?:{shape:SampleBag,mesh:Mesh}
+  bulkBag?:{shape:SampleBag,mesh:Mesh}
+  aspect=1
+  elapsed=0
+  private trail=new DustTrail()
+  private playback=1
+  private hardDockAt=-1e4
+  private dockingGuard=0
+  private approachOrigin?:{yaw:number,pitch:number,zoom:number,panX:number,panY:number,settled:number}
+  recovery:Recovery
+  crew:CrewMember[]
+  constructor(readonly device:GPUDevice){
+    this.recovery=new Recovery(device)
+    this.crew=Array.from({length:3},()=>new CrewMember(device))
+  }
+  reset(full=true){
+    this.lens.reset();this.lens.work.reset();this.lens.active=false
+    this.yaw=this.pitch=0;this.zoom=1;this.riseView=false
+    this.dockingGuard=0;this.approachOrigin=undefined;this.hardDockAt=-1e4
+    this.panX=this.panY=0
+    this.visorHeading=undefined
+    if(full)this.mode=0
+  }
+  next(){this.reset(false);this.mode=(this.mode+1)%3}
+  strafe(dx:number,dy:number,height:number){
+    const inv=1/Math.max(1,height)
+    const w=this.orbitInput,limit=w===this ? .96 : .405
+    w.panX=clamp(w.panX-dx*inv,-Math.min(limit,this.aspect),Math.min(limit,this.aspect))
+    w.panY=clamp(w.panY+dy*inv,-limit,limit)
+  }
+  // Translate the whole camera in its own image plane. Store the offset
+  // in frame heights so it follows the lens as the tracking shot tightens.
+  frameCamera(f:Frame,s?:State){
+    const hand=this.lens.work
+    const panX=mix(mix(this.panX,hand.panX,hand.amount),this.lens.panX,f.examine)
+    const panY=mix(mix(this.panY,hand.panY,hand.amount),this.lens.panY,f.examine)
+    if(!panX&&!panY)return
+    const c=f.cam
+    const scale=2*c.eye.distanceTo(c.target)*Math.tan(c.fov*DEG*.5)
+    const offset=c.right.clone().multiplyScalar(panX*scale).addScaledVector(c.up,panY*scale)
+    if(this.dockingGuard){
+      const radius=Math.max(.00001,offset.length())
+      const reach=scale*.068
+      offset.multiplyScalar(mix(1,Math.tanh(radius/reach)*reach/radius,this.dockingGuard))
+    }
+    if(s){
+      if(inEagle(s,this.mode))lmParallax(c.eye,offset,this.crew[0]?.skeleton?.chest,this.pitch)
+      else if(inCabin(s,this.mode))offset.clampLength(0,.29)
+      if(s.phase==='arm'&&this.mode!==1)offset.clampLength(0,.38)
+      if(s.phase==='eva'&&this.mode===2)offset.clampLength(0,.16)
+      if(between(s.phase,'final','return')||s.phase==='rise'&&f.mode===3){
+        offset.y=Math.max(offset.y,ground(c.eye.x+offset.x,c.eye.z+offset.z)+mix(.12,.006,f.examine)-c.eye.y)
+      }
+    }
+    c.eye.add(offset);c.target.add(offset)
+    this.clearWater(f)
+    c.build(this.aspect)
+  }
+  clearWater(f:Frame){
+    const c=f.cam,w=f.water
+    if(!w||f.altitude+c.eye.y>4)return
+    const h=pacific().surface(w.x+c.eye.x,w.z+c.eye.z,w.seconds).h
+    c.eye.y=Math.max(c.eye.y,h+.45-f.altitude)
+  }
+  look(f:Frame,at:Vector3,from:Vector3,fov:number,automatic=true){
+    const cam=f.cam
+    cam.target.copy(at)
+    cam.eye.copy(from)
+    if(automatic){
+      const offset=cam.eye.sub(at)
+      const el=Math.asin(offset.y/offset.length())
+      const hand=this.lens?.work
+      const yaw=hand?.amount?mix(angle(this.yaw),hand.yaw,hand.amount):this.yaw
+      const zoom=hand?.amount?mix(this.zoom,hand.zoom,hand.amount):this.zoom
+      const pitch=hand?.amount?mix(this.pitch,hand.pitch,hand.amount):this.pitch
+      // Settle inherited offsets as the two ports enter frame. Keep
+      // drag, zoom and strafe live inside the unobstructed window.
+      const lock=this.dockingGuard
+      const turn=lock?mix(angle(yaw),.126*Math.tanh(angle(yaw)/.126),lock):yaw
+      const tilt=lock?mix(pitch,.082*Math.tanh(pitch/.082),lock):pitch
+      const scale=lock?mix(zoom,1+.17*Math.tanh((zoom-1)/.17),lock):zoom
+      const a=Math.atan2(offset.x,offset.z)+turn*(1-f.examine)
+      const length=offset.length()*mix(scale,1,f.examine)
+      const p=clamp(el+tilt*(1-f.examine),-1.51,1.51)
+      cam.eye.set(Math.sin(a)*Math.cos(p),Math.sin(p),Math.cos(a)*Math.cos(p)).multiplyScalar(length).add(at)
+    }
+    cam.fov=2*Math.atan(Math.tan(fov*DEG*.5)*Math.max(1,.78/this.aspect))/DEG
+    this.clearWater(f)
+    cam.build(this.aspect)
+  }
+  preview(f:Frame,id:number,aspect:number,study=false){
+    this.aspect=aspect;this.dockingGuard=0;this.approachOrigin=undefined
+    f.menu=true
+    if(!id){
+      showroom(f,aspect)
+      if(study){
+        f.cam.shift=0
+        this.look(f,V(0,79,0),V(-44,43,108),62)
+      }
+      return
+    }
+    f.cam.shift=study?0:aspect<1?.49:.354
+    if(id===1) {
+      f.air=0;f.mode=1;f.earthSize=.974
+      f.earth.set(0,-1,0);f.moonSize=0
+      f.longitude=149;f.latitude=11
+      f.sun.set(-.32,.56,.68).normalize()
+      const body=Z(-1.13).multiply(Y(f.clock*.05))
+      this.look(f,V(),V(10,5,15),44,study)
+      this.csm(f,body);coupler(f,body)
+    }else{
+      lunarView(f)
+      this.look(f,V(0,3,0),V(-7,2,13),44,study)
+      eagle(f,M(),true,2,0,true)
+      this.terrain(f)
+    }
+  }
+  draw(f:Frame,s:State,aspect:number,elapsed:number,playback=1){
+    f.menu=false;this.playback=playback
+    this.aspect=aspect;this.elapsed=elapsed
+    if(!this.dockingGuard)this.approachOrigin=undefined
+    this.dockingGuard=0
+    if(inCabin(s,this.mode)){
+      cabinView(f,s,this.crew,aspect,this.yaw,this.pitch,this.zoom,this.shake)
+      // Geometry behind the glazing follows the very same moving origin
+      // and attitude used in the tracking shot. Keep the panel, crew and
+      // onboard camera in pressure-vessel coordinates, in metres.
+      const out=f.beginOutside()
+      const cm=between(s.phase,'hatch','separate')?this.launch(out,s,true):
+        between(s.phase,'service','splash')?this.reentry(out,s,true):this.orbit(out,s,true)
+      f.finishOutside(cm!)
+    }
+    else if(between(s.phase,'arm','separate'))this.launch(f,s)
+    else if(between(s.phase,'service','complete'))this.reentry(f,s)
+    else if(between(s.phase,'pdi','rise'))this.descent(f,s)
+    else this.orbit(f,s)
+  }
+  earth(f:Frame,s:State){earthView(f,s)}
+  csm(f:Frame,m:Matrix4,sm=true,separated=90){
+    f.draw('command',m)
+    hatch(f,m)
+    if(sm){
+      f.draw('service',m)
+      stowedAntenna(f,m,separated)
+    }
+  }
+  launch(f:Frame,s:State,windows=false){
+    const t=s.time,o=s.orbit,e=s.telemetry,cam=f.cam
+    const h=Math.max(0,o.r-EARTH.radius)
+    const arm=s.phase==='arm'
+    if(arm){
+      padLight(f,t)
+      const walking=Math.abs(s.armSpeed??0)
+      const {base:suit,pose:walker,x,y,duck:fraction}=gantryWalk(s.armPosition,walking)
+      f.mode=5;f.shadowAt.set(x-2.3,99,0);f.shadowWidth=17;f.shadowDepth=65
+      const yaw=clamp(this.yaw,-2.6,2.6)+(this.mode===2?Math.PI:0)
+      const dir=V(-1,-.119-.28*fraction,0).applyMatrix4(Z(-this.pitch)).applyMatrix4(Y(yaw))
+      if(this.mode===1){
+        // Travel backwards through the 1.24 m doorway in front of the
+        // crew, then turn into the recess above the starboard worktop.
+        const turn=smooth(6.32,4.261,x),steps=smooth(4.55,3.23,x)
+        const across=mix(.408,1.176,smooth(6.274,4.905,x))+.224*steps
+        const eye=V(mix(x-2.437,4.677-steps*1.143,turn),y+1.419+.201*turn-.372*steps-.145*smooth(.49,1.2,y-armLevel),across)
+        this.look(f,V(x+.226*(1-turn),y+.926-.124*fraction,0),eye,52+27*turn-4*steps)
+        this.crew[0].render(f,suit,walker)
+      }else{
+        this.crew[0].render(f,suit,{...walker,direct:true})
+        const head=V(0,.174,.083).applyMatrix4(this.crew[0].skeleton!.helmet)
+        const bob=clamp(walking/EARTH_WALK)
+        // The eyes ride on the head. Reduce high-frequency motion to
+        // account for gaze stabilisation. Keep the camera within the hatch.
+        cam.eye.set(mix(x-.129,head.x,.49-.28*bob),mix(y+1.711-.797*fraction,head.y,.42-.25*fraction),head.z*.63)
+        cam.target.copy(cam.eye).add(dir)
+        cam.fov=2*Math.atan(Math.tan(34*DEG)*clamp(this.zoom,.44,1.36))/DEG
+        cam.near=.022
+        cam.build(this.aspect)
+      }
+      for(let i=1;i<=2;i++){
+        const mate=gantryWalk(s.armPosition,walking,i)
+        this.crew[i].render(f,mate.base,{...mate.pose,variant:i===1?.12:.61,look:Math.sin(f.clock*.948+i)*.16})
+      }
+      stack(f,M(),t,true);complex(f,M(),t)
+      if(x<6.6)drawCabin(f,s,child(M(),0,98.28,0,0,Math.PI*.5))
+      vents(f,M(),-30)
+      return
+    }
+    this.earth(f,s)
+    const air=1-smooth(6900,32800,h)
+    f.air=air;f.mode=h>20000?1:0
+    const azimuth=72.058*DEG
+    // Fixed site axes are north, vertical, east. During ascent the flight
+    // frame is downrange, vertical, crossrange. AS-506 roll from 90° to
+    // 72.058° starts at 13.2 s GET and ends at 31.1 s.
+    const roll=(Math.PI/2-azimuth)*smooth(13.2,31.1,t)-Math.PI*smooth(11103.9,11440,t)
+    f.skyYaw=.10-Math.atan2(f.sun.x,-f.sun.z)/TAU
+    const t1=smooth(SEP1,SEP1+9,t),t2=smooth(SEP2,SEP2+9,t)
+    const center=55+t1*18+t2*15.6
+    const pitch=e.pitch*DEG
+    const base=Z(pitch-Math.PI/2).multiply(Y(azimuth+roll)).multiply(M(0,-center,0))
+    const downrange=(o.theta-ROT*Math.max(t-.3,0))*EARTH.radius
+    f.params.set([downrange,center,azimuth,0],120)
+    const site=M(-downrange,-h-center,0).multiply(Y(azimuth))
+    if(windows){
+      if(h<770)complex(f,site,t)
+      if(t<ESCAPE+discarded.escape.visible)f.draw('escape',boostPose(base,t-ESCAPE))
+      return child(base,0,g.commandDatum,0,0,Math.PI*.5)
+    }
+    const distance=155-56*t1-53*t2
+    const target=V(),eye=V(-.28,.178,1).normalize().multiplyScalar(distance)
+    let fov=49
+    const onboard=this.mode===2
+    if(!this.mode){
+      const mixA=smooth(3,26,Math.max(0,t)),zoom=smooth(15,49,t)
+      const near=V(-40,-h-48,97)
+      near.y=Math.max(-88,near.y)
+      const track=V(-27,-26,112)
+      const far=V(40,46,143)
+      eye.copy(near.lerp(track,mixA).lerp(far,zoom)).multiplyScalar(distance/155)
+      const reveal=smooth(-4.3,7.8,t)*(1-smooth(117,173,t))
+      target.y=-12*(1-mixA)-11*reveal
+      eye.multiplyScalar(1+.174*reveal+.163*reveal*(1-smooth(27,55,t)))
+      fov=mix(59,51,zoom)
+      if(t>590){
+        const coast=smooth(590,698,t)
+        const injection=smooth(9802,9856,t)
+        const opening=V(-.542,.287,.79)
+        const dawn=V(.086,.222,.981)
+        const orientation=V(-.48,.444,.757).lerp(opening,injection)
+          .lerp(dawn,smooth(9940,10147,t))
+        const back=4.75*injection
+        target.x-=back
+        eye.lerp(orientation.normalize().multiplyScalar(distance+4*injection),coast)
+        eye.x-=back
+        fov=mix(fov,48,coast)
+      }
+    }else if(this.mode===1){
+      eye.set(-.62,.36,.78).normalize().multiplyScalar(distance*.89)
+      fov=57
+    }else{
+      eye.set(0,100,4.04).applyMatrix4(base)
+      target.set(0,center,8.13).applyMatrix4(base)
+      cam.vertical.set(1,0,0).transformDirection(base)
+      fov=74
+    }
+    if(!onboard&&s.phase==='separate'){
+      const q=smooth(10222,GET.csm-55,t)
+      const lm=child(base,0,g.landerDatum,0)
+      const end=separationView(lm,this.aspect)
+      if(this.mode===1){
+        const cm=child(base,0,g.commandDatum,0,0,Math.PI*.5)
+        end.at.set(0,6.3,0).applyMatrix4(lm)
+        end.eye.set(3.3,1.1,5.67).applyMatrix4(cm).sub(end.at)
+        end.fov=48
+      }
+      target.lerp(end.at,q)
+      eye.lerp(end.eye.add(end.at),q)
+      fov=mix(fov,end.fov,q)
+    }
+    if(!onboard)eye.applyMatrix4(Y(azimuth*(1-smooth(22,127,t))))
+    if(!this.mode&&s.phase==='tli'){
+      const view={at:target,eye,fov}
+      sunrise(view,f,t,this.aspect)
+      fov=view.fov
+    }
+    if(!onboard)frameLaunch(target,eye,base,t,fov,this.aspect)
+    const shake=this.shake?clamp(e.thrust/3e7)*.13:0
+    target.add(V(Math.sin(f.clock*90),Math.sin(f.clock*71),Math.cos(f.clock*86)).multiplyScalar(shake))
+    this.look(f,target,eye,fov,!onboard)
+    f.shadowAt.set(0,0,0);f.shadowWidth=171-68*t1-32*t2
+    if(h<2700)complex(f,site,t)
+    stack(f,base,t)
+    if(t>=SEP1&&t<SEP1+discarded.first.visible){
+      const d=t-SEP1
+      const m=discardPose(base,'first',d)
+      f.draw('first',m);engines(f,m,true)
+    }
+    if(t>=RING&&t<RING+discarded.interstage.visible){
+      const d=t-RING
+      f.draw('interstage',discardPose(base,'interstage',d))
+    }
+    if(t>=ESCAPE&&t<ESCAPE+discarded.escape.visible){
+      const d=t-ESCAPE
+      f.draw('escape',boostPose(base,d))
+    }
+    if(t>=SEP2&&t<SEP2+discarded.second.visible){
+      const d=t-SEP2
+      const m=discardPose(base,'second',d)
+      f.draw('second',m);engines(f,m,false)
+    }
+    if(t<1)vents(f,site,t)
+    if(t<49)padCloud(f,site,t)
+    if(t>=-6.4)stageVfx(f,base,t,launchAir(h).p)
+  }
+  terrain(f:Frame){
+    f.draw('terrain',M())
+    if(!this.stones){
+      this.stones=[]
+      const field=[...rocks(963,61,419),...rocks(816,175,129),...rocks(916,790,922)]
+      for(const [id,rock] of field.entries()){
+        const {x,z,size,angle}=rock
+        if(Math.hypot(x,z)<4.8)continue
+        const kind=['basalt','breccia','scoria'][id%3]
+        const r=size*(.64+.22*Math.cos(.493*id))
+        const adjacent=Math.min(1,Math.hypot(x,z)/21)
+        const matrix=M(x,ground(x,z)-r*.11,z).multiply(Y(angle*2)).multiply(X(.33*Math.sin(3*id))).scale(V(1,.65+.59*adjacent,1.35).multiplyScalar(r))
+        this.stones.push({kind,matrix,shade:.82+.24*Math.sin(3.7*id)})
+      }
+      this.stones.sort((a,b)=>a.kind.localeCompare(b.kind))
+    }
+    for(const r of this.stones)f.draw(r.kind,r.matrix,r.shade)
+  }
+  descent(f:Frame,s:State){
+    const d=s.descent,a=s.astronaut,ascent=s.phase==='rise'
+    const h=ascent?s.orbit.r-MOON.radius:Math.max(0,d.h)
+    const onFloor=between(s.phase,'landed','return')
+    const site=sitePosition(s)
+    // Move the lunar tangent frame onto the survey site before changing
+    // meshes. At high gate the cabin is still 9 km east of the landing
+    // area, enough to move the horizon several pixels in one frame.
+    const pivot=smooth(3740,2320,h)*smooth(16200,9700,Math.hypot(site.x,site.z))
+    const local=pivot===1
+    lunarView(f,s,local,pivot)
+    const x=site.x*pivot,z=site.z*pivot
+    const y=h*pivot+(site.y-h)*pivot*pivot
+    // Early saves fitted a vertical start. Keep those trajectories intact,
+    // including the interpolated camera tilt, until their next liftoff.
+    const lifting=ascent&&s.age<leveling.end&&s.burn?.pad?s.burn:null
+    const tilt=s.phase==='pdi'?89.679695:ascent?(s.age>0&&!lifting?s.telemetry.pitch-90:0):d.tilt
+    // The ascent cabin starts at the exact tilt of the landing gear.
+    // As the APS lifts it clear, settle onto the flight director attitude.
+    const settling=s.phase==='landed'&&this.elapsed<1.5
+    const bed=settling||ascent&&!lifting&&s.age<6?footprint(d.x,d.z):undefined
+    // At first contact the highest shoe carries the stack. Let the
+    // cabin roll onto all four feet as the crushable struts take load.
+    const depth=settling&&bed?Math.max(0,(d.impact?.firstY??bed.highest)-y):0
+    const sink=Math.max(0,-s.stats.landingV)
+    const pivotDrop=Math.max(0,depth-(d.impact?.drop??0))
+    const duration=(Math.sqrt(sink*sink+2*MOON_G*pivotDrop)-sink)/MOON_G+(d.impact?.seconds??.14)
+    const compression=settling?smooth(0,duration,this.elapsed):1
+    const level=settling?compression:bed?1-smooth(.15,6,s.age):0
+    const bank=ascent?0:d.roll*DEG
+    const craft=onFloor&&!settling?surfaceFrame(x,y,z):M(x,y+depth*(1-compression),z)
+      .multiply(Z(lifting?(burnPitch(lifting,s.age)-90)*DEG-x/MOON.radius:mix(-x/MOON.radius,Math.atan(bed?.dx??0),level)))
+      .multiply(X(lifting?burnBank(lifting,s.age)*DEG+z/MOON.radius:mix(z/MOON.radius,-Math.atan(bed?.dz??0),level)))
+      .multiply(Z(tilt*DEG*(settling?1-compression:1))).multiply(X(bank*(1-level))).multiply(Y(descentYaw(s.time-GET.pdi)))
+    if(local){
+      this.terrain(f)
+      if(s.phase==='final'||onFloor||ascent)f.scour=bedView(s,this.elapsed)
+    }
+    f.shadowAt.set(x,y+3,z)
+    if(ascent&&local)lowerStage(f,surfaceFrame(d.x,d.floor,d.z),2,0,true,d.impact)
+    const interior=inEagle(s,this.mode)
+    if(!interior){
+      const support=settling&&d.impact?{sink:d.impact.sink,settled:compression}:d.impact
+      eagle(f,craft,!ascent,2,h,onFloor,s.phase==='eva'&&ingressHatch(s),false,support)
+    }
+    else {
+      f.draw('upper',craft,1,0,true,0,true)
+      if(!ascent){
+        f.draw('descent',craft,1,0,true,0,true)
+        f.draw('mesaCase',craft,1,0,true,0,true)
+      }
+    }
+    let at=V(0,3.45,0).applyMatrix4(craft)
+    let eye=at.clone().add(V(11,4.11,13))
+    const eva=s.phase==='eva'
+    this.lens.active=false
+    this.lens.work.track(s,this.mode)
+    let lens=58
+    if(local&&(onFloor||ascent||h<42))f.tracks={marks:a.prints,x:d.x,z:d.z,
+      detail:eva?{x:d.x+footSite-.05,z:d.z+footWidth}:undefined}
+    const actor=eva?lead(s):undefined
+    if(h<240&&!this.bag){
+      const shape=new SampleBag()
+      this.bag={shape,mesh:grid(this.device,shape,51,(_,j)=>j===1||j===17?0xc8c3b7:0xe8e4dd)}
+    }
+    if(h<240&&!this.bulkBag){
+      const shape=new SampleBag()
+      this.bulkBag={shape,mesh:grid(this.device,shape,51,(_,j)=>j===1||j===17?0xc8c3b7:0xe8e4dd)}
+    }
+    if(actor&&!this.pouch){
+      const shape=new Pouch()
+      this.pouch={shape,mesh:grid(this.device,shape,51,(_,j)=>j===0?0xaf9a84:0xe6e3d4)}
+    }
+    if(!inMacro(s))this.lens.reset()
+    f.inspectionLamp=this.lens.light
+    const field=h<240&&(onFloor||ascent)?equipment(s,f,actor,undefined,this.bag?.shape,this.pouch?.shape,this.bulkBag?.shape,ascent?undefined:craft):undefined
+    if(a.work===job.bulk&&!a.staging&&field?.bulk&&f.tracks){
+      // Reuse the core renderer’s small detail patch for the active
+      // blade. Suppress remeshing during accelerated overhead traverses.
+      const {site,local,sweep}=field.bulk
+      const detailed=this.playback<1.5&&local>2.22&&local<11.16
+      const x=d.x+site.x,z=d.z+site.z
+      if(detailed)f.params[123]=meanDepth(site.n)
+      f.tracks.detail=detailed?{x,z,cut:{x,z,yaw:site.heading,progress:-sweep}}:undefined
+    }
+    if(actor){
+      const center=V().setFromMatrixPosition(actor.frame)
+      at=center.clone().add(V(0,1.03-.49*a.h,0))
+      eye=at.clone().add(V(-2.48,1.23,4.59).applyMatrix4(Y(landingYaw)))
+      const task=a.work>0&&a.work<=job.reflector
+      const focus=task?smooth(0,.713,a.workAt)*(1-smooth(-.823,0,a.workAt-tasks[a.work-1].seconds)):0
+      if(task&&this.mode===0){
+        const reach=a.work===job.flag?.51:.32
+        const close=.246*focus
+        at.addScaledVector(V(Math.sin(a.heading)*reach,a.work===job.flag?.19:-.143,Math.cos(a.heading)*reach),focus)
+        eye.lerp(at,close);eye.y+=.484*focus
+      }
+      if(this.mode===1)eye=at.clone().add(V(0,16,2))
+      if(this.mode===2){
+        // Turn the helmet with the suit while preserving the player’s
+        // independent look offset. A sidestep leaves both bearings alone.
+        const heading=Math.atan2(actor.frame.elements[8],actor.frame.elements[10])
+        if(this.visorHeading==null)this.yaw=angle(heading-Math.PI)
+        else this.yaw=angle(this.yaw+angle(heading-this.visorHeading))
+        this.visorHeading=heading
+        const rig=solvePose(actor.frame,actor.pose,f.clock)
+        eye=V(0,.179,.034).applyMatrix4(rig.helmet)
+        const angleDown=(a.work===job.bulk?.429+.467*(field?.bulk?.lower??0):a.work===job.flag?.67:a.work===job.basalt?1.073:1.271)*focus
+        // The hatch is below eye level inside the cabin. Follow the
+        // pilot's glove as it draws the door in, keeping head turns live.
+        const inboard=a.work===job.board?smooth(.743,.935,(a.workAt-secondPorch)/crawlTime):
+          a.ladder<1?1-smooth(.071,.337,a.exitTime/crawlTime):0
+        if(actor.pose.crawl){
+          const electric=Number(s.power.batteryBus>22)
+          f.params.set([electric,Number(s.power.cabinLight)*electric,0,2],124)
+          f.draw('lunarPanels',child(craft,0,5.318,.922,0,Math.PI),1,0,false)
+        }
+        const pitch=clamp(this.pitch-.193-angleDown-.266*(actor.pose.climb??0)-.623*inboard,-1.511,1.43)
+        at=eye.clone().add(V(0,0,-1).applyMatrix4(X(pitch)).applyMatrix4(Y(this.yaw-.396*inboard)))
+        f.cam.near=.028
+      }
+      // Meter on the suited subject. The launch ladder is on the west
+      // strut, inside the lander's long shadow at the first moonwalk.
+      const shade=(1-smooth(1.35,3.51,Math.abs(a.z)))*(1-smooth(7,17,a.x))*smooth(0,2.3,a.x)
+      f.exposure=1.14+1.53*shade
+      f.shadowAt.copy(center)
+      f.shadowWidth=28
+      if(!this.mode||inMacro(s)){
+        const shot={at,eye,fov:lens}
+        if(!this.mode){
+          stepCamera(f,s,shot,this.aspect,center)
+          if(a.ladder<1)bayView(shot,craft,a.exitTime,this.aspect)
+        }
+        if(field)fieldCamera(f,s,shot,this.aspect,actor,field,this.lens,this.mode!==0,this.playback)
+        if(!this.mode&&field)boardingCamera(f,s,shot,this.aspect,actor,field.buddy,field.station.activeBox,field.station.film?.back)
+        lens=shot.fov
+      }
+    }
+    if(actor&&this.mode!==2){
+      // Start on the parked Eagle before following the boots down.
+      // Pull back to the same shot as the last crew member boards.
+      const park=a.work===job.board?smooth(boardTime-3.61,boardTime-.04,a.workAt):1-smooth(0,3.64,a.exitTime)
+      if(park>0){
+        const shot={at,eye,fov:lens}
+        const aim=V(0,3.45,0).applyMatrix4(craft)
+        composeView(shot,aim,this.mode===1?V(0,16,2):V(11,4.11,13),47,park)
+        lens=shot.fov
+        f.shadowAt.lerp(V(x,y+3,z),park)
+        f.shadowWidth=mix(f.shadowWidth,42,park)
+        f.exposure=mix(f.exposure,1,park)
+      }
+    }
+    if(s.phase==='final'&&!this.mode)approachView({at,eye,fov:47},craft,h,this.aspect)
+    if(this.mode===1&&!actor)eye=at.clone().add(V(0,16,2))
+    if(ascent&&!interior){
+      const settle=ease(211,12,s.target-s.time)
+      const shot={at,eye,fov:47}
+      const aim=V(0,4.7,0).applyMatrix4(craft)
+      if(!this.mode)ascentEarth(shot,f,s,this.aspect,aim)
+      else composeView(shot,aim,V(0,16,2),47,settle)
+      lens=shot.fov
+    }
+    const departure=!this.mode&&(ascent||s.phase==='return')
+    if(departure){
+      const view={at,eye,fov:ascent?lens:47}
+      siteEarth(view,f,s,this.aspect,V(x,y,z))
+      lens=view.fov
+    }
+    if(interior)lmView(f,s,craft,this.crew,this.aspect,this.yaw,this.pitch,this.zoom,this.shake)
+    else this.look(f,at,eye,eva?this.mode===2?mix(clamp(79*this.zoom,48,98),lens,f.examine):lens:departure?lens:47,this.mode!==2)
+    if((s.phase==='final'||s.phase==='landed'||departure&&h<36)&&!interior){
+      const eye=f.cam.eye
+      const bottom=ground(eye.x,eye.z)+.147
+      if(eye.y<bottom){eye.y=bottom;f.cam.build(this.aspect)}
+    }
+    if(eva&&this.mode!==2){
+      if(!this.mode&&a.ladder>=1)clearEagle(f.cam.eye,f.cam.target,d,1-this.lens.work.amount)
+      f.cam.eye.y=Math.max(f.cam.eye.y,ground(f.cam.eye.x,f.cam.eye.z)+mix(.17,.006,f.examine))
+      f.cam.build(this.aspect)
+    }
+    if(h<240){
+      if(field)surfaceMission(f,s,this.crew,actor,this.mode===2,field.buddy)
+      if(local&&field){
+        const {clock,pivot,hinge,span,extension}=field.flag
+        const {bed,elapsed}=field.flag.carrier
+        if(!this.liner){
+          const shape=new FlagLiner()
+          this.liner={shape,mesh:grid(this.device,shape,1,(i,j)=>i===4?0xe3ded1:i===0||i===8||!j?0xbb813d:0xbabebf)}
+        }
+        const loop=this.liner.shape.update(elapsed,bed)
+        const first=actor?this.crew[0].skeleton:undefined
+        const second=field.buddy?this.crew[1].skeleton:undefined
+        const blanket=elapsed>7.53?this.wrapContact.fit(this.liner.shape,bed,f.clock,first,second):this.liner.shape
+        f.cloth(this.liner.mesh,bed,blanket,1,0,true,'flagLiner')
+        f.draw('flagStrip',bed.clone().multiply(loop))
+        this.nylon??=new LunarFlag()
+        const cloth=this.nylon
+        this.flag??=grid(this.device,cloth,10)
+        cloth.deploy(clock,hinge,span,extension)
+        const sheet=elapsed>11?this.bannerContact.fit(cloth,pivot,f.clock,first,second):cloth
+        f.cloth(this.flag,pivot,sheet,1,0,true,'flag')
+      }
+      const kit=field??(!interior?storedPayload(s,f,craft,this.bag?.shape,this.bulkBag?.shape):undefined)
+      if(kit){
+        if(!this.collector){
+          const shape=new Collector()
+          this.collector={shape,mesh:grid(this.device,shape,1,(_,j)=>j===0||j===192?0x939396:0xdad9d3,collectorSlot)}
+        }
+        const {reel,sheet}=kit.wind
+        this.collector.shape.unroll(sheet,kit.wind.bow)
+        f.cloth(this.collector.mesh,reel,this.collector.shape,1,0,true,'windFoil')
+      }
+      if(kit?.bulk&&this.bulkBag)f.cloth(this.bulkBag.mesh,kit.bulk.rim,this.bulkBag.shape)
+      if(kit&&this.bag)f.cloth(this.bag.mesh,kit.sample.rim,this.bag.shape)
+      if(actor&&field&&this.pouch)f.cloth(this.pouch.mesh,field.early.pouch,this.pouch.shape,1,0,true,'pocket')
+      if(eva)dust(f,s)
+      this.trail.draw(f,s,craft,this.elapsed)
+    }
+    descentJets(f,s,craft,this.playback)
+    if(s.telemetry.thrust>0)jet(f,V(0,ascent?2.545:.383,0).applyMatrix4(craft),V(0,-1,0).transformDirection(craft),ascent?.478:.764,ascent?6.1:8.4,4,ascent?1:d.throttle,1,1)
+  }
+  orbit(f:Frame,s:State,windows=false){
+    const p=s.phase,d=s.docking
+    if(isMoon(p))lunarView(f,s,false)
+    else if((p==='inward'||p==='outward')&&s.path)transferView(f,s)
+    else this.earth(f,s)
+    const {cm,lm,root,gap,pull,compression}=ships(s)
+    const dock=isDock(p),lmOnly=between(p,'doi','rendezvous'),cmOnly=between(p,'tei','inward')
+    const third=p==='transpose'||p==='extract'||p==='outward'&&pull<260
+    const lower=!between(p,'rise','tei')
+    const rv=p==='rendezvous'&&s.encounter
+    const range=rv?V().setFromMatrixPosition(cm).length():0
+    const visibleCM=rv&&range<8100
+    const releasing=p==='tei'
+    if(windows){
+      f.shadowWidth=19;f.shadowDepth=45
+      f.shadowAt.set(0,1,0).applyMatrix4(cm)
+      if(!cmOnly||releasing&&s.time<=GET.finalSep){
+        eagle(f,lm,lower,p==='undock'&&s.gear?s.age:0,Infinity,false,false,releasing)
+        if(releasing)f.draw('releaseRing',discardedRing(lm))
+      }
+      if(third)booster(f,lm,999,pull)
+      orbitalJets(f,s,cm,lm,this.playback)
+      return cm
+    }
+    const releaseView=releasing?1-ease(16,52,s.age):0
+    const toMoon=p==='outward'?ease(GET.loi-5800,GET.loi-170,s.time):0
+    const toEarth=p==='inward'?ease(GET.sm-6700,GET.sm-212,s.time):0
+    const lunar=isMoon(p)
+    let at=V(0,0,-2-gap*.5).applyMatrix4(root)
+    if(lmOnly)at.set(0,lower?3.4:4.7,0).applyMatrix4(lm)
+    if(cmOnly)at.set(0,-2,0).applyMatrix4(cm)
+    let eye=V(-12,10,21).normalize().multiplyScalar(25)
+    if(lunar)eye.set(9,4.7,27.5)
+    if(p==='capture'||p==='loi'||p==='orbit'){
+      const window=ease(GET.loi-1,GET.loi+300,s.time)*(1-ease(GET.loi+370,GET.loi+500,s.time))
+      const coast=p==='orbit'&&s.leg!==1?ease(GET.loi+369,GET.loi+660,s.time)*
+        (1-ease(GET.loi2-1110,GET.loi2-424,s.time))+ease(GET.loi2+22,GET.loi2+270,s.time):0
+      // Look across the nozzle against space during powered flight.
+      // Dip back toward the surface when the engine is quiet.
+      eye.set(9+window*4,5+window*.79,28.6).lerp(V(11,14,22),coast)
+      at.addScaledVector(V(0,1,0).transformDirection(cm),-1.35*(1-coast))
+    }
+    if(dock||p==='extract'||p==='outward'){
+      const withdraw=ease(7,122,s.age)
+      const showStage=third?(p==='outward'?1-withdraw:1):0
+      const near=Math.max(0,gap)
+      const center=p==='outward'?ease(0,22,s.age)*(1-withdraw):0
+      at.addScaledVector(V(0,0,-1).transformDirection(root),7.6*showStage+2.7*center)
+      const radius=(25+near*.86+showStage*(16+center*5))*Math.max(1,1.2/Math.max(.78,this.aspect))
+      const start=V(-.148,.815,.574).normalize()
+      const final=V(.22,.926,.326).normalize()
+      if(p==='transpose')start.lerp(final,ease(2,124,s.age))
+      else start.copy(final)
+      if(lunar)start.set(-.407,.524,-.738)
+      if(p==='outward')start.lerp(V(-.24,.635,.73),withdraw)
+      eye.copy(start).normalize().multiplyScalar(radius)
+    }
+    if(p==='undock'){
+      const open=ease(0,23,s.age)
+      eye.set(8-open*7,7+open*4,-17-gap*1.18)
+    }
+    if(lmOnly){
+      const leadIn=ease(GET.pdi-670,GET.pdi-16,s.time)
+      eye.set(-7,5.46,19.1).lerp(V(11,4.11,13),leadIn)
+      if(p==='low'||p==='doi')at.set(0,3.45,0).applyMatrix4(lm)
+    }
+    if(cmOnly)eye.set(-9,7,15)
+    if(rv||p==='dock'||p==='link'||releasing){
+      // Fit the two moving centres with room for the engine bell,
+      // steerable antenna and docking sight. Maintain the same camera at
+      // the transition from guidance to manual docking and hard capture.
+      const command=V(0,-2.1,0).applyMatrix4(cm)
+      const lander=V(0,4.7,0).applyMatrix4(lm)
+      const separation=command.distanceTo(lander)
+      const show=1-ease(80,270,separation)
+      const leave=releasing?1-releaseView:0
+      const close=clamp((separation-6)/19)
+      // Stay to the side of the tunnel on the way back out as well.
+      // Moving over the command module base would mask the connection.
+      const facing=V(.376,.574,-.733).normalize()
+      const padding=Math.max(1,1.02/Math.max(.78,this.aspect))
+      const distance=(20.7+separation*1.18-4*close)*padding
+      const start=eye.set(-8.3,5.8,-13).length()
+      // Open at a constant apparent scale rather than a constant number
+      // of metres per frame. Pan in proportion to the space just made
+      // in the image, keeping Eagle visible until both ships fit.
+      const scale=Math.exp(show*Math.log(distance/start))
+      const follow=(scale-1)/(distance/start-1)
+      at.copy(lander).lerp(command,(.697-.101*close)*follow).lerp(command,leave)
+      eye.lerp(facing.multiplyScalar(distance),follow).lerp(V(-11,6.2,-14),leave)
+    }
+    if(p==='depart'||p==='inward'||releasing){
+      const slew=releasing?ease(GET.tei-920,GET.tei-72,s.time):1
+      if(!releasing)eye.set(9,5.3,-19)
+      else eye.lerp(V(9,5.3,-19),slew)
+      at.lerp(V(0,-3.3,0).applyMatrix4(cm),slew)
+    }
+    let lens=lmOnly?47:48
+    if(rv)lens+=ease(GET.station,GET.station+350,s.time)
+    let span=Math.max(29,third?54+gap:rv?Math.min(160,eye.length()*1.12):29+gap*(releasing?releaseView:1))
+    if(dock&&d.contactAge>=0||p==='link'&&!s.running&&s.age<.1)this.hardDockAt=f.clock
+    if(!this.mode&&(rv||p==='dock'||p==='link'||releasing)){
+      const view={at,eye:eye.add(at),fov:lens}
+      returnEarth(view,f,s,this.aspect,V(0,4.7,0).applyMatrix4(lm),V(0,-2.1,0).applyMatrix4(cm))
+      eye.sub(at);lens=view.fov
+    }
+    if(!this.mode&&(dock||p==='extract'||p==='link'||p==='outward'||releasing)){
+      const shot=dockingCamera(s,cm,lm,this.aspect,{at,eye,fov:lens,shadow:span},f.clock-this.hardDockAt)
+      at=shot.at;eye=shot.eye;lens=shot.fov;span=shot.shadow
+      this.dockingGuard=shot.guard??0
+      // The command module shades both collars. Expose for the
+      // shadow as it fills the lens without altering either light.
+      if(lunar)f.exposure*=1+this.dockingGuard*(.45+2.47*ease(5.2,.32,gap))
+    }
+    // Build all orbital shots as an offset from the target. Interpolate
+    // the bearing and elevation, so an azimuth change never crosses the
+    // vehicle or dives through it while switching reference origins.
+    const move=(target:Vector3,offset:Vector3,fov:number,q:number)=>{
+      if(q<=0)return
+      const shot={at,eye:eye.add(at),fov:lens}
+      composeView(shot,target,offset,fov,q)
+      lens=shot.fov;eye.sub(at)
+    }
+    const approach=p==='orbit'&&s.leg===2?ease(GET.undock-2950,GET.undock-110,s.time):0
+    const leave=p==='undock'&&s.leg===1?ease(splitAt-666,splitAt+36,s.time):0
+    if(approach||leave){
+      if(approach)move(at.clone(),V(8,7,-17),48,approach)
+      if(leave)move(V(0,3.45,0).applyMatrix4(lm),V(-7,5.46,19.1),47,leave)
+    }
+    if(this.mode===1){
+      const orbitOffset=V(-7,19,-12)
+      if(rv){
+        // Track the cabin at the head of the sight line until the camera
+        // reaches Columbia. A midpoint between the two vehicles would
+        // leave both outside the image during the turn on narrow screens.
+        at.set(0,4.7,0).applyMatrix4(lm)
+        const axis=V().setFromMatrixPosition(cm).sub(at).normalize()
+        const side=V().crossVectors(axis,V(0,0,1)).normalize()
+        eye=V(0,16,2)
+        move(at.clone(),axis.multiplyScalar(-12).addScaledVector(side,1.75).add(V(0,0,1.7)),47,ease(0,2020,s.age))
+      }else if(p==='undock'){
+        at.set(0,3.45,0).applyMatrix4(lm)
+        eye.set(-8,8.7,11)
+        lens=mix(48,47,leave)
+      }else eye=orbitOffset.clone()
+      if(approach||p==='doi'||p==='low'){
+        move(V(0,3.45,0).applyMatrix4(lm),V(-8,8.7,11),p==='doi'||p==='low'?47:48,approach||1)
+        if(p==='low')move(at.clone(),V(0,16,2),47,ease(GET.pdi-640,GET.pdi-22,s.time))
+      }
+      // Keep the port sight from the final formation roll through
+      // latching and release. Hand tracking back to the CSM as it clears.
+      const port=rv&&s.leg===5?ease(GET.station+44,s.target-23,s.time):
+        p==='outward'?1-ease(2,49,s.age):releasing?releaseView:dock||p==='extract'||p==='link'?1:0
+      if(port){
+        const aim=V(0,6.3,0).applyMatrix4(lm)
+        const settle=(p==='dock'||p==='link'||releasing)?ease(18,6.5,gap):0
+        if(settle)aim.lerp(V(0,g.commandRing,0).applyMatrix4(cm),.5*settle)
+        const ride=V(3.3,1.1,5.67).applyMatrix4(cm).sub(aim)
+        ride.multiplyScalar(mix(1,Math.max(1,1.14/Math.max(.78,this.aspect)),settle))
+        move(aim,ride,48,port)
+      }
+    }
+    if(toMoon)move(V(0,0,-.65).applyMatrix4(root),this.mode===1?V(-7,19,-12):V(9,5,28.6),48,toMoon)
+    if(!this.mode&&(p==='outward'||p==='orbit'||p==='undock'||p==='low'||this.riseView)){
+      const view={at,eye:eye.add(at),fov:lens}
+      if(p==='outward')arrivalEarth(view,f,s,this.aspect)
+      else lunarEarth(view,f,s,this.aspect,this.riseView)
+      if(p==='low')sunrise(view,f,s.time,this.aspect,true)
+      eye.sub(at);lens=view.fov
+    }
+    if(toEarth){
+      const view=serviceView(cm,this.mode,this.aspect)
+      move(view.at,view.eye.sub(view.at),view.fov,toEarth)
+    }
+    eye.add(at)
+    if(inEagle(s,this.mode)){
+      if(visibleCM){
+        this.csm(f,cm)
+        coupler(f,cm)
+      }
+      lmView(f,s,lm,this.crew,this.aspect,this.yaw,this.pitch,this.zoom,this.shake)
+      return
+    }
+    if(this.mode===2){
+      const vehicle=p==='dock'?lm:cm
+      const position=p==='dock'?V(.759,6.382,-.487):V(-.767,2.204,1.467)
+      eye.copy(position).applyMatrix4(vehicle)
+      at.copy(eye).add(V(0,1,0).transformDirection(vehicle))
+      f.cam.vertical.set(0,0,p==='dock'?-1:1).transformDirection(vehicle)
+    }
+    if(this.mode===1&&(p==='dock'||p==='link'||releasing)){
+      this.dockingGuard=p==='dock'?smooth(14,6,gap):releasing?releaseView:1
+      f.exposure*=1+this.dockingGuard*.55
+    }
+    if(this.dockingGuard&&!this.approachOrigin){
+      const {yaw,pitch,zoom,panX,panY}=this
+      this.approachOrigin={yaw:angle(yaw),pitch,zoom,panX,panY,settled:0}
+    }
+    // Remove only the offset that predated the approach. It mustn't
+    // swing the camera back into the roof during the later pullback.
+    const entry=this.approachOrigin
+    if(entry&&entry.settled<this.dockingGuard){
+      const step=this.dockingGuard-entry.settled
+      this.yaw-=entry.yaw*step;this.pitch=clamp(this.pitch-entry.pitch*step,-1.53,1.53)
+      this.zoom=clamp(this.zoom*Math.pow(entry.zoom,-step),.4,3)
+      this.panX=clamp(this.panX-entry.panX*step,-.96,.96);this.panY=clamp(this.panY-entry.panY*step,-.96,.96)
+      entry.settled=this.dockingGuard
+    }
+    this.look(f,at,eye,this.mode===2?59:lens,this.mode!==2)
+    f.shadowAt.copy(at);f.shadowWidth=span
+    if(!lmOnly||visibleCM){
+      this.csm(f,cm,true,Math.max(0,s.time-GET.csm))
+      if(!cmOnly)coupler(f,cm,rv?0:compression)
+      else f.draw('forwardHatch',cm)
+    }
+    if(!cmOnly||releasing&&s.time<=GET.finalSep){
+      const deploy=p==='undock'?(s.gear?s.age:0):between(p,'doi','rendezvous')?2:0
+      eagle(f,lm,lower,deploy,Infinity,false,false,releasing)
+      if(releasing)f.draw('releaseRing',discardedRing(lm))
+    }
+    if(third)booster(f,lm,p==='transpose'?s.age:999,pull)
+    orbitalJets(f,s,cm,lm,this.playback)
+    if(p==='tei'&&s.leg===2||p==='inward'&&s.path?.pulse)serviceJets(f,cm)
+    else if(!rv&&s.telemetry.thrust>0){
+      if(p==='doi')jet(f,V(0,.383,0).applyMatrix4(lm),V(0,-1,0).transformDirection(lm),.764,8,4,clamp(s.telemetry.thrust/DPS.thrust),1,1)
+      else jet(f,V(0,-7.59,0).applyMatrix4(cm),V(0,-1,0).transformDirection(cm),1.24,18,4,clamp(s.telemetry.thrust/91190),1,1)
+    }
+  }
+  reentry(f:Frame,s:State,windows=false){
+    this.earth(f,s)
+    const h=f.altitude
+    const b=s.sea,a=s.heat
+    const splash=between(s.phase,'splash','complete')
+    const t=splash?b.elapsed:0
+    const {cm,seconds,x,z,y,v,lift,separation,approachPose}=returnPose(s,h)
+    if(h<41600){f.air=1-smooth(8300,41600,h);f.mode=4}
+    f.exposure=1-.327*a.plasma+.09*smooth(2700,0,h)
+    const temperature=a.layers[0]
+    if(temperature>800){
+      // Use the exposed column for camera adaptation. Full profiles supply
+      // local emission in thermalSkin. The RGB fallback covers old saves.
+      const [red,green,blue]=shieldLight(temperature,a.virgin[0])
+      if(!a.profile)f.source.set(red,green,blue)
+      f.exposure/=Math.sqrt(1+.45*green)
+    }
+    f.heat=Math.max(smooth(1050,2430,temperature),.42*a.plasma)
+    if(h<41600)f.params.set([seconds,x,z,b.marker<0?-1:b.clock-b.marker],120)
+    if(h<18500){
+      f.water={cm,seconds,x,z,contact:splash?t:-1,trace:b.cuts}
+      if(splash&&b.cuts?.length)f.params[127]=4
+    }
+    if(!windows){
+      const shot=returnShot(s,this.mode,this.aspect,h,cm,y)
+      this.look(f,shot.at,shot.eye,shot.fov)
+    }
+    f.shadowWidth=12+6*smooth(0,6,s.age)
+    f.shadowAt.set(0,.615,0)
+    if(s.phase==='service'){
+      if(!windows)this.csm(f,cm)
+      f.draw('forwardHatch',cm)
+      return cm
+    }
+    serviceRemnant(f,s,separation)
+    this.recovery.draw(f,s,cm,t,windows)
+    commandJets(f,s,cm,this.playback,approachPose)
+    plasmaLayer(f,s,cm,v,lift)
+    return cm
+  }
+}

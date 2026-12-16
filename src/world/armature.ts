@@ -1,0 +1,740 @@
+import type {Matrix4,Vector3} from 'three'
+import {V,M,Y,Z,child} from '../gpu/geometry.ts'
+import {clamp,mix,smooth,DEG} from '../flight/math.ts'
+import {body} from '../flight/locomotion.ts'
+import shape from '../data/glove.json' with {type:'json'}
+import {Bearing,shoulderLimit,stops} from './handPose.ts'
+import type {Pose} from './body.ts'
+
+type Point=Vector3
+type Leg={hip:Point,ankle:Point,leg:{lower:Matrix4}}
+export type PriorArm={shoulder?:Point,hip?:Point,leg?:{lower:Matrix4},glove:Matrix4,arm:{lower:Matrix4},wrist:Matrix4}
+export type Prior={guards?:Guard[],chest:Matrix4,limbs:PriorArm[]}
+const U=body.humerus,D=body.forearm,L=Math.hypot(...shape.anchor)
+const offset=Math.atan2(shape.anchor[2],-shape.anchor[1])
+const C=Math.cos(offset),S=Math.sin(offset)
+const minArm=Math.sqrt(U*U+D*D+2*U*D*Math.cos(137*DEG))
+const maxArm=U+D-.00004
+const limit=(x:number)=>clamp(x,-1,1)
+const point=(m:Matrix4,x=0,y=0,z=0)=>V(x,y,z).applyMatrix4(m)
+const Xdir=(m:Matrix4)=>V(1).transformDirection(m)
+const Ydir=(m:Matrix4)=>V(0,1).transformDirection(m)
+const unit=(p:Point)=>p.multiplyScalar(1/Math.max(1e-12,p.length()))
+const reject=(p:Point,u:Point)=>p.clone().addScaledVector(u,-p.dot(u))
+function orthogonal(p:Point,u:Point){
+  const n=reject(p,u)
+  if(n.lengthSq()>.000001)return unit(n)
+  return unit(reject(Math.abs(u.x)<.71?V(1):V(0,1),u))
+}
+const positive=(x:number)=>Math.max(0,x)
+const sq=(x:number)=>x*x
+const violation=(gap:number)=>sq(Math.min(0,gap))
+
+function rounded(p:Point,x:number,y:number,z:number,w:number,h:number,d:number,r:number){
+  const a=Math.abs(p.x-x)-w+r,b=Math.abs(p.y-y)-h+r,c=Math.abs(p.z-z)-d+r
+  const m=Math.max(a,b,c)
+  return (m<0?m:Math.sqrt(sq(positive(a))+sq(positive(b))+sq(positive(c))))-r
+}
+function segment(p:Point,a:Point,b:Point){
+  const dx=b.x-a.x,dy=b.y-a.y,dz=b.z-a.z
+  const x=p.x-a.x,y=p.y-a.y,z=p.z-a.z
+  const t=clamp((dx*x+dy*y+dz*z)/Math.max(1e-10,dx*dx+dy*dy+dz*dz))
+  return Math.sqrt(sq(x-dx*t)+sq(y-dy*t)+sq(z-dz*t))
+}
+
+type Sample={p:Point,r:number}
+/** World-space capsule. A handle admits the palm and gripping fingers.
+ * A solid obstacle, for example a closed pocket, excludes all samples. */
+export type Guard={a:Point,b:Point,r:number,solid?:boolean}
+const radii=[.092,.088,.082,.079,.067,.06,.052]
+const armSkin=(s:Point,e:Point,w:Point,g:Matrix4):Sample[]=>[
+  s.clone().lerp(e,.65),e,e.clone().lerp(w,.333),e.clone().lerp(w,.667),
+  w,point(g,0,-.078,.015),point(g,0,-.15,.063)
+].map((p,i)=>({p,r:radii[i]}))
+const minX=(k:number,samples:Sample[])=>{
+  let x=Infinity
+  for(const {p,r} of samples)x=Math.min(x,k*p.x-r)
+  return x
+}
+const moved=(a:Point,b:Point)=>{
+  const x=a.x-b.x,y=a.y-b.y,z=a.z-b.z
+  return Math.sqrt(x*x+y*y+z*z)
+}
+function shell(p:Point){
+  let d=rounded(p,0,.331,-.003,.237,.271,.171,.119)
+  if(p.y>.488)d=Math.min(d,rounded(p,0,.784,.023,.154,.179,.179,.114))
+  if(p.z>.038&&p.y>.19)d=Math.min(d,rounded(p,0,.423,.246,.151,.103,.086,.018))
+  if(p.z>.037&&p.y>.359)d=Math.min(d,rounded(p,0,.5425,.265,.068,.0575,.108,.019))
+  if(p.z<.01)d=Math.min(d,rounded(p,0,.503,-.281,.234,.438,.142,.038))
+  if(p.y<.407)d=Math.min(d,rounded(p,0,.228,0,.239,.047,.1845,.044))
+  return d
+}
+// Relative closest approach of two continuously moving spheres, including
+// endpoints. Both bodies are expressed in the moving chest frame.
+function spheres(a:Point,b:Point,c:Point,d:Point,r:number){
+  const x=a.x-c.x,y=a.y-c.y,z=a.z-c.z
+  const dx=b.x-d.x-x,dy=b.y-d.y-y,dz=b.z-d.z-z
+  const t=clamp(-(x*dx+y*dy+z*dz)/Math.max(1e-12,dx*dx+dy*dy+dz*dz))
+  const old=x*x+y*y+z*z
+  const depth=Math.sqrt(sq(x+dx*t)+sq(y+dy*t)+sq(z+dz*t))-r
+  // A recovery from a previously intersecting sample is allowed to
+  // increase its clearance. Keep the endpoint test independent.
+  if(old<r*r)return Math.min(Math.sqrt(sq(x+dx)+sq(y+dy)+sq(z+dz))-r,depth+r-Math.sqrt(old))
+  return depth
+}
+type MovingGuard=Guard&{oldA:Point,oldB:Point,motion:number,heldAt:number}
+// A signed distance is 1-Lipschitz. Between two trajectory samples,
+// if half their motion cannot exhaust the remaining clearance, no
+// intermediate sample is needed. Otherwise bisect to 2 mm of travel.
+function sweep(a:Point,b:Point,r:number,before:number,after:number,guard?:MovingGuard){
+  const motion=moved(a,b)+(guard?.motion??0)
+  if(Math.min(before,after)>motion*.5||motion<.002)return after
+  const at=V(),start=V(),end=V()
+  let value=after
+  const check=(u:number,v:number,du:number,dv:number)=>{
+    const range=motion*(v-u)
+    if(range<=.002||Math.min(du,dv)>=range*.5)return
+    const t=(u+v)*.5
+    at.copy(a).lerp(b,t)
+    const d=guard?segment(at,start.copy(guard.oldA).lerp(guard.a,t),end.copy(guard.oldB).lerp(guard.b,t))-guard.r:shell(at)
+    const gap=d-r-Math.min(before,0)*(1-t)
+    value=Math.min(value,gap)
+    if(range<.006||gap<=Math.min(du,dv)-range*.4)return
+    check(u,t,du,gap)
+    check(t,v,gap,dv)
+  }
+  check(0,1,Math.max(0,before),after)
+  return value
+}
+
+export class SuitSpace{
+  readonly inv:Matrix4
+  readonly before:Matrix4
+  readonly guards:MovingGuard[]=[]
+  readonly past:Array<Sample[]|undefined>=[]
+  readonly now:Array<Sample[]|undefined>=[]
+  constructor(readonly chest:Matrix4,legs:Leg[],readonly prior?:Prior,readonly dt=0,readonly pose?:Pose){
+    this.inv=chest.clone().invert()
+    this.before=prior?prior.chest.clone().invert():this.inv
+    for(let i=0;i<2;i++){
+      const {hip,leg}=legs[i],previous=prior?.limbs[i]
+      const a=hip.clone().applyMatrix4(this.inv),b=point(leg.lower).applyMatrix4(this.inv)
+      const oldA=previous?.hip?.clone().applyMatrix4(this.before)??a
+      const oldB=previous?.leg?point(previous.leg.lower).applyMatrix4(this.before):b
+      this.guards.push({a,b,oldA,oldB,motion:Math.max(moved(a,oldA),moved(b,oldB)),r:.116,heldAt:0})
+      if(previous?.shoulder){
+        const s=previous.shoulder.clone().applyMatrix4(this.before)
+        const elbow=point(previous.arm.lower).applyMatrix4(this.before)
+        const g=this.before.clone().multiply(previous.glove)
+        this.past[i]=armSkin(s,elbow,point(g),g)
+      }
+    }
+    for(const [i,{a,b,r,solid}] of (pose?.guards??[]).entries()){
+      const start=a.clone().applyMatrix4(this.inv),end=b.clone().applyMatrix4(this.inv)
+      const last=prior?.guards?.[i]
+      const oldA=last?a.clone().copy(last.a).applyMatrix4(this.before):start
+      const oldB=last?b.clone().copy(last.b).applyMatrix4(this.before):end
+      const motion=Math.max(moved(start,oldA),moved(end,oldB))
+      if(motion>.23){oldA.copy(start);oldB.copy(end)}
+      this.guards.push({a:start,b:end,r,solid,oldA,oldB,motion:motion>.23?0:motion,heldAt:1})
+    }
+  }
+  distance(p:Point){
+    let d=shell(p)
+    for(let i=0;i<this.guards.length;i++){
+      const {a,b,r,solid}=this.guards[i]
+      if(i<2?p.y>.49:!solid)continue
+      d=Math.min(d,segment(p,a,b)-r)
+    }
+    return d
+  }
+  constraints(j:number){
+    const k=j?1:-1
+    const crawl=this.pose?.crawl
+    const aperture=this.pose?.aperture
+    const toCabin=(crawl?.cabin??aperture?.cabin)?.clone().invert().multiply(this.chest)
+    const toDoor=(crawl?.door??aperture?.door)?.clone().invert().multiply(this.chest)
+    const sample=V()
+    const prior=this.past[j]
+    const other=this.now[1-j]??this.past[1-j]
+    const before=this.past[1-j]??other
+    const clearance=prior?.map(({p,r})=>shell(p)-r)
+    const right=other?-Math.min(minX(-k,other),minX(-k,before!)):-Infinity
+    return (n:number,p:Point)=>{
+      const r=radii[n]
+      const old=prior?.[n].p??p
+      const gap=shell(p)-r
+      let d=gap
+      if(clearance&&Math.min(gap,clearance[n])>.0001&&Math.min(gap,clearance[n])<.145){
+        d=sweep(old,p,r,clearance[n],gap)
+      }
+      if(other&&Math.min(k*old.x,k*p.x)<right+r+.018){
+        for(let i=0;i<other.length;i++){
+          const q=other[i],last=before![i].p
+          d=Math.min(d,spheres(old,p,last,q.p,r+q.r))
+        }
+      }
+      for(let i=0;i<this.guards.length;i++){
+        const g=this.guards[i]
+        if(!g.heldAt&&Math.min(old.y,p.y)>.479)continue
+        if(g.heldAt&&!g.solid&&n>=5)continue
+        const sum=r+g.r
+        const next=segment(p,g.a,g.b)-sum
+        d=Math.min(d,next)
+        if(next>0&&next<.156&&prior){
+          const oldGap=segment(old,g.oldA,g.oldB)-sum
+          if(oldGap>0)d=Math.min(d,sweep(old,p,r,oldGap,next,g))
+        }
+      }
+      if(toCabin){
+        sample.copy(p).applyMatrix4(toCabin)
+        const edge=Math.min(.4064-Math.abs(sample.x),.4064-Math.abs(sample.y-4.1424))
+        const depth=Math.abs(sample.z-2.1345)-.078
+        const extra=n>=4?.021:.004
+        let margin=Math.max(edge,depth)-r-extra
+        if(toDoor){
+          sample.copy(p).applyMatrix4(toDoor)
+          const door=rounded(sample,0,4.1424,2.0745,.437,.437,.0625,.006)
+          if(!crawl?.closing)margin=Math.min(margin,door-r-extra)
+          else if(n<5)d=Math.min(d,door-r)
+        }
+        const reserve=margin+2.85*Math.min(0,margin)
+        d=aperture?mix(d,Math.min(d,reserve),aperture.active):Math.min(d,reserve)
+      }
+      return d
+    }
+  }
+}
+
+
+// Approximate the sternoclavicular arc and scapular rotation rather
+// than adding length to the two measured arm segments. The clavicle
+// elevates with the arm and turns forward when reaching across the body.
+function girdle(k:number,h:Point){
+  const x=k*h.x-body.shoulder,y=h.y-body.shoulderY,z=h.z-body.shoulderZ
+  const length=Math.hypot(x,y,z)
+  const u=smooth(-.287,.211,y)
+  const high=smooth(.045,.51,y)
+  const forward=smooth(.022,.56,z),cross=smooth(.064,-.17,x)
+  const far=smooth(.48,.707,length)
+  const protract=clamp(.59*forward+.22*cross+.32*far*forward)
+  const pitch=.083+.111*u+.122*high-.081*far*(1-u)
+  const back=.515-.396*protract+.13*high
+  const clavicle=.154
+  const reach=clavicle*Math.cos(pitch)
+  const blade=.098+.391*u+.215*high
+  const shoulder=V(
+    k*(.031+reach*Math.cos(back)+.043*Math.cos(blade)-.019*cross),
+    .497+clavicle*Math.sin(pitch)+.024*Math.sin(blade)+.007,
+    .091-reach*Math.sin(back)-.018+.044*protract
+  )
+  const delta=h.clone().sub(shoulder)
+  const extra=delta.length()-(maxArm+L-.002)
+  if(extra>0)shoulder.addScaledVector(unit(delta),Math.min(.057,extra))
+  return shoulder
+}
+
+/** Shoulder and elbow tucked under the trunk for the 812.8 mm opening.
+ * We can work out the sequence of open-palm contact points from the
+ * available deck space, full fitted arm lengths and hand bend. */
+export function deckSupport(k:number,phase:number){
+  const u=Math.sin(phase)*k,v=Math.cos(phase)*k
+  const root=V(k*.244,.538+.009*u,.061)
+  const elbow=V(k*.28,0,.247+.001*v)
+  elbow.y=root.y-Math.sqrt(U*U-sq(root.x-elbow.x)-sq(root.z-elbow.z))
+  const wrist=V(k*.265,0,.26+.001*u)
+  wrist.y=elbow.y+Math.sqrt(D*D-sq(wrist.x-elbow.x)-sq(wrist.z-elbow.z))
+  const fore=elbow.clone().sub(wrist).multiplyScalar(1/D)
+  const hinge=V().crossVectors(fore,root.clone().sub(elbow)).normalize()
+  const roll=159*DEG
+  const axis=hinge.clone().applyAxisAngle(fore,-k*roll)
+  const normal=V().crossVectors(axis,fore)
+  const bend=DEG*(49+3*v)
+  const contact=wrist.clone().addScaledVector(fore,-L*Math.cos(bend-offset)).addScaledVector(normal,-L*Math.sin(bend-offset))
+  return {root,elbow,wrist,contact,bend,axis,roll}
+}
+
+const sign=(x:number)=>x<0?-1:1
+const sin35=Math.sin(35*DEG),sin47=Math.sin(47*DEG)
+
+// Each prospective wrist lies on a sphere around the tool. The
+// intersection of two more spheres gives a circle of feasible elbows.
+// Search that circle with the chest, helmet, pack and both knees present.
+export function suitedArm(space:SuitSpace,pose:Pose,k:number,rest:Point,natural:Matrix4,translation?:Point){
+  const {inv,chest,dt}=space
+  const j=k<0?0:1
+  const aim=k<0?pose.right:pose.left
+  const weight=aim?(k<0?pose.reachRight:pose.reachLeft)??1:0
+  const axis=k<0?pose.rightAxis:pose.leftAxis
+  const contact=rest.clone().applyMatrix4(inv)
+  if(aim)contact.lerp(aim.clone().applyMatrix4(inv),weight)
+  const mid=4*weight*(1-weight)
+  contact.x+=k*(pose.handArc?.x??.114)*mid
+  contact.z+=(pose.handArc?.z??.129)*mid
+  contact.y+=(pose.handArc?.y??0)*mid
+  if(weight<1){
+    // Ease idle and approaching fingers away from the thigh, especially
+    // when the knee comes forward during a hop or a kneeling reach.
+    const floor=smooth(.391,.154,contact.y)
+    const offset=.055+.036*floor
+    const free=1-smooth(.61,1,weight)
+    contact.x+=k*offset*free
+    // The unconstrained end effector lies beyond the wrist. Keep
+    // some bend in an unloaded elbow as the arm settles below the
+    // hip so the forearm never locks out on a glove release.
+    contact.y+=.016*smooth(.115,.012,contact.y)*free
+    for(let i=0;i<2;i++){
+      const safety=.111+.016*floor
+      const gap=safety-space.distance(contact)
+      if(gap<=0)break
+      contact.x+=k*gap*free
+    }
+  }
+  if(translation)contact.add(translation)
+  const measure=space.constraints(j)
+  const root=girdle(k,contact)
+  const tuck=pose.crawl?.cabin?(pose.crawl.tuck*smooth(1.1,1.8,point(chest).applyMatrix4(pose.crawl.cabin.clone().invert()).z)):0
+  const guide=V(k*(.86-.43*tuck),-.79,-.184+1.49*tuck)
+  const carrying=weight*(pose.carrying??0)
+  const gravity=carrying?V(0,-1,0).transformDirection(inv):null
+  if(gravity){
+    // Let the elbow settle under its own weight. The upper sleeve
+    // keeps a small abduction angle to clear the inflated jacket.
+    guide.lerp(gravity.clone().add(V(k*.21,0,-.18)),carrying)
+  }
+  const brace=pose.crawl?.brace??0
+  const press=k<0?(pose.crawl?.press??0):0
+  const support=brace?deckSupport(k,pose.crawl?.cycle??0):null
+  if(support){
+    // Protract before the palm takes the weight. A shoulder held
+    // back until mid-load pulls the folded sleeve into the ribs.
+    root.lerp(support.root,smooth(0,.195,brace))
+    guide.lerp(support.elbow.clone().sub(root).normalize(),brace)
+  }
+  const u=contact.clone().sub(root)
+  if(u.lengthSq()<1e-12)u.set(0,0,.001)
+  const d=clamp(u.length(),.091,maxArm+L-.000001)
+  unit(u)
+  contact.copy(root).addScaledVector(u,d)
+  const shaft=axis?.clone().transformDirection(inv)
+  const ideal=unit(Xdir(natural).transformDirection(inv).lerp(V(-1,0,0),pose.crawl?.brace??0))
+  const prior=space.prior?.limbs[j]
+  const last=prior?space.before.clone().multiply(prior.glove):null
+  const priorX=last?Xdir(last):null
+  const priorE=prior?point(prior.arm.lower).applyMatrix4(space.before):null
+  const lock=shaft?smooth(.027,.71,weight)*(pose.crawl?smooth(.07,.48,(k<0?pose.gripRight:pose.gripLeft)??1):1):0
+  const first=orthogonal(guide,u),side=V().crossVectors(u,first)
+  const signed=k<0?pose.signedRight:pose.signedLeft
+  const palm=(k<0?pose.palmRight:pose.palmLeft)?.clone().transformDirection(inv)
+  const wanted=(shaft??ideal).clone()
+  if(!signed&&wanted.dot(weight>.21&&priorX?priorX:ideal)<0)wanted.negate()
+  const lift=limit(ideal.dot(wanted))
+  const orient=lift>.97||lock===1?wanted:ideal.clone()
+  if(orient===wanted)unit(orient.lerp(ideal,1-lock))
+  else{
+    const normal=V().crossVectors(ideal,wanted)
+    if(normal.lengthSq()<1e-9)normal.copy(orthogonal(guide,ideal))
+    orient.applyAxisAngle(unit(normal),Math.acos(lift)*lock)
+  }
+  if(support)unit(orient.lerp(support.axis,brace))
+  const axisA=first.dot(orient),axisB=side.dot(orient),axisC=u.dot(orient)
+  const axisD=Math.sqrt(axisA*axisA+axisB*axisB)
+  const priorY=last?Ydir(last):null
+  const priorF=prior?Ydir(prior.wrist).transformDirection(space.before):null
+  const priorZ=last?V(0,0,1).transformDirection(last):null
+  const oldSwivel=priorE?orthogonal(priorE.clone().sub(root),u):first
+  const oldC=first.dot(oldSwivel),oldS=side.dot(oldSwivel)
+  const oldFlex=priorF&&priorZ?Math.asin(limit(-priorF.dot(priorZ))):.17
+  const oldDev=priorF&&priorX&&priorY?Math.atan2(priorF.dot(priorX),priorF.dot(priorY)):0
+  const speed=dt>0?clamp(1/(60*dt),.16,2):0
+  const bearing=new Bearing()
+  const priorH=prior?Xdir(prior.arm.lower).transformDirection(space.before):null
+  const oldRoll=priorH&&priorF&&priorZ?clamp(Math.atan2(-k*priorH.dot(priorZ),V().crossVectors(priorH,priorF).dot(priorZ)),0,165*DEG):1.32
+  const rate=8.6*dt
+  if(priorH&&brace<.995)bearing.limitRoll(oldRoll,rate)
+  let bounded=priorE!==null&&brace<.99
+  const p=V(),e=V(),w=V(),gx=V(),gy=V(),gz=V(),q=V(),r=V(),t=V(),fore=V(),armX=V(),armY=V(),armZ=V()
+  const best={cost:Infinity,upper:M(),glove:M(),flex:0,angle:0,offset:0,c:1,s:0}
+  const gripAxisWeight=(j?pose.axisWeightLeft:pose.axisWeightRight)??pose.axisWeight??7.3
+  function score(cost:number,f:number,b:number,c:number,s:number,z0:Point){
+    const co=Math.cos(f)
+    if(gravity){
+      // For fixed shoulder and grip, the moving portion of the arm's
+      // gravitational potential is proportional to elbow height.
+      // Prefer small wrist deflections under a sustained load.
+      const lift=1+limit(armY.dot(gravity))
+      cost+=carrying*(.48*lift+.28*f*f+.45*b*b)
+    }
+    const alignment=limit(gx.dot(orient))
+    const fit=1-(!signed&&lock>.95?Math.abs(alignment):alignment)
+    cost+=(.23+lock*gripAxisWeight)*fit
+    if(palm)cost+=2.73*(1-carrying)*weight*(pose.crawl?press:1)*(1-limit(gz.dot(palm)))
+    if(priorY&&priorX&&priorZ){
+      const delta=3-priorX.dot(gx)-priorY.dot(gy)-priorZ.dot(gz)
+      cost+=speed*.381*delta+12*sq(positive(Math.sqrt(positive(delta))-10*dt))
+    }
+    if(cost>best.cost)return
+    w.copy(contact).addScaledVector(gy,L*C).addScaledVector(gz,-L*S)
+    if(support){
+      // Align the open palm with the future floor contact before
+      // it becomes load bearing, while the wrist can still turn.
+      cost+=37*brace**3*(1-limit(gx.dot(support.axis)))
+      cost+=4138*brace*(e.distanceToSquared(support.elbow)+w.distanceToSquared(support.wrist))
+    }
+    const dot=fore.dot(armY)
+    if(dot>.999999999)return
+    armZ.copy(armY).multiplyScalar(dot).sub(fore)
+    unit(armZ)
+    armX.crossVectors(armY,armZ)
+    const face=armZ.dot(z0)
+    const rotation=-k*armX.dot(gz)/co
+    cost+=.067*(1-face)+.095*(1-rotation)
+    if(priorH){
+      const dx=2*(1-limit(priorH.dot(armX)))
+      cost+=speed*.31*dx+24*sq(positive(Math.sqrt(dx)-8*dt))
+    }
+    if(cost>best.cost)return
+    cost+=3420*(violation(measure(0,p.copy(root).lerp(e,.65))-.002)
+      +violation(measure(1,e)-.005)
+      +violation(measure(2,p.copy(e).lerp(w,.333))-.004)
+      +violation(measure(3,p.copy(e).lerp(w,.667))-.004)
+      +violation(measure(4,w)-.005))
+    if(cost>=best.cost)return
+    cost+=3340*(violation(measure(5,p.copy(w).addScaledVector(gy,-.078).addScaledVector(gz,.015))-.003)
+      +violation(measure(6,p.copy(w).addScaledVector(gy,-.15).addScaledVector(gz,.063))-.004))
+    if(cost>=best.cost)return
+    best.cost=cost
+    best.c=c;best.s=s;best.flex=-Math.acos(limit(dot));best.angle=f;best.offset=b
+    best.upper.makeBasis(armX,armY,armZ).setPosition(root)
+    best.glove.makeBasis(gx,gy,gz).setPosition(w)
+  }
+  function onShaft(direction:Point){
+    // Aim X along the handle. Rotating the palm around X sweeps the
+    // wrist on a circle of radius L and leaves the grip centre fixed.
+    const sweepCap=dt>0?Math.min(9*dt,Math.PI):Math.PI
+    const sweep=priorX?Math.acos(limit(direction.dot(priorX))):0
+    if(priorX&&sweep>sweepCap){
+      gx.copy(priorX).applyAxisAngle(orthogonal(direction,priorX).cross(priorX),-sweepCap*.92)
+    }else gx.copy(direction)
+    const start=orthogonal(priorY??root.clone().sub(contact),gx)
+    const up=V().crossVectors(gx,start)
+    const axis=V(),n=V(),h=V(),delta=V()
+    const reference=priorE?priorE.clone().sub(root):guide
+    const steps=priorE?[-1,-.48,0,.48,1]:[0,1,-1,2,-2,3,-3,4,-4,5,-5,6]
+    for(const step of steps){
+      const alpha=priorE?step*sweepCap:offset+step*Math.PI/6
+      const c=Math.cos(alpha),s=Math.sin(alpha)
+      gy.copy(start).multiplyScalar(c).addScaledVector(up,s)
+      gz.copy(up).multiplyScalar(c).addScaledVector(start,-s)
+      w.copy(contact).addScaledVector(gy,L*C).addScaledVector(gz,-L*S)
+      axis.subVectors(w,root)
+      const distance=axis.length()
+      if(distance<=minArm||distance>=U+D-.000001)continue
+      axis.multiplyScalar(1/distance)
+      const along=(U*U+distance*distance-D*D)/(2*distance)
+      const span=Math.sqrt(positive(U*U-along*along))
+      n.copy(reference).addScaledVector(axis,-reference.dot(axis))
+      if(n.lengthSq()<.000001)n.copy(orthogonal(guide,axis))
+      unit(n)
+      h.crossVectors(axis,n)
+      if(!bearing.grip(k,axis,n,h,along/U,span/U,(along-distance)/D,span/D,
+          gx,gy,gz,oldFlex,oldDev,bounded?rate:Math.PI))continue
+      e.copy(root).addScaledVector(axis,along).addScaledVector(n,span*bearing.c).addScaledVector(h,span*bearing.s)
+      armY.subVectors(root,e).multiplyScalar(1/U)
+      if(armY.y<.325&&shell(e)<.071)continue
+      fore.subVectors(e,w).multiplyScalar(1/D)
+      delta.subVectors(e,root)
+      const lateral=delta.dot(first),across=delta.dot(side)
+      const radial=Math.max(1e-8,Math.sqrt(lateral*lateral+across*across))
+      const flex=Math.asin(limit(-fore.dot(gz))),dev=Math.atan2(fore.dot(gx),fore.dot(gy))
+      let cost=.091*flex*flex+.126*dev*dev+.89*(radial-lateral)
+      if(priorE){
+        const de=e.distanceToSquared(priorE)
+        cost+=speed*14*de+1420*sq(positive(Math.sqrt(de)-2.04*dt))
+      }
+      if(cost>best.cost)continue
+      const swing=armY.z/(1+armY.y)
+      const z0=p.set(-armY.x*swing,-armY.z,1-armY.z*swing)
+      score(cost,flex,dev,lateral/radial,across/radial,z0)
+    }
+  }
+  // A wrist position, complete glove rotation and both link endpoints
+  // follow from three joint coordinates and one twist bearing. Choose a
+  // permissible flexion and deviation in the local glove frame, then
+  // use the remaining hinge freedom to route the sleeve past the body.
+  //
+  // E = P + D * F - L * h, where h = (0,-C,S) is the measured grip
+  // offset, F is the forearm's +Y direction and P is the handle point.
+  // The intersection of the sphere around P with the sphere around
+  // the shoulder leaves one circle of elbows. Each point on the circle
+  // has the correct wrist angles, grip position and limb lengths.
+  function ring(flex:number,dev:number,c0?:number,s0=0,roll?:number){
+    const projection=bounded?clamp(flex,oldFlex-rate,oldFlex+rate):flex
+    const deviation=bounded?clamp(dev,oldDev-rate,oldDev+rate):dev
+    const f=clamp(projection,-stops.flexion[1],-stops.flexion[0]),b=clamp(deviation,...stops.radial)
+    const co=Math.cos(f)
+    const fx=co*Math.sin(b),fy=co*Math.cos(b),fz=-Math.sin(f)
+    const x=fx*D,y=fy*D+L*C,z=fz*D-L*S
+    const yz=Math.sqrt(y*y+z*z),len2=x*x+y*y+z*z
+    const along=(U*U+d*d-len2)/(2*d)
+    const area=U*U-along*along
+    if(area<0)return
+    const span=Math.sqrt(area),off=along-d
+    let a=0,h=0,n=0
+    const cost0=.091*f*f+.126*b*b
+    // Direction about the shoulder–grip line. The shaft may be caught
+    // with either end of the transverse hand axis. Keep the same branch
+    // after finger closure so the thumb never teleports to the other side.
+    function sample(c:number,s:number){
+      let cost=cost0+.89*span*(1-c)
+      e.copy(root).addScaledVector(u,along).addScaledVector(first,c*span).addScaledVector(side,s*span)
+      if(priorE){
+        const de=e.distanceToSquared(priorE)
+        cost+=speed*14*de+1420*sq(positive(Math.sqrt(de)-2.04*dt))
+      }
+      if(cost>best.cost)return
+      armY.subVectors(root,e).multiplyScalar(1/U)
+      if(armY.z>sin47||armY.x*k>sin35||armY.y<shoulderLimit(-armY.z))return
+      if(armY.y<.325&&shell(e)<.071)return
+      q.subVectors(e,contact)
+      // q·X = x, so project the marker onto this cone and close
+      // an orthogonal basis. The wrist centre follows from P − Lh.
+      if(roll!==undefined){
+        gx.copy(u).multiplyScalar(a).addScaledVector(first,n*c-h*s).addScaledVector(side,n*s+h*c)
+      }else{
+        const lateral=gx.copy(orient).addScaledVector(q,-q.dot(orient)/len2)
+        if(lateral.lengthSq()<1e-7)lateral.copy(first).addScaledVector(q,-q.dot(first)/len2)
+        if(priorX&&brace<1){
+          const old=t.copy(priorX).addScaledVector(q,-q.dot(priorX)/len2)
+          const gain=Math.sqrt(old.lengthSq()*lateral.lengthSq())
+          if(gain>1e-7&&old.dot(lateral)<gain*Math.cos(Math.min(Math.PI,8.5*dt))){
+            const cross=r.crossVectors(old,lateral)
+            const step=sign(q.dot(cross))*Math.min(Math.PI,8.5*dt)
+            lateral.copy(old).multiplyScalar(Math.cos(step)).addScaledVector(cross.crossVectors(q,old),Math.sin(step)/Math.sqrt(len2))
+          }
+        }
+        unit(gx).multiplyScalar(yz/Math.sqrt(len2)).addScaledVector(q,x/len2)
+      }
+      r.copy(q).addScaledVector(gx,-x).multiplyScalar(1/yz)
+      t.crossVectors(gx,r)
+      gy.copy(r).multiplyScalar(y/yz).addScaledVector(t,-z/yz)
+      gz.copy(r).multiplyScalar(z/yz).addScaledVector(t,y/yz)
+      fore.copy(gx).multiplyScalar(fx).addScaledVector(gy,fy).addScaledVector(gz,fz)
+      const swing=armY.z/(1+armY.y)
+      const z0=p.set(-armY.x*swing,-armY.z,1-armY.z*swing)
+      if(!bearing.project(k,q,armY,z0,fore,gx,gy,gz,fz))return
+      score(cost,f,b,c,s,z0)
+    }
+    if(roll!==undefined){
+      // Prescribe rotation about the radius and ulna, then derive the
+      // elbow angle and grip frame. This branch can retain a last known
+      // roll while the shaft passes close to the forearm axis.
+      const ct=Math.cos(roll),st=-k*Math.sin(roll),cb=Math.cos(b),sb=Math.sin(b)
+      const ux=C*sb,uz=C*cb*fz+S*co
+      const hx=L*(ct*ux+st*uz),hz=L*(ct*uz-st*ux)
+      const hy=-D-L*(C*cb*co-S*fz)
+      const ey=U-d*along/U,ez2=hy*hy+hz*hz-ey*ey
+      if(ez2<=0)return
+      const ez=Math.sqrt(ez2)
+      const angle=Math.atan2(ez,-ey)-Math.atan2(hz,-hy)
+      if(angle<=0||angle>stops.elbow[1])return
+      const da=Math.sin(angle),ca=Math.cos(angle)
+      const r=1/Math.sqrt(hx*hx+ez*ez),C0=ez*r,S0=hx*r
+      const xx=ct*cb-st*fz*sb,zz=-st*cb-ct*fz*sb
+      const yy=fx*ca+zz*da,zy=-fx*da+zz*ca
+      const forward=xx*S0+zy*C0
+      h=xx*C0-zy*S0
+      n=-(forward*along+yy*span)/U
+      a=(forward*span-yy*along)/U
+      if(priorE&&brace<1&&bearing.swivel(k,u,first,side,along/U,span/U,C0,S0,oldC,oldS))sample(bearing.c,bearing.s)
+      if(!bearing.swivel(k,u,first,side,along/U,span/U,C0,S0))return
+      sample(bearing.c,bearing.s)
+      return
+    }
+    if(flex===offset&&dev===0&&bearing.swivel(k,u,first,side,along/U,span/U)){
+      sample(bearing.c,bearing.s)
+      if(c0!==undefined)return
+    }
+    if(c0!==undefined){sample(c0,s0);return}
+    if(priorE)sample(oldC,oldS)
+    sample(1,0)
+    if(lock>.1&&axisD>.0001&&span>.0001){
+      // Solve analytically for the two exact shaft bearings.
+      const projection=limit((x-off*axisC)/(span*axisD))
+      const radius=Math.sqrt(positive(1-projection*projection))
+      const a=axisA/axisD,b=axisB/axisD
+      sample(a*projection-b*radius,b*projection+a*radius)
+      if(radius>.01)sample(a*projection+b*radius,b*projection-a*radius)
+    }
+    if(!priorE||best.cost>.42){
+      sample(.755,-Math.sqrt(1-.755**2))
+      sample(.755,Math.sqrt(1-.755**2))
+      sample(.168,-Math.sqrt(1-.168**2))
+      sample(.168,Math.sqrt(1-.168**2))
+    }
+  }
+  // An isolated evaluation on a rail has no remembered twist or
+  // swivel. Seed it on the continuous forearm-to-palm branch. Once
+  // moving, the previous placement supplies both directions.
+  const seed=!priorE&&(pose.rail||pose.climb||pose.crawl)
+  if(seed||support||pose.rail||pose.crawl||pose.climb){
+    const high=smooth(.33,.744,contact.y)*smooth(.253,.352,k*contact.x)
+    const far=smooth(.55,.651,d)
+    const shift=high*(1-far)
+    const flex=mix(offset-1.417*shift,support?.bend??offset,brace)
+    const roll=mix(.93-.87*shift,support?.roll??.93,brace)
+    ring(mix(flex,.929,press),mix(.364*k*shift*(1-brace),-.461,press),1,0,mix(roll,2.746,press))
+    if(!Number.isFinite(best.cost))ring(offset,0,1)
+  }
+  const solve=brace<1&&(!seed||!Number.isFinite(best.cost))
+  if(solve){
+    if(shaft&&lock>.1){
+      onShaft(orient)
+      if(!signed&&!priorE)onShaft(orient.clone().negate())
+    }
+    if(priorE){
+      ring(oldFlex,oldDev,1,0,oldRoll)
+      ring(oldFlex,oldDev,1,0,clamp(oldRoll-.871*rate,0,165*DEG))
+      ring(oldFlex,oldDev,1,0,clamp(oldRoll+.871*rate,0,165*DEG))
+    }
+    ring(oldFlex,oldDev)
+    ring(offset,0)
+  }
+  if(solve&&(weight>0||best.cost>.23)){
+    for(const f of [-.72,-.22,.202,.532,.871]){
+      ring(f,0)
+      ring(f,.368)
+      ring(f,-.368)
+    }
+  }
+  if((best.cost>.52||weight>0)&&priorE&&brace<1){
+    for(const a of [-rate,rate]){
+      const roll=clamp(oldRoll+a,0,165*DEG)
+      for(const f of [oldFlex-rate,oldFlex,oldFlex+rate]){
+        ring(f,oldDev-rate,1,0,roll)
+        ring(f,oldDev+rate,1,0,roll)
+      }
+    }
+  }
+  if(!Number.isFinite(best.cost)&&priorE){
+    bounded=false
+    bearing.limitRoll(oldRoll,Math.max(rate*1.64,.183))
+    ring(oldFlex,oldDev)
+    ring(offset,0)
+  }
+  if(!Number.isFinite(best.cost)){
+    bearing.limitRoll()
+    for(let i=0;i<18;i++){
+      const a=i*Math.PI/9
+      for(const f of [-.969,-.72,-.34,0,.35,.617,.95]){
+        for(const b of [-.52,0,.52])ring(f,b,Math.cos(a),Math.sin(a))
+      }
+    }
+  }
+  if(solve)for(const step of [.179,.082,.036]){
+    const f=best.angle,b=best.offset,c=best.c,s=best.s
+    const co=Math.cos(step),si=Math.sin(step)
+    ring(f,b,c*co-s*si,s*co+c*si)
+    ring(f,b,c*co+s*si,s*co-c*si)
+    ring(f-step,b,best.c,best.s)
+    ring(f+step,b,best.c,best.s)
+    ring(best.angle,b-step,best.c,best.s)
+    ring(best.angle,b+step,best.c,best.s)
+  }
+  if(!Number.isFinite(best.cost)){
+    // A target very near the shoulder can only be reached with a
+    // folded hand. Solve the complete coplanar chain (ulna at its
+    // elbow stop if necessary). For an impossible direction, find
+    // the first admissible shoulder on an arc towards neutral.
+    const stop=stops.elbow[1]
+    const bend=Math.min(stop,Math.acos(limit((d*d-U*U-sq(D+L))/(2*U*(D+L)))))
+    const turn=Math.atan2(D*Math.sin(stop),U+D*Math.cos(stop))
+    const curl=bend<stop?0:clamp(Math.acos(limit((d*d-minArm*minArm-L*L)/(2*minArm*L)))-stop+turn,0,offset+stops.flexion[1])
+    const ca=U+D*Math.cos(bend)+L*Math.cos(bend+curl)
+    const sa=D*Math.sin(bend)+L*Math.sin(bend+curl)
+    const norm=Math.hypot(ca,sa),a=ca/norm,b=sa/norm
+    const axis=V(k*.39,-.48,.75).normalize()
+    const turnAxis=orthogonal(axis,u).cross(u).normalize()
+    const arc=u.angleTo(axis)
+    const end=u.clone()
+    for(let i=0;i<=24;i++){
+      end.copy(u).applyAxisAngle(turnAxis,-arc*i/24)
+      t.copy(orthogonal(guide,end))
+      q.crossVectors(end,t)
+      if(!bearing.swivel(k,end,t,q,a,b))continue
+      p.copy(t).multiplyScalar(bearing.c).addScaledVector(q,bearing.s)
+      armY.copy(end).multiplyScalar(-a).addScaledVector(p,-b)
+      armZ.copy(end).multiplyScalar(b).addScaledVector(p,-a)
+      break
+    }
+    armX.crossVectors(armY,armZ)
+    fore.copy(armY).multiplyScalar(Math.cos(bend)).addScaledVector(armZ,-Math.sin(bend))
+    t.copy(armY).multiplyScalar(Math.sin(bend)).addScaledVector(armZ,Math.cos(bend))
+    gx.crossVectors(fore,t)
+    const f=offset-curl
+    gy.copy(fore).multiplyScalar(Math.cos(f)).addScaledVector(t,Math.sin(f))
+    gz.copy(t).multiplyScalar(Math.cos(f)).addScaledVector(fore,-Math.sin(f))
+    w.copy(root).addScaledVector(armY,-U).addScaledVector(fore,-D)
+    contact.copy(w).addScaledVector(gy,-L*C).addScaledVector(gz,L*S)
+    best.upper.makeBasis(armX,armY,armZ).setPosition(root)
+    best.glove.makeBasis(gx,gy,gz).setPosition(w)
+    best.flex=-bend
+  }
+  const {upper,glove,flex}=best
+  space.now[j]=armSkin(root,point(upper,0,-U,0),point(glove),glove)
+  upper.premultiply(chest)
+  const lower=child(upper,0,-U,0,flex)
+  const wrist=child(lower,0,-D,0)
+  const arm={upper,lower,flex,end:contact.applyMatrix4(chest)}
+  glove.premultiply(chest)
+  return {shoulder:point(upper),arm,wrist,glove}
+}
+
+// Shift the hips over the support polygon and pitch about the lumbar
+// joint *before* solving either leg or either arm. A pair of converging
+// markers shares this solve. A marker on a thigh is tied to that thigh,
+// so the pocket sequence takes its balance from the task itself.
+export function workBalance(base:Matrix4,pelvis:Matrix4,pose:Pose,height:number,lean:number,yaw:number,roll:number){
+  if(!pose.eva||pose.crawl||pose.climb||pose.pocket||(!pose.left&&!pose.right))return lean
+  const inverse=base.clone().invert()
+  const pivot=point(pelvis,0,body.lumbarY,body.lumbarZ).applyMatrix4(inverse)
+  pivot.y+=height
+  const hand=(p:Point|undefined,k:number,w=1)=>{
+    if(!p||w<=0)return []
+    const q=p.clone().applyMatrix4(inverse).sub(pivot)
+    return [{q,k,w:smooth(.125,.937,w)}]
+  }
+  const hands=[...hand(pose.right,-1,pose.reachRight),...hand(pose.left,1,pose.reachLeft)]
+  const p=V()
+  let dx=0,dz=0,da=0
+  const basis=Z(-roll).multiply(Y(-yaw))
+  for(let i=0;i<6;i++){
+    const turn=lean+da,c=Math.cos(turn),s=Math.sin(turn)
+    let x=0,z=0,a=0
+    for(const {q,k,w} of hands){
+      const px=q.x-dx,pz=q.z-dz
+      p.set(px,c*q.y+s*pz,c*pz-s*q.y).applyMatrix4(basis)
+      p.y+=body.lumbarY
+      p.z+=body.lumbarZ
+      const across=k*p.x
+      const centre=smooth(.347,.161,across)
+      const face=smooth(.163,.329,p.y)*(1-smooth(.562,.721,p.y))
+      const depth=.152+centre*(.173+face*.186)
+      const room=positive(.315-p.z)*smooth(.485,.262,across)*smooth(.203,.398,p.y)*(1-smooth(.659,.831,p.y))
+      const forward=Math.max(room,positive(depth-p.z)*centre)
+      const cross=positive(.034-across)*smooth(.188,.442,p.y)
+      const force=.653*w
+      const ux=p.x-k*.214,uy=p.y-.529,uz=p.z-.058
+      const norm=Math.sqrt(ux*ux+uy*uy+uz*uz)
+      const stretch=positive(norm-.593)/Math.max(.1,norm)
+      x+=force*(-.577*k*cross+.93*stretch*ux)
+      z+=force*(-.846*forward*c+stretch*(uz*c+uy*s))
+      a+=force*(-1.27*forward*clamp(p.y-.159,0,.56)+.872*stretch*(uz*.368-uy*.094))
+    }
+    dx=clamp(dx*.951+x,-.116,.116)
+    dz=clamp(dz*.951+z,-.128,.085)
+    da=clamp(da*.951+a,Math.max(-.384,-5*DEG-lean),.117)
+  }
+  pelvis.setPosition(point(pelvis).addScaledVector(Xdir(base),dx).addScaledVector(V(0,0,1).transformDirection(base),dz))
+  return lean+da
+}

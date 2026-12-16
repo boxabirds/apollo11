@@ -1,0 +1,37 @@
+{
+  "name": "apollo-11-flight-simulator",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build --outDir .local/publish && node --import tsx scripts/rehearsal.mjs && node scripts/offline.mjs",
+    "preview": "vite preview",
+    "test": "node --import tsx --test tests/*.test.ts",
+    "check": "tsc --noEmit",
+    "models": "node scripts/models.mjs",
+    "flag-motion": "node --import tsx scripts/flag-motion.mjs",
+    "play": "node scripts/serve.mjs",
+    "portable": "node scripts/portable.mjs"
+  },
+  "dependencies": {
+    "@fontsource-variable/space-grotesk": "^5.3.1",
+    "@fontsource/barlow-condensed": "^5.3.1",
+    "@fontsource/ibm-plex-mono": "^5.3.2",
+    "flag-icons": "^7.8.0",
+    "katex": "0.19.1",
+    "lucide": "^1.92.0",
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.0",
+    "@types/node": "^26.6.12",
+    "@types/three": "^0.187.0",
+    "@webgpu/types": "^0.1.74",
+    "prettier": "3.10.3",
+    "sculta-3d": "0.4.7",
+    "tsx": "^4.23.16",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.3"
+  }
+}

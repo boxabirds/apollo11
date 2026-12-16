@@ -1,0 +1,26 @@
+{
+  "treadCount": 9,
+  "rise": 0.2286,
+  "bottom": 0.816,
+  "bottomZ": 4.071,
+  "railHalfWidth": 0.254,
+  "railBase": 0.708,
+  "railBaseZ": 4.117,
+  "railSlope": 0.596,
+  "toe": 0.084,
+  "foot": 0.116,
+  "railEndGap": 0.4572,
+  "porchWidth": 0.8128,
+  "porchDepth": 1.143,
+  "porchY": 3.253,
+  "porchZ": 2.538,
+  "porchFoot": 2.641,
+  "handrail": [
+    [0.49,4.235,2.312],
+    [0.454,4.038,2.571],
+    [0.424,3.82,2.611],
+    [0.41,3.572,2.629],
+    [0.397,3.29,2.737],
+    [0.371,3.132,2.792]
+  ]
+}

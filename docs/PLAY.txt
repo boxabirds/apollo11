@@ -1,0 +1,53 @@
+APOLLO 11   /   Lunar flight simulator
+Local flight copy
+
+Unzip the whole folder. Keep dist and scripts together with the launcher.
+
+Mac      Double-click "Play Apollo 11.command".
+Other    From this folder, run node scripts/serve.mjs
+Play     http://127.0.0.1:4196/
+Voices   http://127.0.0.1:4196/listen.html
+
+Use a WebGPU-capable browser and a local installation of Node.js.
+Keep the server terminal open. No package installation or internet access
+is required to run this copy. The server only listens on this device.
+Open the address above in a regular browser tab. Opening index.html
+directly bypasses the server and will not load the flight.
+
+Choose Easy for a guided flight. Select a flag, then a mission start.
+Tap Hands on for instructions. Enter confirms an action. Space jumps
+on the Moon. Use W to walk, Shift+W to lope, S to back up, A or D to turn,
+and Q or E to sidestep. On touchscreens use the stick and side arrows.
+
+Drag to look around. Shift-drag to pan or slide two fingers together.
+Scroll or pinch to zoom. V switches to the cockpit. C cycles cameras.
+Select the clock for exact time entry and return to your original flight.
+The top bar lets you pause, rewind or seek. Press K to study a part,
+I for instruments, P to pause and Esc for the flight menu.
+
+For a hands-free flight, open the gear and choose Auto play. The crew
+will fly the mission and do the surface tasks. Select Take control to
+fly again.
+
+The speaker opens sound settings. Authentic mission voices plays NASA
+recordings at matching events. AI voices for game guidance adds labelled
+synthetic readings. You can turn either option off. Only the tape clips are
+historical speech. Listen to the comparisons on the Voices page.
+
+Flight saves and settings are stored in the browser, separately for
+each address. Starting a new flight replaces its current flight save.
+Use the same browser profile, address and port to resume. Clearing site
+data also clears those saves. The files in this folder remain available.
+Settings shows “Ready” under Offline play when the browser also holds
+a complete copy. External source links still need an internet connection.
+
+This is an educational reconstruction. Flight controls, time compression,
+crew motion, scenarios, temperatures and visuals include approximations.
+Current terrain maps and cloudy skies do not reproduce July 1969 weather.
+It is unsuitable for operational planning or flight training.
+
+Original music supplied by the composer. NASA mission audio and images,
+science and engineering references are credited in the game. Additional
+notices are in dist/assets/licenses and dist/assets/flags/LICENSE.
+This local copy includes synthetic voice recreations. Public distribution
+rights have not been assessed.

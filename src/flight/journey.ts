@@ -1,0 +1,125 @@
+import {clamp, smooth} from './math.ts'
+import {EARTH,MOON} from './dynamics.ts'
+import type {State} from './state.ts'
+import {GET,moonAt,type VectorState} from './transfer.ts'
+import {dot,magnitude,unit,velocity,times,plus} from './ephemeris.ts'
+import {firstEarthrise} from './pace.ts'
+
+export const transitSeconds=5.85
+export const clearanceSeconds=7.2
+export function travelStart(s:State){
+  return Math.max(s.approvedAt||0,s.time-s.age+(s.phase==='outward'?14:2.7))
+}
+export function travelEnd(s:State){return s.phase==='outward'?GET.loi:GET.sm}
+export function transferReady(s:State){
+  return (s.phase==='outward'||s.phase==='inward')&&!!(s.order||s.leg)&&s.time>=travelStart(s)-1e-6
+}
+// The direct view takes over while Earth is still above the lunar limb.
+// Nominal centre crossing near GET 075:41:25. This only paces the clock.
+// The observer's position, the body radii and relief decide what is seen.
+export const approachAt=GET.loi-847
+export const earthsetAt=GET.loi-505
+const toLimb=3.45,toBurn=4.1
+export const approachSeconds=toLimb+toBurn
+const limbRate=39
+const mapExitRate=2*(earthsetAt-approachAt)/toLimb-limbRate
+
+// Quintic Hermite in elapsed real seconds. The value is GET, its slope
+// is the displayed rate, and both ends have zero acceleration. The mean
+// rate fixes the remaining coefficient. Adjacent shots share both rates.
+function leg(start:number,end:number,seconds:number,a:number,b:number){
+  const bump=30*((end-start)/seconds-(a+b)*.5)
+  function elapsed(u:number,initial:number,final:number){
+    return u*(initial+u*u*((final-initial)*(1-.5*u)+bump*(1/3-u*(.5-u/5))))
+  }
+  // Evaluate from the nearer end to avoid loss of precision on final
+  // approach, where even a single frame of clock error would be visible.
+  const time=(u:number)=>u<.5?start+seconds*elapsed(u,a,b):end-seconds*elapsed(1-u,b,a)
+  const rate=(u:number)=>a+(b-a)*u*u*(3-2*u)+bump*u*u*(1-u)*(1-u)
+  function position(t:number){
+    if(t<=start)return 0
+    if(t>=end)return 1
+    let lo=0,hi=1
+    for(let i=0;i<43;i++){
+      const mid=(lo+hi)*.5
+      if(time(mid)<t)lo=mid
+      else hi=mid
+    }
+    return (lo+hi)*.5
+  }
+  return {time,rate,position,seconds,end}
+}
+const closing=leg(approachAt,earthsetAt,toLimb,mapExitRate,limbRate)
+const approach=leg(earthsetAt,GET.loi,toBurn,limbRate,1)
+// AS11-36-5355. The centre of the observed disk fits this point on
+// the outgoing trajectory. This is an estimated epoch, not an EXIF time.
+// The map resumes at the same zoom while the trajectory keeps advancing.
+export const earthPhotoAt=23*3600+2*60+50
+export const portraitSeconds=9.6
+export const firstMapSeconds=2.2
+const cruiseRate=90
+export const portraitStart=earthPhotoAt-portraitSeconds*cruiseRate/2
+export const portraitEnd=earthPhotoAt+portraitSeconds*cruiseRate/2
+const portrait=leg(portraitStart,portraitEnd,portraitSeconds,cruiseRate,cruiseRate)
+const farMap=leg(portraitEnd,approachAt,transitSeconds-firstMapSeconds,cruiseRate,mapExitRate)
+
+export function transit(s:State,wall=0,skipPortrait=false){
+  const outbound=s.phase==='outward'
+  const start=travelStart(s),end=travelEnd(s)
+  const photo=outbound&&!skipPortrait&&start<portraitStart-500
+  const parts=photo?
+    [leg(start,portraitStart,firstMapSeconds,1,cruiseRate),portrait,farMap]:
+    [leg(start,outbound?approachAt:end,transitSeconds,1,outbound?mapExitRate:1)]
+  if(outbound)parts.push(closing,approach)
+  let i=0,chart=0
+  while(i+1<parts.length&&s.time>=parts[i].end-1e-8){
+    if(parts[i]!==portrait)chart+=parts[i].seconds
+    i++
+  }
+  const current=parts[i],u=current.position(s.time),rate=current.rate(u)
+  if(current!==portrait)chart+=u*current.seconds
+  const position=clamp(chart/transitSeconds)
+  // Carry sub-frame time across any number of joins, including during a
+  // restored approach. Mission still applies impulses at their exact epochs.
+  let left=u*current.seconds+wall
+  while(i+1<parts.length&&left>=parts[i].seconds-1e-8)left-=parts[i++].seconds
+  const part=parts[i]
+  const stop=left>=part.seconds-1e-8?end:part.time(clamp(left/part.seconds))
+  return {position,rate,start,end,stop,portrait:current===portrait?u:undefined}
+}
+
+// A synodic projection keeps both planetary centres stationary. Each
+// sample uses the instantaneous direction and length of the Earth-Moon line.
+export function projectPath(p:VectorState,t:number){
+  const m=moonAt(t)
+  const r=magnitude(m),axis=times(m,1/r),v=velocity(m)
+  const tangent=unit(plus(v,axis,-dot(axis,v)))
+  return {x:dot(p,axis)/r,y:dot(p,tangent)/r,time:t}
+}
+export type Point=ReturnType<typeof projectPath>
+
+// The schematic enlarges the planetary disks. Offset each endpoint
+// along its actual radial direction to keep both orbits outside their
+// displayed surfaces. A monotone falloff preserves the flown trajectory
+// and time order. The physical coordinates remain untouched.
+export function chartPoint(point:Point,earth:number,moon:number){
+  const anchor=point.x<.5?0:1
+  const x=point.x-anchor,y=point.y,r=Math.hypot(x,y)
+  const draw=anchor?moon:earth
+  if(!r||r>=draw*5)return point
+  const centre=moonAt(point.time)
+  const radius=(anchor?MOON:EARTH).radius/magnitude(centre)
+  const scale=1+(draw-radius)*smooth(5*draw,radius,r)/r
+  return {x:anchor+x*scale,y:y*scale,time:point.time}
+}
+
+export function orbitMap(s:State){
+  const link=s.phase==='link'&&s.order
+  const departing=s.phase==='tei'&&s.leg===3
+  if(!link&&!departing&&(s.phase!=='orbit'||s.leg===1))return
+  const a=link?s.time-s.age+634:departing?GET.finalSep+21:s.leg===0?firstEarthrise+750:GET.loi2+38
+  const b=s.target-(link?700:departing?1190:s.leg===0?550:2800)
+  if(s.time<a||s.time>=b)return
+  const q=(s.time-a)/(b-a)
+  return Math.min(smooth(0,.123,q),smooth(1,.863,q))
+}

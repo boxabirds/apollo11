@@ -1,0 +1,102 @@
+import assert from 'node:assert/strict'
+import {mkdirSync} from 'node:fs'
+import {chromium} from 'playwright'
+import {directStart} from './flight-start.mjs'
+const browser=await chromium.launch({channel:'chrome',headless:true})
+const ctx=await browser.newContext({viewport:{width:1440,height:900}})
+const page=await ctx.newPage()
+const issues=[]
+page.on('pageerror',e=>issues.push(String(e)))
+page.on('console',m=>{if(['error','warning'].includes(m.type()))issues.push(m.text())})
+const click=id=>page.locator('button[data-do="'+id+'"]').first().click({timeout:5800})
+const wait=(fn,data,timeout=18000)=>page.waitForFunction(fn,data,{timeout})
+const ready=()=>wait(()=>document.documentElement.dataset.offline==='ready'&&window.r?.ready)
+const phase=async(name,timeout)=>{
+  await wait(p=>window.flight?.s?.phase===p||window.flight?.s?.failure,name,timeout)
+  const status=await page.evaluate(()=>[flight.s.phase,flight.s.failure])
+  assert.deepEqual(status,[name,''])
+}
+const pause=duration=>page.waitForTimeout(duration)
+const shot=async(name,delay=1050)=>{
+  await pause(delay)
+  const state=await page.evaluate(()=>[flight.s.phase,+flight.s.time.toFixed(2),r.frame.mode,+r.frame.latitude.toFixed(3),+r.frame.longitude.toFixed(3),flight.s.signal,flight.speedFactor])
+  console.log(name,...state)
+  await page.screenshot({path:'artifacts/checks/'+name+'.png'})
+}
+const view=async label=>{
+  await click('rate')
+  await page.locator('.fly-to',{hasText:label}).click({timeout:5100})
+  await pause(910)
+}
+mkdirSync('artifacts/checks',{recursive:true})
+try{
+  await directStart(page)
+  await page.goto('http://127.0.0.1:4196/?diagnostics')
+  await ready()
+  await ctx.setOffline(true)
+  await page.reload()
+  await ready()
+  console.log('Offline',await page.evaluate(()=>document.documentElement.dataset.bundle))
+  await click('chapters');await click('chapter:loi');await click('start')
+  await phase('loi')
+  assert(!await page.evaluate(()=>flight.s.signal))
+  await shot('lunar-approach')
+  await click('act');await phase('capture')
+  await pause(770)
+  await click('skip');await phase('orbit')
+  await pause(910)
+  await view('Earthrise')
+  await shot('earthrise',3700)
+  assert(await page.evaluate(()=>flight.s.signal&&flight.speedFactor===1))
+  await view('Sea of Tranquility')
+  await click('view');await shot('tranquility-orbit')
+  await click('act');await click('act')
+  await wait(()=>flight.s.leg===1&&flight.s.telemetry.thrust>0)
+  await click('skip')
+  await wait(()=>flight.s.leg===2)
+  await click('act')
+  await phase('undock')
+  await click('act')
+  await wait(()=>flight.s.gear)
+  await pause(1700)
+  await click('act')
+  await click('skip');await wait(()=>flight.s.leg===1)
+  await click('skip');await phase('doi')
+  await click('skip');await phase('low')
+  await click('act');await phase('pdi')
+  await shot('pdi')
+  await click('act');await phase('brake')
+  const rates=await page.evaluate(async()=>{
+    const times=[]
+    for(let j=0;j<120;j++){
+      await new Promise(requestAnimationFrame)
+      times.push(flight.s.descent.x)
+    }
+    return [times.at(-1)-times[0],new Set(times).size]
+  })
+  console.log('120 frames',rates)
+  assert(rates[0]>3000&&rates[1]>85)
+  await click('skip');await phase('approach')
+  await shot('high-gate')
+  await click('skip');await phase('final')
+  await wait(()=>flight.s.hold)
+  await shot('final-descent')
+  await click('act')
+  await click('rate');await click('speed:10')
+  await wait(()=>flight.s.descent.h<19,null,26000)
+  await wait(()=>flight.s.descent.h<6,null,35000)
+  await shot('contact',0)
+  await phase('landed',21000)
+  await shot('eagle-landed')
+  const stats=await page.evaluate(()=>flight.s.stats)
+  console.log('Touchdown',stats.touchdown,'m/s',stats.landingV,stats.landingH,'kg remaining',stats.fuel)
+  assert(Math.abs(stats.landingV)<1&&stats.landingH<.3)
+  await click('act');await phase('eva')
+  await wait(()=>flight.s.hold);await click('act')
+  await wait(()=>flight.s.hold);await click('act')
+  await wait(()=>flight.s.astronaut.ladder===1,null,34000)
+  assert.deepEqual(issues,[])
+}finally{
+  console.log('Warnings',issues)
+  await browser.close()
+}

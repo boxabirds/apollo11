@@ -1,0 +1,145 @@
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
+import {Mission} from '../src/flight/mission.ts'
+import {neutral} from '../src/flight/state.ts'
+import {setTerrain} from '../src/flight/terrain.ts'
+import {tableSpace,walkingSpace,avoidOverlap} from '../src/flight/crewClearance.ts'
+import {job,ladderTime,buddyReturn,windSite} from '../src/flight/fieldwork.ts'
+import {carryIn,returnFoil,collectFoilTime,secondStaff,staffSite} from '../src/flight/operations.ts'
+import {traverseSeconds} from '../src/flight/science.ts'
+import {assistant,lead} from '../src/world/moonwalk.ts'
+
+setTerrain(Uint8Array.from(readFileSync('public/assets/world/tranquility.bin')).buffer)
+function checkpoint(done:number){
+  const m=Mission.start('eva','easy')
+  for(let i=0;i<78000&&m.s.astronaut.done<done;i++){
+    const {astronaut:a,hold}=m.s
+    if(hold||a.ladder===1&&!a.move&&!a.work)m.act()
+    m.step(1/60)
+  }
+  assert.equal(m.s.astronaut.done,done)
+  m.s.level='hard'
+  return m
+}
+test('a manual run at the pilot cannot cut through the ladder dismount',()=>{
+  const m=checkpoint(job.contingency),start=structuredClone(m.s)
+  let nearest=Infinity
+  for(const z of [0,.46,.75,.96,1.12,1.29,1.7]){
+    const s=m.s=structuredClone(start),a=s.astronaut
+    let moving=true
+    for(let i=0;i<(ladderTime+4)*60;i++){
+      const dx=a.x-buddyReturn.x,dz=a.z-z
+      if(Math.hypot(dx,dz)<.29)moving=false
+      m.step(1/60,{...neutral(),yaw:Math.atan2(dx,dz),run:true,z:moving?-1:0})
+      const p=assistant(s)?.frame.elements
+      if(!p)continue
+      const c=lead(s).frame.elements
+      if(p[13]-c[13]<1.78)nearest=Math.min(nearest,Math.hypot(c[12]-p[12],c[14]-p[14]))
+    }
+  }
+  assert(nearest>=walkingSpace-1e-7&&nearest<1.16,'closest approach '+nearest)
+})
+test('instruments and foil wait with the carrier during interception and resume after the player moves',()=>{
+  for(const science of [true,false]){
+    const m=checkpoint(science?job.fetch:job.coreB),start=structuredClone(m.s)
+    const duration=science?traverseSeconds:collectFoilTime
+    const route=science?carryIn:returnFoil
+    for(const attack of ['block','walk','lope','jump','wait']){
+      const s=m.s=structuredClone(start),a=s.astronaut
+      const clock=()=>science?a.carryTime:a.foilTime
+      const block=route(science?9.24:6.19)
+      let nearest=Infinity,walking=true,stall=0
+      for(let i=0;i<(duration+4)*60;i++){
+        const dx=a.x-(attack==='block'?block.x:a.partnerX),dz=a.z-(attack==='block'?block.z:a.partnerZ)
+        if(attack==='block'&&Math.hypot(dx,dz)<.29)walking=false
+        const before=clock()
+        m.step(1/60,{...neutral(),yaw:Math.atan2(dx,dz),z:walking&&attack!=='wait'?-1:0,
+          run:attack!=='walk',jump:attack==='jump'&&i%177===32})
+        const distance=Math.hypot(a.x-a.partnerX,a.z-a.partnerZ)
+        nearest=Math.min(nearest,distance)
+        if(clock()===before&&before<duration)stall++
+        if(before<duration){
+          const p=route(clock())
+          assert(Math.hypot(p.x-a.partnerX,p.z-a.partnerZ)<1e-7)
+        }
+      }
+      const limit=science?walkingSpace:tableSpace
+      assert(nearest>=limit-1e-7,[science,attack,nearest].join(' '))
+      if(attack==='wait')assert.equal(clock(),duration)
+      if(attack==='block'){
+        assert(stall>60)
+        // Step aside from the reserved route and let the carrier pass.
+        const bearing=science?Math.PI/2:-Math.PI/2
+        for(let i=0;i<(duration+6)*60&&clock()<duration;i++){
+          m.step(1/60,{...neutral(),yaw:bearing,z:i<4*60?-1:0})
+        }
+        assert.equal(clock(),duration)
+      }
+    }
+  }
+})
+test('a legacy overlap can be escaped without moving one astronaut through the other',()=>{
+  assert.deepEqual(avoidOverlap(.04,0,-.04,0,1),{x:0,z:0})
+  assert.deepEqual(avoidOverlap(.04,0,.03,0,1),{x:.03,z:0})
+  assert.deepEqual(avoidOverlap(0,0,0,.03,1),{x:0,z:.03})
+})
+
+test('releasing a strafe preserves heading and an airborne save retains the actual two boot trajectories',()=>{
+  const m=Mission.field('science','hard'),s=m.s,a=s.astronaut
+  const yaw=a.heading-Math.PI
+  for(let i=0;i<180;i++)m.step(1/60,{...neutral(),yaw,x:i<110?-1:0})
+  assert(Math.abs(a.heading-yaw-Math.PI)<1e-6)
+  const start=structuredClone(s)
+  let resumed=false,landed=false,peak=0,previous=lead(s).pose.treads!
+  const b=Mission.field('science','hard')
+  for(let i=0;i<320;i++){
+    const input={...neutral(),yaw,z:i<127?-1:1,x:i<127?0:1,jump:i===115,run:true}
+    m.step(1/60,input)
+    if(resumed){
+      b.step(1/60,input)
+      assert.deepEqual(a.feet,b.s.astronaut.feet)
+    }else if(a.h>.23){
+      b.s=JSON.parse(JSON.stringify(s))
+      resumed=true
+    }
+    if(resumed&&!a.h)landed=true
+    const soles=lead(s).pose.treads!
+    for(let j=0;j<2;j++){
+      const p=soles[j].elements,q=previous[j].elements
+      peak=Math.max(peak,Math.hypot(p[12]-q[12],p[13]-q[13],p[14]-q[14])*60)
+    }
+    previous=soles
+  }
+  assert(resumed&&landed&&a.jumps===start.astronaut.jumps+1)
+  assert(peak<7.5,'peak sole speed '+peak)
+})
+
+test('the pilot can finish a blocked foil carry and the commander can regain the table past the mast',()=>{
+  const m=Mission.field('basalt','hard'),start=structuredClone(m.s)
+  for(const hz of [30,60,120])for(const target of [returnFoil(5.31),windSite]){
+    const s=m.s=structuredClone(start),a=s.astronaut
+    let worst=Infinity,delay=0,walking=true
+    for(let i=0;i<18*hz;i++){
+      const x=a.x-target.x,z=a.z-target.z
+      if(Math.hypot(x,z)<.3)walking=false
+      const t=a.foilTime
+      m.step(1/hz,{...neutral(),z:walking?-1:0,run:true,yaw:Math.atan2(x,z)})
+      if(a.foilTime===t)delay++
+      worst=Math.min(worst,Math.hypot(a.x-a.partnerX,a.z-a.partnerZ))
+    }
+    assert(delay>hz&&a.foilTime<6)
+    s.level='easy'
+    for(let i=0;i<46*hz&&(a.done===job.coreB||a.foilTime<collectFoilTime);i++){
+      if(a.done===job.coreB&&(s.hold||!a.move&&!a.work&&i%hz===0))m.act()
+      m.step(1/hz)
+      worst=Math.min(worst,Math.hypot(a.x-a.partnerX,a.z-a.partnerZ))
+      const staff=staffSite(a)
+      if(staff)assert(Math.hypot(a.x-staff.x,a.z-staff.z)>=.377-1e-8)
+    }
+    assert.equal(a.done,job.tools)
+    assert(worst>=tableSpace-1e-7)
+    assert.equal(a.foilTime,collectFoilTime)
+    assert.equal(staffSite(a),secondStaff)
+  }
+})

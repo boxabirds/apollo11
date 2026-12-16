@@ -1,0 +1,24 @@
+.flight-chart,.flight-chart svg{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+.flight-chart{font:500 13px/1 var(--mono);color:#d7e5f5}
+.chart-grid{mask-image:radial-gradient(ellipse at center,black,transparent 88%)}
+.epos,.mpos,.plot-caption{position:absolute;letter-spacing:.16em;text-transform:uppercase}
+.epos,.mpos{left:0;top:0;font-size:clamp(11px,1.2vw,16px);color:white}
+.plot-caption{bottom:calc(var(--space) + var(--safeB));left:50%;transform:translateX(-50%);display:grid;text-align:center;gap:9px;white-space:nowrap}
+.plot-caption b{font:500 clamp(18px,2.75vh,31px)/1.05 'Space Grotesk Variable',sans-serif;text-transform:none;letter-spacing:-.025em;color:#fff}
+.plot-caption span{font-size:clamp(10px,1.42vh,16px);letter-spacing:.09em;color:#ff9c67}
+.charting .view-name,.charting .readouts,.charting .fuel,.charting:not(.chart-order) .order,.charting .inputs{visibility:hidden}
+@media(max-width:940px){
+.chart-order .plot-caption{display:none}
+.chart-order .order{width:100%;max-width:310px}
+}
+.charting .radio{bottom:calc(var(--space) + var(--safeB) + 75px);width:max-content;max-width:92%;font-size:14px}
+@media(max-height:530px){.charting .radio{bottom:calc(var(--space) + var(--safeB));left:calc(var(--edge) + var(--safeL));max-width:26vw;transform:none;display:block;font-size:11px;padding:4px 7px}.charting .radio strong{display:block;font-size:10px}}
+@media(max-width:540px){.charting .radio{bottom:calc(var(--space) + var(--safeB) + 55px);top:auto;width:auto;max-width:unset;left:var(--edge);right:var(--edge);transform:none}}
+
+
+.earth-pass{position:absolute;bottom:calc(var(--space) + var(--safeB));right:calc(var(--edge) + var(--safeR));animation:earth-in 1.35s ease-out}
+.earth-pass .btn{gap:12px;text-align:left;padding:8px 13px;background:#0b1520ab;min-height:46px;font-size:14px}
+.earth-pass small{display:block;text-transform:uppercase;font:500 10px/1.6 var(--mono);letter-spacing:.12em;color:var(--dim)}
+@keyframes earth-in{0%,25%{opacity:0}100%{opacity:1}}
+@media(max-height:490px){.earth-pass small{display:none}.earth-pass .btn{font-size:12px;padding:6px 8px;gap:6px;min-height:38px}}
+@media(prefers-reduced-motion:reduce){.earth-pass{animation:none}}

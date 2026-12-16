@@ -1,0 +1,291 @@
+// Mobile launcher and Pad 39A. The tower, swing-arm pivots and hammerhead
+// crane use the horizontal datum and floor elevations in TM X-62812, fig. 8.
+import {sides} from './kit.mjs'
+import {ingress} from "./ingress.mjs"
+function railing(d,x,y,z,w,h=1.12,finish='caution'){
+  const n=Math.ceil(w/2)
+  for(let j=0;j<=n;j++)d.box(finish,[x-w/2+w*j/n,y+h/2,z],[.04,h,.04])
+  for(let j of [.48,1])d.box(finish,[x,y+h*j,z],[w,.045,.043])
+  d.box('iron',[x,y+.07,z],[w,.12,.05])
+}
+function deck(d) {
+  // Open flame trench through two storeys of the launcher base.
+  for(const [x,z,w,l] of [[-10.57,0,7.5,41.1],[21.63,0,29.62,41.1],[0,13.685,13.64,13.73],[0,-13.685,13.64,13.73]]){
+    d.box('iron',[x,-3.82,z],[w,7.6,l])
+    d.box('steel',[x,-.14,z],[w+.12,.26,l+.08])
+    d.box('black',[x,-7.57,z],[w+.17,.34,l+.13])
+  }
+  for(const sn of sides){
+    d.frame([11.06,0,20.62*sn],sn===1?0:180,()=>{
+      d.box('steel',[0,-3.8,0],[50.86,7.45,.26])
+      for(let i=-10;i<=10;i++){
+        const x=i*2.414
+        d.box('iron',[x,-3.84,.23],[.15,7.35,.38])
+        for(let j of [0,1]){
+          const y=-1.98-j*3.49
+          if(i%3===j||i%4===0){
+            d.box('dark',[x-.98,y,.16],[1.38,2.63,.16])
+            for(let k=0;k<10;k++)d.box('steel',[x-.98,y-1.19+k*.259,.26],[1.22,.109,.14])
+          }
+        }
+      }
+      for(let j of [0,-3.75,-7.45])d.box('iron',[0,j,.32],[50.86,.18,.36])
+      railing(d,0,.06,0,50.4,1.1,'oxide')
+    })
+    d.frame([sn>0?36.48:-14.36,0,0],sn*90,()=>{
+      for(let i=-8;i<=8;i++){
+        d.box('steel',[i*2.45,-3.8,0],[2.37,7.51,.26])
+        d.box('iron',[i*2.45-1.22,-3.8,.14],[.22,7.51,.43])
+      }
+      railing(d,0,.01,0,40,1.1,'oxide')
+      d.box('iron',[0,-3.76,.27],[41,.19,.32])
+    })
+  }
+  d.circle(4,()=>{
+    for(const sign of sides) {
+      d.rod('steel',[0,3.18,5.3],[1.9*sign,0,7.68],.36,8)
+      d.rod('dark',[0,2.94,5.44],[.26*sign,.1,8.52],.29,8)
+    }
+    d.box('darkMetal',[0,2.83,5.52],[1.78,.95,1.77],.16)
+    d.cyl('steel',[0,2.58,5.81],.53,2.4,24,[0,0,90])
+    d.box('iron',[0,.3,7.8],[4.8,.56,3.18])
+    d.box('rust',[0,3.47,5.4],[.76,.42,.91])
+  },45)
+  for(const a of [20,157,250])d.frame([0,0,0],a,()=>{
+    d.box('iron',[0,2.16,8.2],[1.73,4.4,1.37],.23,[-7,0,0])
+    d.box('steel',[0,4.54,6.96],[1.92,1.24,3.44],.09)
+    d.box('rust2',[0,4.62,5.27],[1.4,.83,.44])
+    for(const sign of sides)d.tube('aluminium',[[.43*sign,.04,9.3],[.43*sign,3.9,8.95],[.43*sign,4.6,8.72],[.43*sign,4.7,6.22]],.112)
+  })
+  for(const side of sides)for(let j=0;j<6;j++){
+    const z=(11+j*.68)*side
+    d.tube(j%2?'steel':'aluminium',[[28,-4,z],[27,.53,z],[25,.67,z],[5,.67,z],[2,.62,z],[0,.62,z-side*.64],[-1,.62,z-side*2.6]],.158)
+  }
+}
+// Repeated 20 ft steel bay, with cross-bracing, stairwell, protected lift
+// and service lines. One WebGPU instanced draw per bay family.
+function bay(d,open=false){
+  const width=12.192,h=6.096,r=width/2
+  d.box('rust2',[0,.055,0],[width+.13,.26,width+.13])
+  d.box('oxide',[0,h*.5,-.77],[4.52,h,5.11])
+  if(open)d.frame([-2.266,0,0],-90,()=>{
+    d.box('dark',[0,1.39,0],[2.566,2.815,.103])
+    for(const k of sides){
+      d.box('steel',[k*.578,1.415,.038],[1.149,2.493,.043])
+      d.box('iron',[k*1.213,1.45,.083],[.112,2.625,.108])
+      for(let i=0;i<4;i++)d.box('darkMetal',[k*(i*.222+.241),1.46,.059],[.009,2.372,.006])
+      d.box('dark',[k*.448,1.755,.059],[.486,.483,.011])
+      d.box('window',[k*.448,1.755,.063],[.428,.416,.013])
+      d.box('cream',[k*.584,2.302,.064],[.634,.016,.008])
+      d.box('dark',[k*1.533,1.414,.082],[.232,.414,.143])
+      for(let j=0;j<2;j++)d.cyl(j?'green':'rubber',[k*1.533,1.337+j*.157,.147],.045,.063,12,[90,0,0])
+      d.cyl('steel',[k*1.704,1.916,.098],.034,3.557,12)
+    }
+    d.box('armRed',[0,2.647,.076],[2.518,.131,.133])
+    d.box('dark',[0,2.845,.056],[1.227,.176,.122])
+    d.box('lamp',[0,2.843,.121],[1.163,.113,.054])
+  })
+  for(const k of sides) {
+    d.box('iron',[k*1.04,1.94,1.83],[1.84,3.53,.28])
+    d.box('steel',[k*1.04,1.88,1.99],[1.65,3.21,.04])
+    d.box('dark',[k*1.04,1.88,2.02],[.053,3.19,.057])
+    d.box('lamp',[k*1.04,3.75,2],[1.22,.14,.11])
+    d.box('caution',[k*2.41,.62,2.01],[.12,1.09,.13])
+  }
+  d.circle(4,i=>{
+    const gate=open&&i===3
+    d.box('gantry',[r,h/2,r],[.57,h,.54])
+    d.box('primer',[r,h/2,r+.32],[.73,h,.10])
+    d.box('rust',[r,h/2,r-.32],[.73,h,.1])
+    if(gate){
+      d.box('armPaint',[0,-.097,r],[width+.4,.38,.32])
+      d.box('grating',[0,.143,r-.122],[2.055,.088,.827])
+      d.box('warning',[0,.191,r-.637],[2.18,.013,.233])
+      d.box('steel',[0,2.926,r-.159],[2.75,.113,.652])
+      d.box('lamp',[0,2.837,r-.163],[1.42,.062,.193])
+    }else d.box('oxide',[0,.13,r],[width+.4,.52,.32])
+    for(const y of gate?[-.13]:[-.13,.42])d.box('gantry',[0,y,r],[width+.58,.09,.61])
+    d.rod('oxide',[-r,.45,r],[0,h-.07,r],.209,4)
+    d.rod('oxide',[r,.45,r],[0,h-.07,r],.209,4)
+    if(gate){
+      for(const k of sides){
+        d.box('armPaint',[k*1.264,h*.45,r],[.174,h*.9,.148])
+        d.box('rust',[k*1.174,h*.45,r],[.02,h*.9,.237])
+        d.box('armRed',[k*1.328,h*.45,r],[.02,h*.9,.237])
+        d.box('gantry',[k*1.357,2.69,r],[.39,.351,.25])
+        d.box('steel',[k*1.317,1.46,r],[.325,.419,.185])
+        d.box('amber',[k*1.321,1.532,r+.09],[.176,.094,.042])
+      }
+      d.box('rust',[0,4.303,r],[.2,3.57,.21])
+      d.box('gantry',[0,2.631,r],[2.771,.185,.185])
+    }else d.box('rust',[0,h/2,r],[.2,h,.21])
+    d.box('gantry',[0,h-.36,r],[.95,.84,.24])
+    d.box('primer',[r,.62,r+.31],[.67,.61,.092])
+    for(let y=1.3;y<h;y+=1.8)d.box('rust',[r,y,r+.36],[.72,.16,.07])
+    if(gate){
+      for(const k of sides)railing(d,k*3.429,.24,r-.49,4.58,1.08,'gantry')
+    }else railing(d,0,.24,r-.49,width-.63,1.08,'gantry')
+  })
+  // Steam, purge, cryogen and electrical risers
+  for(let side of sides)for(let j=0;j<9;j++){
+    const x=side*(5.09-.49*(j%2)),z=-5.32+j*.774,radius=[.12,.239,.08,.214,.139,.118,.228,.093,.219][j]
+    if(open&&side<0&&Math.abs(z)<1.34){
+      const other=z<0?-1.48-j*.007:1.75+(j-7)*.55
+      d.tube(j%2?'steel':'aluminium',[[x,0,other],[x,3.422,other],[x,4.12,z],[x,h,z]],radius,14)
+      continue
+    }
+    d.cyl(j%4===0?'rust':j%2===0?'aluminium':'steel',[x,h*.5,z],radius,h,12)
+    d.cyl('iron',[x,.74,z],radius+.054,.147,12)
+    d.box('oxide',[side*5.35,3.15,z],[1.48,.13,.22])
+  }
+  for(let j=0;j<2;j++){
+    const xp=2.9*(1-j*2)
+    for(let step=0;step<16;step++)d.box('steel',[xp+step*.155*(j*2-1),j*h*.5+.24+step*.19,4.23],[.245,.072,1.51])
+    for(const sign of sides) {
+      const z=4.23+sign*.81
+      d.rod('oxide',[xp,.1+j*h*.5,z],[xp*.125,3.21+j*h*.5,z],.117,4)
+      d.rod('caution',[xp,1.12+j*h*.5,z],[xp*.125,4.23+j*h*.5,z],.039)
+    }
+    d.box('oxide',[xp*.126,3.23+j*h*.5,4.23],[1.22,.16,1.66])
+  }
+  d.box('steel',[0,1.83,-5.08],[6.21,3.31,1.44],.13)
+  d.box('dark',[0,1.73,-5.85],[5.82,2.72,.17])
+  for(let j=0;j<10;j++)d.box('iron',[0,.41+j*.282,-5.98],[5.92,.096,.2])
+  for(const sign of sides){
+    d.box('lamp',[sign*4.4,5.75,4.5],[1.93,.11,.3])
+    d.box('amber',[sign*6.34,1.68,6.34],[.11,.1,.1])
+  }
+}
+function base(d){
+  d.circle(4,()=>{
+    d.rod('rust',[11.35,0,11.35],[6.1,30.48,6.1],.752,4)
+    d.rod('gantry',[11.68,0,11.68],[6.41,30.4,6.41],.32,4)
+    d.rod('oxide',[2.35,0,11.35],[.17,30.38,6.1],.48,4)
+    for(let j=0;j<5;j++){
+      const y=j*6.096,r=11.35-j*1.05
+      d.box('gantry',[0,y,r],[2*r,.64,.54])
+      for(const sn of sides)d.rod('oxide',[sn*r,y,r],[0,y+6.096,r-1.05],.286,4)
+    }
+    d.box('iron',[11.35,.53,11.35],[2.23,1.08,2.23])
+  })
+}
+function umbilical(d){
+  // Arm pivot is (0,0,0), service head faces -X.
+  const len=12.55
+  for(const k of sides){
+    const z=k*1.34
+    d.box('oxide',[-len/2,-.86,z],[len,.31,.31])
+    d.box('primer',[-len/2,1.63,z],[len,.21,.18])
+    for(let i=0;i<=6;i++){
+      const x=-len*i/6
+      d.box('gantry',[x,.42,z],[.18,2.64,.24])
+      if(i<6)d.rod('oxide',[x,i%2?-.73:1.51,z],[x-len/6,i%2?1.51:-.73,z],.102,4)
+    }
+    d.rod('steel',[-9.84,1.61,z],[.24,3.8,z],.074)
+    d.box('rust',[0,1.16,z],[.58,5.38,.62])
+    railing(d,-len/2,-.64,z,len,1.1,'caution')
+    d.cyl('iron',[-.24,.9,z],.275,5.53,16)
+  }
+  d.box('iron',[-len/2,-.77,0],[len,.19,2.81])
+  for(let j=0;j<6;j++){
+    const z=-1.11+j*.43
+    d.rod(j%2?'aluminium':'steel',[1.82,.24,z],[-len,.24,z],j%2?.128:.167)
+    for(let i=0;i<5;i++)d.rod('iron',[-1-2.64*i,.24,z],[-1.14-2.64*i,.24,z],.203,8)
+  }
+  d.box('iron',[-len,.37,0],[1.02,2.19,3.06],.1)
+  d.box('steel',[-len-.347,.47,0],[.68,2.43,2.11],.15)
+  d.box('rubber',[-len-.733,.46,0],[.25,1.79,1.73],.11)
+  for(const s of sides)d.box('amber',[-len,1.81,s*1.3],[.21,.22,.21])
+}
+function crane(d){
+  d.box('gantry',[0,-.12,0],[13,.56,13])
+  d.cyl('rust',[0,.72,0],4.84,1.33,32)
+  d.cyl('caution',[0,1.63,0],4.63,1.06,32)
+  d.box('caution',[4.28,3.29,0],[11.61,2.94,5.5],.24)
+  d.box('dark',[8.58,3.15,0],[3.67,2.69,5.76])
+  d.box('oxide',[9.72,3.23,0],[2.31,3.53,6.18])
+  d.box('caution',[-1.33,3.89,3.68],[3.31,3.6,2.51],.16)
+  d.box('glass',[-1.52,4.48,3.78],[3.14,1.71,2.45],.095)
+  d.box('caution',[-1.5,5.74,3.68],[3.83,.24,2.87])
+  for(const k of sides) {
+    const z=k*1.78
+    for(let i=0;i<15;i++){
+      const x=-i*2.35,y=3.34*(1-i/21)
+      d.box('caution',[x-1.18,2,z],[2.4,.27,.27])
+      d.rod('caution',[x,2+y,z],[x-2.35,2+y-.159,z],.16,6)
+      d.rod('caution',[x,i%2?2:2+y,z],[x-2.35,i%2?2+y-.159:2,z],.097,4)
+      d.box('caution',[x,2,0],[.14,.17,3.59])
+    }
+    d.rod('iron',[-4,6.2,z],[-33.3,3.3,z],.036)
+    d.rod('black',[-2.77,6.47,z],[-14,4.8,z],.029)
+    railing(d,4.1,4.92,z*1.41,11.61)
+  }
+  d.cyl('chalk',[1.5,7,0],.51,5.02,24)
+  d.cone('iron',[1.5,16.9,0],.24,.044,15.98,16)
+  d.ball('redLamp',[1.5,24.99,0],[.146,.19,.146],12,8)
+  for(const k of sides)d.rod('iron',[-34.48,2,k*.56],[-34.48,-2.4,0],.033)
+  d.box('dark',[-34.48,-2.6,0],[.56,.79,.52])
+}
+function pad(d){
+  // +X points north towards the LUT. The hardstand has a north–south
+  // exhaust channel and a tapered crawlerway rising on its southern face.
+  const outline=(l,r,w,c)=>[[l,-w+c],[l+c,-w],[r-c,-w],[r,-w+c],[r,w-c],[r-c,w],[l+c,w],[l,w-c]]
+  d.loft('concrete',[[-33,outline(-66,151,78,19)],[-16.01,outline(-34,121,51,11)],[-14.31,outline(-34,121,51,11)]])
+  d.box('black',[41,-14.233,0],[151,.17,15.76])
+  for(const k of sides){
+    d.box('concrete',[39,-12.969,k*9.14],[147,2.802,2.75])
+    d.box('iron',[41,-11.546,k*9.14],[149,.195,2.95])
+    d.box('concrete',[58,-11.08,k*15.12],[42,6.47,8.96])
+    for(let i=0;i<8;i++){
+      const x=-23+i*19.65
+      d.cyl('iron',[x,-8.64,k*44.41],.064,11.28,8)
+      d.box('aluminium',[x,-3.08,k*44.41],[1.04,.54,.17])
+      d.box('cream',[x,-3.06,k*44.24],[.92,.43,.061])
+      d.box('steel',[x,-14.17,k*39.34],[.022,.276,19.63])
+    }
+    for(let x of [-11,13,34]){
+      d.box('iron',[x,-10.87,17*k],[3.06,7.21,3.09])
+      d.box('steel',[x,-13.65,17*k],[4.01,1.67,4.17])
+    }
+    // Side arrays of equipment and the sloping conduits over the berm.
+    for(let j=0;j<4;j++){
+      d.box('warmGlass',[54+j*7,-8.083,19.72*k],[3.426,.334,.063])
+      d.box('dark',[54+j*7,-11.764,19.644*k],[3.641,3.035,.096])
+      d.cyl('steel',[54+j*7,-6.44,15.331*k],.633,2.951,14)
+      d.rod('aluminium',[64+j*.8,-13.98,46*k],[64+j*.8,-31.41,80*k],.219,8)
+      d.box('iron',[64+j*.8,-13.883,34.711*k],[.414,.569,22])
+    }
+    d.box('iron',[71,-14.17,k*23.23],[97,.207,.777])
+    d.box('steel',[74,-14.12,k*24.218],[91,.23,.487])
+    d.box('aluminium',[71,-14.11,k*25.027],[97,.28,.519])
+    // Remote storage and the exposed pipe runs crossing the green.
+    const x=k>0?228:238,z=k>0?357:-413
+    d.cyl('concrete',[x,-31.91,z],36,.454,28)
+    d.ball('chalk',[x,-15.07,z],[11.74,11.74,11.74],32,20)
+    for(let j=0;j<8;j++){
+      const t=j*Math.PI/4,dx=Math.sin(t),dz=Math.cos(t)
+      d.cyl('cream',[x+dx*9.26,-25.989,z+dz*9.26],.553,12.08,10)
+      d.rod('iron',[x+dx*9.26,-30.85,z+dz*9.26],[x+Math.sin(t+.785)*9.26,-20.42,z+Math.cos(t+.785)*9.26],.124,6)
+    }
+    d.ring('steel',[x,-14.97,z],11.72,.193,32,6)
+    d.cyl('steel',[x,-2.676,z],1.71,1.437,16)
+    d.box('chalk',[x+9,-27.434,z-k*16],[12.6,8.99,8.61])
+    d.box('steel',[x+9,-22.872,z-k*16],[13.37,.548,9.777])
+    for(let j=0;j<3;j++){
+      d.rod('chalk',[x,-30.819,z-k*7.2+j*1.27],[25,-30.819,k*64+j*1.27],.31,9)
+      d.rod('steel',[25,-30.819,k*64+j*1.27],[25,-12.41,k*47+j*1.27],.307,9)
+    }
+    d.rod('iron',[x-k*22,-32,z+12],[x-k*22,10,z+12],.199,8,.071)
+  }
+  for(const k of sides)d.box('concrete',[0,-11.239,k*15.48],[68,6.149,15.62])
+  // Paired crawler tracks approach from the south at a five percent grade.
+  d.loft('concrete',[[-32.21,outline(-393,0,71,11)],[-14.427,outline(-33,13,26,4)]])
+  for(const k of sides){
+    d.rod('iron',[-389,-31.941,21.424*k],[-31,-14.394,21.424*k],.141)
+    d.box('gravel',[-208.2,-23.14,k*10.42],[356.1,.261,12.224],0,[0,0,2.815])
+    for(let j=0;j<15;j++)d.box('iron',[-36-j*21,-15.095-j*1.104,21.077*k],[.133,1.66,.139])
+  }
+  // Steel deflector immediately below the mobile launch platform.
+  d.panel('iron',[[-6.23,-14.08],[-1.,-7.75],[.6,-7.75],[6.62,-14.08]],0,12.36)
+}
+export const launchSite={deck,bay,entryBay:d=>bay(d,true),base,umbilical,...ingress,crane,pad}

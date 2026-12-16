@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1000" viewBox="0 0 800 500">
+  <title>Where the ground track turns</title>
+  <desc>Geocentric latitude against orbital phase for a circular orbit inclined 32.521 degrees. Latitude levels off at the northern and southern limits while the spacecraft keeps moving along its orbit.</desc>
+  <defs>
+    <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
+      <path d="M40 0H0V40" fill="none" stroke="#a9c6df" stroke-width="1" opacity=".11"/>
+    </pattern>
+  </defs>
+  <rect width="800" height="500" fill="#0a1626"/>
+  <rect width="800" height="500" fill="url(#grid)"/>
+  <g font-family="Arial, Helvetica, sans-serif">
+  <text x="30" y="47" text-anchor="start" fill="#edf6fc" font-size="31" font-weight="700">Where the ground track turns</text>
+  <text x="768" y="44" text-anchor="end" fill="#ff985c" font-size="16" font-weight="700" letter-spacing="1">EARTH ORBIT</text>
+  <path d="M30 69L770 69" stroke="#6b879f" stroke-width="1" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M90 145L90 361" stroke="#6b879f" stroke-width="1" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="4 6"/>
+  <path d="M90 247L90 259" stroke="#b1c5d6" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="90" y="405" text-anchor="middle" fill="#b1c5d6" font-size="18" font-weight="500">0°</text>
+  <path d="M251.5 145L251.5 361" stroke="#6b879f" stroke-width="1" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="4 6"/>
+  <path d="M251.5 247L251.5 259" stroke="#b1c5d6" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="251.5" y="405" text-anchor="middle" fill="#b1c5d6" font-size="18" font-weight="500">90°</text>
+  <path d="M413 145L413 361" stroke="#6b879f" stroke-width="1" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="4 6"/>
+  <path d="M413 247L413 259" stroke="#b1c5d6" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="413" y="405" text-anchor="middle" fill="#b1c5d6" font-size="18" font-weight="500">180°</text>
+  <path d="M574.5 145L574.5 361" stroke="#6b879f" stroke-width="1" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="4 6"/>
+  <path d="M574.5 247L574.5 259" stroke="#b1c5d6" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="574.5" y="405" text-anchor="middle" fill="#b1c5d6" font-size="18" font-weight="500">270°</text>
+  <path d="M736 145L736 361" stroke="#6b879f" stroke-width="1" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="4 6"/>
+  <path d="M736 247L736 259" stroke="#b1c5d6" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="736" y="405" text-anchor="middle" fill="#b1c5d6" font-size="18" font-weight="500">360°</text>
+  <path d="M90 253L736 253" stroke="#b1c5d6" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M90 145L736 145" stroke="#6b879f" stroke-width="1.4" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="4 6"/>
+  <path d="M90 361L736 361" stroke="#6b879f" stroke-width="1.4" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="4 6"/>
+  <path d="M90 253L94.04 248.98L98.08 244.97L102.11 240.97L106.15 236.98L110.19 233.01L114.22 229.06L118.26 225.13L122.3 221.24L126.34 217.39L130.38 213.57L134.41 209.8L138.45 206.09L142.49 202.42L146.53 198.82L150.56 195.29L154.6 191.82L158.64 188.44L162.68 185.14L166.71 181.92L170.75 178.8L174.79 175.78L178.82 172.87L182.86 170.07L186.9 167.38L190.94 164.82L194.98 162.39L199.01 160.1L203.05 157.95L207.09 155.95L211.12 154.1L215.16 152.41L219.2 150.88L223.24 149.52L227.28 148.33L231.31 147.32L235.35 146.49L239.39 145.84L243.42 145.37L247.46 145.09L251.5 145L255.54 145.09L259.58 145.37L263.61 145.84L267.65 146.49L271.69 147.32L275.73 148.33L279.76 149.52L283.8 150.88L287.84 152.41L291.88 154.1L295.91 155.95L299.95 157.95L303.99 160.1L308.02 162.39L312.06 164.82L316.1 167.38L320.14 170.07L324.17 172.87L328.21 175.78L332.25 178.8L336.29 181.92L340.33 185.14L344.36 188.44L348.4 191.82L352.44 195.29L356.47 198.82L360.51 202.42L364.55 206.09L368.59 209.8L372.62 213.57L376.66 217.39L380.7 221.24L384.74 225.13L388.78 229.06L392.81 233.01L396.85 236.98L400.89 240.97L404.93 244.97L408.96 248.98L413 253L417.04 257.02L421.07 261.03L425.11 265.03L429.15 269.02L433.19 272.99L437.22 276.94L441.26 280.87L445.3 284.76L449.34 288.61L453.38 292.43L457.41 296.2L461.45 299.91L465.49 303.58L469.53 307.18L473.56 310.71L477.6 314.18L481.64 317.56L485.68 320.86L489.71 324.08L493.75 327.2L497.79 330.22L501.82 333.13L505.86 335.93L509.9 338.62L513.94 341.18L517.97 343.61L522.01 345.9L526.05 348.05L530.09 350.05L534.12 351.9L538.16 353.59L542.2 355.12L546.24 356.48L550.28 357.67L554.31 358.68L558.35 359.51L562.39 360.16L566.42 360.63L570.46 360.91L574.5 361L578.54 360.91L582.58 360.63L586.61 360.16L590.65 359.51L594.69 358.68L598.72 357.67L602.76 356.48L606.8 355.12L610.84 353.59L614.88 351.9L618.91 350.05L622.95 348.05L626.99 345.9L631.02 343.61L635.06 341.18L639.1 338.62L643.14 335.93L647.18 333.13L651.21 330.22L655.25 327.2L659.29 324.08L663.32 320.86L667.36 317.56L671.4 314.18L675.44 310.71L679.48 307.18L683.51 303.58L687.55 299.91L691.59 296.2L695.62 292.43L699.66 288.61L703.7 284.76L707.74 280.87L711.77 276.94L715.81 272.99L719.85 269.02L723.89 265.03L727.93 261.03L731.96 257.02L736 253" stroke="#64d8ea" stroke-width="3.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="251.5" cy="145" r="7" fill="#0a1626" stroke="#ff985c" stroke-width="2"/>
+  <circle cx="251.5" cy="145" r="2.66" fill="#ff985c" stroke="none" stroke-width="0"/>
+  <circle cx="574.5" cy="361" r="7" fill="#0a1626" stroke="#ff985c" stroke-width="2"/>
+  <circle cx="574.5" cy="361" r="2.66" fill="#ff985c" stroke="none" stroke-width="0"/>
+  <text x="251.5" y="117" text-anchor="middle" fill="#ff985c" font-size="18" font-weight="700" letter-spacing="1">32.521° NORTH</text>
+  <text x="574.5" y="298" text-anchor="middle" fill="#ff985c" font-size="18" font-weight="700" letter-spacing="1">32.521° SOUTH</text>
+  <text x="102" y="282" text-anchor="start" fill="#edf6fc" font-size="19" font-weight="500">Equator</text>
+  <text x="742" y="197" text-anchor="end" fill="#b1c5d6" font-size="19" font-weight="500">One revolution</text>
+  <text x="742" y="222" text-anchor="end" fill="#b1c5d6" font-size="19" font-weight="500">from the node</text>
+  <path d="M30 437L770 437" stroke="#6b879f" stroke-width="1" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="30" y="476" text-anchor="start" fill="#b1c5d6" font-size="19" font-weight="500">Argument of latitude from the equator</text>
+  <text x="770" y="476" text-anchor="end" fill="#edf6fc" font-size="19" font-weight="600">Geocentric latitude</text>
+  </g>
+</svg>
