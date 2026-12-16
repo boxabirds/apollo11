@@ -35,6 +35,7 @@ fn moonColor(n:vec3f,dist:f32,lod:f32)->vec3f{
 fn body(v:vec3f,b:vec4f,earth:bool,bg:vec3f)->vec3f{
   let dotB=dot(b.xyz,v);
   if(b.w<=.0001){return bg;}
+  if(earth&&transferEarth()){return photographicEarth(v,bg);}
   if(dotB<=0.&&(!earth||!insideShell())){return bg;}
   let c=cross(b.xyz,v);
   let h2=1.-dot(c,c)/(b.w*b.w);
@@ -207,13 +208,14 @@ override survey:bool=false;
     return vec4f(background,60000.);
   }
   let v=ray(uv);
-  if(g.geo.x==9.){return vec4f(blueMarble(v),60000.);}
+  if(g.geo.x==9.){return vec4f(photographicEarth(v,vec3f(0.)),60000.);}
   let air=earthLight();
   var color=vec3f(0.);
   if(air<.999){
     let blocked=dot(v,g.earth.xyz)>sqrt(max(0.,1.-sqr(g.earth.w)))||
       (g.geo.x!=2.&&dot(v,g.moon.xyz)>sqrt(max(0.,1.-sqr(g.moon.w))));
-    if(!blocked&&!(g.geo.x==1.&&g.regolith.z==1.)){color=stars(v)*(.23+.23*g.screen.w);}
+    let bright=(g.geo.x==1.||g.geo.x==2.||g.geo.x==7.)&&g.regolith.z==1.;
+    if(!blocked&&!bright){color=stars(v)*(.23+.23*g.screen.w);}
     let earthNear=g.earth.w>3.667*g.moon.w;
     if(g.geo.x==2.||g.geo.x==3.){
       color=body(v,g.earth,true,color);
@@ -224,7 +226,8 @@ override survey:bool=false;
       color=body(v,g.earth,true,color);
       color=body(v,g.moon,false,color);
     }
-    color+=sunGlow(v);
+    let forwardGlare=select(1.,smoothstep(0.,.25,dot(v,g.sun.xyz)),bright);
+    color+=sunGlow(v)*forwardGlare;
   }
   if(air>.0001){
     let upper=smoothstep(1263.,21600.,g.geo.y);

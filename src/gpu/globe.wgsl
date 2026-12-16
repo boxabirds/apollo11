@@ -7,6 +7,18 @@ fn terrestrial(n:vec3f)->vec3f{
   }
   return vec3f(dot(n,g.eq0.xyz),dot(n,g.eq90.xyz),dot(n,g.pole.xyz));
 }
+fn toSky(n:vec3f)->vec3f{
+  return n.x*g.eq0.xyz+n.y*g.eq90.xyz+n.z*g.pole.xyz;
+}
+// Mode 7 can also be a detached observer moving along the transfer.
+// The atmospheric table is only repurposed in high vacuum.
+fn transferEarth()->bool{
+  return (g.geo.x==1.||g.geo.x==7.)&&g.columns[10].x== -5337.;
+}
+fn filmExposure()->f32{
+  if(g.geo.x==9.){return 1.;}
+  return select(0.,1.-smoothstep(.25,.50,g.earth.w),transferEarth());
+}
 fn globeUV(n:vec3f)->vec2f{
   return vec2f(fract(.5+atan2(n.y,n.x)/TAU),.5-asin(clamp(n.z,-1.,1.))/PI);
 }
@@ -63,6 +75,16 @@ fn condensed(cover:f32,high:bool)->f32{
   let density=select(smoothstep(.137,.713,cover),smoothstep(.221,1.,cover),high);
   return density*density;
 }
+// At tens of km per pixel the brightness map averages clear and cloudy
+// patches. Average transmission over area instead of filling the whole
+// pixel with the mean water path. Use the same closure for cast shadows.
+fn cloudArea(base:f32,high:bool)->f32{
+  let coverage=sat((base-.018)/.943);
+  return coverage*coverage*select(.95,.92,high);
+}
+fn unresolved(foot:f32)->f32{
+  return filmExposure()*smoothstep(1.6,9.,foot);
+}
 fn cloudDetail(p:vec3f,foot:f32,high:bool)->f32{
   // Fade out wavelengths that fall below the projected pixel width.
   let fine=1.-smoothstep(.29,1.58,foot);
@@ -95,7 +117,15 @@ fn cloudLayer(pos:vec3f,s:vec3f,view:vec3f,range:f32,cosine:f32,high:bool)->vec2
   d*=smoothstep(.018,.15,base);
   let water=vec2f(condensed(base+d.x-fall,high),condensed(base+d.y+.34*fall,high));
   let tau=water*(.5*k*lengthRay/depth);
-  let through=exp(-tau);
+  var through=exp(-tau);
+  let far=unresolved(foot);
+  if(far>0.){
+    let patchT=exp(-.5*k*lengthRay/depth);
+    let fill=cloudArea(base,high);
+    let upper=1.-fill*(1.-patchT);
+    let total=1.-fill*(1.-patchT*patchT);
+    through=mix(through,vec2f(upper,total/upper),far);
+  }
   let alpha=vec2f(1.-through.x,through.x*(1.-through.y));
   let sum=alpha.x+alpha.y;
   if(dot(pos,s)<-.078){return vec2f(sum,0.);}
@@ -120,7 +150,9 @@ fn cloudShadow(dir:vec3f,s:vec3f,mu:f32,foot:f32,h:f32,high:bool)->f32{
   let k=select(liquidTau,iceTau,high);
   // The ground shadow uses the centre-path secant. The two camera
   // samples above integrate along the full finite chord.
-  return 1.-exp(-k*condensed(base,high)/c);
+  let column=1.-exp(-k*condensed(base,high)/c);
+  let partial=cloudArea(base,high)*(1.-exp(-k/c));
+  return mix(column,partial,unresolved(width));
 }
 fn cloudLight(n:vec3f,s:vec3f,h:f32)->f32{
   let dip=sqrt(h*(2.+h))/(1.+h);
@@ -131,7 +163,9 @@ fn airColor(mu:f32,vSun:f32)->vec3f{
   let orange=vec3f(1.,.275,.061);
   let rayleigh=vec3f(.129,.279,.495)*(.8+.36*vSun*vSun);
   let dusk=mix(orange,rayleigh,smoothstep(-.062,.166,mu));
-  return dusk*twilight;
+  // Daylight film leaves only faint blue diffuse skylight at the terminator.
+  let mist=vec3f(.222,.278,.339)*(.8+.36*vSun*vSun);
+  return mix(dusk*twilight,mist*smoothstep(-.034,.19,mu),filmExposure());
 }
 // Fast fit to the spherical slant integrals for sea-level view rays.
 // The two components are molecular and aerosol column equivalents.
@@ -214,7 +248,8 @@ fn limb(n:vec3f,v:vec3f,hKm:f32,column:vec2f,fraction:f32)->vec3f{
   let amber=mix(vec3f(.96,.137,.021),vec3f(1.,.529,.171),forward);
   let sunset=amber*(.22+.91*forward)*exp(-hKm/8.9);
   let dusk=vec3f(.029,.146,.479)*(1.-exp(-6.9*thickness))*(.18+.61*forward);
-  return (blue+haze)*noon*(.69+.32*toward)+twilight*(fraction*sunset+dusk)+
+  let rim=mix(fraction*sunset+dusk,dusk*.13,filmExposure());
+  return (blue+haze)*noon*(.69+.32*toward)+twilight*rim+
     fraction*(vec3f(.003,.014,.033)*exp(-hKm/9.)+vec3f(.002,.006,.004)*exp(-sqr((hKm-83.)/9.)));
 }
 fn earthColor(n:vec3f,v:vec3f,rayDist:f32,viewCos:f32,lod:f32)->vec3f{
@@ -228,7 +263,8 @@ fn earthColor(n:vec3f,v:vec3f,rayDist:f32,viewCos:f32,lod:f32)->vec3f{
   let footprintMap=log2(max(.001,footprint*.10232/max(viewCos,.048)));
   let image=mapColor(uv,footprintMap);
   let ocean=(1.-smoothstep(.044,.143,max(image.g,image.r)))*smoothstep(-.006,.041,image.b-image.g);
-  let water=vec3f(.002,.019,.044);
+  let photo=filmExposure();
+  let water=mix(vec3f(.002,.019,.044),vec3f(.018,.022,.030),photo);
   let land=toLinear(image)*vec3f(.765,.684,.571);
   var base=mix(land,water,ocean);
   let height=1.-smoothstep(6.,37.,footprint);
@@ -240,7 +276,10 @@ fn earthColor(n:vec3f,v:vec3f,rayDist:f32,viewCos:f32,lod:f32)->vec3f{
   let halfV=normalize(s-view);
   let cosA=max(0.,dot(halfV,dir));
   let reflection=pow(cosA,142.)+.075*pow(cosA,21.);
-  let gleam=ocean*reflection*(.56+.953*pow(1.-abs(dot(s,halfV)),5.));
+  // At transfer range the sea averages many differently tilted facets.
+  // Retain a broad glint without a point highlight on the distant globe.
+  let specular=mix(reflection,.028*pow(cosA,17.),photo);
+  let gleam=ocean*specular*(.56+.953*pow(1.-abs(dot(s,halfV)),5.));
   // Ray/sphere root difference evaluated in its stable form. Distances
   // are in planetary radii. Layers are above the *surface*, not the eye.
   let dh0=lowCloudRadius;
@@ -263,7 +302,8 @@ fn earthColor(n:vec3f,v:vec3f,rayDist:f32,viewCos:f32,lod:f32)->vec3f{
   }
   let day=smoothstep(-.012,.076,mu);
   let daylight=(vec3f(1.16,1.16,1.17)*max(0.,mu)+vec3f(.032,.048,.09)*day)*g.daylight.z;
-  let sky=mix(vec3f(1.,.352,.139),vec3f(1.,.985,.976),smoothstep(-.055,.213,mu));
+  let dawn=mix(vec3f(1.,.352,.139),vec3f(.86,.91,1.),photo);
+  let sky=mix(dawn,vec3f(1.,.985,.976),smoothstep(-.055,.213,mu));
   var ground=base*(daylight*sky*(1.-shadowing)+vec3f(.0021,.0031,.0089));
   ground+=vec3f(1.,.819,.603)*day*gleam*(1.-shadowing);
   let moonlight=vec3f(.0027,.0067,.0135);
@@ -273,7 +313,7 @@ fn earthColor(n:vec3f,v:vec3f,rayDist:f32,viewCos:f32,lod:f32)->vec3f{
   let highSun=cloudLight(n1,s,dh1);
   let underside=sky*(max(0.,mu0)+.27*smoothstep(-.068,.189,mu0))*g.daylight.z*lowSun+moonlight;
   let ice=sky*(max(0.,mu1)+.27*smoothstep(-.068,.189,mu1))*g.daylight.z*highSun+
-    vec3f(.14,.036,.009)*highSun*(1.-day)+moonlight*1.31;
+    vec3f(.14,.036,.009)*highSun*(1.-day)*(1.-photo)+moonlight*1.31;
   // Scatter and extinction from each bank to the observer. The first
   // terms are the upper column fractions at 2.4 km and 10.5 km. Rays
   // become less oblique above the ground as Earth curves away.
