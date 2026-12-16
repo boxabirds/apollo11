@@ -95,8 +95,9 @@ function watch(f:Frame,s:State,b:Centres,u:number):Pose{
 // Express both aim points as offsets from the vehicle in camera units.
 // For very large changes in scale a linear world-space interpolation
 // would send the target many screen widths beyond the edge of the frame.
-export function lockArc(a:Pose,b:Pose,t:number,pivot=origin){
+export function lockArc(a:Pose,b:Pose,t:number,pivot=origin,turn=t){
   const pose=arc(a,b,t)
+  if(turn!==t)pose.rotation.copy(a.rotation).slerp(b.rotation,turn)
   const local=(p:Pose)=>p.aim.clone().sub(pivot).applyQuaternion(p.rotation.clone().invert()).divideScalar(p.distance)
   pose.aim.copy(local(a)).lerp(local(b),t).multiplyScalar(pose.distance).applyQuaternion(pose.rotation).add(pivot)
   return pose
@@ -126,7 +127,18 @@ export function transferCamera(f:Frame,s:State,q:Journey,controls:Controls){
   if(q.pull<1){
     const t=smoother(0,1,q.pull)
     pose=q.full?lockArc(adjust(watch(f,s,b,q.lookBack??1),controls),map,t,out?b.earth:b.moon):lockArc(near,map,t)
-  }else if(q.arrive>0)pose=lockArc(map,near,smoother(0,1,q.arrive))
+  }else if(q.arrive>0){
+    // Acquire the tracking direction while the body is still behind the
+    // vehicle. Leaving the turn until close range loses the limb entirely.
+    const t=smoother(0,1,q.arrive)
+    pose=lockArc(map,near,t,origin,smoother(0,.76,q.arrive))
+    const eye=V(0,0,pose.distance).applyQuaternion(pose.rotation).add(pose.aim).normalize()
+    const zenith=(out?b.moon:b.earth).clone().normalize().negate()
+    const track=smoother(.12,.49,q.arrive)*smoother(.93,.64,q.arrive)
+    const tip=new Quaternion().slerp(new Quaternion().setFromUnitVectors(eye,zenith),.41*track)
+    pose.rotation.premultiply(tip)
+    pose.aim.applyQuaternion(tip)
+  }
   place(c,pose,aspect)
   observe(f,s,b)
   return {b,axes}
@@ -168,7 +180,7 @@ export function lunarCamera(f:Frame,s:State,t:number,controls:Controls){
     const width=horizon-start
     const correction=angle-start-width*Math.tanh((angle-start)/width)
     const axis=V(-eye.z,0,eye.x).normalize()
-    const turn=new Quaternion().setFromAxisAngle(axis,correction*smoother(0,.35,t))
+    const turn=new Quaternion().setFromAxisAngle(axis,correction*smoother(0,.35,t)*smoother(1,.94,t))
     pose.rotation.premultiply(turn)
     pose.aim.applyQuaternion(turn)
   }
