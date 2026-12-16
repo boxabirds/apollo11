@@ -104,7 +104,7 @@ export const orbits:Library={
       t`Apollo 17 took the Blue Marble photograph at about 10:39 UTC on 7 December 1972, just over five hours into its flight. The centre of this view is near $27.7^\circ$ S, $37.5^\circ$ E.`,
       t`Let $d$ be the distance from the camera to Earth’s centre and $R$ the equatorial radius, about 6,378 km. The line of sight to the horizon is tangent to Earth. In the spherical approximation the disk’s angular radius $\beta$ satisfies`,
       t`$$\sin\beta=\frac{R}{d}$$`,
-      t`The fitted distances are about 188,426 km for Apollo 11 and 35,778 km for Apollo 17. The corresponding angular diameters $2\beta$ are $3.88^\circ$ and $20.54^\circ$. Apollo 17 saw Earth more than five times as wide.`,
+      t`The camera distances from Earth’s centre are about 188,426 km for Apollo 11 and 35,778 km for Apollo 17. The corresponding angular diameters $2\beta$ are $3.88^\circ$ and $20.54^\circ$. Apollo 17 saw Earth more than five times as wide.`,
       t`Why does the Blue Marble look almost full? At Earth’s centre the angle $\alpha$ between the Sun and the camera was about $18^\circ$ for Apollo 17, compared with $51^\circ$ for Apollo 11. From the point directly below the camera, the horizon lies $90^\circ-\beta$ around the surface. In the direction away from the Sun, night begins at $90^\circ-\alpha$.`,
       t`The visible strip of night along that arc spans $\max(0,\alpha-\beta)$. It covers about $8^\circ$ of Earth’s surface for Apollo 17 and $49^\circ$ for Apollo 11. Seen nearly edge-on, the narrow strip in the 1972 view all but disappears.`
     ],
@@ -670,7 +670,7 @@ export const orbits:Library={
       t`$$P=\alpha S A\max(0,\cos\theta)$$`,
       t`Flux in watts per square metre times area in square metres gives watts. Averaging the exposure helps reduce temperature differences when the thermal response is slow compared with the rotation.`
     ],
-    model:'The exterior model rolls at three turns per hour in the central part of each crossing, with fitted turn and settling times. The mission also used other rates. Individual panel temperatures are not propagated.',
+    model:'The model points Columbia’s nose toward ecliptic north outbound and south on the return. It combines many roll intervals into two per crossing. The first roll period is fitted to the Earth photograph at about 1,207 seconds. Later rolls use 1,200 seconds. The exact roll phase and individual panel temperatures are unknown here.',
     ...two(geometry('thermal-roll',source('Apollo 11 Flight Plan, p. 1-16',plan+32),'Panel exposure',
       'In this ideal end view, a marked panel turns through a quarter circle every five minutes. Its exposure to sunlight varies even with steady roll.'),
       labelled(cruise,'Coasting')),
