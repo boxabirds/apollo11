@@ -114,7 +114,7 @@ export function controlTopic(hit:Hit,frame:Frame):string|undefined{
   switch(hit.id){
     case 'instrumentPanel':return commandPanel(x*1000,y*1000)
     case 'consoleLM':return lunarPanel(x*1000,y*1000,z)
-    case 'lmFront':return x<0?'lpd':'lm-console'
+    case 'lmPanes':case 'lmFront':return x<0?'lpd':'lm-console'
     case 'cabinLM':
       if(Math.abs(x)>.72&&y>.11)return 'lm-power'
       if(Math.abs(x)<.426&&y<-.76&&z<-.4)return 'cabin-pressure'

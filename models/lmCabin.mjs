@@ -2,7 +2,7 @@
 // Positive X to the observer's right, Y up. The eye plane is Z=0.
 // A single set of rays cuts the same angular scale into both pressure panes.
 import {lmGloves} from './lmGloves.mjs'
-import {Vector3} from 'three'
+import {Euler,Matrix4,Vector3} from 'three'
 import {arc,sides} from './kit.mjs'
 import layout from './lm-layout.json' with {type:'json'}
 const v=(...a)=>new Vector3(...a)
@@ -109,10 +109,70 @@ function lpd(d){
     }
   }
 }
+// Grumman Operations Handbook §1.2.2.1.3, figs. 1-9/10. The clear
+// area and etched scales determine the sightline. The two glass gauges
+// below are reconstruction values. The vented gap follows the LPD marks.
+function lmPanes(d){
+  const native=p=>v(p.x,-p.z,p.y)
+  const points=left.map(p=>{
+    const a=p.clone().sub(zero)
+    return [a.dot(ux),a.dot(uy)]
+  })
+  const poly=points.map(point=>'('+point.map(x=>x.toFixed(7)).join(',')+')').join(',')
+  for(const k of sides){
+    const sign=p=>v(k*p.x,p.y,p.z)
+    const basis=new Matrix4().makeBasis(native(sign(ux)),native(sign(uy)),native(sign(nm).multiplyScalar(k)))
+    const {x,y,z}=new Euler().setFromRotationMatrix(basis,'ZYX')
+    for(const [id,depth,t] of [['pressureGlass',0,.00635],['outerGlass',layout.paneGap,.00476]]){
+      const at=sign(zero.clone().addScaledVector(nm,-depth-t*.5))
+      d.add(id,'extrude2d(['+poly+'],'+(-t/2)+','+(t/2)+')',at.toArray(),[x/rad,z/rad,-y/rad])
+    }
+  }
+}
+
+// Same canted frame, viewed from outside Eagle. Each facet closes
+// against the actual opening instead of a separate painted triangle.
+export function windowBlankets(d){
+  const perimeter=[
+    [0,1.338,4.992,1.643],[4,1.181,5.67,1.638],[8,1.028,5.833,1.716],
+    [9,.55,5.95,1.913],[13,.271,6.014,2.048],[17,.311,5.26,2.068],
+    [18,.323,4.855,2.069],[22,.417,4.691,2.044],[26,1.375,4.609,1.668]
+  ]
+  for(const k of sides){
+    const shell=(p)=>[k*p.x,p.y,p.z]
+    function outside(i){
+      const j=perimeter.findIndex(row=>row[0]>=i),[b,x,y,z]=perimeter[j]
+      if(i===b)return shell(v(x,y,z))
+      const [a,u,w,t]=perimeter[j-1]
+      return shell(v(u,w,t).lerp(v(x,y,z),(i-a)/(b-a)))
+    }
+    function opening(i,scale,depth){
+      const p=left[i].clone().sub(centroid).multiplyScalar(scale).add(centroid).addScaledVector(nm,-depth)
+      return shell(v(-p.x,layout.eye[1]+p.y,layout.eye[2]-p.z))
+    }
+    for(let i=0;i<left.length;i++){
+      const j=(i+1)%left.length
+      const frame=(k,t)=>[opening(i,k,t),opening(j,k,t)]
+      d.sheet('insulation',[frame(1.16,.043),[outside(i),outside(j)]],.017)
+      d.sheet('darkMetal',[frame(1.019,.033),frame(1.046,.047)],.005)
+      d.sheet('black',[frame(1.035,.047),frame(1.208,.047)],.009)
+      d.sheet('titanium',[frame(1.201,.047),frame(1.229,.039)],.005)
+      d.rod('rubber',...frame(1.025,.037),.0063,9)
+      d.rod('iron',...frame(1.182,.052),.0043,7)
+      const a=v(...opening(i,1.12,.053)),b=v(...opening(j,1.12,.053))
+      const n=Math.max(0,Math.round(a.distanceTo(b)/.071))
+      for(let h=0;h<n;h++){
+        const at=a.clone().lerp(b,(h+.5)/n)
+        d.rod('aluminium',at.toArray(),at.add(v(k*nm.x,-nm.y,nm.z).multiplyScalar(.004)).toArray(),.0058,8)
+      }
+    }
+  }
+}
+
 function lmFront(d){
   viewport(d,-1);viewport(d,1)
 }
-export const lmCabin={lmFront,lpd,consoleLM,lmStick,lmLever,lmThrottle,lmTape,lmContact,lmPointer,cabinLM,lmGimbal,...lmGloves}
+export const lmCabin={lmFront,lmPanes,lpd,consoleLM,lmStick,lmLever,lmThrottle,lmTape,lmContact,lmPointer,cabinLM,lmGimbal,...lmGloves}
 function capScrew(d,x,y,z,finish='aluminium',r=.0037){
   d.cyl(finish,[x,y,z],r,.0034,8,flat)
   d.box('gap',[x,y,z+.0019],[r*1.46,.00082,.00055],0,[0,0,(x*1.8+y)*1251])

@@ -274,7 +274,7 @@ export class Frame {
     const p=this.count*24
     this.instances.set(matrix.elements,p)
     this.instances.set([shade,variant,extra,0,0,0,0,0],p+16)
-    const list=id==='bubble'||id==='commandPanes'?this.domes:this.draws
+    const list=id==='bubble'||id==='commandPanes'||id==='lmPanes'?this.domes:this.draws
     const prev=list[list.length-1]
     if(prev&&prev.mesh===mesh&&prev.start+prev.count===this.count&&prev.shadow===shadow&&prev.exterior===exterior)prev.count++
     else list.push({mesh,start:this.count,count:1,shadow,exterior})

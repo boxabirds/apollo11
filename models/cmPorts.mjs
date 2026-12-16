@@ -1,3 +1,4 @@
+import {windowOpenings} from './portReveals.mjs'
 import {Vector3} from 'three'
 import {cmJets,portRadius,scarf} from '../src/data/cmJets.ts'
 import {arc} from './kit.mjs'
@@ -17,7 +18,7 @@ export function portedShell(d,profile){
     const rot=[Math.acos(y)*180/Math.PI,0,Math.atan2(x,z)*180/Math.PI]
     shape+=' | cut(cyl('+bore+',0.346,segs='+sides+') | rot'+vec(rot)+' | move'+vec(pos(j.exit))+')'
   }
-  d.add('cm',shape)
+  d.add('cm',shape+windowOpenings())
   for(const j of cmJets){
     const p=new Vector3(...j.exit),axis=new Vector3(...j.axis)
     const u=axis.clone().cross(new Vector3(0,1,0)).normalize()

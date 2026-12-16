@@ -131,7 +131,7 @@ export function topic(hit:Hit,f:Frame):string|undefined{
     if(y<3.46&&r<.53)return 'ascent-engine'
     if(Math.abs(Math.abs(x)-1.685)<.42&&Math.abs(Math.abs(z)-1.432)<.43&&Math.abs(y-4.62)<.47)return 'rcs'
     if(y>6.04&&r<.65)return 'docking-ring'
-    if(z>1.82&&Math.abs(x)>.45&&Math.abs(x)<1.11&&y>5.2&&y<5.76)return 'lpd'
+    if(z>1.32&&Math.abs(x)>.36&&Math.abs(x)<1.06&&y>4.81&&y<5.5)return 'lpd'
     if(z>1.8&&Math.abs(x)<.55&&y>3.66&&y<5.2)return 'lunar-hatch'
     return 'lander'
   }

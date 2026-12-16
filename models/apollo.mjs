@@ -1,4 +1,6 @@
 import {recessed,mesaSill,mesaCase,mesaApron,mesaPull} from './mesaHinge.mjs'
+import {windowReveals} from './portReveals.mjs'
+import {windowBlankets} from './lmCabin.mjs'
 import {portedShell} from './cmPorts.mjs'
 import {backShield,sideWall} from '../src/data/cmHull.ts'
 import * as recovery from './recovery.mjs'
@@ -33,24 +35,15 @@ function command(d,open=false){
     portedShell(d,[...sideWall,[.858,2.276],[1.862,.388],[1.919,.198],[1.951,.198]])
   }else portedShell(d,[[1.951,.198],[1.939,.3],[1.908,.389],[.783,2.445],[.732,2.52],[.576,2.81],[.56,3.01],[.53,3.01],[.545,2.81],[.703,2.52],[.748,2.445],[1.861,.388],[1.919,.198],[1.951,.198]])
   for(const [r,y,h,c] of [[1.951,.209,.056,'iron'],[1.927,.366,.025,'aluminium'],[.788,2.441,.047,'iron'],[.563,2.964,.115,'black']])if(!open||y<2.278)d.band(c,y,h,r,96)
-  d.circle(12,()=>{
-    d.rod('aluminium',[0,.365,1.927],open?[0,2.278,.877]:[0,2.432,.794],.009,5)
+  d.circle(12,(i,angle)=>{
+    const az=Math.min(angle,360-angle)
+    // Terminate the bonded strips at the window surrounds.
+    const y=az===75?.631:az===45?1.16:open?2.278:2.432
+    d.rod('aluminium',[0,.365,1.927],[0,y,1.934-.546*(y-.365)],.009,5)
     d.box('darkMetal',[0,.267,1.944],[.085,.097,.02])
     d.cyl('chrome',[0,.271,1.953],.019,.02,6,[90,0,0])
   },15)
-  // The independent Block II hatch follows the conical cabin section.
-  for(const k of sides){
-    d.frame([0,0,0],78*k,()=>d.frame([0,1.05,1.553],[-28.8,0,0],()=>{
-      d.box('iron',[0,0,0],[.615,.62,.09],.04)
-      d.box('glass',[0,0,.066],[.494,.495,.07],.035)
-      d.box('black',[0,.312,.064],[.612,.061,.141])
-    }))
-    d.frame([0,0,0],40*k,()=>d.frame([0,1.941,1.069],[-28.8,0,0],()=>{
-      d.panel('iron',[[-.286,-.352],[.274,-.352],[.122,.396],[-.112,.396]],0,.075)
-      d.panel('window',[[-.213,-.286],[.21,-.286],[.094,.32],[-.079,.32]],.054,.044)
-    }))
-  }
-
+  windowReveals(d)
   d.rod('steel',[0,-.02,-1.98],[0,.665,-1.748],.133,12)
 }
 function cover(d){
@@ -167,12 +160,8 @@ function upper(d){
     d.rod('chrome',[k*1.6,4.543,.2],[k*1.23,5.671,.69],.054,7)
     d.box('black',[k*1.294,5.359,.144],[.292,.667,1.74],.042)
     d.panel('steel',[[k*.632,3.503],[k*1.001,3.914],[k*1.27,4.817],[k*.632,4.937]],1.671,.116)
-    d.panel('insulation',[[k*.306,4.791],[k*1.527,4.75],[k*1.171,5.793],[k*.295,5.993]],1.677,.148)
     d.panel('aluminium',[[k*.996,4.953],[k*1.475,4.87],[k*1.282,5.716],[k*1.115,5.831]],1.761,.076)
-    d.panel('black',[[k*.367,5.832],[k*.995,5.101],[k*1.154,5.641]],1.773,.124)
-    d.panel('window',[[k*.462,5.76],[k*.969,5.202],[k*1.086,5.59]],1.848,.025)
     d.rod('steel',[k*1.109,5.728,1.76],[k*.702,6.177,.791],.031)
-    d.box('cream',[k*.806,5.483,1.876],[.021,.158,.011])
     d.cyl('aluminium',[k*1.37,4.241,.467],.316,.443,8,[0,0,90])
     d.rod('steel',[k*1.421,4.166,1.327],[k*1.116,3.264,1.546],.064)
     d.rod('foil',[k*1.301,4.115,1.59],[k*.69,3.257,1.798],.053)
@@ -185,13 +174,14 @@ function upper(d){
   }
   // Forward porch and hatch
   pressureCabin(d)
+  windowBlankets(d)
   ascentFinish(d)
   for(const k of sides){
     d.box('gray',[k*.446,4.023,2.147],[.067,.167,.072])
     d.rod('aluminium',[k*.471,3.567,2.196],[k*.471,4.82,2.196],.032)
-    d.rod('foil',[k*.471,4.8,2.181],[k*.471,5.531,1.762],.03)
+    d.rod('foil',[k*.471,4.8,2.181],[k*.289,5.531,2.157],.03)
   }
-  d.panel('insulation',[[-.48,4.913],[.48,4.913],[.306,6.409],[-.306,6.409]],1.876,.093)
+  d.panel('insulation',[[-.364,4.873],[.364,4.873],[.306,6.409],[-.306,6.409]],2.08,.093)
   d.pipe('steel',[0,6.043,0],.627,.543,.438,48)
   d.box('gray',[0,5.939,-.641],[1.879,.51,1.492],.136)
   d.cone('titanium',[0,2.996,0],.479,.308,.88,36)

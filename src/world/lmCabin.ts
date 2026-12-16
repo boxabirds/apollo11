@@ -154,6 +154,7 @@ export function lmView(f:Frame,s:State,lm:Matrix4,crew:CrewMember[],aspect:numbe
   cam.build(aspect)
   f.params.set([r.electric,r.electric*Number(s.power.cabinLight),r.lpd,2],124)
   f.draw('lmFront',body,1,0,false)
+  f.draw('lmPanes',body,1,0,false)
   f.draw('lpd',body,1,0,false)
   f.draw('consoleLM',body,1,0,false)
   f.draw('cabinLM',body,1,0,false)
