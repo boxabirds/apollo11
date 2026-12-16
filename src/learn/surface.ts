@@ -252,7 +252,7 @@ export const surface:Library={
       tex`$$\Delta x\simeq-R\cos\varphi\,\Delta\lambda$$`,
       'At this latitude, 0.001° east is about 30.3 m, or about 15 spacings in the 2 m elevation grid. Sample spacing describes the grid. It gives no guarantee of two-metre positional accuracy for a particular rock.'
     ],
-    model:'The central terrain uses interpolated LROC heights. Small craters, ground roughness and individual stones are procedural.',
+    model:'The central terrain uses interpolated LROC heights. The larger rocks and twelve craters near Eagle follow a map made from the crew’s photographs. Other small craters, pebbles and the roughness of the ground are procedural.',
     photo:frame(5847,'The surface through the commander’s window after landing.'),
     sources:[survey,site,teaching],related:['little-west','regolith','basalt']
   },

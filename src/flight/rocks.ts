@@ -1,7 +1,11 @@
 import {Matrix4,Vector3} from 'three'
 import shapes from '../data/lithics.json' with {type:'json'}
 import {StaticSurface,type Collider} from './staticSurface.ts'
-import {fromCompass,ground,rocks,terrainRevision} from './terrain.ts'
+import {SITE_YAW,fromCompass,ground,terrainRevision} from './terrain.ts'
+import {halfMetreRocks,letteredRocks,quarterMetreRocks} from '../data/siteMap.ts'
+import {basaltSite,coreSites,fieldSite,flagSite} from './fieldwork.ts'
+import {boardSite,windSite} from './mesa.ts'
+import {reflectorSite,seismicSite} from './science.ts'
 import {random,TAU} from './math.ts'
 
 type Kind=keyof typeof shapes
@@ -37,44 +41,112 @@ function blocks(){
     return {x:westCrater.x+r*Math.cos(a),z:westCrater.z+r*Math.sin(a),size,angle:rng()*Math.PI}
   })
 }
+type Rock={x:number,z:number,width:number,height:number,angle:number,tilt:number}
+// Rocks the map draws by class only: their size is varied a little about
+// it, and their height is a guess from the panoramas.
+const halfMetre=.48,quarterMetre=.24
+/** Wider than this, the map has them all and none is invented. */
+const mapLimit=.3
+const longAxis=-SITE_YAW // the two widest lie east to west (sections 3.2.1 and 3.6.5)
+function fromMap():Rock[]{
+  const rng=random(5961)
+  const rock=(west:number,north:number,width:number,height:number):Rock=>
+    ({...fromCompass(west,north),width,height,angle:width>2.4?longAxis:rng()*Math.PI,tilt:0})
+  const vary=(size:number)=>size*(.9+.2*rng())
+  return [
+    ...letteredRocks.map(([w,n,width,height])=>rock(w,n,width,height||width*(.55+.15*rng()))),
+    ...halfMetreRocks.map(([w,n])=>rock(w,n,vary(halfMetre),halfMetre*(.42+.2*rng()))),
+    ...quarterMetreRocks.map(([w,n])=>rock(w,n,vary(quarterMetre),quarterMetre*(.35+.25*rng())))
+  ]
+}
+// The crew chose clear ground to work on. Keep fragments out from under
+// the instruments, the flag and the sampling tools.
+const benches=()=>[
+  {...flagSite,r:.8},{...windSite,r:.8},...coreSites.map(p=>({...p,r:.7})),{...basaltSite,r:.9},{...fieldSite,r:1.9},
+  {x:3.7,z:7,r:1.9}, // the 22 bulk scoops (bulk.ts)
+  {...boardSite,r:1},{...reflectorSite,r:1},{...seismicSite,r:1.4}
+]
+const working=(x:number,z:number,r:number)=>benches().some(b=>Math.hypot(x-b.x,z-b.z)<b.r+r)
+// The rest, from fist size to the smallest the map has in full, is scattered.
+// The map has 69 rocks in the quarter-metre class within 30 m and 14 in the
+// half-metre one: numbers fall as about the 2.4th power of the size. The same power
+// goes on down to the pebbles here. Past the map a few larger ones return.
+const rockPower=2.4
+type Scatter={count:number,from:number,to:number,least:number,most:number}
+const scatters:Scatter[]=[
+  {count:2200,from:4.8,to:40,least:.07,most:.22},
+  {count:900,from:40,to:100,least:.11,most:.24},
+  {count:420,from:9,to:130,least:.2,most:mapLimit},
+  {count:420,from:130,to:330,least:.3,most:.8},
+  {count:620,from:330,to:920,least:.5,most:1.4}
+]
+function scattered():Rock[]{
+  const rng=random(61419)
+  return scatters.flatMap(({count,from,to,least,most})=>Array.from({length:count},()=>{
+    const a=rng()*TAU,r=Math.sqrt(from*from+(to*to-from*from)*rng())
+    const width=least*Math.pow(1-rng()*(1-Math.pow(least/most,rockPower)),-1/rockPower)
+    // One in six is a block about as high as it is wide.
+    const height=width*(rng()<1/6?.7+.3*rng():.34+.3*rng())
+    return {x:r*Math.cos(a),z:r*Math.sin(a),width,height,angle:rng()*TAU,tilt:1.1*(rng()-.5)}
+  })).filter(q=>!working(q.x,q.z,q.width/2))
+}
+// The shapes are broader than tall. They lie flat with a little of their
+// base in the soil. A rock nearly as high as it is wide is the same shape
+// stood on edge, a third of it buried, instead of one drawn out upward.
+const buried=.11,standing=.6,sunk=.5
+const span=(values:number[])=>Math.max(...values)-Math.min(...values)
+const builds=templates.map(({vertices})=>{
+  const flat=vertices.filter(v=>v.y>0),low=sunk*Math.min(...vertices.map(v=>v.z)),edge=vertices.filter(v=>v.z>low)
+  return {
+    flat:{x:span(flat.map(v=>v.x)),y:Math.max(...vertices.map(v=>v.y))-buried,z:span(flat.map(v=>v.z)),base:buried},
+    edge:{x:span(edge.map(v=>v.x)),y:Math.max(...vertices.map(v=>v.z))-low,z:span(edge.map(v=>v.y)),base:low}
+  }
+})
+function settle(id:number,{x,z,width,height,angle,tilt}:Rock,bed:number){
+  const upright=height>standing*width,b=upright?builds[id%3].edge:builds[id%3].flat
+  const up=height/b.y,across=width/b.x,through=width*(.66+.2*Math.sin(5*id))/b.z
+  const m=new Matrix4().makeTranslation(x,bed-b.base*up,z).multiply(new Matrix4().makeRotationY(angle))
+    .multiply(new Matrix4().makeRotationX(upright?-Math.PI/2:tilt))
+  return m.scale(upright?new Vector3(across,through,up):new Vector3(across,up,through))
+}
 /** Stones of the West Crater field have ids from here up. */
-export const firstBlock=963+816+916
+export let firstBlock=Infinity
 
 /** Single shared draw and contact list in the fixed terrain frame.
- * The three original seeded populations retain their global indices,
- * even across the excluded central patch. The lander's offset is
- * applied to walkers, never to the terrain or its surface fragments. */
+ * The lander's offset is applied to walkers, never to the terrain or
+ * its surface fragments. */
 export function rockField():readonly Stone[]{
   if(terrainRevision===revision)return stones
   revision=terrainRevision
   surface=new StaticSurface(ground)
   stones=[]
-  const field=[...rocks(963,61,419),...rocks(816,175,129),...rocks(916,790,922),...blocks()]
   const turn=new Matrix4(),scale=new Vector3()
-  for(const [id,{x,z,size,angle}]of field.entries()){
-    const d=Math.hypot(x,z)
-    if(d<4.8)continue
-    const kind=kinds[id%3]
-    const r=size*(.64+.22*Math.cos(.493*id))
-    const bed=ground(x,z)
-    const matrix=new Matrix4().makeTranslation(x,bed-r*.11,z)
-      .multiply(turn.makeRotationY(angle*2)).multiply(turn.makeRotationX(.33*Math.sin(3*id)))
-      .scale((id<firstBlock?scale.set(1,.65+.59*Math.min(1,d/21),1.35):scale.set(1,blockHeight,1.25)).multiplyScalar(r))
-    const shade=.82+.24*Math.sin(3.7*id)
-    stones.push(surface.add({id,kind,matrix,shade},templates[id%3],bed))
+  const put=(id:number,matrix:Matrix4,bed:number)=>
+    stones.push(surface.add({id,kind:kinds[id%3],matrix,shade:.82+.24*Math.sin(3.7*id)},templates[id%3],bed))
+  const field=[...fromMap().filter(q=>q.width>mapLimit||!working(q.x,q.z,0)),...scattered()]
+  for(const [id,rock]of field.entries()){
+    const bed=ground(rock.x,rock.z)
+    put(id,settle(id,rock,bed),bed)
+  }
+  firstBlock=field.length
+  for(const [k,{x,z,size,angle}]of blocks().entries()){
+    const id=firstBlock+k,bed=ground(x,z),r=size*(.64+.22*Math.cos(.493*id))
+    put(id,new Matrix4().makeTranslation(x,bed-r*buried,z).multiply(turn.makeRotationY(angle*2)).multiply(turn.makeRotationX(.33*Math.sin(3*id)))
+      .scale(scale.set(1,blockHeight,1.25).multiplyScalar(r)),bed)
   }
   // The placement's ordinal is independent of render batching.
   return stones.sort((a,b)=>a.kind.localeCompare(b.kind))
 }
 
-// A block is worth a draw once it would cover a pixel or so. Checked
-// again whenever the viewer has moved a few tens of metres.
-const pixel=.0016,cell=30
+// A stone is worth a draw once it would cover a pixel or so. Checked again
+// whenever the viewer has moved a few metres. The camera can stand closer
+// than the viewer does, so everything within its reach is kept.
+const pixel=.0018,cell=6,reachOfCamera=16
 let seen:{key:string,list:readonly Stone[]}|undefined
 /** The stones to draw for a viewer over this point of the site frame. */
 export function stonesFrom(x:number,z:number):readonly Stone[]{
   const all=rockField(),key=revision+':'+Math.round(x/cell)+':'+Math.round(z/cell)
-  if(seen?.key!==key)seen={key,list:all.filter(s=>s.id<firstBlock||s.radius>pixel*Math.hypot(s.x-x,s.z-z))}
+  if(seen?.key!==key)seen={key,list:all.filter(s=>s.radius>pixel*(Math.hypot(s.x-x,s.z-z)-reachOfCamera))}
   return seen.list
 }
 

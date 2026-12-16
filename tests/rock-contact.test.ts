@@ -1,9 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
-import {Vector3} from 'three'
-import {setTerrain} from '../src/flight/terrain.ts'
-import {rockField} from '../src/flight/rocks.ts'
+import {Matrix4,Vector3} from 'three'
+import {ground,setTerrain} from '../src/flight/terrain.ts'
+import {lunarSurface,rockField} from '../src/flight/rocks.ts'
 import {footing,soleFrame,supportLimit,overboot} from '../src/flight/soleSupport.ts'
 import {Mission} from '../src/flight/mission.ts'
 import {job} from '../src/flight/fieldwork.ts'
@@ -51,18 +51,32 @@ test('toe, heel and tilted edge contacts clear all three baked shapes even away 
   }
 })
 
-test('the loaded pilot raises a boot over the actual 13 cm fragment, lands on it and releases without clipping',()=>{
-  const m=Mission.start('eva','easy'),s=m.s,a=s.astronaut
+/** The pilot's walk with both packages, from this point of the crossing. */
+function march(begin:number){
+  const m=Mission.start('eva','easy'),s=m.s
   s.age=800
-  const b=rockField().find(s=>s.id===35)!,shape=SightMesh.read(b.kind)
-  const {x,z,heading}=carryIn(6.5)
-  Object.assign(a,{ladder:1,pilotAt:0,done:job.fetch,work:0,workAt:0,staging:false,carryTime:6.5,
+  const {x,z,heading}=carryIn(begin)
+  Object.assign(s.astronaut,{ladder:1,pilotAt:0,done:job.fetch,work:0,workAt:0,staging:false,carryTime:begin,
     partnerX:x,partnerZ:z,partnerAngle:heading,partnerSpeed:0,partnerFeet:null,
     x:bayObserver.x,z:bayObserver.z,heading:bayObserver.heading,feet:null})
   s.hold=false;s.running=true
+  return m
+}
+test('the loaded pilot raises a boot over an actual 13 cm fragment, lands on it and releases without clipping',()=>{
+  const begin=4.5,frames=240
+  // Find where his third step comes down, then lay the fragment there.
+  const scout=march(begin),falls:{x:number,z:number}[]=[]
+  for(let i=0;i<frames;i++){
+    scout.step(1/60)
+    for(const p of scout.s.astronaut.partnerFeet!.pads)if(!p.moving&&!falls.some(f=>Math.hypot(f.x-p.sole.x,f.z-p.sole.z)<.1))falls.push({x:p.sole.x,z:p.sole.z})
+  }
+  const m=march(begin),s=m.s,a=s.astronaut,height=.13,at=falls[2]
+  const x0=at.x+s.descent.x,z0=at.z+s.descent.z,bed=ground(x0,z0),source=rockField().find(s=>s.kind==='scoria')!.source
+  const b=lunarSurface().add({matrix:new Matrix4().makeTranslation(x0,bed-.02,z0).scale(new Vector3(.2,height/.65,.2))},source)
+  const shape=SightMesh.read('scoria')
   let last:ReturnType<typeof solvePose>|undefined
   let planted=0,clear=0,peak=0
-  for(let i=0;i<168;i++){
+  for(let i=0;i<frames;i++){
     m.step(1/60)
     const p=assistant(s)!
     const rig=solvePose(p.frame,p.pose,s.age,last,1/60)
@@ -81,6 +95,5 @@ test('the loaded pilot raises a boot over the actual 13 cm fragment, lands on it
   const marks=a.prints.filter(p=>p.crew===1)
   assert(marks.length>=3,'check the regolith contacts adjacent to the hard support')
   for(const p of marks)assert.equal(footing(s.descent,p).solidRise,0)
-  assert(planted>8&&clear>8&&peak>b.top-b.bed,'support '+planted+' clear '+clear+' peak '+peak)
+  assert(b.top-b.bed>.12&&planted>8&&clear>8&&peak>b.top-b.bed,'height '+(b.top-b.bed)+' support '+planted+' clear '+clear+' peak '+peak)
 })
-

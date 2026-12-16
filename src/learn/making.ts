@@ -12,6 +12,7 @@ const surfaceJournal=ref('Apollo 11 Lunar Surface Journal, closeout',alsj+'a11.c
 const firstStep=ref('Apollo 11 Lunar Surface Journal, one small step',alsj+'a11.step.html')
 const flightJournal=ref('Apollo 11 Flight Journal','https://www.apollojournals.org/afj/ap11fj/')
 const horizons=ref('JPL Horizons, positions of the Sun, Earth and Moon','https://ssd.jpl.nasa.gov/horizons/manual.html')
+const siteMap=ref('Pustynski and Jones, Apollo 11 photogrammetry, map of 24 January 2012',alsj+'a11Photogrammetry.html')
 const nac=ref('LROC, Apollo 11 landing site terrain model','https://data.lroc.im-ldi.com/lroc/view_rdr_product/NAC_DTM_APOLLO11')
 const opensim=ref('OpenSim, Rajagopal musculoskeletal reference model','https://github.com/opensim-org/opensim-models/tree/master/Models/Rajagopal')
 const apollo16=ref('Apollo 16 Time and Motion Study','https://ntrs.nasa.gov/api/citations/19730008098/downloads/19730008098.pdf')
@@ -68,16 +69,17 @@ export const making:Library={
     title:'Which parts of the Moon are real',category,
     plain:[
       'The broad shape of the ground comes from a spacecraft survey of the landing site. Little West crater and the larger West Crater are in the right places because the survey shows them.',
-      'The survey is too coarse for small things. Pebbles, boulders and most small craters are invented and scattered by a rule. You cannot find a particular rock from a photograph.',
+      'The survey is too coarse for small things. Near Eagle the larger rocks and twelve craters, Double Crater among them, stand where a map made from the crew’s own photographs puts them. You can find the split boulder of photograph 5932, or stand where the pilot took his panorama on the rim of Double Crater.',
+      'Pebbles, most small craters and nearly all rocks far from Eagle are invented and scattered by a rule.',
       'Earth also mixes sources. Its usual surface and clouds are modern. The land around the launch pad is an aerial photograph from December 1969, coloured from modern imagery.'
     ],
     technical:[
       tex`The site model uses a grid with a point every $2\,\mathrm m$. Anything much smaller than that spacing is synthetic. Away from the surveyed area the ground changes gradually to wholly invented terrain.`,
       'Footprints and scoop marks stay where they are made. They change the picture of the soil and are not a full calculation of how soil moves.'
     ],
-    model:'Known differences near Eagle are too many large rocks and small craters that are sharper than the real ones.',
+    model:'The map gives the place of each rock and only a rough size for most. Shapes, many heights and the depths of the small craters are estimates. A few rocks are left out where the crew work.',
     photo:frame(5955,'Blocks on the floor of Little West. The game has the bowl but not these individual rocks.'),
-    sources:[nac,surfaceJournal],related:['how-made','little-west','regolith','blue-marble']
+    sources:[nac,siteMap,surfaceJournal],related:['how-made','little-west','regolith','blue-marble']
   },
   'making-crew':{
     title:'How the astronauts move',category,

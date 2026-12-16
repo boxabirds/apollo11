@@ -13,6 +13,12 @@ const root=process.argv[2]??'http://127.0.0.1:4237/'
 const output=process.argv[3]??'artifacts/checks/rocks'
 mkdirSync(output,{recursive:true})
 setTerrain(Uint8Array.from(readFileSync('public/assets/world/tranquility.bin')).buffer)
+// The stones are picked by build, as in tests/surfaceWalk.test.ts: a face
+// to stop at, a crest to jump onto and a fragment that
+// this walk brings a boot down on.
+const pick=(low,high,radius)=>rockField().filter(s=>s.top-s.bed>=low&&s.top-s.bed<high&&s.radius>radius)
+  .sort((a,b)=>Math.hypot(a.x,a.z)-Math.hypot(b.x,b.z))[0].id
+const face=pick(.46,.6,.5),crest=pick(.32,.36,.6),fragment=pick(.145,.155,.165)
 const browser=await chromium.launch({channel:'chrome',headless:true})
 async function check(mobile){
   const size=mobile?'portrait':'desktop'
@@ -36,9 +42,9 @@ async function check(mobile){
   })
   async function pose(id,n,view){
     const b=rockField().find(s=>s.id===id)
-    const angle=id===924?.1:.2
-    const distance=id===924?1.29:id===749?1.961:1.21
-    const shift=id===924?.187:0
+    const angle=id===fragment?.1:.2
+    const distance=id===fragment?1.29:id===crest?1.961:1.21
+    const shift=id===fragment?.187:0
     const u=2*Math.sin(angle),v=2*Math.cos(angle)
     const d=sweepDisc(lunarSurface(),b.x+u,b.z+v,-u,-v,suitRadius,q=>q===b,false)
     const px=b.x+u+d.x,pz=b.z+v+d.z
@@ -46,7 +52,7 @@ async function check(mobile){
     const heading=Math.atan2(-nx,-nz)
     const x=px+nx*distance-nz*shift-site.x,z=pz+nz*distance+nx*shift-site.z
     const feet=stance({x,z,yaw:heading})
-    return page.evaluate(({id,n,initial,view})=>{
+    return page.evaluate(({n,initial,view,slow,leap})=>{
       const s=flight.s=structuredClone(scene),a=s.astronaut
       Object.assign(a,initial,{printAt:-1,firstPrint:false,prints:[],soil:null,dx:0,dz:0,move:false,work:0})
       s.running=true;s.hold=false
@@ -54,18 +60,18 @@ async function check(mobile){
       Object.assign(world,{mode:0,yaw,pitch,zoom,panX,panY})
       let descending=false
       for(let i=0;i<n;i++){
-        flight.step(1/60,{x:0,y:0,yaw:0,turn:0,z:descending?0:-1,run:id!==924,jump:id===749&&i===47})
+        flight.step(1/60,{x:0,y:0,yaw:0,turn:0,z:descending?0:-1,run:!slow,jump:leap&&i===47})
         if(a.dy<0)descending=true
       }
       return {x:a.x+s.descent.x,z:a.z+s.descent.z,h:a.h,rise:a.feet.relief??0}
-    },{id,n,initial:{x,z,heading,feet},view})
+    },{n,initial:{x,z,heading,feet},view,slow:id===fragment,leap:id===crest})
   }
   const view=[-2.41,-.116,.61,-.051,.015]
-  await pose(924,91,view)
+  await pose(fragment,91,view)
   await page.evaluate(async()=>{
     for(let i=0;i<60;i++)await new Promise(r=>requestAnimationFrame(r))
   })
-  await pose(924,91,view)
+  await pose(fragment,91,view)
   const measure=await page.evaluate(async()=>{
     const input={x:0,y:0,z:-1,yaw:0,turn:0,run:false,jump:false}
     const frames=[],ticks=[]
@@ -88,12 +94,12 @@ async function check(mobile){
   assert(measure.max>.06,'an actual step over the surface is required')
   if(!mobile)await page.addStyleTag({content:'body>:not(canvas){visibility:hidden!important} canvas{visibility:visible!important}'})
   const options=[
-    ['edge',100,166,mobile?[-1.985,-.14,.57,-.08,-.016]:[-2.35,-.15,.59,-.13,-.016]],
-    ['step',924,195,view],
-    ['lift',749,118,mobile?[-2.99,-.094,.59,-.055,-.032]:[-3.09,-.147,.60,-.083,-.032]],
-    ['crest',749,146,mobile?[-3.02,-.14,.56,0,.015]:[-3.12,-.154,.57,0,.014]],
+    ['edge',face,166,mobile?[-1.985,-.14,.57,-.08,-.016]:[-2.35,-.15,.59,-.13,-.016]],
+    ['step',fragment,195,view],
+    ['lift',crest,118,mobile?[-2.99,-.094,.59,-.055,-.032]:[-3.09,-.147,.60,-.083,-.032]],
+    ['crest',crest,146,mobile?[-3.02,-.14,.56,0,.015]:[-3.12,-.154,.57,0,.014]],
   ]
-  if(!mobile)options.push(['tread',924,195,[-2.61,-.091,.4,-.034,-.369]],['release',924,240,[-2.48,-.11,.41,0,-.35]])
+  if(!mobile)options.push(['tread',fragment,195,[-2.61,-.091,.4,-.034,-.369]],['release',fragment,240,[-2.48,-.11,.41,0,-.35]])
   for(const [name,id,frame,camera] of options){
     const p=await pose(id,frame,camera)
     if(name==='edge'){

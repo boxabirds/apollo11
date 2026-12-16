@@ -1,6 +1,10 @@
 import gear from '../data/spacecraft.json'
-import { clamp, mix, smooth, random } from './math.ts'
+import {mappedCraters} from '../data/siteMap.ts'
+import { clamp, mix, smooth } from './math.ts'
 
+export const LEG_RADIUS=gear.socket[1]
+// The front footpad stands this far out along +x. Keep its surroundings level.
+const levelRadius=5
 export const SITE = { lat:.67416, lon:23.47314 }
 // Eagle came to rest yawed 13.3° to the left of its westward approach
 // (Mission Report table 9.6-IV: 13.32° abort guidance, 13.23° primary).
@@ -99,6 +103,45 @@ function crater(x:number,z:number,cell:number){
   const rim=.068*(1-smooth(.018,t>.93?.54:.37,Math.abs(t-.93)))
   return (bowl+rim)*r*cell*scuff*(1-smooth(1.33,1.53,t))
 }
+// A worn crater, for a rim at t=1. Impacts and creeping soil round a pit
+// off until no edge is left. The steepest part of the wall, at t=.58,
+// rises 1.54 times the depth over one radius.
+const lipWidth=.5,lipEnd=1.55
+function worn(t:number,depth:number,lip:number){
+  const bowl=t<1?depth*(1-t*t)**2:0
+  const k=(t-lipEnd+lipWidth)/lipWidth
+  return (k>-1&&k<1?lip*(1-k*k)**2:0)-bowl
+}
+const bowls=mappedCraters.map(([west,north,radius,depth,lip])=>({...fromCompass(west,north),radius,depth,lip}))
+function mapped(x:number,z:number){
+  let h=0
+  for(const c of bowls){
+    const dx=x-c.x,dz=z-c.z,reach=c.radius*lipEnd
+    if(Math.abs(dx)<reach&&Math.abs(dz)<reach)
+      h+=worn(Math.hypot(dx,dz)/c.radius*(1+.09*noise(x/c.radius*1.9+c.depth*97,z/c.radius*1.9)),c.depth,c.lip)
+  }
+  return h
+}
+// "Literally thousands of little, 1- and 2-foot craters around the area",
+// among "a fairly large number" of five feet and up (Armstrong, 103:03:55).
+// One to a cell at most. Their numbers fall as the square of the size, and
+// nearly all are old: a few hold the depth of a fresh one, about a fifth
+// of the width.
+type Pits={cell:number,least:number,most:number,share:number,shallow:number,deep:number,aging:number}
+const broad:Pits={cell:6.7,least:.55,most:1.7,share:.8,shallow:.018,deep:.16,aging:7}
+const little:Pits={cell:1.49,least:.14,most:.42,share:.82,shallow:.035,deep:.17,aging:3.2}
+function pits(x:number,z:number,{cell,least,most,share,shallow,deep,aging}:Pits){
+  const u=x/cell,v=z/cell,i=Math.floor(u),j=Math.floor(v)
+  if(hash(i+211,j+17)+.5>share)return 0
+  const radius=least/Math.sqrt(1-(hash(i+27,j-143)+.5)*(1-(least/most)**2))
+  // Keep the whole lip inside the cell.
+  const slack=cell-2*lipEnd*radius
+  const dx=(u-i-.5)*cell-hash(i+29,j+2)*slack,dz=(v-j-.5)*cell-hash(i-72,j-25)*slack
+  const t=Math.hypot(dx,dz)/radius
+  if(t>=lipEnd*1.06)return 0
+  const depth=2*radius*(shallow+(deep-shallow)*(hash(i+101,j-57)+.5)**aging)
+  return worn(t*(1+.11*noise(u*17,v*17)),depth,.16*depth)
+}
 export function measured(x:number,z:number){
   const p=compass(x,z)
   return elevation(p.west,p.north)-origin
@@ -114,11 +157,13 @@ export function ground(x:number,z:number){
   if(far>0)h=mix(h,35*noise(x/350,z/350)+12*noise((x+z)/81,(z-x)/81)+2.1*noise(x/12,z/12)+crater(x,z,193)+crater(.8*x+.6*z,.8*z-.6*x,37),far)
   const a=x*.8+z*.6,b=.8*z-.6*x
   const disturbance=.065*noise(a*1.37,b*1.37)+.026*noise((x-z)*2.91,(x+z)*2.91)+.011*noise(10.3*x,10.3*z)
-  const impacts=crater(a+2.51,b+1.47,5.75)+crater(.3846*x+.9231*z-.21,.3846*z-.9231*x+.8,1.49)
+  // No invented pits where the commander stepped off, "on a very level
+  // place" (Armstrong, 109:26:16), nor under the descent engine.
+  const open=smooth(levelRadius,levelRadius+1.8,Math.hypot(x-LEG_RADIUS,z))*smooth(1.8,5.2,range)
+  const impacts=open&&open*(pits(a+2.51,b+1.47,broad)+pits(.3846*x+.9231*z-.21,.3846*z-.9231*x+.8,little))
   // Reduce small-scale relief in the scoured area under the descent engine.
-  return h+disturbance*(.46+.54*smooth(.25,4.5,range))+impacts*smooth(1.8,5.2,range)
+  return h+disturbance*(.46+.54*smooth(.25,4.5,range))+impacts+mapped(x,z)
 }
-export const LEG_RADIUS=gear.socket[1]
 export function footprint(x:number,z:number) {
   const a=ground(x+LEG_RADIUS,z), b=ground(x-LEG_RADIUS,z)
   const c=ground(x,z+LEG_RADIUS), d=ground(x,z-LEG_RADIUS)
@@ -126,14 +171,4 @@ export function footprint(x:number,z:number) {
   const dz = (c-d)/(2*LEG_RADIUS)
   return {highest:Math.max(a,b,c,d), height:(a+b+c+d)*.25,
     slope:Math.atan(Math.hypot(dx,dz)), dx, dz, roughness:Math.abs(a+b-c-d)*.5}
-}
-export function rocks(count:number, radius:number, seed:number) {
-  const rng=random(seed)
-  return Array.from({length:count},()=>{
-    const a=rng()*Math.PI*2
-    const r=radius*Math.pow(rng(),.8)
-    const x=r*Math.cos(a),z=r*Math.sin(a)
-    const size=(.03+Math.pow(rng(),6)*.42)*clamp(r/10,.16,2)*Math.max(1,r/90)
-    return { x,z,size,angle: rng()*Math.PI }
-  })
 }

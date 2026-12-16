@@ -19,8 +19,13 @@ import {hull,SightMesh} from './sight-line.ts'
 setTerrain(Uint8Array.from(readFileSync('public/assets/world/tranquility.bin')).buffer)
 const boot=hull(SightMesh.read('boot'))
 const meshes=new Map(['basalt','breccia','scoria'].map(k=>[k,SightMesh.read(k)]))
-const outcrop=rockField().find(s=>s.id===100)!
-const crest=rockField().find(s=>s.id===749)!
+// The nearest stones of the right build: a 50 cm face to stop at, a broad
+// crest about 35 cm up to stand on, and a split boulder to walk round.
+const stone=(low:number,high:number,radius:number)=>rockField().filter(s=>s.top-s.bed>=low&&s.top-s.bed<high&&s.radius>radius)
+  .sort((a,b)=>Math.hypot(a.x,a.z)-Math.hypot(b.x,b.z))[0]
+const outcrop=stone(.46,.6,.5)
+const crest=stone(.32,.36,.6)
+const split=stone(.39,.46,.2)
 const near=(a:number,b:number,e=.000002)=>assert(Math.abs(a-b)<e,a+' vs '+b)
 const run={...neutral(),z:-1,turn:0,run:true}
 function start(x:number,z:number,heading=0){
@@ -74,7 +79,7 @@ test('both automatic routes take a clear detour around the same real face',()=>{
   const b=outcrop,t=tasks[0],h=Math.atan2(b.x-t.x,b.z-t.z)
   const s=start(b.x+2.42*Math.sin(h),b.z+2.42*Math.cos(h),h+Math.PI),a=s.astronaut
   a.move=true
-  for(let i=0;i<42*60&&a.move;i++){
+  for(let i=0;i<75*60&&a.move;i++){
     tick(s,1/60)
     assert(discContact(b,a.x,a.z,suitRadius).gap>0)
   }
@@ -91,7 +96,7 @@ test('both automatic routes take a clear detour around the same real face',()=>{
   assert(Math.hypot(p.partnerX-b.x-2.78,p.partnerZ-b.z)<.15)
 })
 
-test('a jump onto the 32 cm crest stays ballistic in world Y, reloads exactly and stamps no buried tracks',()=>{
+test('a jump onto the 35 cm crest stays ballistic in world Y, reloads exactly and stamps no buried tracks',()=>{
   const b=crest
   for(const hz of [30,60,120]){
     // A longer run-up, since a lope takes a few hops to gather speed. The
@@ -143,7 +148,7 @@ test('the same ballistic arc cannot pass through the taller face',()=>{
 
 
 test('the assisted route commits to the side of a cluster through the entire turn',()=>{
-  const b=rockField().find(s=>s.id===236)!,t=tasks[0]
+  const b=split,t=tasks[0]
   const theta=Math.atan2(b.x-t.x,b.z-t.z)
   const x=b.x+(b.radius+2.15)*Math.sin(theta),z=b.z+(b.radius+2.15)*Math.cos(theta)
   const s=start(x,z,theta+Math.PI),a=s.astronaut

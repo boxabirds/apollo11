@@ -2,7 +2,7 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import { EARTH,MOON, atmosphere,circle,coast,elements,padOrbit,speed } from '../src/flight/dynamics.ts'
-import { setTerrain,ground,footprint,fromCompass } from '../src/flight/terrain.ts'
+import { setTerrain,ground,footprint,fromCompass,measured } from '../src/flight/terrain.ts'
 import { Mission } from '../src/flight/mission.ts'
 import { GET } from '../src/flight/transfer.ts'
 import { ascent,SEP1,SEP2,stack,SECO } from '../src/flight/saturn.ts'
@@ -18,10 +18,11 @@ test('atmospheric layers and terrain',()=>{
   assert(footprint(0,0).slope<.2)
   // The same two points of the survey, west of the site. They are now
   // given by compass from Eagle's own place in it, and heights are from
-  // the ground under Eagle, 0.6 m lower than the mound's flank was.
-  const west=(w:number,n:number)=>{const p=fromCompass(w,n);return ground(p.x,p.z)}
-  near(west(353.88,12.27),1.02,.04)
-  near(west(503.88,12.27),6.93,.05)
+  // the ground under Eagle, 0.6 m lower than the mound's flank was. Read
+  // the survey itself, so that invented pits cannot move the numbers.
+  const west=(w:number,n:number)=>{const p=fromCompass(w,n);near(ground(p.x,p.z),measured(p.x,p.z),.15);return measured(p.x,p.z)}
+  near(west(353.88,12.27),1.121,.01)
+  near(west(503.88,12.27),6.943,.01)
 })
 test('AS-506 first motion, max q, cutoff and parking orbit',()=>{
   const s=padOrbit()

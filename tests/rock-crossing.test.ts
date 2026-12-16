@@ -14,9 +14,9 @@ import {origin} from '../src/world/fieldKit.ts'
 setTerrain(readFileSync('public/assets/world/tranquility.bin').buffer as ArrayBuffer)
 
 const all=rockField(),height=(r:typeof all[number])=>r.top-r.bed
-// A stone with no taller neighbour beside the line across it.
+// A stone with no other beside the line across it that is more than a step.
 const alone=(low:number,high:number,n:number)=>all.filter(r=>height(r)>=low&&height(r)<high&&Math.hypot(r.x,r.z)>9&&Math.hypot(r.x,r.z)<120&&
-  !all.some(o=>o!==r&&height(o)>.15&&Math.hypot(o.x-r.x,o.z-r.z)<r.radius+o.radius+3.2)).slice(0,n)
+  !all.some(o=>o!==r&&height(o)>.2&&Math.hypot(o.x-r.x,o.z-r.z)<r.radius+o.radius+3.2)).slice(0,n)
 /** Head straight for the middle of the stone. Report how far past it he got. */
 function cross(r:typeof all[number],run:boolean,jumpAt:number|undefined,hz=60){
   const s=freshGame('easy','us'),a=s.astronaut,from=r.radius+(run?4.2:2.4)
