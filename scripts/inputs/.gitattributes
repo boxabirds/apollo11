@@ -1,0 +1,4 @@
+# Preserve the upstream bytes, including padded tables and original line endings.
+body/* -text -diff
+ephemeris/* -text -diff
+world/* -text -diff

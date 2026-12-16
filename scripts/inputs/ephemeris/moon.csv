@@ -1,0 +1,212 @@
+API VERSION: 1.2
+API SOURCE: NASA/JPL Horizons API
+
+
+
+*******************************************************************************
+Ephemeris / API_USER Tue Dec 15 06:27:10 2026 Pasadena, USA      / Horizons    
+*******************************************************************************
+Target body name: Moon (301)                      {source: DE441}
+Center body name: Earth (399)                     {source: DE441}
+Center-site name: GEOCENTRIC
+*******************************************************************************
+Start time      : A.D. 1969-Jul-16 12:00:00.0000 UT      
+Stop  time      : A.D. 1969-Jul-25 00:00:00.0000 UT      
+Step-size       : 180 minutes
+*******************************************************************************
+Target pole/equ : MOON_ME                         {East-longitude positive}
+Target radii    : 1737.4, 1737.4, 1737.4 km       {Equator_a, b, pole_c}       
+Center geodetic : 0.0, 0.0, -6378.137             {E-lon(deg),Lat(deg),Alt(km)}
+Center cylindric: 0.0, 0.0, 0.0                   {E-lon(deg),Dxy(km),Dz(km)}
+Center pole/equ : ITRF93                          {East-longitude positive}
+Center radii    : 6378.137, 6378.137, 6356.752 km {Equator_a, b, pole_c}       
+Target primary  : Earth
+Vis. interferer : MOON (R_eq= 1737.400) km        {source: DE441}
+Rel. light bend : Sun                             {source: DE441}
+Rel. lght bnd GM: 1.3271E+11 km^3/s^2                                          
+Atmos refraction: NO (AIRLESS)
+RA format       : HMS
+Time format     : CAL 
+Calendar mode   : Mixed Julian/Gregorian
+EOP file        : eop.261214.p270312                                           
+EOP coverage    : DATA-BASED 1962-JAN-20 TO 2026-DEC-14. PREDICTS-> 2027-MAR-11
+Units conversion: 1 au= 149597870.700 km, c= 299792.458 km/s, 1 day= 86400.0 s 
+Table cut-offs 1: Elevation (-90.0deg=NO ),Airmass (>38.000=NO), Daylight (NO )
+Table cut-offs 2: Solar elongation (  0.0,180.0=NO ),Local Hour Angle( 0.0=NO )
+Table cut-offs 3: RA/DEC angular rate (     0.0=NO )                           
+Table format    : Comma Separated Values (spreadsheet)
+***************************************************************************************************************************************************
+ Date__(UT)__HR:MN, , , ObsSub-LON, ObsSub-LAT,  SunSub-LON, SunSub-LAT,    NP.ang,  NP.dist,             delta,     deldot,  N.Pole-RA, N.Pole-DC,
+***************************************************************************************************************************************************
+$$SOE
+ 1969-Jul-16 12:00, , , 356.986112,  -4.148555,  155.977541,   1.370868,   16.0540, -884.614,  4.0404806852E+05, -0.0213423,  270.31319,  68.12022,
+ 1969-Jul-16 15:00, , , 356.831749,  -4.011690,  154.446339,   1.369131,   16.4322, -885.281,  4.0381230424E+05, -0.0223168,  270.31178,  68.11943,
+ 1969-Jul-16 18:00, , , 356.678406,  -3.871932,  152.915175,   1.367370,   16.7978, -885.971,  4.0356599531E+05, -0.0232949,  270.31043,  68.11863,
+ 1969-Jul-16 21:00, , , 356.526159,  -3.729363,  151.384052,   1.365585,   17.1508, -886.681,  4.0330910140E+05, -0.0242768,  270.30916,  68.11780,
+ 1969-Jul-17 00:00, , , 356.375084,  -3.584066,  149.852972,   1.363775,   17.4912, -887.414,  4.0304158026E+05, -0.0252627,  270.30796,  68.11696,
+ 1969-Jul-17 03:00, , , 356.225263,  -3.436126,  148.321937,   1.361942,   17.8189, -888.167,  4.0276338822E+05, -0.0262527,  270.30683,  68.11611,
+ 1969-Jul-17 06:00, , , 356.076779,  -3.285631,  146.790949,   1.360085,   18.1339, -888.942,  4.0247448077E+05, -0.0272469,  270.30579,  68.11524,
+ 1969-Jul-17 09:00, , , 355.929719,  -3.132669,  145.260011,   1.358206,   18.4363, -889.738,  4.0217481312E+05, -0.0282451,  270.30482,  68.11435,
+ 1969-Jul-17 12:00, , , 355.784172,  -2.977331,  143.729124,   1.356304,   18.7259, -890.554,  4.0186434083E+05, -0.0292475,  270.30393,  68.11346,
+ 1969-Jul-17 15:00, , , 355.640229,  -2.819709,  142.198291,   1.354381,   19.0030, -891.391,  4.0154302042E+05, -0.0302538,  270.30312,  68.11255,
+ 1969-Jul-17 18:00, , , 355.497985,  -2.659896,  140.667513,   1.352436,   19.2674, -892.248,  4.0121080999E+05, -0.0312639,  270.30238,  68.11164,
+ 1969-Jul-17 21:00, , , 355.357538,  -2.497987,  139.136794,   1.350470,   19.5191, -893.125,  4.0086766996E+05, -0.0322775,  270.30173,  68.11071,
+ 1969-Jul-18 00:00, , , 355.218989,  -2.334080,  137.606134,   1.348484,   19.7583, -894.023,  4.0051356368E+05, -0.0332944,  270.30116,  68.10978,
+ 1969-Jul-18 03:00, , , 355.082440,  -2.168272,  136.075536,   1.346478,   19.9849, -894.940,  4.0014845818E+05, -0.0343141,  270.30066,  68.10884,
+ 1969-Jul-18 06:00, , , 354.947999,  -2.000664,  134.545003,   1.344452,   20.1989, -895.878,  3.9977232487E+05, -0.0353362,  270.30025,  68.10789,
+ 1969-Jul-18 09:00, , , 354.815773,  -1.831357,  133.014535,   1.342408,   20.4004, -896.835,  3.9938514028E+05, -0.0363603,  270.29992,  68.10694,
+ 1969-Jul-18 12:00, , , 354.685875,  -1.660454,  131.484135,   1.340346,   20.5894, -897.812,  3.9898688681E+05, -0.0373857,  270.29966,  68.10598,
+ 1969-Jul-18 15:00, , , 354.558420,  -1.488059,  129.953805,   1.338266,   20.7658, -898.808,  3.9857755347E+05, -0.0384117,  270.29949,  68.10502,
+ 1969-Jul-18 18:00, , , 354.433524,  -1.314280,  128.423547,   1.336168,   20.9297, -899.824,  3.9815713667E+05, -0.0394378,  270.29940,  68.10406,
+ 1969-Jul-18 21:00, , , 354.311307,  -1.139224,  126.893362,   1.334054,   21.0812, -900.859,  3.9772564099E+05, -0.0404630,  270.29938,  68.10310,
+ 1969-Jul-19 00:00, , , 354.191891,  -0.963001,  125.363253,   1.331923,   21.2200, -901.914,  3.9728307996E+05, -0.0414865,  270.29944,  68.10213,
+ 1969-Jul-19 03:00, , , 354.075402,  -0.785721,  123.833222,   1.329777,   21.3464, -902.987,  3.9682947685E+05, -0.0425074,  270.29959,  68.10117,
+ 1969-Jul-19 06:00, , , 353.961966,  -0.607497,  122.303269,   1.327615,   21.4602, -904.080,  3.9636486545E+05, -0.0435246,  270.29980,  68.10021,
+ 1969-Jul-19 09:00, , , 353.851711,  -0.428444,  120.773398,   1.325439,   21.5614, -905.191,  3.9588929089E+05, -0.0445371,  270.30010,  68.09925,
+ 1969-Jul-19 12:00, , , 353.744771,  -0.248677,  119.243609,   1.323248,   21.6500, -906.322,  3.9540281040E+05, -0.0455437,  270.30047,  68.09830,
+ 1969-Jul-19 15:00, , , 353.641277,  -0.068315,  117.713905,   1.321043,   21.7259, -907.471,  3.9490549412E+05, -0.0465432,  270.30091,  68.09735,
+ 1969-Jul-19 18:00, , , 353.541366,   0.112524,  116.184287,   1.318825,   21.7891,  908.639,  3.9439742588E+05, -0.0475343,  270.30143,  68.09641,
+ 1969-Jul-19 21:00, , , 353.445172,   0.293717,  114.654756,   1.316594,   21.8395,  909.826,  3.9387870397E+05, -0.0485156,  270.30202,  68.09547,
+ 1969-Jul-20 00:00, , , 353.352836,   0.475143,  113.125315,   1.314351,   21.8770,  911.030,  3.9334944192E+05, -0.0494857,  270.30268,  68.09454,
+ 1969-Jul-20 03:00, , , 353.264497,   0.656676,  111.595965,   1.312096,   21.9015,  912.254,  3.9280976923E+05, -0.0504429,  270.30341,  68.09361,
+ 1969-Jul-20 06:00, , , 353.180294,   0.838189,  110.066707,   1.309829,   21.9129,  913.495,  3.9225983217E+05, -0.0513859,  270.30421,  68.09269,
+ 1969-Jul-20 09:00, , , 353.100370,   1.019555,  108.537543,   1.307550,   21.9111,  914.754,  3.9169979445E+05, -0.0523129,  270.30507,  68.09179,
+ 1969-Jul-20 12:00, , , 353.024867,   1.200643,  107.008474,   1.305261,   21.8959,  916.031,  3.9112983793E+05, -0.0532222,  270.30600,  68.09089,
+ 1969-Jul-20 15:00, , , 352.953927,   1.381320,  105.479502,   1.302961,   21.8673,  917.325,  3.9055016338E+05, -0.0541120,  270.30700,  68.09000,
+ 1969-Jul-20 18:00, , , 352.887693,   1.561454,  103.950628,   1.300651,   21.8250,  918.637,  3.8996099104E+05, -0.0549804,  270.30806,  68.08912,
+ 1969-Jul-20 21:00, , , 352.826309,   1.740906,  102.421853,   1.298331,   21.7690,  919.966,  3.8936256133E+05, -0.0558257,  270.30917,  68.08826,
+ 1969-Jul-21 00:00, , , 352.769915,   1.919541,  100.893179,   1.296001,   21.6989,  921.311,  3.8875513546E+05, -0.0566458,  270.31035,  68.08740,
+ 1969-Jul-21 03:00, , , 352.718655,   2.097217,   99.364606,   1.293662,   21.6146,  922.674,  3.8813899594E+05, -0.0574388,  270.31159,  68.08656,
+ 1969-Jul-21 06:00, , , 352.672668,   2.273792,   97.836137,   1.291314,   21.5159,  924.052,  3.8751444719E+05, -0.0582025,  270.31288,  68.08573,
+ 1969-Jul-21 09:00, , , 352.632094,   2.449123,   96.307772,   1.288957,   21.4025,  925.446,  3.8688181601E+05, -0.0589349,  270.31423,  68.08492,
+ 1969-Jul-21 12:00, , , 352.597071,   2.623063,   94.779511,   1.286591,   21.2743,  926.856,  3.8624145205E+05, -0.0596339,  270.31562,  68.08412,
+ 1969-Jul-21 15:00, , , 352.567734,   2.795465,   93.251357,   1.284217,   21.1310,  928.281,  3.8559372820E+05, -0.0602973,  270.31708,  68.08333,
+ 1969-Jul-21 18:00, , , 352.544217,   2.966179,   91.723309,   1.281835,   20.9723,  929.720,  3.8493904100E+05, -0.0609229,  270.31857,  68.08255,
+ 1969-Jul-21 21:00, , , 352.526650,   3.135052,   90.195370,   1.279444,   20.7980,  931.174,  3.8427781095E+05, -0.0615084,  270.32012,  68.08179,
+ 1969-Jul-22 00:00, , , 352.515161,   3.301931,   88.667539,   1.277045,   20.6078,  932.641,  3.8361048272E+05, -0.0620516,  270.32172,  68.08105,
+ 1969-Jul-22 03:00, , , 352.509872,   3.466661,   87.139817,   1.274638,   20.4013,  934.121,  3.8293752541E+05, -0.0625503,  270.32335,  68.08032,
+ 1969-Jul-22 06:00, , , 352.510904,   3.629083,   85.612205,   1.272223,   20.1784,  935.614,  3.8225943269E+05, -0.0630022,  270.32503,  68.07961,
+ 1969-Jul-22 09:00, , , 352.518373,   3.789040,   84.084704,   1.269801,   19.9387,  937.118,  3.8157672282E+05, -0.0634049,  270.32676,  68.07891,
+ 1969-Jul-22 12:00, , , 352.532387,   3.946369,   82.557313,   1.267370,   19.6819,  938.633,  3.8088993873E+05, -0.0637562,  270.32852,  68.07823,
+ 1969-Jul-22 15:00, , , 352.553052,   4.100909,   81.030035,   1.264932,   19.4077,  940.159,  3.8019964791E+05, -0.0640538,  270.33032,  68.07756,
+ 1969-Jul-22 18:00, , , 352.580467,   4.252495,   79.502868,   1.262485,   19.1158,  941.695,  3.7950644229E+05, -0.0642955,  270.33215,  68.07691,
+ 1969-Jul-22 21:00, , , 352.614724,   4.400964,   77.975813,   1.260031,   18.8060,  943.239,  3.7881093799E+05, -0.0644791,  270.33402,  68.07627,
+ 1969-Jul-23 00:00, , , 352.655908,   4.546148,   76.448871,   1.257568,   18.4779,  944.790,  3.7811377507E+05, -0.0646023,  270.33592,  68.07565,
+ 1969-Jul-23 03:00, , , 352.704099,   4.687881,   74.922041,   1.255098,   18.1313,  946.349,  3.7741561708E+05, -0.0646630,  270.33786,  68.07505,
+ 1969-Jul-23 06:00, , , 352.759365,   4.825994,   73.395324,   1.252619,   17.7659,  947.913,  3.7671715066E+05, -0.0646591,  270.33982,  68.07446,
+ 1969-Jul-23 09:00, , , 352.821769,   4.960319,   71.868720,   1.250132,   17.3815,  949.483,  3.7601908489E+05, -0.0645886,  270.34182,  68.07389,
+ 1969-Jul-23 12:00, , , 352.891364,   5.090688,   70.342227,   1.247636,   16.9778,  951.055,  3.7532215067E+05, -0.0644493,  270.34384,  68.07334,
+ 1969-Jul-23 15:00, , , 352.968193,   5.216931,   68.815847,   1.245131,   16.5547,  952.631,  3.7462709996E+05, -0.0642396,  270.34588,  68.07280,
+ 1969-Jul-23 18:00, , , 353.052289,   5.338879,   67.289579,   1.242618,   16.1120,  954.207,  3.7393470493E+05, -0.0639574,  270.34796,  68.07227,
+ 1969-Jul-23 21:00, , , 353.143675,   5.456366,   65.763423,   1.240096,   15.6495,  955.783,  3.7324575695E+05, -0.0636011,  270.35005,  68.07176,
+ 1969-Jul-24 00:00, , , 353.242364,   5.569223,   64.237377,   1.237564,   15.1672,  957.358,  3.7256106557E+05, -0.0631690,  270.35217,  68.07127,
+ 1969-Jul-24 03:00, , , 353.348355,   5.677284,   62.711441,   1.235023,   14.6650,  958.929,  3.7188145737E+05, -0.0626597,  270.35432,  68.07079,
+ 1969-Jul-24 06:00, , , 353.461639,   5.780385,   61.185616,   1.232472,   14.1430,  960.496,  3.7120777460E+05, -0.0620717,  270.35648,  68.07033,
+ 1969-Jul-24 09:00, , , 353.582190,   5.878363,   59.659899,   1.229911,   13.6012,  962.057,  3.7054087391E+05, -0.0614038,  270.35866,  68.06989,
+ 1969-Jul-24 12:00, , , 353.709973,   5.971058,   58.134290,   1.227340,   13.0397,  963.610,  3.6988162478E+05, -0.0606549,  270.36086,  68.06945,
+ 1969-Jul-24 15:00, , , 353.844937,   6.058314,   56.608788,   1.224759,   12.4587,  965.153,  3.6923090799E+05, -0.0598239,  270.36308,  68.06904,
+ 1969-Jul-24 18:00, , , 353.987021,   6.139975,   55.083391,   1.222167,   11.8586,  966.685,  3.6858961389E+05, -0.0589101,  270.36532,  68.06864,
+ 1969-Jul-24 21:00, , , 354.136148,   6.215891,   53.558100,   1.219564,   11.2397,  968.204,  3.6795864063E+05, -0.0579129,  270.36758,  68.06825,
+ 1969-Jul-25 00:00, , , 354.292226,   6.285918,   52.032911,   1.216950,   10.6023,  969.707,  3.6733889227E+05, -0.0568317,  270.36985,  68.06788,
+$$EOE
+***************************************************************************************************************************************************
+Column meaning:
+ 
+TIME
+
+  Times PRIOR to 1962 are UT1, a mean-solar time closely related to the
+prior but now-deprecated GMT. Times AFTER 1962 are in UTC, the current
+civil or "wall-clock" time-scale. UTC is kept within 0.9 seconds of UT1
+using integer leap-seconds for 1972 and later years.
+
+  Conversion from the internal Barycentric Dynamical Time (TDB) of solar
+system dynamics to the non-uniform civil UT time-scale requested for output
+has not been determined for UTC times after the next July or January 1st.
+Therefore, the last known leap-second is used as a constant over future
+intervals.
+
+  Time tags refer to the UT time-scale conversion from TDB on Earth
+regardless of observer location within the solar system, although clock
+rates may differ due to the local gravity field and no analog to "UT"
+may be defined for that location.
+
+  Any 'b' symbol in the 1st-column denotes a B.C. date. First-column blank
+(" ") denotes an A.D. date.
+ 
+CALENDAR SYSTEM
+
+  Mixed calendar mode was active such that calendar dates after AD 1582-Oct-15
+(if any) are in the modern Gregorian system. Dates prior to 1582-Oct-5 (if any)
+are in the Julian calendar system, which is automatically extended for dates
+prior to its adoption on 45-Jan-1 BC.  The Julian calendar is useful for
+matching historical dates. The Gregorian calendar more accurately corresponds
+to the Earth's orbital motion and seasons. A "Gregorian-only" calendar mode is
+available if such physical events are the primary interest.
+
+  NOTE: "n.a." in output means quantity "not available" at the print-time.
+ 
+ 'ObsSub-LON, ObsSub-LAT,' =
+   Apparent planetodetic longitude and latitude of the center of the target
+disc seen by the OBSERVER at print-time.  This is NOT exactly the same as the
+"nearest" sub-point for a non-spherical target shape (since the center of the
+disc might not be the point closest to the observer), but is generally very
+close if not a very irregular body shape.  Down-leg light travel-time from
+target to observer is taken into account.  Latitude is the angle between the
+equatorial plane and the line perpendicular to the reference ellipsoid of the
+body, so includes body oblateness. The reference ellipsoid is an oblate
+spheroid with a single flatness coefficient in which the y-axis body radius
+is taken to be the same value as the x-axis radius.  Positive longitude is
+to the EAST for this target. Cartographic system is given in the header.
+   Units: DEGREES DEGREES
+ 
+ 'SunSub-LON, SunSub-LAT,' =
+   Apparent sub-solar longitude and latitude of the Sun on the target. The
+apparent planetodetic longitude and latitude of the center of the target disc
+as seen from the Sun, as seen by the observer at print-time. This is NOT
+exactly the same as the "sub-solar" (nearest) point for a non-spherical target
+shape (since the center of the disc seen from the Sun might not be the closest
+point to the Sun), but is very close if not a highly irregular body shape.
+Light travel-time from Sun to target and from target to observer is taken into
+account.  Latitude is the angle between the equatorial plane and the line
+perpendicular to the reference ellipsoid of the body. The reference ellipsoid
+is an oblate spheroid with a single flatness coefficient in which the y-axis
+body radius is taken to be the same value as the x-axis radius.  Positive
+longitude is to the EAST for this target. Cartographic system is given in the
+header.  Units: DEGREES DEGREES
+ 
+ 'NP.ang,  NP.dist,' =
+  Targets' apparent north-pole position angle (counter-clockwise with respect
+to the direction of the true-of-date reference-frame north-pole) and its
+angular distance from the sub-observer point (center of disk) at observation
+time.  A negative distance indicates the planets' north-pole is on the hidden
+hemisphere.  Units: DEGREES and ARCSECONDS
+ 
+ 'delta,     deldot,' =
+   Apparent range ("delta", light-time aberrated) and range-rate ("delta-dot")
+of the target center relative to the observer. A positive "deldot" means the
+target center is moving away from the observer, negative indicates movement
+toward the observer.  Units: KM and KM/S
+ 
+ 'N.Pole-RA, N.Pole-DC,' =
+    ICRF right ascension and declination of the target body's north-pole
+direction at the time light left the body to be observed at print time.
+Target pole/rotation model is given in the header. Units: DEGREES
+
+Computations by ...
+
+    Solar System Dynamics Group, Horizons On-Line Ephemeris System
+    4800 Oak Grove Drive, Jet Propulsion Laboratory
+    Pasadena, CA  91109   USA
+
+    General site: https://ssd.jpl.nasa.gov/
+    Mailing list: https://ssd.jpl.nasa.gov/email_list.html
+    System news : https://ssd.jpl.nasa.gov/horizons/news.html
+    User Guide  : https://ssd.jpl.nasa.gov/horizons/manual.html
+    Connect     : browser        https://ssd.jpl.nasa.gov/horizons/app.html#/x
+                  API            https://ssd-api.jpl.nasa.gov/doc/horizons.html
+                  command-line   telnet ssd.jpl.nasa.gov 6775
+                  e-mail/batch   https://ssd.jpl.nasa.gov/ftp/ssd/horizons_batch.txt
+                  scripts        https://ssd.jpl.nasa.gov/ftp/ssd/SCRIPTS
+    Inquiries   : Jon.D.Giorgini@jpl.nasa.gov
+
+***************************************************************************************************************************************************

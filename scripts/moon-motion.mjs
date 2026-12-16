@@ -3,9 +3,9 @@
 import {execFileSync} from 'node:child_process'
 import {readFileSync,writeFileSync,existsSync,mkdirSync} from 'node:fs'
 function vectors(name,id){
-  const file='.source/return/'+name+'.csv'
+  const file='scripts/inputs/ephemeris/'+name+'-vector.csv'
   if(!existsSync(file)){
-    mkdirSync('.source/return',{recursive:true})
+    mkdirSync('scripts/inputs/ephemeris',{recursive:true})
     const options=new URLSearchParams({
       format:'text',COMMAND:id,OBJ_DATA:'NO',MAKE_EPHEM:'YES',EPHEM_TYPE:'VECTORS',CENTER:"'500@399'",
       START_TIME:"'1969-07-16 12:00'",STOP_TIME:"'1969-07-25 00:00'",TIME_TYPE:'UT',STEP_SIZE:"'3 h'",

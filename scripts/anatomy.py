@@ -1,6 +1,6 @@
 """Reduce the Rajagopal full-body OpenSim example to segment dimensions,
 coordinate limits, and periodic kinematic reference curves. Offline only.
-Requires Python 3, NumPy and the files described in docs/simulation.md.
+Requires Python 3, NumPy and the files in scripts/inputs/body.
 No mesh geometry or original trial recordings are embedded in the game.
 """
 from pathlib import Path
@@ -9,7 +9,7 @@ import xml.etree.ElementTree as ET
 import numpy as np
 
 root = Path(__file__).resolve().parent.parent
-body = root / '.source/body'
+body = root / 'scripts/inputs/body'
 osim = ET.parse(body/'Raj.osim')
 def offset(joint, child=False):
     path = f'.//JointSet/objects/*[@name="{joint}"]/frames/PhysicalOffsetFrame'
