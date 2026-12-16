@@ -17,12 +17,12 @@ Every detail shown or reachable in the game, judged as an Apollo 11 mission expe
 |---|---:|---:|---:|---:|---:|
 | Launch pad to Earth orbit | 113 | 31 | 25 | 37 | 20 |
 | Earth orbit, docking and the Earth–Moon coasts | 104 | 44 | 20 | 25 | 15 |
-| Lunar orbit, landing, ascent and rendezvous | pending | | | | |
+| Lunar orbit, landing, ascent and rendezvous | 109 | 41 | 20 | 38 | 10 |
 | Moonwalk | 115 | 47 | 24 | 21 | 23 |
 | Reentry, recovery and shared content | 115 | 54 | 22 | 30 | 9 |
-| **Total so far** | **447** | **176** | **91** | **113** | **67** |
+| **Total** | **556** | **217** | **111** | **151** | **77** |
 
-Some faults appear in two sections, because the radio recordings were checked both in their own scene and as a set. Examples are the "Go for LM ejection" call (C42 and R62) and the "beautiful burn" tape (C78 and R60).
+Some faults appear in two sections, because the radio recordings were checked both in their own scene and as a set. Examples are the "Go for LM ejection" call (C42 and R62) and the "beautiful burn" tape (C78 and R60). Eagle's heading on the surface is also listed twice (M61 and E93).
 
 ## How to read this
 
@@ -71,6 +71,16 @@ Some faults appear in two sections, because the radio recordings were checked bo
 | C90 | Crew strapped in for days | Unbelt them in coasts; float at least one, with the others at the window or lower bay |
 | C91 | Your own body | Hide or cap the collar in first person |
 | C95 | Call sign with scripted voices | Change every joined-flight line to "Apollo 11, Houston" |
+| M29 | Direction of the face-up yaw | Reverse the sweep in descentYaw so the windows pass through south. Keep the final heading. Reverse the jet pattern too |
+| M38 | View of the site through the window | Move or cut back the outside structure and lower sill so the scale is clear to about 65°. Test that the aim point is visible through all of P64 |
+| M41 | Where automatic guidance was aiming | Aim P64 short at the West Crater boulder field, so someone must extend the range |
+| M43 | Boulder field and manual takeover | Tell the player at takeover. Show the boulder field and make the assisted run fly over it |
+| M44 | Forward speed in P66 | Refit the assisted P66 path to these callouts, including the 5° then 16° pitch |
+| M61 | Heading of the landed Eagle | End the descent 13.3° left of west. Re-check the ladder, MESA and surface layout that depend on it |
+| M64 | "UNITED STATES" panel | Add the panel at the photographed place and size. Use the chosen country name with custom flags |
+| M79 | Flag at liftoff | Knock the flag over as the ascent engine lights |
+| M84 | "I have you on radar" | Change to VHF ranging or sextant, for example "I have VHF ranging on you" |
+| M90 | Which ship flew the docking | Make Columbia the active ship: its jets, its fuel gauge, the player as CMP, Eagle in attitude hold. Rewrite the CMP line and manual |
 | E04 | Jettison bag | Drop the bag from the porch, then leave it beside and under the descent stage |
 | E05 | Line (LEC) on the commander as he descends | Draw the LEC from his neck-ring strap to the hatch until about 109:26, then stow it on the strut |
 | E07 | TV picture from the MESA | Model the camera on the MESA, and offer a monochrome, high-contrast TV view of the ladder |
@@ -454,7 +464,188 @@ Some faults appear in two sections, because the radio recordings were checked bo
 
 ## Lunar orbit, landing, ascent and rendezvous
 
-This section is still being audited.
+### Lunar orbit insertion and lunar orbit
+
+| ID | Detail | What the game shows (where) | What happened (source URL) | Rating | Change needed |
+|---|---|---|---|---|---|
+| M01 | LOI ignition, length, cutoff | Ignition 075:49:50, cutoff 357.53 s later, "Braking behind the Moon" (s1.jpg; guidance.ts captureEngine) | Ignition 075:49:50.37, cutoff 075:55:47.90, behind the Moon ([timeline](https://www.nasa.gov/wp-content/uploads/static/history/SP-4029/Apollo_11i_Timeline.htm)) | good | None |
+| M02 | First orbit numbers | HUD 111.8 km, 1,670 m/s just after cutoff (s1.jpg) | 5,479 ft/s and 60.1 nmi at cutoff ([Mission Report table 7-II](https://www.nasa.gov/wp-content/uploads/static/apollo50th/pdf/A11_MissionReport.pdf#page=117)) | good | None |
+| M03 | Go for LOI call | McCandless tape, cued 30 to 9 min before LOI (mission.ts:903) | 075:30:46, 19 min before ignition ([Flight Journal](https://apollojournals.org/afj/ap11fj/12day4-loi1.html)) | good | None |
+| M04 | LOI and circularisation speech | AI CMP and LMP: "Service engine is on", "We've got a bound orbit. Look at those craters." (s1, s2.jpg) | Invented. The onboard tape has real crew talk about craters at 076:10 ([Flight Journal](https://apollojournals.org/afj/ap11fj/12day4-loi1.html)) | mostly acceptable | Use onboard recordings if audio exists, or show captions as guide text, not as crew words |
+| M05 | First Earthrise and signal return | 076:15:33 (pace.ts firstEarthrise=274533); HUD changes to "In contact" (s2.jpg) | Predicted acquisition 076:15:29 ([Flight Journal](https://apollojournals.org/afj/ap11fj/12day4-loi1.html)) | good | None |
+| M06 | Earth seen from lunar orbit | Half-lit blue and white disc, lit side up, flat terminator below (s2, u4.jpg) | Same phase and orientation in AS11-44-6642 ([photo](https://www.apollojournals.org/alsj/a11/AS11-44-6642HR.jpg)) | good | None |
+| M07 | Circularisation (LOI-2) | Ignition 080:11:36.8, 16.88 s; pitch 152.3° (s3.jpg) | 080:11:36.75 to 080:11:53.63 ([timeline](https://www.nasa.gov/wp-content/uploads/static/history/SP-4029/Apollo_11i_Timeline.htm)) | good | None |
+| M08 | Orbit between burns | R2 gravity model; 65.84 x 54.64 nmi after LOI-2 (lunar-orbits.md; not re-run) | 66.1 x 54.5 nmi ([Mission Report table 7-IX](https://www.nasa.gov/wp-content/uploads/static/apollo50th/pdf/A11_MissionReport.pdf#page=121)) | good | None |
+| M09 | Lunar surface from 60 nmi | Relief and albedo maps; long shadows near the terminator, flat and bright at high Sun (s1 to s4.jpg) | Matches the look of AS11-44-6642 ([photo](https://www.apollojournals.org/alsj/a11/AS11-44-6642HR.jpg)) | acceptable | None |
+| M10 | Surface close up at 15 km | Chase view looks soft and smeared (s6.jpg, 102:32:32) | The crew timed sharp landmarks from this height ([Surface Journal](https://www.nasa.gov/wp-content/uploads/static/history/alsj/a11/a11.landing.html)) | mostly acceptable | Raise terrain detail, or limit the straight-down chase view between 10 and 20 km |
+| M11 | Surface colour | Neutral grey at all Sun angles (s2, s4.jpg) | The crew reported light tan down-Sun and different tints by window ([debrief 10.10](https://apollojournals.org/alsj/a11/a11tcdb.html)) | acceptable | None |
+| M12 | Stars | Bright procedural stars beside the sunlit Moon and spacecraft (s3.jpg). Learn says they are procedural (orbits.ts:277) | No stars show in AS11-44-6642 or 6574 ([photo](https://www.apollojournals.org/alsj/a11/AS11-44-6574HR.jpg)) | mostly acceptable | Fade stars when sunlit hardware or the sunlit Moon fills the frame |
+| M13 | Exterior SPS plume | Large violet-white plume (s1.jpg). Learn discloses that brightness is enhanced (orbits.ts burn) | How visible the SPS plume was in vacuum: not verified | acceptable | None |
+| M14 | Engine sound outside the ship | Rumble plays in exterior views in vacuum; only landed, EVA and ascent-wait phases are muted (audio.ts:307-319; read, not heard) | No air path. Aldrin could not hear or feel DOI ignition ([debrief](https://apollojournals.org/alsj/a11/a11tcdb.html)) | mostly acceptable | Mute engine sound in exterior vacuum views. Keep a low cabin vibration inside |
+
+### Crew transfer, undocking, inspection, DOI
+
+| ID | Detail | What the game shows (where) | What happened (source URL) | Rating | Change needed |
+|---|---|---|---|---|---|
+| M15 | Landing gear deployment time | Button "Deploy gear and undock"; legs extend about 3 s before undocking (hud.ts:133; gear.ts gearTime) | Fired at 098:14:35, two hours before undocking ([Flight Journal](https://apollojournals.org/afj/ap11fj/16day5-landing-prep.html)) | mostly acceptable | Make gear deployment its own step near 098:14, then jump to undocking |
+| M16 | Gear call | AI LMP: "Four legs down and locked. Descent engine armed." (radio.json:126) | Armstrong: "The landing gear is out and gray." ([Flight Journal](https://apollojournals.org/afj/ap11fj/16day5-landing-prep.html)). Engine arm came just before PDI ([Surface Journal](https://www.nasa.gov/wp-content/uploads/static/history/alsj/a11/a11.landing.html)) | mostly acceptable | Drop "Descent engine armed". Use the real words |
+| M17 | Undocking time | Release at 100:12:00 (s3.jpg) | 100:12:00.0 ([timeline](https://www.nasa.gov/wp-content/uploads/static/history/SP-4029/Apollo_11i_Timeline.htm)) | good | None |
+| M18 | Undocking radio | Armstrong tape "Roger. Eagle's undocked." plays 3 s after release (mission.ts:861). "The Eagle has wings" is missing | Said at 100:18:01 after Earth contact; "The Eagle has wings" followed at 100:18:04 ([Flight Journal](https://apollojournals.org/afj/ap11fj/17day5-undock-doi.html)) | mostly acceptable | Cue the tape at 100:18 and add "The Eagle has wings" |
+| M19 | Who backs away | Eagle fires jets to drift to 12.2 m (rcs.ts undock block; s4.jpg) | Eagle nulled its rate; Columbia drifted out to 40 ft and stopped ([Mission Report 4.9](https://www.nasa.gov/wp-content/uploads/static/apollo50th/pdf/A11_MissionReport.pdf); [100:12:59](https://apollojournals.org/afj/ap11fj/17day5-undock-doi.html)) | mostly acceptable | Let Columbia carry the drift rate and fire its jets to stop. Keep 40 ft |
+| M20 | Inspection turn | One 360° turn about the thrust axis, 100:13:48 to 100:15:33 (docking.ts inspection; s4.jpg) | Yaw from 100:13:13 and also a pitch manoeuvre. Photos show Eagle pitched side-on to Columbia ([Flight Journal](https://apollojournals.org/afj/ap11fj/17day5-undock-doi.html); [AS11-44-6574](https://www.apollojournals.org/alsj/a11/AS11-44-6574HR.jpg)) | mostly acceptable | Add the pitch-over before the main turn so Columbia sees the legs |
+| M21 | Columbia separation burn | 100:39:52.9, 2.5 ft/s toward the Moon (vehicles.ts:65). No jets drawn on Columbia (rcs.ts; code read) | 100:39:52.9, 2.5 ft/s radially down ([timeline](https://www.nasa.gov/wp-content/uploads/static/history/SP-4029/Apollo_11i_Timeline.htm); [Mission Report 4.9](https://www.nasa.gov/wp-content/uploads/static/apollo50th/pdf/A11_MissionReport.pdf)) | acceptable | None |
+| M22 | DOI burn | 101:36:14, 30 s, 13% then 40% at 14.2 s, on the night side (s5.jpg) | 101:36:14 to 101:36:44; 40% after 15 s ([timeline](https://www.nasa.gov/wp-content/uploads/static/history/SP-4029/Apollo_11i_Timeline.htm); [Mission Report 4.10.1](https://www.nasa.gov/wp-content/uploads/static/apollo50th/pdf/A11_MissionReport.pdf)) | good | None |
+| M23 | DOI radio | Aldrin tape "Roger. Go for DOI." plays during the burn (s5.jpg) | Said at 101:18:00 with Earth in contact ([Flight Journal](https://apollojournals.org/afj/ap11fj/17day5-undock-doi.html)) | mostly acceptable | Play it about 18 min earlier. Keep the burn quiet |
+| M24 | Coast to PDI | Feet first, windows down, 15 km at 102:32:30 (s6.jpg) | Face-down for landmark timing; 50,000 ft at 102:32:55 ([Mission Report 5.3 and table 5-I](https://www.nasa.gov/wp-content/uploads/static/apollo50th/pdf/A11_MissionReport.pdf)) | good | None |
+
+### Powered descent: P63
+
+| ID | Detail | What the game shows (where) | What happened (source URL) | Rating | Change needed |
+|---|---|---|---|---|---|
+| M25 | PDI time, height, speed | 102:33:05.1, 15,050 m, 1,695.6 m/s (t1.jpg) | 102:33:05; 49,376 ft; 5,564.9 ft/s ([Mission Report tables 5-III, 7-II](https://www.nasa.gov/wp-content/uploads/static/apollo50th/pdf/A11_MissionReport.pdf#page=63)) | good | None |
+| M26 | Go for powered descent call | Duke tape plays at PDI (t1.jpg) | Sent at 102:28:08 and relayed by Collins ([Surface Journal](https://www.nasa.gov/wp-content/uploads/static/history/alsj/a11/a11.landing.html)) | acceptable | None |
+| M27 | Throttle schedule | 13% for 26 s, 100%, then cut at +386 s (t1, t2.jpg) | 10% for 26 s; throttle recovery at 386 s ([Mission Report 5.3](https://www.nasa.gov/wp-content/uploads/static/apollo50th/pdf/A11_MissionReport.pdf)) | good | None |
+| M28 | Ignition and throttle-up speech | AI LMP: "Descent engine is running. Good pressure.", "Full power. Our speed is dropping." (t1.jpg) | Aldrin: "24, 25, 26, Throttle up. Looks good!" ([102:33:25](https://www.nasa.gov/wp-content/uploads/static/history/alsj/a11/a11.landing.html)) | mostly acceptable | Use the onboard recording or its words |
+| M29 | Direction of the face-up yaw | Eagle's windows swing through north (eagle.ts:39-44; computed from the render matrices; t1, t2.jpg). With the head east and face down, that is a turn to the crew's left | Yawed right, clockwise ([Surface Journal notes at 102:37:03 and 102:38:20](https://www.nasa.gov/wp-content/uploads/static/history/alsj/a11/a11.landing.html)) | unacceptable | Reverse the sweep in descentYaw so the windows pass through south. Keep the final heading. Reverse the jet pattern too |
+| M30 | Timing and rate of the yaw | Smooth 4°/s, 102:36:39 to 102:37:28 | Began about 102:36:46, hesitated at 1 to 3°/s on the wrong rate scale, then sped up; complete 102:37:59 ([Surface Journal](https://www.nasa.gov/wp-content/uploads/static/history/alsj/a11/a11.landing.html); [Mission Report table 5-I](https://www.nasa.gov/wp-content/uploads/static/apollo50th/pdf/A11_MissionReport.pdf)) | mostly acceptable | Use a slow uneven first part, then the faster part, ending 102:37:59 |
+| M31 | Landing radar | ALT/VEL lights out at +286 s; Aldrin tape "good lock-on" (lmCabin.ts:56; mission.ts:955) | Data good 102:37:51; call at 102:38:04 ([Mission Report table 5-I](https://www.nasa.gov/wp-content/uploads/static/apollo50th/pdf/A11_MissionReport.pdf); [Surface Journal](https://www.nasa.gov/wp-content/uploads/static/history/alsj/a11/a11.landing.html)) | good | None |
+| M32 | First 1202 alarm and Houston reply | Tape exchange from +317 s; "We're Go on that alarm" from +339 s (t2.jpg) | Alarm 102:38:22; call 102:38:26; reply 102:38:53 ([Surface Journal](https://www.nasa.gov/wp-content/uploads/static/history/alsj/a11/a11.landing.html)) | good | None |
+| M33 | The other four alarms | MASTER and PROG lamps light at all five times (lmCabin.ts:55). Radio and HUD mention only the first | 1202 at 102:39:02, 1201 at 102:42:18, 1202 at 102:42:43 and 102:42:58 ([Mission Report table 5-I](https://www.nasa.gov/wp-content/uploads/static/apollo50th/pdf/A11_MissionReport.pdf)) | mostly acceptable | Add the 1201 call and "We're Go. Same type. We're Go." and show the code on the DSKY |
+| M34 | Throttle-down call | "Wow! Throttle down." at +386 s (t3.jpg) | 102:39:34 ([Surface Journal](https://www.nasa.gov/wp-content/uploads/static/history/alsj/a11/a11.landing.html)) | good | None |
+| M35 | Exterior descent plume | Long violet-white plume (t1 to t3.jpg). Learn says it is a visibility aid (spacecraft.ts:169) | How visible the plume was: not verified | acceptable | None |
+
+### Approach: P64 and the landing point designator
+
+| ID | Detail | What the game shows (where) | What happened (source URL) | Rating | Change needed |
+|---|---|---|---|---|---|
+| M36 | High gate | P64 at 102:41:32, 7,129 ft, 125 ft/s down (landing.md; phase change seen between t2 and t3.jpg) | 7,129 ft and 125 ft/s at 102:41:32 ([Mission Report 5.3](https://www.nasa.gov/wp-content/uploads/static/apollo50th/pdf/A11_MissionReport.pdf)) | good | None |
+| M37 | "Go for landing" call | Duke tape plays at the start of P64, 102:41:32 (t3.jpg). No "P64" call | 102:42:08; Armstrong said "P64" at 102:41:35 ([Surface Journal](https://www.nasa.gov/wp-content/uploads/static/history/alsj/a11/a11.landing.html)) | mostly acceptable | Delay the tape 36 s. Put Armstrong's "P64" at the phase change |
+| M38 | View of the site through the window | Structure outside the glass hides everything below about 38° on the scale (v2.jpg cab0, cabD). The window is black at P64 start; the aim point (HUD LPD 62° falling to 42°) is still behind the structure at 450 ft (t3, t4.jpg). The HUD tells the player to check it there (hud.ts:139) | P64 was designed to show the site through the window; lower window limit about 65° on the scale ([TN D-6846 figs 4, 9, 31](https://ntrs.nasa.gov/api/citations/19720018205/downloads/19720018205.pdf#page=36)) | unacceptable | Move or cut back the outside structure and lower sill so the scale is clear to about 65°. Test that the aim point is visible through all of P64 |
+| M39 | LPD angles | HUD 62.0° at 6 s, 55.6° near 2,170 ft, 48.5° near 960 ft, 41.7° near 450 ft (t3, t4.jpg) | Aldrin read 47° near 2,000 ft, 35° at 750 ft, 33° at 700 ft ([Surface Journal](https://www.nasa.gov/wp-content/uploads/static/history/alsj/a11/a11.landing.html)) | mostly acceptable | Refit P64 pitch to Mission Report fig. 5-5: a fast pitch-up at high gate, then about 20° by 102:43:00 |
+| M40 | Redesignation control | Buttons "Trim −" and "Trim +" move the aim point smoothly (pilot.ts P64 block; t3.jpg) | Hand-controller clicks moved the target 0.5° in range or 2° sideways ([TN D-6846](https://ntrs.nasa.gov/api/citations/19720018205/downloads/19720018205.pdf#page=14)) | mostly acceptable | Relabel as "Move landing point" and use the real steps |
+| M41 | Where automatic guidance was aiming | P64 aims straight at the final landing spot (guidance.ts brakingProgram; landing.md: sideways miss near zero) | Automatic guidance was heading into the field of rocks by West Crater. Armstrong flew about 1,100 ft farther ([Mission Report 5.3 and 4.10.3](https://www.nasa.gov/wp-content/uploads/static/apollo50th/pdf/A11_MissionReport.pdf)) | unacceptable | Aim P64 short at the West Crater boulder field, so someone must extend the range |
+
+### Final descent: P66, hazards, fuel, dust
+
+| ID | Detail | What the game shows (where) | What happened (source URL) | Rating | Change needed |
+|---|---|---|---|---|---|
+| M42 | P66 start | 102:43:22 at 426 ft, with a hold for "Take command" (t4.jpg) | P66 at 102:43:22 ([Mission Report table 5-I](https://www.nasa.gov/wp-content/uploads/static/apollo50th/pdf/A11_MissionReport.pdf)) | good | None |
+| M43 | Boulder field and manual takeover | No caption, prompt or chapter text names West Crater, the boulders or why the commander took over. The prompt says "P66 will guide Eagle unless you intervene" (t4.jpg; hud.ts, task.ts) | The central event of the landing: "Pretty rocky area", then attitude hold and range extension ([Surface Journal 102:43:10](https://www.nasa.gov/wp-content/uploads/static/history/alsj/a11/a11.landing.html); [Mission Report 4.10.3](https://www.nasa.gov/wp-content/uploads/static/apollo50th/pdf/A11_MissionReport.pdf)) | unacceptable | Tell the player at takeover. Show the boulder field and make the assisted run fly over it |
+| M44 | Forward speed in P66 | Easy run: 13.5 m/s at 426 ft, 5.4 m/s at 324 ft, 0.2 m/s at 195 ft, zero after (t4, t5.jpg). The last 60 m is a vertical drop | 58 ft/s at 400 ft, 47 at 300 ft, 19 at 250 ft, 9 at 160 and 100 ft ([Surface Journal](https://www.nasa.gov/wp-content/uploads/static/history/alsj/a11/a11.landing.html)) | unacceptable | Refit the assisted P66 path to these callouts, including the 5° then 16° pitch |
+| M45 | Height against time | 195 ft at 102:44:17, 96 ft at 102:44:53, 18 ft at 102:45:29 (t4, t5.jpg) | 200 ft at 102:44:24, 75 ft at 102:44:54, 20 ft at 102:45:25 ([Surface Journal](https://www.nasa.gov/wp-content/uploads/static/history/alsj/a11/a11.landing.html)) | good | None |
+| M46 | Callouts against the HUD | Tape "100 feet, three and a half down, 9 forward" while the HUD shows 0.75 m/s down and zero drift (t4.jpg) | True in the real flight at 102:44:45 ([Surface Journal](https://www.nasa.gov/wp-content/uploads/static/history/alsj/a11/a11.landing.html)) | mostly acceptable | Fixing the P66 path fixes this. Until then do not play numbers that contradict the HUD |
+| M47 | "Rate of descent is high" | AI LMP says this in the normal Easy run just after takeover (t4, t5.jpg; pilot.ts:134) | No such call. Aldrin read "down at 9" ([Surface Journal](https://www.nasa.gov/wp-content/uploads/static/history/alsj/a11/a11.landing.html)) | mostly acceptable | Do not trigger it until the rate stays high for several seconds under player control |
+| M48 | Fuel calls | 60 s at 102:45:05, 30 s at 102:45:35 in the reference run (landing.md); both heard as Duke tapes | 102:45:02 and 102:45:31 ([Surface Journal](https://www.nasa.gov/wp-content/uploads/static/history/alsj/a11/a11.landing.html)) | good | None |
+| M49 | Low-level quantity light | No such light on the panel (lm-layout.json:37-42) and no call | Light at 102:44:28, "Quantity light" called at 102:44:45. It starts the 60/30 countdown ([Mission Report table 5-I](https://www.nasa.gov/wp-content/uploads/static/apollo50th/pdf/A11_MissionReport.pdf); [Surface Journal](https://www.nasa.gov/wp-content/uploads/static/history/alsj/a11/a11.landing.html)) | mostly acceptable | Add DES QTY to the panel and Aldrin's "Five percent. Quantity light." |
+| M50 | Propellant readout | "Descent propellant" 198 kg after landing (t7.jpg). It counts only usable fuel (eagle.ts:12); the label does not say so | 770 lb (349 kg) remained in all ([Mission Report 9.13.1](https://www.nasa.gov/wp-content/uploads/static/apollo50th/pdf/A11_MissionReport.pdf#page=189)) | mostly acceptable | Label it "usable" and explain it in the Learn article |
+| M51 | Dust | Radial streaks appear by about 20 m, hide the ground low down, rocks show through (t5, t6.jpg) | Seen below 100 ft; a thin moving sheet, rocks visible through it ([Surface Journal](https://www.nasa.gov/wp-content/uploads/static/history/alsj/a11/a11.landing.html); [debrief](https://apollojournals.org/alsj/a11/a11tcdb.html)) | good | None |
+| M52 | Dust text | Learn says dust was called at forty feet (surface.ts ejecta). The non-tape script says "A hundred feet. I'm getting a little dust." (radio.json hundred) | Aldrin called dust at 40 ft; Armstrong first saw it just under 100 ft ([Surface Journal](https://www.nasa.gov/wp-content/uploads/static/history/alsj/a11/a11.landing.html)) | acceptable | None |
+| M53 | Eagle's shadow | Ahead of Eagle in the commander's window below about 6 m, pointing west (t5.jpg) | Aldrin saw it from about 260 ft ([Surface Journal 102:44:04](https://www.nasa.gov/wp-content/uploads/static/history/alsj/a11/a11.landing.html)) | acceptable | None |
+| M54 | "Ten feet. Easy does it." | AI LMP (t5, t6.jpg) | Not said. Real: "20 feet, down a half", "Drifting forward just a little bit; that's good" ([Surface Journal](https://www.nasa.gov/wp-content/uploads/static/history/alsj/a11/a11.landing.html)) | mostly acceptable | Replace with the real tape calls from 40 ft down |
+
+### Contact, shutdown, landed state
+
+| ID | Detail | What the game shows (where) | What happened (source URL) | Rating | Change needed |
+|---|---|---|---|---|---|
+| M55 | Contact light and cutoff | Three probes, none on the ladder leg. Light at 102:45:37; engine runs to pad contact 2.7 s later (t6.jpg; landing.md) | Contact light 102:45:40. Armstrong did not see it and cut off with the pads very close ([Surface Journal](https://www.nasa.gov/wp-content/uploads/static/history/alsj/a11/a11.landing.html)) | good | None |
+| M56 | Touchdown time and sink rate | 102:45:39.82, 0.517 m/s (run d.mjs stats) | 102:45:39.9, 1.7 ft/s (0.52 m/s) ([Mission Report 5.4](https://www.nasa.gov/wp-content/uploads/static/apollo50th/pdf/A11_MissionReport.pdf)) | good | None |
+| M57 | Sideways motion at touchdown | 0.00 m/s (run stats) | 2.1 ft/s to the crew's left; right and forward pads touched first ([Mission Report 5.4](https://www.nasa.gov/wp-content/uploads/static/apollo50th/pdf/A11_MissionReport.pdf)) | mostly acceptable | End the assisted run with the recorded left drift |
+| M58 | Words after landing | "Contact light.", "Houston, Tranquility Base here…", Duke's reply (t5, t7.jpg) | Same words in the same order; "Shutdown", "Engine Stop" and "We copy you down, Eagle" came between ([Surface Journal](https://www.nasa.gov/wp-content/uploads/static/history/alsj/a11/a11.landing.html)) | acceptable | None |
+| M59 | Landing place | 0.674° N, 23.473° E on a camera-derived height map (surface.md; HUD 0.7° N 23.5° E) | LROC Apollo 11 terrain model ([LROC](https://data.lroc.im-ldi.com/lroc/view_rdr_product/NAC_DTM_APOLLO11)) | good | None |
+| M60 | Tilt of the landed Eagle | Slope readout 4.8° (t7.jpg) | 4.5° backward ([Mission Report 11.1.3](https://www.nasa.gov/wp-content/uploads/static/apollo50th/pdf/A11_MissionReport.pdf)); pitch +4.4°, roll +0.5° ([Surface Journal](https://www.nasa.gov/wp-content/uploads/static/history/alsj/a11/a11.postland.html)) | good | None |
+| M61 | Heading of the landed Eagle | Exactly west (eagle.ts:39). The shadow falls across the commander's window (t7.jpg) | Yawed 13.3° left, which hid the shadow from Armstrong's window ([Surface Journal](https://www.nasa.gov/wp-content/uploads/static/history/alsj/a11/a11.postland.html)) | unacceptable | End the descent 13.3° left of west. Re-check the ladder, MESA and surface layout that depend on it |
+
+### Eagle: exterior
+
+| ID | Detail | What the game shows (where) | What happened (source URL) | Rating | Change needed |
+|---|---|---|---|---|---|
+| M62 | Overall shape | Two stages, side tanks, four legs, ladder, plume deflectors, dish, radar, hatch (v1.jpg) | Matches AS11-44-6574, 6581, 6584 ([photo](https://www.apollojournals.org/alsj/a11/AS11-44-6581HR.jpg)) | acceptable | None |
+| M63 | Landing-gear folding and probes | Legs unfold on a linked truss; three long probes (s3, s4.jpg) | Four legs, three probes ([AS11-44-6574](https://www.apollojournals.org/alsj/a11/AS11-44-6574HR.jpg)) | good | None |
+| M64 | "UNITED STATES" panel | Missing. The black panel right of the ladder is blank (v1.jpg) | White panel with black "UNITED STATES" on that black bay ([AS11-44-6574](https://www.apollojournals.org/alsj/a11/AS11-44-6574HR.jpg)) | unacceptable | Add the panel at the photographed place and size. Use the chosen country name with custom flags |
+| M65 | Flag on the descent stage | Very large framed flag at mid-height on the MESA bay (v1.jpg) | Small flag high on the crinkled foil ([AS11-44-6574](https://www.apollojournals.org/alsj/a11/AS11-44-6574HR.jpg)) | mostly acceptable | Shrink it and move it up to match the photo. Remove the black frame |
+| M66 | Descent-stage colours | Side and rear bays are mostly orange foil (v1, u1.jpg) | Large black panels on the side bays; orange foil mainly behind the legs ([AS11-44-6581](https://www.apollojournals.org/alsj/a11/AS11-44-6581HR.jpg)) | mostly acceptable | Make the side bays black, bay by bay, from 6574, 6581 and 6584 |
+| M67 | Ascent-stage finish | Grey and black panels, pale rear face, smooth (v1, u3.jpg) | Tan-grey and black panels with tape seams ([AS11-44-6584](https://www.apollojournals.org/alsj/a11/AS11-44-6584HR.jpg)) | mostly acceptable | Warm the bare metal tint and add foil wrinkles and tape lines |
+| M68 | Docking ring on Eagle | Twelve latch housings on Eagle's own ring (docking.mjs:22; u5.jpg) | The twelve latches were on Columbia's docking ring ([CSM News Reference](https://www.ibiblio.org/apollo/Documents/CSM_News_Reference_H_Missions.pdf#page=138)) | mostly acceptable | Remove latches from Eagle's ring. Leave a plain flange |
+| M69 | National flag choice | The player may pick any flag; it appears on Eagle (home screen, v1.jpg) | The United States flag flew ([AS11-44-6574](https://www.apollojournals.org/alsj/a11/AS11-44-6574HR.jpg)) | acceptable | None |
+
+### Eagle: cabin, controls, windows
+
+| ID | Detail | What the game shows (where) | What happened (source URL) | Rating | Change needed |
+|---|---|---|---|---|---|
+| M70 | Standing crew and stations | Commander left, pilot right, standing, no seats, hands on controllers (v2.jpg) | Same ([LM handbook](https://web.mit.edu/digitalapollo/Documents/Chapter8/lemhandbook.pdf#page=23)) | good | None |
+| M71 | Helmets and gloves | Worn by both crew from DOI to docking (lmCabin.ts; v2.jpg) | Worn for the landing; taken off after undocking ([Surface Journal](https://www.nasa.gov/wp-content/uploads/static/history/alsj/a11/a11.postland.html); [debrief](https://apollojournals.org/alsj/a11/a11tcdb.html)) | acceptable | None |
+| M72 | Window shape and scale | Triangular window with a 0 to 60 scale and cross marks at 0 and 48 (v2.jpg) | Same layout ([TN D-6846 fig. 4](https://ntrs.nasa.gov/api/citations/19720018205/downloads/19720018205.pdf#page=14)) | good | None |
+| M73 | Panel | Attitude balls, crossed needles, tape meters, DSKY, abort buttons; condensed, which Learn says (v2.jpg; controls.ts lm-console) | Real families of instruments, simplified ([LM guidance and control, Grumman](https://apollojournals.org/alsj/LM08_Guidance-Navigation-Control_ppGN1-48.pdf#page=13)) | acceptable | None |
+| M74 | DSKY programs | 63, 64, 66, 67, 68 and 12, with nouns 63, 64 and 60 (lmCabin.ts:33-34; v2.jpg) | P63, P64, P66 match the flight ([Mission Report table 5-I](https://www.nasa.gov/wp-content/uploads/static/apollo50th/pdf/A11_MissionReport.pdf)). Contents of noun 63: not verified | acceptable | None |
+| M75 | P66 controls | Lift and Sink set a descent rate; Direct throttle is separate (hud.ts, pilot.ts) | Rate-of-descent mode used from about 400 ft ([Mission Report 5.3](https://www.nasa.gov/wp-content/uploads/static/apollo50th/pdf/A11_MissionReport.pdf)) | good | None |
+| M76 | Cabin view while docking | The Cockpit button disappears. "Onboard" shows a bare view with no cabin or overhead window (u5.jpg) | Armstrong watched through the overhead window ([debrief](https://apollojournals.org/alsj/a11/a11tcdb.html)) | mostly acceptable | Add the overhead window frame and sight |
+
+### Lunar ascent
+
+| ID | Detail | What the game shows (where) | What happened (source URL) | Rating | Change needed |
+|---|---|---|---|---|---|
+| M77 | Liftoff time and insertion | 124:22:00.8; 434.88 s; 47.9 x 9.4 nmi (u1, u3.jpg; landing.md) | 124:22:00.79; 48.0 x 9.4 nmi ([timeline](https://www.nasa.gov/wp-content/uploads/static/history/SP-4029/Apollo_11i_Timeline.htm); [Mission Report](https://www.nasa.gov/wp-content/uploads/static/apollo50th/pdf/A11_MissionReport.pdf#page=117)) | good | None |
+| M78 | Vertical rise and pitch-over | Vertical for 10 s, then 53° in 13 s, windows down (u1, u2.jpg) | About 10 s vertical, then roughly 50° ([Mission Report 5.6](https://www.nasa.gov/wp-content/uploads/static/apollo50th/pdf/A11_MissionReport.pdf#page=57)); "Pitchover" at 124:22:13 ([Surface Journal](https://www.nasa.gov/wp-content/uploads/static/history/alsj/a11/a11.launch.html)) | good | None |
+| M79 | Flag at liftoff | Stays upright at 2.5 s (w1.jpg). No code moves it | Aldrin saw it fall over ([Apollo Expeditions to the Moon](https://www.nasa.gov/wp-content/uploads/static/history/SP-350/ch-11-6.html)) | unacceptable | Knock the flag over as the ascent engine lights |
+| M80 | Debris at staging | None (u1, w1.jpg). Learn mentions it (spacecraft.ts ascent-engine) | "Look at that stuff go all over the place" ([Surface Journal 124:22:02](https://www.nasa.gov/wp-content/uploads/static/history/alsj/a11/a11.launch.html)) | mostly acceptable | Throw insulation scraps outward for the first seconds |
+| M81 | Liftoff clearance radio | The "cleared for liftoff" line exists but nothing calls it (radio.json rise; searched src) | "You're cleared for takeoff" at 124:04:51 ([Surface Journal](https://www.nasa.gov/wp-content/uploads/static/history/alsj/a11/a11.launch.html)) | mostly acceptable | Add the real exchange and Aldrin's count "9, 8, 7, 6, 5, Abort Stage…" |
+| M82 | "26, 36 feet per second up" | Tape plays at liftoff; HUD shows 4.7 m/s (u1.jpg) | Said at 124:22:09 ([Surface Journal](https://www.nasa.gov/wp-content/uploads/static/history/alsj/a11/a11.launch.html)) | mostly acceptable | Delay the tape by 8 s |
+| M83 | Fixed ascent engine, jet steering | Engine fixed; jets pitch the stage (u2.jpg; rcs.ts) | Same; the crew felt "slow wallowing" ([Surface Journal](https://www.nasa.gov/wp-content/uploads/static/history/alsj/a11/a11.launch.html); [Mission Report 5.6](https://www.nasa.gov/wp-content/uploads/static/apollo50th/pdf/A11_MissionReport.pdf)) | good | None |
+
+### Rendezvous
+
+| ID | Detail | What the game shows (where) | What happened (source URL) | Rating | Change needed |
+|---|---|---|---|---|---|
+| M84 | "I have you on radar" | AI CMP: "Eagle, I have you on radar. Let's get you aboard." (u3.jpg; radio.json:246) | Columbia had no rendezvous radar. Collins used the sextant and VHF ranging; the radar was on Eagle ([Mission Report 5.7, 4.11](https://www.nasa.gov/wp-content/uploads/static/apollo50th/pdf/A11_MissionReport.pdf)) | unacceptable | Change to VHF ranging or sextant, for example "I have VHF ranging on you" |
+| M85 | CSI, CDH, TPI times | 125:19:35, 126:17:49.6, 127:03:51.8 (u3.jpg; transfer.ts GET) | Same ([timeline](https://www.nasa.gov/wp-content/uploads/static/history/SP-4029/Apollo_11i_Timeline.htm)) | good | None |
+| M86 | Burn sizes and thrusters | CSI uses rear-firing pair; CDH uses upward exhaust; 2 jets each (u3.jpg; rendezvous.ts) | +Z thrusters for CSI, minus-X for CDH; 51.5 and 19.9 ft/s ([Mission Report 4.15, 5.7](https://www.nasa.gov/wp-content/uploads/static/apollo50th/pdf/A11_MissionReport.pdf)) | good | None |
+| M87 | Braking and station-keeping | Braking from 127:43:45; holds at about 23 m by 127:52 (u4.jpg) | "We're braking" 127:44:15; station-keeping 127:52:05 at 50 to 100 ft ([Flight Journal](https://apollojournals.org/afj/ap11fj/19day6-rendezvs-dock.html); [debrief](https://apollojournals.org/alsj/a11/a11tcdb.html)) | good | None |
+| M88 | Rendezvous Earthrise picture | Earth crosses the limb at 127:51:34; Eagle below against Mare Smythii (u4.jpg). The camera is external, not at Columbia's window (earthrise.md) | "I got the Earth coming up already. It's fantastic!" 127:51:36 ([Flight Journal](https://apollojournals.org/afj/ap11fj/19day6-rendezvs-dock.html); [AS11-44-6642](https://www.apollojournals.org/alsj/a11/AS11-44-6642HR.jpg)) | acceptable | None |
+| M89 | Turn to docking attitude | A simple 180° turn over 100 s (rcs.ts rendezvousOrientation) | Roll, then pitch-over to avoid the Sun, ending in gimbal lock and backup guidance ([debrief](https://apollojournals.org/alsj/a11/a11tcdb.html); [Mission Report 5.7](https://www.nasa.gov/wp-content/uploads/static/apollo50th/pdf/A11_MissionReport.pdf)) | mostly acceptable | Add the roll and pitch-over, and a short note or light for the gimbal lock |
+
+### Docking, crew transfer, jettison
+
+| ID | Detail | What the game shows (where) | What happened (source URL) | Rating | Change needed |
+|---|---|---|---|---|---|
+| M90 | Which ship flew the docking | The player flies Eagle in; Eagle's jets fire and its fuel drops (docking.ts:83; u4, u5.jpg). CMP says "Bring it in slowly." Flight manual agrees | Collins flew Columbia in. Armstrong: "I'm not going to do a thing, Mike. I'm just letting her hold in Attitude Hold." ([Flight Journal 127:57:34](https://apollojournals.org/afj/ap11fj/19day6-rendezvs-dock.html); [debrief](https://apollojournals.org/alsj/a11/a11tcdb.html)) | unacceptable | Make Columbia the active ship: its jets, its fuel gauge, the player as CMP, Eagle in attitude hold. Rewrite the CMP line and manual |
+| M91 | Docking time and contact speed | Contact 128:03:06 at 0.031 m/s on assist (u5.jpg) | 128:03:00 ([timeline](https://www.nasa.gov/wp-content/uploads/static/history/SP-4029/Apollo_11i_Timeline.htm)); Collins guessed slightly over 0.1 ft/s ([debrief](https://apollojournals.org/alsj/a11/a11tcdb.html)) | good | None |
+| M92 | The 15° swing after capture | Yaw to 15° starts at the instant of capture, before retraction begins at 0.62 s, and peaks at 0.82 s (rcs.ts:151; docking.ts; u5.jpg) | About 3 s of calm, then Collins fired the retract bottle and the swing began ([debrief](https://apollojournals.org/alsj/a11/a11tcdb.html); [Mission Report 4.16](https://www.nasa.gov/wp-content/uploads/static/apollo50th/pdf/A11_MissionReport.pdf)) | mostly acceptable | Hold still for 3 s, retract, then swing |
+| M93 | Cause and recovery text | "Both crews are correcting the yaw." Learn blames Eagle's continued thrust (u5.jpg; orbits.ts docking-ring) | Same cause and recovery ([Mission Report 5.7](https://www.nasa.gov/wp-content/uploads/static/apollo50th/pdf/A11_MissionReport.pdf#page=61)) | good | None |
+| M94 | Probe retraction, twelve latches | 6.5 s retraction, "Waiting for all twelve latches" (u6.jpg) | All twelve latches fired ([Mission Report 4.16](https://www.nasa.gov/wp-content/uploads/static/apollo50th/pdf/A11_MissionReport.pdf)); 6 to 8 s ([Mission Report 8.1](https://www.nasa.gov/wp-content/uploads/static/apollo50th/pdf/A11_MissionReport.pdf#page=131)) | good | None |
+| M95 | Hard-dock speech | AI CMP: "Hard dock. Welcome back, both of you." (u6.jpg) | Collins: "That was a funny one… that's when all hell broke loose." ([Flight Journal 128:04:29](https://apollojournals.org/afj/ap11fj/19day6-rendezvs-dock.html)) | mostly acceptable | Use the real exchange |
+| M96 | Crew transfer | One button; crew jump to 3/3, with no view of the tunnel, probe removal or vacuuming (u6.jpg) | Two hours: tunnel cleared, probe and drogue stowed in Eagle, items vacuumed, boxes passed over ([Mission Report 4.16](https://www.nasa.gov/wp-content/uploads/static/apollo50th/pdf/A11_MissionReport.pdf)) | mostly acceptable | Add a short text or view of these steps before jettison |
+| M97 | Jettison | 130:09:31; docking ring leaves with Eagle (u6.jpg) | 130:09:31.2 ([timeline](https://www.nasa.gov/wp-content/uploads/static/history/SP-4029/Apollo_11i_Timeline.htm)). The charge "got rid of the docking rings" with Eagle ([debrief](https://apollojournals.org/alsj/a11/a11tcdb.html)) | good | None |
+| M98 | Clearance burn after jettison | 130:30:01, four jets (mission.ts clearance) | 130:30:01.0 to 130:30:08.2 ([timeline](https://www.nasa.gov/wp-content/uploads/static/history/SP-4029/Apollo_11i_Timeline.htm)) | good | None |
+| M99 | Phase name "Earth departure" | Shown from Eagle jettison until TEI (u6.jpg; state.ts:29) | The crew were leaving the Moon ([timeline](https://www.nasa.gov/wp-content/uploads/static/history/SP-4029/Apollo_11i_Timeline.htm)) | mostly acceptable | Rename to "Lunar departure" |
+
+### Voices, timeline, Learn, chapters
+
+| ID | Detail | What the game shows (where) | What happened (source URL) | Rating | Change needed |
+|---|---|---|---|---|---|
+| M100 | Tape and AI labels | Green "TAPE · name", orange "AI · role"; the log links the real time of each tape (t1 to u6.jpg; dialogs.ts) | Game choice, clearly disclosed | acceptable | None |
+| M101 | Timeline event times | LOI, LOI-2, undock, DOI, PDI, landing, liftoff, CSI, CDH, TPI, docking, jettison (missionTime.ts:51-99) | All match SP-4029 ([timeline](https://www.nasa.gov/wp-content/uploads/static/history/SP-4029/Apollo_11i_Timeline.htm)) | good | None |
+| M102 | Timeline gaps | No gear deployment, separation burn, alarms, throttle-down or ascent insertion | These are listed in [SP-4029](https://www.nasa.gov/wp-content/uploads/static/history/SP-4029/Apollo_11i_Timeline.htm) or the [Mission Report table 5-I](https://www.nasa.gov/wp-content/uploads/static/apollo50th/pdf/A11_MissionReport.pdf) | acceptable | None |
+| M103 | Time compression | HUD shows the rate, such as "4.96×" and "Real time 1×" (s1.jpg) | Game choice, clearly disclosed | acceptable | None |
+| M104 | Learn: program alarms | Five alarms with codes, times and cause (controls.ts lm-alarm; w2.jpg) | Times match table 5-I ([Mission Report](https://www.nasa.gov/wp-content/uploads/static/apollo50th/pdf/A11_MissionReport.pdf)) | good | None |
+| M105 | Learn: landing point designator | Describes sighting the site behind the mark (controls.ts lpd; w1.jpg). It says nothing of how Apollo 11 used it | The crew barely used it because of the alarms ([Surface Journal](https://www.nasa.gov/wp-content/uploads/static/history/alsj/a11/a11.landing.html); [TN D-6846](https://ntrs.nasa.gov/api/citations/19720018205/downloads/19720018205.pdf)) | mostly acceptable | Add that history |
+| M106 | Learn: hand controls and P66 | ROD steps of 1 ft/s, TTCA and ACA explained (controls.ts lm-stick) | P66 used for the final approach ([Mission Report 5.3](https://www.nasa.gov/wp-content/uploads/static/apollo50th/pdf/A11_MissionReport.pdf)). Handle travel figures: not re-checked | acceptable | None |
+| M107 | Learn: lunar orbit, capture, DOI, rendezvous | Figures 169.7 x 60.0, 357.53 s, 16.88 s, 76.4 ft/s, 51.5/19.9/25.3 ft/s (orbits.ts) | Burn times match [SP-4029](https://www.nasa.gov/wp-content/uploads/static/history/SP-4029/Apollo_11i_Timeline.htm); CSI and CDH match [Mission Report 5.7](https://www.nasa.gov/wp-content/uploads/static/apollo50th/pdf/A11_MissionReport.pdf). Others not re-checked | acceptable | None |
+| M108 | Learn: lunar-landing article | No mention of West Crater, the boulders, 1,100 ft range extension or low fuel (spacecraft.ts lunar-landing) | See [Mission Report 4.10.3](https://www.nasa.gov/wp-content/uploads/static/apollo50th/pdf/A11_MissionReport.pdf) | mostly acceptable | Add a short account of what Apollo 11 actually did |
+| M109 | Chapter text "Fly the last 126 metres" | HUD shows 129.7 m at the start (t4.jpg; state.ts chapters) | Internal mismatch | mostly acceptable | Make both numbers agree, and mention the boulder field |
+
+### Not checked
+
+- Screenshot names (s1 to w2.jpg) are contact sheets in /tmp/ml-audit/lunar/ on this Mac.
+- Sound was not heard. Audio rows come from code, captions and the game's own index. I did not confirm that each tape clip holds the words in its caption.
+- Medium and Hard, touch layout, failure endings and manual landings were not flown. All runs were Easy, stepped forward by script, so the normal pacing and camera moves between stops were not watched.
+- Columbia's cabin was seen only at LOI. Its exterior and controls belong to other segments.
+- The boulder field and West Crater were not identified in the terrain. Large craters are visible at 660 m and 130 m, but I did not match them to a map.
+- Crew transfer before undocking has no scene to check.
+- Plume visibility in vacuum and the contents of noun 63 were not verified.
+- The yaw direction rests on Surface Journal editors' notes, not on a quoted crew word. I did not check it against the 16 mm film.
+- The flag falling rests on Aldrin's recollection.
+- Learn photo captions, most equations and secondary figures in the orbit and controls articles were read but not checked.
+- Landing, orbit and fuel figures marked "landing.md" or "lunar-orbits.md" are the builder's own results, not my measurements.
 
 ## Moonwalk
 
