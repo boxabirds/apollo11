@@ -55,7 +55,7 @@ A grounded suit takes up the mean support rise through its legs. A jumping suit 
 ```sh
 node --import tsx --test tests/{rocks,staticSurface,surfaceSweep,surfaceWalk,rock-contact}.test.ts
 HZ=30 node --import tsx scripts/audit-rocks.mjs --wide
-node --import tsx scripts/check-rocks.mjs http://127.0.0.1:4237/
+node --import tsx scripts/check-rocks.mjs http://127.0.0.1:4197/
 ```
 
 The last command uses a running game server. It moves the starting point and sets the camera, then advances the game with ordinary directional and jump inputs. It saves PNGs in `artifacts/checks/rocks`, including the step, takeoff, landing on the crest, the stop before the high face and close-up treads. HUD controls remain visible for the portrait frames.
