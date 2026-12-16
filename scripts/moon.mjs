@@ -1,14 +1,15 @@
 // Build once from the 2019 NASA CGI Moon Kit ldem_16/lroc_color_poles_8k
 // and the lunar swaths downloaded by scripts/selene.mjs.
 // Individual height samples are known. Do not tone map or rescale them as images.
-import {readFileSync,writeFileSync,rmSync} from 'node:fs'
+import {join} from 'node:path'
+import {tmpdir} from 'node:os'
+import {readFileSync,writeFileSync,rmSync,mkdtempSync} from 'node:fs'
 import {execFileSync} from 'node:child_process'
 import {gzipSync} from 'node:zlib'
 const source='.source/moon/',out='public/assets/world/'
 if (!process.argv.includes('--heights-only'))
-  execFileSync('gdal_translate',['-q','-of','WEBP','-co','QUALITY=91','.source/lroc8.tif',out+'moon8.webp'])
+  execFileSync('gdal_translate',['--config','GDAL_PAM_ENABLED','NO','-q','-of','WEBP','-co','QUALITY=91','scripts/inputs/world/lroc8.tif',out+'moon8.webp'])
 rmSync(out+'moon8.webp.aux.xml',{force:true})
-execFileSync('gdal_translate',['-q','-of','ENVI','.source/ldem.tif',source+'global.f32'])
 
 // Predict from the preceding point and the gradient of the row above.
 // A 2-D predictor is cheaper than downloading raw float32 grids offline.
@@ -17,7 +18,7 @@ function pack(name,width,height,step,chunks){
   const above=new Int32Array(width)
   let at=0,count=0,lo=Infinity,hi=-Infinity
   for(const [file,stride,x0] of chunks){
-    const input=readFileSync(source+file+'.f32')
+    const input=readFileSync(file+'.f32')
     const values=new Float32Array(input.buffer,input.byteOffset,input.byteLength/4)
     for(let y=0;y<values.length;y+=stride){
       let left=0,diagonal=0
@@ -42,9 +43,13 @@ function pack(name,width,height,step,chunks){
   writeFileSync(out+name+'.bin',data)
 }
 const rows=(count,fn)=>Array.from({length:count},(_,i)=>fn(i))
-pack('lola',5760,2880,4,[['global',5760,0]])
-pack('equator',46080,768,1,rows(48,i=>['E'+16*i,46080,0]))
+const tmp=mkdtempSync(join(tmpdir(),'apollo-lola-'))
+try{
+  execFileSync('gdal_translate',['--config','GDAL_PAM_ENABLED','NO','-q','-of','ENVI','scripts/inputs/world/ldem.tif',tmp+'/global.f32'])
+  pack('lola',5760,2880,4,[[tmp+'/global',5760,0]])
+}finally{rmSync(tmp,{recursive:true,force:true})}
+pack('equator',46080,768,1,rows(48,i=>[source+'E'+16*i,46080,0]))
 pack('tranquility-approach',10240,896,.25,[
-  ...rows(24,i=>['N'+(736-32*i),23040,22*512]),
-  ...rows(4,i=>['S'+32*i,23040,22*512])
+  ...rows(24,i=>[source+'N'+(736-32*i),23040,22*512]),
+  ...rows(4,i=>[source+'S'+32*i,23040,22*512])
 ])
