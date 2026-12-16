@@ -1,8 +1,8 @@
 import {chromium} from 'playwright'
 import assert from 'node:assert/strict'
 import {mkdirSync} from 'node:fs'
-const url=process.argv[2]||'http://127.0.0.1:4201/listen.html'
-const dir=process.env.DEST||'.source/guide'
+const url=process.argv[2]||'http://127.0.0.1:4197/listen.html'
+const dir=process.env.DEST||'artifacts/checks/listen'
 mkdirSync(dir,{recursive:true})
 const browser=await chromium.launch({channel:'chrome',args:['--mute-audio','--autoplay-policy=no-user-gesture-required']})
 try{
