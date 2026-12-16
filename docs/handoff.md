@@ -20,7 +20,7 @@ For a visual check open the [outward](http://127.0.0.1:4197/?chapter=outward) or
 ### Checks on the release
 
 - TypeScript passed. The following 44 tests passed, including the Auto and Fast 60 Hz transfer sweeps and the four lunar overview moves. See `b285073`, `edf0342` and `2f5ca04`.
-- Chrome WebGPU completed both transfers offline at 1512 × 900 and 390 × 844 with touch emulated. Local captures and logs are in `.source/moves/release-check/`. The camera tests run against the production distribution. `artifacts/Apollo-11-local.zip` passed independent loopback, byte-range and digest checks on all 1,436 assets.
+- Chrome WebGPU completed both transfers offline at 1512 × 900 and 390 × 844 with touch emulated. Temporary captures were cleared. The commands below recreate them in `artifacts/checks/departures/`. The camera tests run against the production distribution. The portable ZIP previously passed independent loopback, byte-range and digest checks on all 1,436 assets. The ZIP is now absent. Regenerate it only if a separate portable copy is needed.
 
 ```sh
 npm run check
@@ -40,18 +40,14 @@ node scripts/check-portable.mjs
 
 The project runs with Node and npm. Installed packages are already present here. For a fresh clone use `npm ci`. The offline copy runs without installing packages. The WebGPU game needs Chrome or another WebGPU browser on a secure origin such as localhost. `npm run dev` runs Vite. `npm run models` regenerates the bundled procedural Sculta assets when recipes change.
 
-Run `npm run check` for types, `node --import tsx --test tests/journey.test.ts` for a focused test or `npm test` for the suite. `npm run build` creates the rehearsal, asset hashes and offline worker, then publishes to `dist/`. `npm run play` serves that folder at [4196](http://127.0.0.1:4196/). Use `PORT=4197 npm run play` from this project if another origin is needed with the same files. The already running 4197 server has its own copy at `.local/field-test/dist`. Refresh it after a successful build with
-
-```sh
-dest=.local/field-test/dist
-mkdir -p "$dest"
-rsync -art --exclude=index.html --exclude=sw.js dist/ "$dest/"
-for file in sw.js index.html
-do
-  cp "dist/$file" "$dest/$file.work" && mv -f "$dest/$file.work" "$dest/$file"
-done
-```
+Run `npm run check` for types, `node --import tsx --test tests/journey.test.ts` for a focused test or `npm test` for the suite. `npm run build` creates the rehearsal, asset hashes and offline worker, then publishes to `dist/`. `npm run play` serves that folder at [4196](http://127.0.0.1:4196/). Use `PORT=4197 npm run play` from this project if another origin is needed with the same files. Both server processes read the same `dist/` directory. A successful build updates both origins. No mirror or file synchronization is needed.
 
 Compare `data-bundle` on both served index pages with the plan. The game keeps snapshots and preferences per origin. Use disposable browser profiles for testing so a saved mission stays intact. The Playwright scripts use Chrome. For example, run `PORT=4197 node scripts/check-briefings.mjs` and repeat with `TOUCH=1`. `npm run portable` produces a self-contained copy. `node scripts/check-portable.mjs` verifies it.
 
-Generated `dist/`, `.local/`, `artifacts/` and experimental `.source/` are ignored. Some screenshot references are available only on this workstation. Several staging labs use **symlinks to the real public assets and model recipes**. Changes to those shared files also affect the main game. The tracked source, tests, audit reports and bundled assets should suffice for a clean build.
+### Disk cleanup and versioned inputs
+
+Both `.source/` and `.local/` were cleared on 16 December. A rebuild with neither directory present produced the same `939dc9ab8ca1150` release. All 1,436 HTTP responses matched their digests on each port. Both servers now support MP3 byte ranges. The desktop and mobile voice comparison checks passed for all 16 tracks. The separate server origins keep browser saves independent.
+
+[Versioned inputs and restoration instructions](../scripts/inputs/README.md) cover the OpenSim and JPL inputs (`d794db3`), Earth and Cape maps (`6b093c3`), lunar data (`1d643b4`, `cdc916f`), pinned speech dependencies (`17c308b`) and lossless synthetic dialogue masters (`fea4e41`). The final game assets are in Git. Restore the large external datasets and models only when regenerating the corresponding assets. The previous scratch labs and temporary screenshots are gone.
+
+`5ec40aa` releases staging copies after successful publication. A normal build leaves about 2.7 MiB under `.local/`, chiefly the optional rehearsal cache. `82e4bff` sends the voice comparison check to 4197 and stores its screenshots in `artifacts/checks/listen/`. Preserve `dist/` for current players.
