@@ -59,6 +59,8 @@ export function egress(s:State,dt:number,call:Callout){
   a.exitTime=t
   a.ladder=t/offAt
   if(t===stop&&stop!==offAt)s.hold=true
+  // Houston saw him on the ladder once the TV came on and he resumed the descent.
+  if(last<resumeAt&&t>=resumeAt)call('eva')
   if(last<padAt+1.84&&t>=padAt+1.84)call('backUp')
   if(last===testAt&&t>last)call('stepOff')
   if(last<leftAt&&t>=leftAt){

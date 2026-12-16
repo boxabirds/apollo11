@@ -15,18 +15,20 @@ import type radio from '../data/radio.json'
 import type {RadioDelivery} from '../sound/missionVoices.ts'
 
 export type Line = keyof typeof radio
-export type RadioEntry={time:number,line:Line,delivered?:RadioDelivery[]}
+// Some tapes and scripted lines share an id but describe different moments.
+// Such an entry is heard only with the kind of voice it was made for.
+export type RadioEntry={only?:'tape'|'script',time:number,line:Line,delivered?:RadioDelivery[]}
 export type Difficulty = 'easy' | 'medium' | 'hard'
 export const phases = {
   arm: 'Crew ingress', hatch: 'Cabin checks', ready: 'Launch readiness',
-  count:'Terminal count', sic:'First stage', sii:'Second stage', sivb:'Third stage',
+  count:'Final count', sic:'First stage', sii:'Second stage', sivb:'Third stage',
   park:'Earth parking orbit', tli:'Translunar injection', separate:'CSM separation',
   transpose:'Transposition & docking', extract:'Lunar module extraction', outward:'Translunar coast',
   loi:'Lunar approach', capture:'Lunar orbit insertion', orbit:'Lunar orbit',
   undock:'Eagle separation', doi:'Descent orbit insertion', low:'Low lunar orbit', pdi:'Powered descent',
   brake:'Braking phase', approach:'Landing approach', final:'Final descent', landed:'Tranquility Base',
   eva:'Lunar EVA', return:'Ascent checks', rise:'Lunar ascent', rendezvous:'Orbital rendezvous',
-  dock:'Dock with Columbia', link:'Crew transfer', tei:'Earth departure', depart:'Trans-Earth injection',
+  dock:'Dock with Columbia', link:'Crew transfer', tei:'Lunar departure', depart:'Trans-Earth injection',
   inward:'Trans-Earth coast', service:'Service module separation', orient:'Entry attitude',
   entry:'Atmospheric entry', drogue:'Drogue descent', mains:'Main parachutes', splash:'Splashdown', complete:'Mission complete'
 } as const
@@ -36,14 +38,14 @@ export const chapters = [
   ['arm','Crew ingress','LC-39A','Cross the access arm, board Columbia and check in.'],
   ['ready','Saturn V launch','KSC','Fly the stack from the pad to Earth parking orbit.'],
   ['park','Earth orbit','S-IVB','Restart the third stage for translunar injection.'],
-  ['separate','Dock & extract','CSM','Turn Columbia around and recover Eagle.'],
+  ['separate','Dock & extract','CSM','Turn Columbia around and extract Eagle.'],
   ['loi','Lunar orbit','CSM + LM','Capture into lunar orbit and prepare the lander.'],
   ['pdi','Powered descent','LM-5','Brake from orbital velocity over the Sea of Tranquility.'],
-  ['final','Moon landing','LM-5','Fly the last 126 metres to the surface.'],
+  ['final','Moon landing','LM-5','Fly the last 130 metres to the surface. Apollo 11 flew past a boulder field.'],
   ['landed','Moonwalk','EVA','Plant your flag, collect samples and deploy the reflector.'],
   ['return','Lunar ascent','LM-5','Launch from Tranquility Base and rendezvous.'],
   ['tei','Return to Earth','CSM','Leave lunar orbit for the Pacific recovery zone.'],
-  ['service','Reentry','CM-107','Orient the heat shield, manage lift and deploy the chutes.']
+  ['service','Entry','CM-107','Orient the heat shield, manage lift and deploy the chutes.']
 ] as const
 export function chapterIndex(phase:Phase) {
   const i=sequence.indexOf(phase)
@@ -88,7 +90,7 @@ export function freshGame(level:Difficulty,flag:string) {
     telemetry:{...stack(-30,101325), pitch:90,q:0,mach:0,g:1,drag:0},
     trim:0, trimTarget:0, manualInjection:false, armPosition:0, armSpeed:0, armSettle:-1, walk:false, hatch:false, tower:false, gear:false, shield:false,
     encounter:null as Encounter|null,docking:port(true), descent:{ gravityModel:2,scour:null as Scour|null,braking:null as null|{pitch:number[],power:number[]},impact:null as LandingImpact|null,probe:false,circularizePitch:152.2908683,doiPitch:194.2395332,launchTheta:0,x:-485800,z:0,dz:0,vx:0,h:15300,tilt:0,roll:0,throttle:0,rod:-3,manual:false,
-      pilot:false,stickPitch:0,stickRoll:0,lever:0,aimX:0,aimZ:0,slope:0, floor:0, tiltTarget:0,rollTarget:0, powerTarget:0 },
+      pilot:false,sinkFor:0,stickPitch:0,stickRoll:0,lever:0,aimX:0,aimZ:0,slope:0, floor:0, tiltTarget:0,rollTarget:0, powerTarget:0 },
     astronaut:surfaceCrew(),
     heat:initShield(),sea:recoveryState(),entryAt:0,flown:0,
     stats:{maxQ:0, g:0, speed:0, fuel:0, landingV:0, landingH:0, range:0, touchdown:0, walked:0,

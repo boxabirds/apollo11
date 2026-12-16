@@ -40,6 +40,8 @@ export function loadedClearance(a:Pick<State['astronaut'],'carryTime'|'partnerX'
 }
 export const deploySeconds=34.42
 export const levelAt=18.271
+// Where the field clock reaches 111:02:08, when Aldrin reported the seismometer flipped over (ALSJ).
+export const seismicFlipAt=11.804
 export const unloadStops=[2.835,7.934,unloadTime(16.68),23.302,unloadTime(25.925)]
 export const deployStops=[4.557,7.846,10.763,13.612,levelAt,24.723,28.42]
 export const laserElevation=23.47*DEG

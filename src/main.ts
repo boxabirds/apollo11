@@ -29,7 +29,7 @@ import {ExteriorMove} from './world/cameraPath.ts'
 import {inEagle} from './world/lmCabin.ts'
 import {Mission} from './flight/mission.ts'
 import {loadRehearsal,installRehearsal} from './flight/rehearsal.ts'
-import {noteDelivery} from './sound/missionVoices.ts'
+import {audible,noteDelivery} from './sound/missionVoices.ts'
 import {surfaceCrew,sequence,type Difficulty,type Phase,type Line,type State,type RadioEntry} from './flight/state.ts'
 import {GET} from './flight/transfer.ts'
 import {AudioSystem} from './audio.ts'
@@ -77,13 +77,14 @@ function message(s:string){
   if(el)put(el,s)
 }
 function radio(line:Line,entry:RadioEntry){
+  if(!audible(entry,prefs.authentic))return
   audio.say(line,flight?.s.flag??prefs.flag,flight?.s.signal!==false,(call,seconds)=>{
     noteDelivery(entry,call,seconds)
     hud.say(call,seconds)
   })
 }
 function latestRadio(m:Mission){
-  const last=m.s.log.at(-1)
+  const last=m.s.log.findLast(entry=>audible(entry,prefs.authentic))
   // The pilot's quip and the short reactions belong to takeoff only.
   if(last&&last.line!=='jump'&&Math.abs(m.s.time-last.time)<6)radio(last.line,last)
 }
@@ -655,7 +656,7 @@ document.addEventListener('input',e=>{
     audio.configure();settingsChanged();syncIcons()
   }
   if(t.dataset.audio){
-    const key=t.dataset.audio as 'audio'|'radio'|'captions'|'tones'|'authentic'|'generated'
+    const key=t.dataset.audio as 'audio'|'radio'|'captions'|'tones'|'authentic'|'generated'|'jumpLaugh'
     prefs[key]=t.checked
     if(key==='captions')hud.captionVisibility()
     if(key==='authentic'||key==='generated'||key==='radio'||key==='audio'){

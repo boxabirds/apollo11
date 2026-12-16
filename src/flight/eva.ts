@@ -10,7 +10,7 @@ import {leap,preload,launchSpeed} from './leap.ts'
 import {advanceTools} from './toolMotion.ts'
 import {advanceStep,onMarks,stance} from './steps.ts'
 import {carryMarks,experimentPrints,plantedFeet,startMarks} from './experimentSteps.ts'
-import {unloadTime,bayPilot,bayObserver,laserObserver,observerHold,crossingSpace,loadedClearance,traverseSeconds,waitNotice,waitPatience,reflectorSite,setLaser,registered} from './science.ts'
+import {unloadTime,bayPilot,bayObserver,laserObserver,observerHold,crossingSpace,loadedClearance,traverseSeconds,waitNotice,waitPatience,reflectorSite,setLaser,registered,levelAt,seismicFlipAt} from './science.ts'
 import {bayCrew,carryIn,scienceCrew,setupCrew,kickAt,returnFoil,collectFoilTime,flagPartner,staffSite,retimeCollector} from './operations.ts'
 import {exitCrawl,topRung} from './ladder.ts'
 import {egress,facingEagle,firstView,firstClearance,footSite,offAt,testAt,padAt,mesaPause} from './firstStep.ts'
@@ -345,7 +345,10 @@ function work(s:State,dt:number,call:Callout){
     gait(s,0,step,.45,a.sweepSpeed,a.workAt-last)
     s.stats.walked+=step
   }
-  if(id===job.reflector&&last<30.731&&a.workAt>=30.731){a.seismic=true;call('seismic')}
+  if(id===job.reflector&&last<seismicFlipAt&&a.workAt>=seismicFlipAt)call('seismic','seismic:tape')
+  // Armstrong reported the reflector level at 111:03:57, once the bubble was accepted.
+  if(id===job.reflector&&last<=levelAt&&a.workAt>levelAt)call('laserSet','laserSet:tape')
+  if(id===job.reflector&&last<30.731&&a.workAt>=30.731){a.seismic=true;call('seismic','seismic:script')}
   if(id===job.station&&last<kickAt&&a.workAt>=kickAt)a.knockedAt=s.age-a.workAt+kickAt
   if(id===job.coreA&&last<pullAt&&a.workAt>=pullAt)call('resist')
   if(a.workAt>=target.seconds&&id!==job.board){
@@ -359,7 +362,7 @@ function work(s:State,dt:number,call:Callout){
       case job.flag:
         a.flag=true;a.flagT=target.seconds;call('flag');break
       case job.fetch:a.carryTime=0;break
-      case job.reflector:a.seismic=true;a.laser=true;call('laserSet');break
+      case job.reflector:a.seismic=true;a.laser=true;call('laserSet','laserSet:script');break
       case job.coreA:a.sampleMass+=coreMass[0];call('secondCore');break
       case job.coreB:a.core=true;a.sampleMass+=coreMass[1];call('coreTaken');break
       case job.tools:call('rockJob');break

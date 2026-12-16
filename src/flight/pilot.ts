@@ -7,6 +7,8 @@ import { MOON, MOON_G } from './dynamics.ts'
 import {sweepBed} from './scour.ts'
 import {localDatum} from './lunarGravity.ts'
 
+// Seconds of high sink under the player's control before the crew says so.
+const sinkNotice=3
 export type Callout = (name:Line,tag?:string)=>void
 
 /** Rate of change of the horizontal speed shown to the crew. The
@@ -131,7 +133,10 @@ export function lunarStep(s:State,i:Input,t:number,dt:number,call:Callout,crew=f
     if(decision<30)call('thirty')
     if(d.h<30.48)call('hundred')
     if(d.h<3.05)call('low')
-    if(assist&&p.u<-Math.max(2,-verticalSpeedFor(d.h)*1.6))call('fast')
+    // Only a sink that the player's own flying sustains is worth a call.
+    const sinking=assist&&(d.pilot||d.manual)&&p.u<-Math.max(2,-verticalSpeedFor(d.h)*1.6)
+    d.sinkFor=sinking?(d.sinkFor??0)+dt:0
+    if(d.sinkFor>=sinkNotice)call('fast')
     if(assist&&d.h<15&&Math.hypot(d.vx,d.dz)>driftLimit(p.u))call('drift')
     if(d.h>500 || t>P66+420)return 'Outside the terminal approach envelope'
   }

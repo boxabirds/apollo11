@@ -7,7 +7,7 @@ import {isUplink} from './quindar.ts'
 
 type Mode='archive'|'guidance'|'game'|'caption'
 export type Recording=keyof typeof archive
-type Preferences={voice:string,authentic:boolean,generated:boolean}
+type Preferences={voice:string,authentic:boolean,generated:boolean,jumpLaugh?:boolean}
 const guidance=new Set<string>(pack)
 const ground=new Set(['Houston','Recovery','Launch','McCandless','Duke','Evans','Hornet','Public affairs'])
 
@@ -55,7 +55,8 @@ function generatedReaction(id:keyof typeof reactions):Transmission{
 // Jump two already has the pilot's line. Leave most later leaps quiet.
 export function jumpReaction(jumps:number,p:Preferences):Transmission|undefined{
   if(!p.authentic)return
-  if(jumps===1)return original('jumpLaugh','jump')
+  // Off by default: the laugh belongs to the hatch exchange, not to a jump.
+  if(jumps===1)return p.jumpLaugh?original('jumpLaugh','jump'):undefined
   if(!p.generated||jumps<3)return
   const n=jumps-3
   if(n%9===0)return generatedReaction('woo')
@@ -67,7 +68,7 @@ export function originLabel(call:Transmission) {
   switch(call.mode){
     case 'archive':return 'Tape · '+call.role
     case 'guidance':return 'AI · '+call.role
-    case 'game':return call.role
+    case 'game':return 'Simulated · '+call.role
     case 'caption':return 'Guide'
   }
 }
@@ -78,6 +79,9 @@ export function exchange(line:Line,flag:string,p:Preferences):Transmission[]{
   if(line==='landed'&&p.authentic)return [first,original('base','base'),original('copyBase','base')]
   return [first]
 }
+
+/** Whether an entry belongs to the kind of voice now in use. */
+export const audible=(entry:RadioEntry,authentic:boolean)=>!entry.only||(entry.only==='tape')===authentic
 
 // Record the source at dispatch to the HUD. Skipping a coast, cutting a
 // queued transmission or changing sound settings must not invent a tape.
@@ -93,6 +97,8 @@ export function noteDelivery(entry:RadioEntry,call:Transmission,seconds:number){
     items.push({line,mode,tape,...(reaction?{reaction}:{})})
 }
 export function logMessages(entry:RadioEntry):Transmission[]{
+  // The other half of a split call. It was never heard on this flight.
+  if(entry.only&&!entry.delivered?.length)return []
   // A flight reconstructed from a jump, or an older save with no source
   // metadata, retains its game cue without attribution to the archive.
   const list=entry.delivered?.length?entry.delivered:[{line:entry.line,mode:'caption' as const}]

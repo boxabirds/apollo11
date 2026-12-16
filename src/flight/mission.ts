@@ -40,13 +40,28 @@ import { loadPower, tickPower } from './power.ts'
 import { ground } from './terrain.ts'
 
 const queues:Partial<Record<Phase,Line>>={
-  arm:'welcome',hatch:'boarded',ready:'check',count:'count',sic:'lift',sii:'stage',sivb:'second',
-  park:'park',tli:'restart',separate:'escape',transpose:'extract',extract:'contact',
-  capture:'loi',orbit:'capture',doi:'doi',pdi:'pdi',brake:'ignition',
-  approach:'approachMoon',final:'terminal',landed:'landed',eva:'eva',return:'back',rise:'aps',
-  rendezvous:'insert',dock:'returnDock',link:'rejoin',depart:'tei',service:'home',
+  arm:'welcome',hatch:'boarded',ready:'check',count:'count',sic:'lift',
+  park:'park',tli:'restart',separate:'escape',extract:'contact',
+  capture:'loi',orbit:'capture',pdi:'pdi',brake:'ignition',
+  final:'terminal',landed:'landed',return:'back',
+  rendezvous:'insert',dock:'returnDock',link:'rejoin',service:'home',
   orient:'sm',entry:'entry',mains:'pilotOut',splash:'impact'
 }
+// Calls that the transcript places at a clock time rather than at a phase
+// change: ground elapsed time in seconds (Apollo 11 Flight Journal and
+// Lunar Surface Journal). A call fires on the step that crosses its time.
+const met=(h:number,m:number,s:number)=>h*3600+m*60+s
+const heard={
+  stage:met(0,2,55),guidance:met(0,3,44),second:met(0,9,15),tli:met(2,26,38),extract:met(3,14,8),
+  detach:met(4,16,45),moon:met(75,30,46),doi:met(101,18,0),approachMoon:met(102,42,8),
+  tei:met(135,36,28),
+  // The ascent call is tied to the liftoff, which the player's start can shift.
+  apsAfterLiftoff:met(124,22,9)-GET.liftoff
+}
+const crossed=(from:number,to:number,at:number)=>from<at&&to>=at
+// The scripted lines that describe these phase changes, for a flight
+// without tapes. Their tapes belong to the times above.
+const scripted:Partial<Record<Phase,Line>>={transpose:'extract',approach:'approachMoon',doi:'doi',depart:'tei'}
 const failures={stage:'Stage sequencer was not armed at cutoff',escape:'Escape tower still attached',fuel:'Insufficient propulsion reserve',entry:'Heat shield was not aligned at entry interface'}
 const copy = (s:State):State=>structuredClone(s)
 const endAt:Partial<Record<Phase,number>>={
@@ -111,15 +126,21 @@ export class Mission {
     this.checkpoint=copy(this.s)
     this.transition('arm')
   }
-  call=(line:Line,tag:string=line)=>{
+  // A tag of 'line:tape' or 'line:script' limits the call to one kind of voice.
+  call=(line:Line,tag:string=line,time?:number)=>{
     const s=this.s
     if(s.flags.includes(tag))return
     s.flags.push(tag)
-    this.say(line)
+    const only=tag.endsWith(':tape')?'tape':tag.endsWith(':script')?'script':undefined
+    this.say(line,time,only)
   }
-  say(line:Line) {
+  // A call that a jump carried the clock past. Log it at its own time.
+  private owed(line:Line,time:number){
+    if(this.s.time>=time)this.call(line,line+':tape',time)
+  }
+  say(line:Line,time=this.s.time,only?:RadioEntry['only']) {
     const s=this.s
-    const entry={line,time:s.time}
+    const entry:RadioEntry={line,time,...(only?{only}:{})}
     s.log.push(entry)
     if(s.log.length>160)s.log.shift()
     this.onRadio?.(line,entry)
@@ -200,6 +221,8 @@ export class Mission {
     this.accum=0
     const line=queues[next]
     if(line)this.say(line)
+    const own=scripted[next]
+    if(own)this.call(own,own+':script')
     this.checkpoint=copy(s)
     this.onPhase?.(s)
   }
@@ -516,6 +539,7 @@ export class Mission {
         break
       case 'extract':
         this.coastTo(Math.max(s.time,GET.extract),false)
+        this.owed('detach',heard.detach)
         // A fitted net separation impulse is applied at adapter ejection.
         // Local RCS and docking motion are handled separately.
         s.path!.vx+=ejection.x;s.path!.vy+=ejection.y;s.path!.vz+=ejection.z
@@ -536,6 +560,7 @@ export class Mission {
         if(s.running&&s.age<inspectTime){this.step(inspectTime-s.age)}
         if(s.failure)break
         this.coastTo(Math.max(s.time,GET.doi))
+        this.owed('doi',heard.doi)
         this.scalarMass(DPS.beforeDOI,5,DPS.fuel,DPS.fuel)
         this.program(descentOrbitBurn(s.orbit,s.telemetry.mass),s.telemetry.mass)
         this.transition('doi');break
@@ -667,7 +692,6 @@ export class Mission {
       }
       case 'park':
         if(!this.require(s.order,'Missed the injection window'))break
-        this.call('tli')
         this.transition('tli');break
       case 'tli':
         Object.assign(e,stack(TLI_END,0))
@@ -689,7 +713,6 @@ export class Mission {
           s.path!.pulse=coursePulse(delta,lunar)
           s.mcc=delta.mag
           s.leg=1;s.order=false;s.target=lunar?GET.loi:GET.sm
-          this.say('fixed')
           break
         }
         if(lunar) {
@@ -852,6 +875,7 @@ export class Mission {
     }
     if(p==='undock'){
       this.coastTo(next)
+      if(crossed(t,next,heard.doi))this.call('doi','doi:tape')
       s.signal=earthVisible(s)
       if(s.leg===1){
         if(next>=GET.doi-1e-6){s.running=false;this.act()}
@@ -886,8 +910,15 @@ export class Mission {
       }else this.coastTo(next)
       if(p==='tei'&&s.age>=4.2)this.call('discard')
     }else if(isCoast(p)&&!(p==="orbit"&&s.leg===1)) {
+      const pulsing=!!s.path?.pulse
       this.coastTo(next,p!=='park')
-      if(p==='outward'&&s.age>10)this.call('detach')
+      if(p==='park'&&crossed(t,next,heard.tli))this.call('tli')
+      if(p==='separate'&&crossed(t,next,heard.extract))this.call('extract','extract:tape')
+      if(p==='extract'&&crossed(t,next,heard.detach))this.call('detach','detach:tape')
+      if(p==='outward'&&s.age>10)this.call('detach','detach:script')
+      // Armstrong reported the burn complete when the pulse ended.
+      if((p==='outward'||p==='inward')&&s.leg===1&&pulsing&&s.path&&!s.path.pulse)this.call('fixed',p+'-fixed')
+      if(p==='inward'&&crossed(t,next,heard.tei))this.call('tei','tei:tape')
       if(p==='park'){
         const pitch=mix(pitchProgram(SECO),0,smooth(SECO,SECO+22,next))+smooth(TLI-28,TLI,next)*pitchProgram(TLI)
         Object.assign(e,stack(Math.min(next,TLI-1e-6),0),{g:0,pitch})
@@ -900,7 +931,7 @@ export class Mission {
         e.pitch=mix(cutoff*(1-smooth(10223,10302,next)),a-separationArc,smooth(11103.9,11440,next))
       }
       if((p==='outward'||p==='inward')&&!s.order&&!s.leg&&this.pending<3600*2)this.call('fix',p+'-fix')
-      if(p==='outward'&&s.leg&&this.pending<1800&&this.pending>540)this.call('moon')
+      if(p==='outward'&&s.leg&&crossed(t,next,heard.moon)&&this.pending>540)this.call('moon')
     }else if (p==='orient') {
       this.coastTo(next,false)
       e.mass=CM+(12107.4*LB-CM)*clamp(this.pending/(GET.entry-GET.sm))
@@ -927,7 +958,9 @@ export class Mission {
           if(next>=83.4)this.call('maxq')
           if(next>=135.2)this.call('cut')
           if(next>=ESCAPE&&this.guided&&!s.tower){s.tower=true;this.call('tower')}
-          if(next>=270)this.call('guidance')
+          if(p==='sii'&&crossed(t,next,heard.stage))this.call('stage')
+          if(p==='sii'&&crossed(t,next,heard.guidance))this.call('guidance')
+          if(p==='sivb'&&crossed(t,next,heard.second))this.call('second')
           if(o.r<EARTH.radius-1||e.q>49000||e.g>5.25){this.fail('Ascent exceeded structural limits');return}
         }
       }else if (p==='capture'||p==='depart'||p==='rise'||p==='orbit'){
@@ -935,6 +968,7 @@ export class Mission {
         const trim=i.x*(this.hard?6:this.medium?2:.3)
         const a=powerStep(o,burn,s.burnMass,t-(s.target-burn.duration),dt,trim)
         const spent=Math.max(0,e.mass-a.mass)
+        if(p==='rise'&&crossed(s.age-dt,s.age,heard.apsAfterLiftoff))this.call('aps')
         if(p==='rise'){
           // APS and interconnect jets share these tanks. Allow 12 lb
           // of other consumables in the gross mass change (table A-I).
@@ -956,6 +990,7 @@ export class Mission {
         if(tgo>=317)this.call('alarm')
         if(tgo>=339)this.call('goalarm')
         if(tgo>=386)this.call('throttle')
+        if(crossed(tgo,tgo+dt,heard.approachMoon-GET.pdi))this.call('approachMoon','approachMoon:tape')
         const error=lunarStep(s,i,tgo,dt,this.call,this.autoPlay)
         if(error){this.fail(error);return}
         if(s.descent.h<=0){this.transition('landed');return}
