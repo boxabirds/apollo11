@@ -1,64 +1,12 @@
 import assert from 'node:assert/strict'
-import {Box3,Ray,Triangle,type Matrix4,type Vector3} from 'three'
+import {Box3,Triangle,type Matrix4} from 'three'
 import {smooth} from '../src/flight/math.ts'
 import {M,V,child} from '../src/gpu/geometry.ts'
 import {PressureCover} from '../src/cloth/cover.ts'
-import {SightMesh} from './sight-line.ts'
+import {hull,SightMesh} from './sight-line.ts'
+export {hull} from './sight-line.ts'
 import type {Skeleton} from '../src/world/body.ts'
 import type {handControls} from '../src/world/lmCabin.ts'
-
-type Face={a:Vector3,b:Vector3,c:Vector3,box:Box3}
-type Tree={box:Box3,faces:Face[]}|{box:Box3,left:Tree,right:Tree}
-function divide(faces:Face[]):Tree{
-  const box=faces.reduce((b,t)=>b.union(t.box),new Box3())
-  if(faces.length<15)return {box,faces}
-  const s=box.getSize(V()),axis=s.x>s.y&&s.x>s.z?'x':s.y>s.z?'y':'z'
-  const split=faces.length>>1
-  faces.sort((a,b)=>a.box.min[axis]+a.box.max[axis]-b.box.min[axis]-b.box.max[axis])
-  return {box,left:divide(faces.slice(0,split)),right:divide(faces.slice(split))}
-}
-
-// Use the shipped positions and the original triangle indices. Both
-// directions matter when a thin object passes between sampled vertices.
-export function hull(s:SightMesh){
-  const faces:Face[]=[]
-  s.forEachFace((a,b,c)=>faces.push({a,b,c,box:new Box3().setFromPoints([a,b,c])}))
-  const tree=divide(faces)
-  const hit=V(),ray=new Ray(),box=new Box3()
-  function pierces(a:Vector3,b:Vector3,x:Vector3,y:Vector3,z:Vector3){
-    ray.origin.copy(a)
-    ray.direction.copy(b).sub(a)
-    const len=ray.direction.length()
-    if(!len)return false
-    ray.direction.divideScalar(len)
-    return ray.intersectTriangle(x,y,z,false,hit)&&hit.distanceTo(a)<len-1e-8
-  }
-  function crossing(a:Vector3,b:Vector3,c:Vector3,node:Tree):boolean{
-    if(!node.box.intersectsBox(box))return false
-    if(!('faces' in node))return crossing(a,b,c,node.left)||crossing(a,b,c,node.right)
-    for(const {a:x,b:y,c:z,box:bounds} of node.faces){
-      if(!bounds.intersectsBox(box))continue
-      if(pierces(a,b,x,y,z)||pierces(b,c,x,y,z)||pierces(c,a,x,y,z)||
-        pierces(x,y,a,b,c)||pierces(y,z,a,b,c)||pierces(z,x,a,b,c))return true
-    }
-    return false
-  }
-  function sees(node:Tree):boolean{
-    if(!ray.intersectsBox(node.box))return false
-    if(!('faces' in node))return sees(node.left)||sees(node.right)
-    return node.faces.some(({a,b,c})=>ray.intersectTriangle(a,b,c,false,hit))
-  }
-  function clear(model:SightMesh,pose:Matrix4){
-    const a=V(),b=V(),c=V()
-    model.forEachFace((x,y,z)=>{
-      a.copy(x).applyMatrix4(pose);b.copy(y).applyMatrix4(pose);c.copy(z).applyMatrix4(pose)
-      box.makeEmpty().expandByPoint(a).expandByPoint(b).expandByPoint(c)
-      if(crossing(a,b,c,tree))
-        assert.fail(model.name+' crosses '+s.name+' at '+hit.toArray().map(v=>v.toFixed(4)))
-    })
-  }
-  return {shape:s,clear,blocks(eye:Vector3,direction:Vector3){ray.set(eye,direction);return sees(tree)}}
-}
 
 const models=new Map<string,SightMesh>()
 export function model(name:string){
