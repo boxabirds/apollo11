@@ -2,7 +2,8 @@
 // horizon faces the computed solar azimuth even when the disc is hidden.
 // Radiances include the slow adaptation of the recovery camera.
 fn dawnHorizon(v:vec3f)->vec3f{
-  let az=dot(v.xz,g.sun.xz)*inverseSqrt(max(.0001,dot(v.xz,v.xz)));
+  // Looking steeply down there is no horizon, so no side of it is warm.
+  let az=dot(v.xz,g.sun.xz)*inverseSqrt(max(select(.0001,.5,v.y<0.),dot(v.xz,v.xz)));
   let t=smoothstep(-.117,.006,g.sun.y);
   let warm=exp((az-1.)*2.71);
   let flare=exp((az-1.)*13.25);

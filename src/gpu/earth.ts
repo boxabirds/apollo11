@@ -31,6 +31,8 @@ export class EarthDetail{
   readonly size=matchMedia('(pointer: coarse)').matches?903:1806
   readonly texture:GPUTexture
   readonly view:GPUTextureView
+  /** Settles when the cloud patches are in place, or have failed to load. */
+  readonly patches:Promise<void>
   private resident=[-1,-1,-1,-1]
   private request=[-1,-1,-1,-1]
   private wanted=[-1,-1,-1,-1]
@@ -43,7 +45,7 @@ export class EarthDetail{
     const encoder=device.createCommandEncoder()
     for(let level=0;level<cloudLevels;level++)this.cloudPass(encoder,level).end()
     device.queue.submit([encoder.finish()])
-    void this.clouds().catch(e=>console.warn('Cloud detail unavailable',e))
+    this.patches=this.clouds().catch(e=>console.warn('Cloud detail unavailable',e))
     void this.foil().catch(e=>console.warn('Blanket folds unavailable',e))
   }
   // The browser resizes each level, which averages the normals as a mip must.

@@ -7,6 +7,7 @@ import sheet from './erosion.wgsl?raw'
 import {trackingExposure} from './exposure.ts'
 import {padModels,rest} from './assemblies.ts'
 import {Weather} from './weather.ts'
+import {RecoveryClouds} from './recoveryClouds.ts'
 import {LaunchCloud} from './launchCloud.ts'
 import {Water} from './water.ts'
 import twilight from './twilight.wgsl?raw'
@@ -123,6 +124,7 @@ export class Renderer {
   shockField!:GPURenderPipeline
   shockResolve!:GPURenderPipeline
   weather:Weather
+  private recoveryClouds:RecoveryClouds
   readonly cloud:LaunchCloud
   turbulence!:GPUBindGroup
   readonly frameLayout:GPUBindGroupLayout
@@ -227,6 +229,7 @@ export class Renderer {
     this.tex=new Textures(d)
     this.tex.blank()
     this.weather=new Weather(d,this.samples===1)
+    this.recoveryClouds=new RecoveryClouds(d,this.samples===1?1024:2048)
     this.cloud=new LaunchCloud(d,this.samples===1)
     this.tracks=new Tracks(d)
     this.detail=new EarthDetail(d)
@@ -306,6 +309,8 @@ export class Renderer {
       download('world/samples.bin').then(res=>new Response(res.body!.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()).then(installSamples),
       download('world/tranquility.bin').then(res=>res.arrayBuffer()).then(data=>{setTerrain(data);this.erosion.centre(0,0);return startSurvey('lunar terrain',()=>this.land.build(data))})])
     this.refresh()
+    void this.detail.patches.then(()=>this.recoveryClouds.compile({sampler:this.tex.sampler,repeat:this.repeat,
+      clouds:this.tex.get('clouds'),patches:this.detail.view,noise:this.tex.get('noise')})).catch(e=>console.warn('Recovery clouds unavailable',e))
     this.ready=true
     this.loadPortrait(11)
     this.loadPortrait(37)
@@ -581,6 +586,7 @@ export class Renderer {
     const smoke=this.cloud.update(world,t.width,t.height,this.quality)
     this.cloud.solve(enc)
     this.scour.draw(enc)
+    if(this.recoveryClouds.advance(enc))this.weather.recover(this.recoveryClouds)
     this.weather.run(enc,world,commands)
     const contact=f.macroFocus>.65?.012:(f.mode===5||f.mode===6)?.41:f.mode===3?.66:3.5
     q.writeBuffer(t.optics,0,new Float32Array([0,Math.tan(f.cam.fov*Math.PI/360),contact,this.quality,f.macroFocus,f.cam.eye.distanceTo(f.cam.target),f.examine,0]))

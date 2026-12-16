@@ -15,8 +15,8 @@ export function extinction(grams:number,microns:number){
   const water=grams*.001,radius=microns*1e-6
   return 1.5*water/(1000*radius)
 }
-// Five height stations per bank. The marine field moves in the local
-// recovery frame. There is no sounding aloft at the splash point here.
+// Five height stations per bank. The marine field rides in the globe's moving
+// air instead (recoveryAir.ts), so its entries here are not read.
 export function windProfile(k:number){
   const bank=cloudBanks[k]
   return Array.from({length:5},(_,j)=>{

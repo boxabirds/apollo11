@@ -4,7 +4,13 @@ import {cloudBanks,extinction,windProfile} from '../flight/localWeather.ts'
 import noise from './condense.wgsl?raw'
 import bake from './cloudLight.wgsl?raw'
 import integrate from './weather.wgsl?raw'
+import twilight from './twilight.wgsl?raw'
+import bank from './bank.wgsl?raw'
+import marine from './marineBank.wgsl?raw'
+import {recoveryPlace,recoveryWidth} from '../flight/recoveryAir.ts'
+import type {RecoveryClouds} from './recoveryClouds.ts'
 import type {Frame} from './geometry.ts'
+import {DEG} from '../flight/math.ts'
 
 const values=(label:string,data:number[])=>'const '+label+'=array<f32,4>('+data.map(x=>x.toFixed(9)).join(',')+');\n'
 const field=values('baseHeight',cloudBanks.map(c=>c.base))+values('thickness',cloudBanks.map(c=>c.thickness))+
@@ -31,6 +37,10 @@ export class Weather{
   private camera!:GPURenderPipeline
   private reflected!:GPURenderPipeline
   private input!:GPUBindGroup
+  private inputs!:Record<number,GPUBindingResource>
+  private slots!:GPUBindGroupLayout
+  private readonly place=new Float32Array(8)
+  private readonly placeBuffer:GPUBuffer
   private lastTime=-1e9
   private lastPosition=[1e9,1e9,1e9]
   private lastType=-1
@@ -48,6 +58,7 @@ export class Weather{
     this.length=mobile?192:256
     this.height=mobile?96:128
     this.field=this.volume('Cloud water and optical depth',this.length,this.height)
+    this.placeBuffer=d.createBuffer({size:32,usage:GPUBufferUsage.COPY_DST|GPUBufferUsage.UNIFORM})
     this.basis=this.volume('Periodic cloud eddies',this.step,this.step)
     this.sampler=d.createSampler({minFilter:'linear',magFilter:'linear',addressModeU:'repeat',addressModeV:'repeat',addressModeW:'repeat'})
   }
@@ -67,10 +78,11 @@ export class Weather{
       return module
     }
     const [form,water,scene]=await Promise.all([
-      build('Cloud eddies',noise),build('Cloud water',field+bake),build('Atmospheric scattering',common+field+integrate)])
-    const volume=d.createBindGroupLayout({entries:[
+      build('Cloud eddies',noise),build('Cloud water',field+bake),build('Atmospheric scattering',common+twilight+field+bank+integrate+marine)])
+    const volume=this.slots=d.createBindGroupLayout({entries:[
       ...[21,22].map(binding=>({binding,visibility:GPUShaderStage.FRAGMENT,texture:{viewDimension:'3d' as const}})),
-      {binding:23,visibility:GPUShaderStage.FRAGMENT,sampler:{}},{binding:24,visibility:GPUShaderStage.FRAGMENT,buffer:{}}]})
+      {binding:23,visibility:GPUShaderStage.FRAGMENT,sampler:{}},{binding:24,visibility:GPUShaderStage.FRAGMENT,buffer:{}},
+      {binding:25,visibility:GPUShaderStage.FRAGMENT,texture:{}},{binding:26,visibility:GPUShaderStage.FRAGMENT,buffer:{}}]})
     const layout=d.createPipelineLayout({bindGroupLayouts:[globals,volume]})
     const render=(entryPoint:string,count:number)=>d.createRenderPipelineAsync({label:entryPoint,layout,
       vertex:{module:scene,entryPoint:'fullscreen'},fragment:{module:scene,entryPoint,targets:Array.from({length:count},()=>({format}))}})
@@ -96,19 +108,36 @@ export class Weather{
     temp.destroy()
     const buffer=d.createBuffer({size:16,usage:GPUBufferUsage.COPY_DST|GPUBufferUsage.UNIFORM})
     d.queue.writeBuffer(buffer,0,new Float32Array([this.size[0],this.size[1],this.mobile?.78:1,0]))
-    this.input=group(d,volume,{21:basis,22:fieldView,23:this.sampler,24:{buffer}})
+    const clear=d.createTexture({size:[1,1],format:'rgba8unorm',usage:GPUTextureUsage.TEXTURE_BINDING|GPUTextureUsage.COPY_DST})
+    this.inputs={21:basis,22:fieldView,23:this.sampler,24:{buffer},25:clear.createView(),26:{buffer:this.placeBuffer}}
+    this.input=group(d,volume,this.inputs)
+  }
+  /** Build the Pacific clouds on the finished map of the recovery area. */
+  recover(map:RecoveryClouds){
+    this.inputs[25]=map.texture.createView()
+    this.input=group(this.d,this.slots,this.inputs)
+    this.priorView=undefined
+    this.lastType=-1
   }
   run(enc:GPUCommandEncoder,f:Frame,camera:GPUBindGroup){
     if(f.air<=.0001||f.mode===6){this.priorView=undefined;return}
     const u=f.params,old=this.priorView
     // A stationary camera during a pause can reuse the physical solution.
     let same=!!old
-    if(old)for(const i of [32,33,34,36,37,38,40,41,42,43,44,45,46,47,48,49,50,51,60,61,64,65,66,67,107,120,121,122]){
+    if(old)for(const i of [32,33,34,36,37,38,40,41,42,43,44,45,46,47,48,49,50,51,60,61,64,65,66,67,100,102,107,120,121,122]){
       if(u[i]!==old[i]){same=false;break}
     }
     if(same)return
     if(old)old.set(u)
     else this.priorView=u.slice()
+    const pacific=f.mode===4
+    if(pacific&&f.basis){
+      const p=recoveryPlace(f.latitude*DEG,f.longitude*DEG,f.weatherTime,f.basis,this.place)
+      // The flight's own position stops at the water. From there the capsule drifts.
+      if(u[120]>0){p[0]+=p[4]*u[121]+p[6]*u[122];p[1]+=p[5]*u[121]+p[7]*u[122]}
+      p[2]=recoveryWidth
+      this.d.queue.writeBuffer(this.placeBuffer,0,this.place)
+    }
     const render=(pipe:GPURenderPipeline,views:GPUTextureView[])=>{
       const pass=enc.beginRenderPass({label:pipe.label,colorAttachments:views.map(view=>({view,loadOp:'clear',storeOp:'store'}))})
       pass.setPipeline(pipe)
@@ -118,10 +147,9 @@ export class Weather{
       pass.end()
     }
     render(this.camera,this.layers.slice(0,3))
-    const pacific=f.mode===4
-    const time=pacific?u[120]:f.weatherTime
+    const time=f.weatherTime
     const eye=f.cam.eye
-    const x=eye.x+u[pacific?121:120],z=eye.z+(pacific?u[122]:0),y=f.altitude+eye.y
+    const x=eye.x+(pacific?this.place[0]:u[120]),z=eye.z+(pacific?this.place[1]:0),y=f.altitude+eye.y
     if(f.mode!==this.lastType||Math.abs(time-this.lastTime)>1.9||
       Math.hypot(x-this.lastPosition[0],z-this.lastPosition[2],y-this.lastPosition[1])>36){
       render(this.reflected,[this.layers[3]])

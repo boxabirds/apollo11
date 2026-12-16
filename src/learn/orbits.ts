@@ -165,7 +165,7 @@ export const orbits:Library={
       t`$$s=\sqrt{R^2c^2+2RH+H^2}-Rc$$`,
       t`Apply that expression at the top and bottom of a bank. The difference gives the distance travelled in cloud. In the simulation’s 1.4 km lower layer, a nearly vertical ray crosses 1.4 km of cloud, while a ray at $60^\circ$ from vertical crosses about 2.8 km. The longer path can scatter more light.`
     ],
-    model:'The orbital view takes the amount of cloud from a modern global map and the cloud shapes from four modern satellite pictures, repeated. The lower bank spans 1.7–3.1 km and the upper bank 9.45–11.55 km. Their assumed equatorial winds are 5 m/s west and 22 m/s east. The clouds are not those of July 1969, and the layer depths are illustrative. Launch and recovery use separate local weather fields.',
+    model:'The orbital view takes the amount of cloud from a modern global map and the cloud shapes from four modern satellite pictures. Each stretch of sky shows a piece of one picture, turned and shifted so that no pattern stands out. The lower bank spans 1.7–3.1 km and the upper bank 9.45–11.55 km. Their assumed equatorial winds are 5 m/s west and 22 m/s east. The clouds are not those of July 1969, and the layer depths are illustrative. Over the recovery area the amount of cloud is set to the reported six tenths. Launch uses a separate local weather field.',
     photo:cloudBank,sources:[source('NOAA, cloud families and heights','https://www.noaa.gov/jetstream/clouds/four-core-types-of-clouds'),source('NOAA, trade winds','https://oceanservice.noaa.gov/facts/tradewinds.html'),source('NOAA, upper winds','https://www.noaa.gov/jetstream/global/jet-stream')],
     related:['weather','earth','atmosphere','ground-track']
   },
@@ -182,7 +182,7 @@ export const orbits:Library={
       t`$$\sigma \simeq \frac{3L}{2\rho_w r_e},\qquad \tau=\int\sigma\,ds,\qquad T=e^{-\tau}$$`,
       t`With $L=0.208\ \mathrm{g/m^3}$, $r_e=12\ \mu\mathrm{m}$ and $\rho_w=1{,}000\ \mathrm{kg/m^3}$, $\sigma=0.026\ \mathrm{m^{-1}}$. A uniform $100$ m path passes just $7.4\%$ of the direct light. The rest can scatter into other directions.`
     ],
-    model:'The local 3D cloud fields move with the wind. The renderer precomputes optical depth towards the Sun and estimates multiple scattering. Layer thickness, droplet size, water content, exact cloud shapes and the 8.84 km cirrostratus base are estimates. The ice layer uses an equivalent liquid radius. Winds aloft at recovery follow the surface wind.',
+    model:'The local 3D cloud fields move with the wind. The renderer precomputes optical depth towards the Sun and estimates multiple scattering. Layer thickness, droplet size, water content, exact cloud shapes and the 8.84 km cirrostratus base are estimates. The ice layer uses an equivalent liquid radius. Near the splash point the clouds keep the places they had from orbit and gain depth as Columbia descends. They drift west at 5 m/s, slower than the reported surface wind.',
     photo:{
       file:'orbits-weather.jpg',credit:'ESSA · ESSA-8 and ATS-1 · October 1969',
       caption:'Satellite views of the Pacific show the storm system and the change of recovery area. The inset gives the wider view.',

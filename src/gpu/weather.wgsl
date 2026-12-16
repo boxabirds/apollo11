@@ -4,6 +4,10 @@
 @group(1) @binding(22) var optical:texture_3d<f32>;
 @group(1) @binding(23) var cyclic:sampler;
 @group(1) @binding(24) var<uniform> gridSize:vec4f;
+@group(1) @binding(25) var recoveryMap:texture_2d<f32>;
+// Place of the vehicle in that map and its width in metres, then the scene's
+// X and Z axes in the map.
+@group(1) @binding(26) var<uniform> recovery:array<vec4f,2>;
 struct Integral {
   rgb:vec3f,
   T:f32,
@@ -25,7 +29,9 @@ struct AirFrame {
 }
 fn reference(v:vec3f)->AirFrame{
   if(g.geo.x==4.){
-    return AirFrame(vec3f(g.eye.xz+g.flight.yz,max(.1,g.geo.y+g.eye.y)),v.xzy,g.sun.xzy,g.flight.x);
+    let turn=mat2x2f(recovery[1].xy,recovery[1].zw);
+    return AirFrame(vec3f(recovery[0].xy+turn*g.eye.xz,max(.1,g.geo.y+g.eye.y)),
+      vec3f(turn*v.xz,v.y),vec3f(turn*g.sun.xz,g.sun.y),g.flight.x);
   }
   let pad=g.screen.w>.5||g.geo.x==5.;
   let az=select(g.flight.z,0.,pad);
@@ -76,7 +82,6 @@ fn directAt(a:AirFrame,p:vec3f,depth:f32)->f32{
   return sun;
 }
 fn scatter(a:AirFrame,k:u32,acc:Integral,seed:f32,reflection:bool)->Integral{
-  let bank=k==3u;
   let cirrus=k==2u;
   let base=baseHeight[k];
   let layer=thickness[k];
@@ -99,13 +104,11 @@ fn scatter(a:AirFrame,k:u32,acc:Integral,seed:f32,reflection:bool)->Integral{
   let dawn=1.-smoothstep(.06278,.44,a.s.z);
   let warm=mix(vec3f(1.),vec3f(1.14,.647,.36),dawn);
   let white=warm*mix(vec3f(.943,.973,1.055),vec3f(1.07,1.042,.984),sat(.71+.34*mu));
-  let glow=exp(3.85*(mu-1.));
   let slope=(1.-a.v.z*a.v.z)/12742000.;
   let scale=1./domain[k];
   let area=select(.000031,.000017,cirrus)/(1.+a.o.z*.000251);
   let skyTint=mix(vec3f(1.),vec3f(.831,.643,.57),dawn);
-  let farSky=select(skyTint*mix(vec3f(.621,.747,.91),vec3f(.21,.405,.752),upper),
-    mix(vec3f(.178,.225,.359),vec3f(.658,.366,.221),glow),bank);
+  let farSky=skyTint*mix(vec3f(.621,.747,.91),vec3f(.21,.405,.752),upper);
   var sum=acc;
   var t0=span.x;
   // Increase spatial resolution around the camera for a long horizontal
@@ -159,19 +162,11 @@ fn scatter(a:AirFrame,k:u32,acc:Integral,seed:f32,reflection:bool)->Integral{
         let fill=opticalPath*localLight;
         // The baked field stores line integrals toward the Sun and zenith.
         // A softened second lobe approximates higher scattering orders.
-        var L=vec3f(0.);
-        if(bank){
-          let dim=vec3f(.062,.081,.139);
-          let blue=vec3f(.224,.251,.351)*(.41+.59*sky);
-          let east=vec3f(.694,.264,.131)*(.074+.926*glow);
-          L=dim+blue+east*(.248*fill+.55*single+.24*sky);
-        }else{
-          let primary=(.265+.136*phase)*single;
-          let multi=(.348+.114*diffuse)*fill;
-          let ambient=mix(vec3f(.081,.107,.17),vec3f(.202,.269,.371),sky*localLight);
-          L=ambient+white*(primary+multi);
-          if(cirrus){L=mix(L,skyTint*vec3f(.718,.768,.872)*(.88+.227*phase),.69);}
-        }
+        let primary=(.265+.136*phase)*single;
+        let multi=(.348+.114*diffuse)*fill;
+        let ambient=mix(vec3f(.081,.107,.17),vec3f(.202,.269,.371),sky*localLight);
+        var L=ambient+white*(primary+multi);
+        if(cirrus){L=mix(L,skyTint*vec3f(.718,.768,.872)*(.88+.227*phase),.69);}
         let aerial=exp(-r*area);
         sum.rgb+=mix(farSky,L,aerial)*contribution;
         sum.tau+=sigma*clamp(vec4f(24.,96.,320.,1024.)-t0,vec4f(0.),vec4f(step));
@@ -185,10 +180,10 @@ fn scatter(a:AirFrame,k:u32,acc:Integral,seed:f32,reflection:bool)->Integral{
   }
   return sum;
 }
-fn march(a:AirFrame,jitter:f32,reflection:bool)->Integral{
+fn march(a:AirFrame,dir:vec3f,jitter:f32,reflection:bool)->Integral{
   var cloud=Integral(vec3f(0.),1.,vec4f(0.),0.,0.);
   if(g.geo.x==4.){
-    cloud=scatter(a,3u,cloud,jitter,reflection);
+    cloud=marineBank(a,dir,jitter,reflection);
   }else{
     // The first and last banks exchange order on downward rays. Keep
     // indices constant so the nested integration loop can hoist the
@@ -204,11 +199,12 @@ fn march(a:AirFrame,jitter:f32,reflection:bool)->Integral{
 @fragment fn weatherCamera(@builtin(position) pos:vec4f)->WeatherImage{
   let st=pos.xy/gridSize.xy;
   let uv=select(st,st.yx,g.screen.x<g.screen.y);
-  let a=reference(ray(uv));
+  let dir=ray(uv);
+  let a=reference(dir);
   // Interleaved gradient noise stays in screen space. It breaks
   // coherent quadrature rings without a frame-to-frame random shimmer.
   let interleave=fract(52.982*fract(dot(pos.xy,vec2f(.06711056,.00583715))));
-  let sum=march(a,.5+(interleave-.5)*.556,false);
+  let sum=march(a,dir,.5+(interleave-.5)*.556,false);
   var shadow=1.;
   if(a.v.z<-.001&&g.geo.x!=4.){
     let distance=-a.o.z/a.v.z;
@@ -233,6 +229,6 @@ fn march(a:AirFrame,jitter:f32,reflection:bool)->Integral{
   let az=(st.x-.5)*TAU;
   let theta=st.y*PI*.5;
   let dir=vec3f(sin(az)*sin(theta),cos(theta),-cos(az)*sin(theta));
-  let sum=march(reference(dir),.5,true);
+  let sum=march(reference(dir),dir,.5,true);
   return vec4f(sum.rgb,1.-sum.T);
 }

@@ -36,8 +36,8 @@ const shader=['common','globe'].map(name=>readFileSync('src/gpu/'+name+'.wgsl','
 }`
 const patchShader=['common','globe'].map(name=>readFileSync('src/gpu/'+name+'.wgsl','utf8')).join('\n')+`
 @group(0) @binding(7) var<storage,read_write> found:array<vec4f,12288>;
-fn every(n:vec3f,lod:f32)->vec4f{
-  let c=chartAt(n,cubeFaces(n));
+fn every(n:vec3f,cells:Cells,lod:f32)->vec4f{
+  let c=chartAt(n,cells);
   return vec4f(cloudRank(c,vec4f(1.,0.,0.,0.),lod),cloudRank(c,vec4f(0.,1.,0.,0.),lod),
     cloudRank(c,vec4f(0.,0.,1.,0.),lod),cloudRank(c,vec4f(0.,0.,0.,1.),lod));
 }
@@ -45,11 +45,15 @@ fn place(lon:f32,lat:f32)->vec3f{return vec3f(cos(lat)*cos(lon),cos(lat)*sin(lon
 @compute @workgroup_size(64) fn sample(@builtin(global_invocation_id) id:vec3u){
   let i=id.x;
   let f=f32(i);
-  found[i]=every(place(-.5+fract(f*.754877666),-.5+fract(f*.569840291)),0.);
+  let spot=place(-.5+fract(f*.754877666),-.5+fract(f*.569840291));
+  found[i]=every(spot,patchCells(spot,false),0.);
   let step=.1/6371.;
+  let along=place(.2+(f-2048.)*step,.17);
+  var alone=patchCells(place(.2,.17),false);
+  alone.share=1.;
   let tau=array<f32,4>(1.7,3.3,6.3,16.);
-  found[4096u+i]=vec4f(every(place(.785398+(f-2048.)*step,.17),1.).xyz,meanOpacity((f+.5)/64.,tau[i%4u]));
-  found[8192u+i]=every(place(.2+(f-2048.)*step,.17),1.);
+  found[4096u+i]=vec4f(every(along,patchCells(along,false),1.).xyz,meanOpacity((f+.5)/64.,tau[i%4u]));
+  found[8192u+i]=every(along,alone,1.);
 }`
 try{
   await directStart(p)
@@ -193,8 +197,8 @@ try{
       assert(Math.abs(share-cover)<.04,'Patch '+k+' covers '+share+' instead of '+cover)
     }
   }
-  // Cross a cube edge at 45 east in 100 m steps. The blend must not leave a
-  // step larger than the cloud itself makes inside a face.
+  // Cross 410 km in 100 m steps, over the borders of the cells. The blend must
+  // not leave a step larger than the cloud itself makes inside one cell.
   const jumps=block=>Array.from({length:N-1},(_,i)=>Math.max(...row(block,i).slice(0,3).map((v,k)=>Math.abs(v-row(block,i+1)[k]))))
   const edge=jumps(1),open=jumps(2)
   const worst=a=>a.slice().sort((x,y)=>x-y)[Math.floor(.999*a.length)]
@@ -209,7 +213,7 @@ try{
     const model=row(1,i)[3]
     assert(Math.abs(model-mean)<.02,'Mean opacity '+model+' vs '+mean)
   }
-  console.log('Cloud patches: coverage, cube edge and area mean passed',worst(edge).toFixed(3),worst(open).toFixed(3))
+  console.log('Cloud patches: coverage, cell borders and area mean passed',worst(edge).toFixed(3),worst(open).toFixed(3))
   assert.equal(await letters(),'NZL')
   assert.deepEqual(issues,[])
   console.log('Both finite WebGPU cloud layers, orbital tracks and country decals passed')

@@ -78,29 +78,71 @@ fn globalCloud(n:vec3f,foot:f32,bias:f32)->f32{
 // Real cloud at 250 m a pixel fills in what the 5 km global map cannot
 // hold. Four repeating patches (scripts/cloud-tiles.py) store the rank of
 // each pixel, so clouds fill the fraction c of a patch where rank > 1-c.
-// The patches lie on the six faces of a cube fixed to the moving air.
+// The patches are fixed to the moving air.
 const cloudPatches=4;
 const patchKm=451.5;
 const finePatch=6.37;  // The same patches again, 71 km across
 struct Chart{first:vec2f,second:vec2f,share:f32,}
-struct Faces{first:i32,second:i32,share:f32,}
-fn cubeFaces(n:vec3f)->Faces{
-  let a=abs(n);
-  var i=0;var j=1;
-  if(a.y>a.x){i=1;j=0;}
-  if(a.z>a[i]){j=i;i=2;}else if(a.z>a[j]){j=2;}
-  return Faces(i,j,.5+.5*smoothstep(0.,.045,a[i]-a[j]));
+// A plain repeat showed as one pattern stamped over the ocean. The air is cut
+// into tetrahedral cells instead. Each cell lays a patch flat on its own tangent
+// plane with its own turn, place and size, and the two nearest cells blend.
+const patchCell=19.;   // Lattice steps per Earth radius: 335 km, under one patch
+const fineCell=118.;   // 54 km, under one repeat of the fine patch
+const seam=.1;         // Corner weight over which two cells blend, about 30 km
+struct Cells{a:mat2x4f,b:mat2x4f,share:f32,}
+fn hash33(p:vec3f)->vec3f{
+  var q=fract(p*vec3f(.1031,.1030,.0973));
+  q+=dot(q,q.yxz+33.33);
+  return fract((q.xxy+q.yxx)*q.zyx);
 }
-fn facePoint(n:vec3f,k:i32)->vec2f{
-  let q=vec3f(n[k],n[(k+1)%3],n[(k+2)%3]);
-  // Close to equal angles over a face, without two inverse tangents.
-  let t=q.yz/abs(q.x);
-  return t*(1.0584-.273*abs(t))*(6371./patchKm)+vec2f(.37*f32(k),select(.13,.62,q.x<0.));
+// Rows of a patch's axes in cell id. Ice fibres keep to within about 30
+// degrees of the parallels, where the winds aloft blow. Low cloud turns freely.
+fn cellAxes(id:vec3f,scale:f32,ice:bool)->mat2x4f{
+  let h=hash33(id+71.);
+  let centre=normalize(id-dot(id,vec3f(1./6.)));
+  let axis=select(h-.5,vec3f(0.,0.,1.)+.9*(h-.5),ice);
+  let east=normalize(cross(axis,centre));
+  let size=scale*(.86+.3*h.z);
+  return mat2x4f(vec4f(east*size,h.x*7.),vec4f(cross(centre,east)*size,h.y*7.));
 }
-fn chartAt(n:vec3f,f:Faces)->Chart{
-  var c=Chart(facePoint(n,f.first),vec2f(0.),f.share);
-  if(f.share<1.){c.second=facePoint(n,f.second);}
+fn cloudCells(n:vec3f,rate:f32,scale:f32,ice:bool)->Cells{
+  let p=n*rate;
+  let skewed=p+dot(p,vec3f(1./3.));
+  let base=floor(skewed);
+  let f=skewed-base;
+  let g=step(f.yzx,f);
+  let l=1.-g;
+  let one=min(g,l.zxy);
+  let two=max(g,l.zxy);
+  let hi=max(f.x,max(f.y,f.z));
+  let lo=min(f.x,min(f.y,f.z));
+  let mid=f.x+f.y+f.z-hi-lo;
+  // Weights of the four corners of the tetrahedron. Keep the best two and the
+  // weight of the third.
+  var corner=base;var other=base+one;
+  var w=vec3f(1.-hi,hi-mid,0.);
+  if(w.y>w.x){w=w.yxz;other=base;corner=base+one;}
+  let c2=mid-lo;
+  if(c2>w.x){w=vec3f(c2,w.xy);other=corner;corner=base+two;}
+  else if(c2>w.y){w=vec3f(w.x,c2,w.y);other=base+two;}
+  else{w.z=c2;}
+  if(lo>w.x){w=vec3f(lo,w.xy);other=corner;corner=base+1.;}
+  else if(lo>w.y){w=vec3f(w.x,lo,w.y);other=base+1.;}
+  else{w.z=max(w.z,lo);}
+  // The second cell has gone before a third takes its place.
+  var c:Cells;
+  c.share=.5+.5*smoothstep(0.,1.,(w.x-w.y)/max(.00001,min(seam,w.x-w.z)));
+  c.a=cellAxes(corner,scale,ice);
+  if(c.share<1.){c.b=cellAxes(other,scale,ice);}
   return c;
+}
+fn patchCells(n:vec3f,ice:bool)->Cells{return cloudCells(n,patchCell,6371./patchKm,ice);}
+fn fineCells(n:vec3f)->Cells{return cloudCells(n,fineCell,finePatch*6371./patchKm,false);}
+fn chartAt(n:vec3f,c:Cells)->Chart{
+  let p=vec4f(n,1.);
+  var at=Chart(p*c.a,vec2f(0.),c.share);
+  if(c.share<1.){at.second=p*c.b;}
+  return at;
 }
 fn between2(a:Chart,b:Chart,t:f32)->Chart{
   return Chart(mix(a.first,b.first,t),mix(a.second,b.second,t),a.share);
@@ -127,6 +169,20 @@ fn cloudKind(broad:f32)->vec4f{
   let full=smoothstep(.27,.46,broad);
   let w=vec3f(sparse,max(0.,1.-sparse-full),full);
   return vec4f(w/length(w),0.);
+}
+// The recovery force reported six tenths of cloud over the splash point of
+// 24 July 1969. The modern map is nearly clear there, so write broken trade-wind
+// cloud over it, in clusters and lanes tens of kilometres wide. The place is
+// 13.3 N, 169.15 W in the moving air at splashdown (recoverySite in weather.ts).
+const recoverySite=vec3f(-.718026,-.656899,.230050);
+const recoveryReach=vec2f(.055,.125);  // Earth radii: full to 350 km, none at 800
+const brokenCloud=.29;                 // Map brightness that leaves six tenths covered
+fn lowMap(n:vec3f,foot:f32,bias:f32)->f32{
+  let map=globalCloud(n,foot,bias);
+  let away=distance(n,recoverySite);
+  if(away>=recoveryReach.y){return map;}
+  let clusters=noise(n*211.)-.5+.6*(noise(n*493.+9.7)-.5);
+  return mix(brokenCloud+.23*clusters,map,smoothstep(recoveryReach.x,recoveryReach.y,away));
 }
 // Fraction of the sky covered by a bank, from the brightness of the map.
 fn lowCover(b:f32)->f32{return smoothstep(.015,.56,b);}
@@ -169,38 +225,48 @@ fn photographicCloud(pos:vec3f,s:vec3f,foot:f32,path:f32,high:bool)->vec2f{
   let lit=select(.498,.647,high)+select(.533,.38,high)*mix(shade.y,shade.x,1./(1.+half));
   return vec2f(alpha,lit);
 }
-// The ground shadow reuses the cloud type of the bank above the pixel.
+// The ground shadow reuses the cloud type and cells of the bank above the pixel.
 var<private> regionalBrightness:f32;
+var<private> lowCells:Cells;
+var<private> lowCellsReady=false;
 fn lowCloud(pos:vec3f,s:vec3f,view:vec3f,range:f32,cosine:f32,foot:f32)->vec3f{
   let r=1.+lowCloudRadius;
   let span=chord(cosine,r,lowThickness,range);
   let lengthRay=span.y-span.x;
   if(lengthRay<=0.){return vec3f(0.);}
   let n=advect(pos,false);
-  let broad=globalCloud(n,foot,3.4);
+  let broad=lowMap(n,foot,3.4);
   regionalBrightness=broad;
   if(broad<.004){return vec3f(0.);}
   let v=advect(view,false);
   let top=normalize(n*r-v*span.y);
   let floor_=normalize(n*r-v*span.x);
-  let faces=cubeFaces(n);
-  let a=chartAt(top,faces);
-  let b=chartAt(floor_,faces);
+  let cells=patchCells(n,false);
+  lowCells=cells;
+  lowCellsReady=true;
+  let a=chartAt(top,cells);
+  let b=chartAt(floor_,cells);
   let kind=cloudKind(broad);
   // The pixel is long on a slanting deck. Filter most of that length, and
   // a little beyond it, since the threshold sharpens what the filter blurs.
   let lod=patchLod(foot*pow(max(cosine,.03),.2))+.75;
   // Bend the 5 km grid of the global map so that no edge runs along it.
   let bend=.00052*sin(n.zxy*940.+2.1*sin(n.yzx*2270.))*(1.-smoothstep(1.,4.,foot));
-  let b0=globalCloud(top+bend,foot,0.);
-  let b1=globalCloud(floor_+bend,foot,0.);
+  // Written cloud over the recovery area has no such grid. Read it once.
+  var b0=broad;
+  var b1=broad;
+  if(distance(n,recoverySite)>recoveryReach.x){
+    b0=lowMap(top+bend,foot,0.);
+    b1=lowMap(floor_+bend,foot,0.);
+  }
   let cover0=lowCover(b0);
   let cover1=lowCover(b1);
   if(max(cover0,cover1)<=.001){return vec3f(0.);}
   let blur=smoothstep(2.6,5.6,lod);
   let quality=smoothstep(.49,.87,g.screen.z);
   // Find where the ray meets the relief of the cloud tops.
-  let sunlit=dot(pos,s)>-.1;
+  // Below the horizon the Sun casts no light on relief, only on the air.
+  let sunlit=dot(pos,s)>-.02;
   let wanted=mix(1.,mix(2.,mix(4.6,1.,smoothstep(.2,.8,cosine)),quality),1.-blur);
   let steps=select(1,i32(round(wanted)),sunlit);
   var t0=0.;
@@ -223,7 +289,12 @@ fn lowCloud(pos:vec3f,s:vec3f,view:vec3f,range:f32,cosine:f32,foot:f32)->vec3f{
   let fine=select(0.,1.-smoothstep(2.2,5.,fineLod),sunlit);
   let coarse=cloudRank(hit,kind,lod);
   var rank=coarse;
-  if(fine>0.){rank+=.36*fine*fineRank(hit,kind,fineLod)*smoothstep(-.1,.25,coarse+cover-.2);}
+  let point=mix(top,floor_,t);
+  var small:Cells;
+  if(fine>0.){
+    small=fineCells(point);
+    rank+=.36*fine*cloudRank(chartAt(point,small),kind,fineLod)*smoothstep(-.1,.25,coarse+cover-.2);
+  }
   let there=rank-.5+cover;
   x=mix(there,max(there,x*.5),.7);
   let raised=.36*fine*smoothstep(-.1,.25,coarse+cover-.2);
@@ -234,14 +305,14 @@ fn lowCloud(pos:vec3f,s:vec3f,view:vec3f,range:f32,cosine:f32,foot:f32)->vec3f{
   // March toward the Sun over the same relief. Its shadow on neighbours
   // has the length set by the thickness of the bank and the solar height.
   let sun=advect(s,false);
-  let up=normalize(mix(top,floor_,t));
+  let up=normalize(point);
   let mu=dot(up,sun);
   let height=cloudTop(x);
   var shadow=0.;
   var slope=0.;
   if(sunlit&&blur<1.){
     let reach=(sun-up*mu)*(lowThickness/max(mu,.14));
-    let far=chartAt(up+reach,faces);
+    let far=chartAt(up+reach,cells);
     // A high Sun casts short shadows. The last, longest sample adds nothing.
     let taps=select(2,3,quality>.5&&mu<.72);
     for(var i=0;i<taps;i++){
@@ -249,7 +320,7 @@ fn lowCloud(pos:vec3f,s:vec3f,view:vec3f,range:f32,cosine:f32,foot:f32)->vec3f{
       let shift=between2(hit,far,f);
       var r=cloudRank(shift,kind,lod+.8*f32(i));
       if(i==0){
-        if(fine>0.){r+=raised*fineRank(shift,kind,fineLod);}
+        if(fine>0.){r+=raised*cloudRank(chartAt(up+reach*f,small),kind,fineLod);}
         slope=x-(r-.5+cover);
       }
       let h=cloudTop(r-.5+cover);
@@ -273,7 +344,7 @@ fn highCloud(pos:vec3f,s:vec3f,view:vec3f,range:f32,cosine:f32,foot:f32)->vec3f{
   let lod=patchLod(foot*pow(max(cosine,.03),.28));
   let blur=smoothstep(2.6,5.6,lod);
   let kind=vec4f(0.,0.,0.,1.);
-  let c=chartAt(n,cubeFaces(n));
+  let c=chartAt(n,patchCells(n,true));
   // Ice falls out in long fibres. Stretch the patch along one direction.
   let comb=mat2x2f(.52,.21,-.37,1.1);
   var x=cloudRank(Chart(comb*c.first,comb*c.second,c.share),kind,lod);
@@ -313,7 +384,8 @@ fn cloudShadow(dir:vec3f,s:vec3f,mu:f32,foot:f32,h:f32,high:bool)->f32{
   let far=unresolved(width);
   var shade=0.;
   if(far<1.){
-    let b=globalCloud(n,width,select(0.,2.6,high));
+    var b=0.;
+    if(high){b=globalCloud(n,width,2.6);}else{b=lowMap(n,width,0.);}
     let cover=select(lowCover(b),highCover(b),high);
     if(cover>.001){
       let mean=meanOpacity(cover,2.*k/c);
@@ -322,7 +394,8 @@ fn cloudShadow(dir:vec3f,s:vec3f,mu:f32,foot:f32,h:f32,high:bool)->f32{
         shade=mean;
       }else{
         let lod=patchLod(width);
-        let x=cloudRank(chartAt(n,cubeFaces(n)),cloudKind(regionalBrightness),lod)-.5+cover;
+        if(!lowCellsReady){lowCells=patchCells(n,false);}
+        let x=cloudRank(chartAt(n,lowCells),cloudKind(regionalBrightness),lod)-.5+cover;
         // The ground shadow uses the centre-path secant. The camera ray
         // above integrates along the full finite chord.
         shade=mix(1.-exp(-cloudColumn(x,k)/c),mean,smoothstep(2.6,5.6,lod));
@@ -461,7 +534,7 @@ fn surfaceLight(dir:vec3f,s:vec3f,view:vec3f,viewCos:f32,mu:f32,footprint:f32,sk
     // cloud patches. Their ranks average to one half, so the colour is kept.
     let landLod=patchLod(footprint/max(viewCos,.048))+1.;
     if(landLod<5.&&photo<1.){
-      let at=chartAt(dir,cubeFaces(dir));
+      let at=chartAt(dir,patchCells(dir,false));
       let kind=vec4f(0.,0.,.6,.4);
       let mottle=cloudRank(at,kind,landLod)+.7*fineRank(at,kind,landLod+log2(finePatch));
       base*=1.+.24*mottle*(1.-ocean)*(1.-smoothstep(3.,5.,landLod))*(1.-photo);

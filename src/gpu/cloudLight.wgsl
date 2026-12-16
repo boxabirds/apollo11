@@ -47,7 +47,8 @@ fn cloudWater(k:u32,q:vec3f)->f32{
   if(k==3u){
     core=.43*column.w+.23*a.w+.19*air.z+.15*a.z;
     form=.42*a.x+.22*b.x+.19*c.x+.17*b.z;
-    cut=0.551;
+    // Nearly closed. The recovery map opens the gaps (marineBank.wgsl).
+    cut=0.488;
     cap=.24+.626*ramp(.32,.74,core);
     flatten=.21;
   }
