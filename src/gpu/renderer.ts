@@ -643,29 +643,32 @@ export class Renderer {
     const late=f.outside?0:f.late
     if(f.particles>late){scene.setPipeline(this.particles);scene.draw(6,f.particles-late)}
     scene.end()
-    if(world.jetCount){
-      const shock=this.shockPass(enc,t,commands,world)
+    // Exhaust, launch cloud and the vapour in front of them share one pass:
+    // each pass of its own loads and stores the whole target again.
+    if(smoke)this.cloud.integrate(enc,t.width,t.height,commands,this.turbulence,t.depthGroup)
+    if(world.jetCount||smoke||late){
+      const shock=world.jetCount?this.shockPass(enc,t,commands,world):null
       const pass=enc.beginRenderPass({label:'Volume integration',colorAttachments:[{view:t.hdr.createView(),loadOp:'load',storeOp:'store'}]})
-      pass.setPipeline(this.plumes)
-      pass.setBindGroup(0,commands)
-      pass.setBindGroup(1,this.turbulence)
-      pass.setBindGroup(2,t.depthGroup)
-      pass.setVertexBuffer(0,this.volumes)
-      const engines=world.volumeCount-Number(!!shock)
-      if(engines)pass.draw(14*12,engines)
-      if(shock){
-        pass.setPipeline(this.shockResolve)
-        pass.setBindGroup(3,shock)
-        pass.draw(14*12,1,0,engines)
+      if(world.jetCount){
+        pass.setPipeline(this.plumes)
+        pass.setBindGroup(0,commands)
+        pass.setBindGroup(1,this.turbulence)
+        pass.setBindGroup(2,t.depthGroup)
+        pass.setVertexBuffer(0,this.volumes)
+        const engines=world.volumeCount-Number(!!shock)
+        if(engines)pass.draw(14*12,engines)
+        if(shock){
+          pass.setPipeline(this.shockResolve)
+          pass.setBindGroup(3,shock)
+          pass.draw(14*12,1,0,engines)
+        }
       }
-      pass.end()
-    }
-    if(smoke)this.cloud.draw(enc,t.hdr.createView(),t.width,t.height,commands,this.turbulence,t.depthGroup)
-    if(late){
-      const pass=enc.beginRenderPass({label:'Vapour over volumes',colorAttachments:[{view:t.hdr.createView(),loadOp:'load',storeOp:'store'}]})
-      pass.setPipeline(this.lateParticles)
-      pass.setBindGroup(0,this.commands);pass.setBindGroup(1,this.turbulence);pass.setBindGroup(2,t.depthGroup)
-      pass.draw(6,late,0,f.particles-late)
+      if(smoke)this.cloud.compose(pass,t.width,t.height,commands,this.turbulence,t.depthGroup)
+      if(late){
+        pass.setPipeline(this.lateParticles)
+        pass.setBindGroup(0,this.commands);pass.setBindGroup(1,this.turbulence);pass.setBindGroup(2,t.depthGroup)
+        pass.draw(6,late,0,f.particles-late)
+      }
       pass.end()
     }
     if(world.erosion)this.erosion.draw(enc,t.hdr,commands,t.depthGroup,world.erosion)

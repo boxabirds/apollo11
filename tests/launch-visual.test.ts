@@ -1,3 +1,4 @@
+import {earlyClimb} from '../src/world/launchCloud.ts'
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {M,V,Y,Z} from '../src/gpu/geometry.ts'
@@ -62,7 +63,12 @@ test('three launch service arms are already parked at T−10 and five follow fir
   assert.equal(count(.63),0)
   for(let i=0;i<8;i++)assert.equal(serviceAngle(i,10),-84*DEG)
   assert(serviceAngle(3,4)<serviceAngle(7,4))
-  // KSC-69PC-442: no arm reaches toward the rocket after about 20 m of climb, at T+5 s.
-  for(let i=0;i<8;i++)assert.equal(serviceAngle(i,5),-84*DEG,String(i))
+  // KSC-69PC-442: no arm reaches toward the rocket after about 20 m of climb.
+  let clear=0
+  while(earlyClimb(clear)<20)clear+=.01
+  assert(clear>4.5&&clear<5,String(clear))
+  for(let i=0;i<8;i++)assert.equal(serviceAngle(i,clear),-84*DEG,String(i))
+  // Half way there every flight arm is already most of the way round.
+  for(let i=3;i<8;i++)assert(serviceAngle(i,3)<-45*DEG,String(i))
 })
 

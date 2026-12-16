@@ -139,7 +139,7 @@ export class Camera {
 export type Packet={mesh:Mesh,start:number,count:number,shadow:boolean,exterior:boolean}
 // Lunar sample sites add persistent deposited material. Upload only
 // the active prefix, including when no grains are visible in flight.
-const MAX_DRAWS=6144
+export const MAX_DRAWS=6144
 export const objectBytes=MAX_DRAWS*24*4
 export const MAX_EFFECTS=2048
 export const surfaceBytes=65536*3*4

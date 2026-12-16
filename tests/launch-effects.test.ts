@@ -374,3 +374,23 @@ test('the 1969 ground imagery and its source are in place',()=>{
   // The patch that hid the present-day tower under the 1969 pad is no longer needed.
   assert(!sky.includes('modern tower'))
 })
+
+test('from ignition to two seconds no parcel of the cloud stands alone or away from the trench mouths',()=>{
+  // Kernels reach a little past their radius and the folding moves them by up to warpReach.
+  const joined=1.25
+  for(let t=-2;t<=2;t+=.25){
+    const {parcels:p,count}=launchCloud(t)
+    assert(count>4,String(t))
+    for(let i=0;i<count;i++){
+      const [x,y,z,r]=p.subarray(i*8,i*8+4)
+      let nearest=Infinity
+      for(let j=0;j<count;j++)if(j!==i){
+        const q=p.subarray(j*8,j*8+4)
+        nearest=Math.min(nearest,Math.hypot(q[0]-x,q[1]-y,q[2]-z)/(r+q[3]))
+      }
+      assert(nearest<joined,`alone at ${t} s: ${x.toFixed(0)}, ${z.toFixed(0)}, ${nearest.toFixed(2)}`)
+      // Nothing yet over the hardstand, along the open trench or at the foot of the berm.
+      assert(Math.abs(x)>trenchMouth-r,`stray at ${t} s: ${x.toFixed(0)}, ${z.toFixed(0)}`)
+    }
+  }
+})

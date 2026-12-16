@@ -40,6 +40,9 @@ const lingerFrom=150,lingerTo=cloudEnd-40
 // A parcel is at full strength before it has left the mouth, so the cloud
 // grows from its source and nothing fades in out in the open.
 const emerge=.1
+const earlyFan=.3                     // share of the bank's spread before liftoff
+const trenchOnset=2                   // s, when smoke starts to rise from the open trench beside the launcher
+const bermOnset=4                     // s, when the pad-top flow reaches the berm and its bank has company
 const padOnset=.6                     // share of the pad-top flow at which its parcels start
 const glowTime=.7                    // seconds a fresh parcel still glows of its own
 export const warpReach=34            // metres the solved field may be displaced, launchCloudBake.wgsl
@@ -128,12 +131,17 @@ export function launchCloud(t:number):CloudState{
     const level=s.kind===0?trenchFeed(s.born):s.kind===1?padFeed(s.born):bankFeed(s.born)
     // The first wisps over the hardstand would stand alone as small balls: wait for the flow.
     if(level<(s.kind===1?padOnset:.05))continue
+    // So would the first of the bank at the foot of the berm, far from either mouth.
+    if(s.kind===2&&!s.side&&s.born<bermOnset)continue
     let x:number,z:number,base:number,travel:number,r0:number
     if(s.kind===0){
       // Up out of the open trench beside the launcher, then out of its
       // mouth along the ground, fanning to about 20 degrees.
       travel=front(230*s.speed*Math.sqrt(level),30,age,470)
-      x=s.side*(launcherEdge+s.start*(trenchMouth-launcherEdge)+travel*Math.cos(s.fan));z=s.offset+travel*Math.sin(s.fan)
+      // The weak early flow shows only at the mouths, and so does all of it until the hardstand has smoke of
+      // its own. Along the open trench it would rise as lone puffs beside the launcher.
+      const start=mix(1,s.start,smooth(.15,.6,level)*smooth(trenchOnset,bermOnset,s.born))
+      x=s.side*(launcherEdge+start*(trenchMouth-launcherEdge)+travel*Math.cos(s.fan));z=s.offset+travel*Math.sin(s.fan)
       base=trenchFloor(x);r0=9
     }else if(s.kind===1){
       // Radially over the hardstand from the jet striking the deck.
@@ -144,7 +152,9 @@ export function launchCloud(t:number):CloudState{
     }else if(s.side){
       // Sideways and back from a mouth, along the foot of the mound.
       travel=front(95*s.speed*Math.sqrt(level),22,age,300)
-      x=s.side*(trenchMouth+travel*Math.cos(s.fan));z=s.offset+travel*Math.sin(s.fan)
+      // Narrow at first, so the early bank stays with the head at its mouth.
+      const fan=s.fan*mix(earlyFan,1,smooth(0,bermOnset,s.born))
+      x=s.side*(trenchMouth+travel*Math.cos(fan));z=s.offset+travel*Math.sin(fan)
       base=mix(trenchFloor(x),padGround,smooth(trenchHalfWidth,trenchHalfWidth+40,Math.abs(z)));r0=11
     }else{
       // Down the berm from the pad top, all round.

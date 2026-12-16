@@ -1,6 +1,6 @@
 import {Matrix4} from 'three'
 import {V,type Frame} from './geometry.ts'
-import {launchCloud,maxParcels,padGround,padTop,trenchMouth,trenchFeed,bakeInterval} from '../world/launchCloud.ts'
+import {warpReach,launchCloud,maxParcels,padGround,padTop,trenchMouth,trenchFeed,bakeInterval} from '../world/launchCloud.ts'
 import bake from './launchCloudBake.wgsl?raw'
 import image from './launchCloud.wgsl?raw'
 
@@ -16,6 +16,8 @@ const flameFade=[30,330]
 // the main column's 1, and metres to half of that light.
 const mouthDepth=8,mouthFire=.8,mouthReach=50
 // Output pixels above which the coarse pass drops from a half to a third.
+const besideEye=1.25       // times a parcel's reach: nearer than this its screen bounds are not worth having
+const lowSun=.15           // sine of the Sun's height below which shadows are bounded as if it stood there
 const coarseAbove=2e6
 type Size={grid:[number,number,number],steps:number,detail:number}
 const sizes:Size[]=[
@@ -130,15 +132,27 @@ export class LaunchCloud{
       this.lastTime=site.time;this.lastFlame=flame
       this.dirty=true
     }
-    // Screen bounds of the solved box. A corner behind the eye takes the whole view.
-    const vp=new Matrix4().multiplyMatrices(f.cam.vp,site.matrix)
+    // Screen bounds of the parcels, each with its stem to the ground and its
+    // shadow there. The solved box is mostly air: marching all of it when
+    // the eye is inside costs as much as the cloud itself.
+    const vp=new Matrix4().multiplyMatrices(f.cam.vp,site.matrix),e=vp.elements
+    const lens=1/Math.tan(f.cam.fov*Math.PI/360),lensX=lens*height/width
     let x0=1,x1=-1,y0=1,y1=-1,whole=false
-    for(let i=0;i<8;i++){
-      const p=V(b[0]+(i&1?b[4]:0),b[1]+(i&2?b[5]:0),b[2]+(i&4?b[6]:0))
-      const e=vp.elements,w=e[3]*p.x+e[7]*p.y+e[11]*p.z+e[15]
-      if(w<=.5){whole=true;break}
-      p.applyMatrix4(vp)
-      x0=Math.min(x0,p.x);x1=Math.max(x1,p.x);y0=Math.min(y0,p.y);y1=Math.max(y1,p.y)
+    const ball=(x:number,y:number,z:number,r:number)=>{
+      const w=e[3]*x+e[7]*y+e[11]*z+e[15]
+      // A ball around or beside the eye takes the whole view.
+      if(w<=r*besideEye){whole=true;return}
+      const cx=(e[0]*x+e[4]*y+e[8]*z+e[12])/w,cy=(e[1]*x+e[5]*y+e[9]*z+e[13])/w
+      const rx=r*lensX/(w-r),ry=r*lens/(w-r)
+      x0=Math.min(x0,cx-rx);x1=Math.max(x1,cx+rx);y0=Math.min(y0,cy-ry);y1=Math.max(y1,cy+ry)
+    }
+    const q=cloud.parcels,ground=b[1],toShadow=sun.y>lowSun?1/sun.y:1/lowSun
+    for(let i=0;i<cloud.count&&!whole;i++){
+      const x=q[i*8],y=q[i*8+1],z=q[i*8+2],r=q[i*8+3]+warpReach
+      ball(x,y,z,r)
+      if(q[i*8+7]>0)ball(x,ground,z,r)
+      const fall=Math.max(0,y-ground)*toShadow
+      ball(x-sun.x*fall,ground,z-sun.z*fall,r)
     }
     if(whole){x0=y0=-1;x1=y1=1}
     x0=Math.max(-1,x0);x1=Math.min(1,x1);y0=Math.max(-1,y0);y1=Math.min(1,y1)
@@ -180,26 +194,32 @@ export class LaunchCloud{
     return this.coarse={width:w,height:h,factor,textures,views,group:this.d.createBindGroup({layout:this.output.getBindGroupLayout(3),
       entries:views.map((resource,i)=>({binding:4+i,resource}))})}
   }
-  draw(enc:GPUCommandEncoder,target:GPUTextureView,width:number,height:number,commands:GPUBindGroup,noise:GPUBindGroup,depth:GPUBindGroup){
+  private rect(w:number,h:number):[number,number,number,number]{
+    const [u0,v0,u1,v1]=this.scissor
+    const x=Math.max(0,Math.floor(u0*w)-1),y=Math.max(0,Math.floor(v0*h)-1)
+    return [x,y,Math.max(1,Math.min(w,Math.ceil(u1*w)+1)-x),Math.max(1,Math.min(h,Math.ceil(v1*h)+1)-y)]
+  }
+  /** Integrate the cloud at reduced size, before the pass that composes it. */
+  integrate(enc:GPUCommandEncoder,width:number,height:number,commands:GPUBindGroup,noise:GPUBindGroup,depth:GPUBindGroup){
     if(!this.active||!this.volumes)return
     const factor=this.state[39]
     const c=this.target(width,height,factor)
-    const [u0,v0,u1,v1]=this.scissor
-    const rect=(w:number,h:number):[number,number,number,number]=>{
-      const x=Math.max(0,Math.floor(u0*w)-1),y=Math.max(0,Math.floor(v0*h)-1)
-      return [x,y,Math.max(1,Math.min(w,Math.ceil(u1*w)+1)-x),Math.max(1,Math.min(h,Math.ceil(v1*h)+1)-y)]
-    }
     const march=enc.beginRenderPass({label:'Launch cloud',colorAttachments:c.views.map(view=>({view,loadOp:'clear' as const,storeOp:'store' as const}))})
     march.setPipeline(this.march)
     march.setBindGroup(0,commands);march.setBindGroup(1,noise);march.setBindGroup(2,depth);march.setBindGroup(3,this.volumes.image)
-    march.setScissorRect(...rect(c.width,c.height))
+    march.setScissorRect(...this.rect(c.width,c.height))
     march.draw(3)
     march.end()
-    const out=enc.beginRenderPass({label:'Launch cloud output',colorAttachments:[{view:target,loadOp:'load',storeOp:'store'}]})
+  }
+  /** Compose it into a pass already open on the scene. A pass of its own
+   * would load and store the whole target once more. */
+  compose(out:GPURenderPassEncoder,width:number,height:number,commands:GPUBindGroup,noise:GPUBindGroup,depth:GPUBindGroup){
+    const c=this.coarse
+    if(!this.active||!this.volumes||!c)return
     out.setPipeline(this.output)
     out.setBindGroup(0,commands);out.setBindGroup(1,noise);out.setBindGroup(2,depth);out.setBindGroup(3,c.group)
-    out.setScissorRect(...rect(width,height))
+    out.setScissorRect(...this.rect(width,height))
     out.draw(3)
-    out.end()
+    out.setScissorRect(0,0,width,height)
   }
 }
