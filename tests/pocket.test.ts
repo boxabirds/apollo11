@@ -111,7 +111,10 @@ test('actual packed pins, tubes and ring clear the walls before rotation',()=>{
   assert.ok(min>.0001,'clearance in metres '+min)
 })
 test('loaded cloth seats under lunar gravity before the cover closes, even with skipped frames',()=>{
-  const f=new Frame(new Map()),local=M()
+  // The leg frame is at the thigh. With it at world height zero the pocket
+  // sat below the surveyed ground, which pressed on the bag from beneath.
+  const thighHeight=.6
+  const f=new Frame(new Map()),local=M(0,thighHeight,0)
   const sampleStart=child(local,.18,1.16,.446,-Math.PI/2)
   for(const dt of [1/60,1/12,.202]){
     const film=new Pouch(),point=V()

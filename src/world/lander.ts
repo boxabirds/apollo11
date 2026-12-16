@@ -4,9 +4,10 @@ import {M,V,X,Y,Z,child,type Frame} from '../gpu/geometry.ts'
 import {mesaLatch} from './mesaRelease.ts'
 import {scienceBay,seqDoors} from './seq.ts'
 import {angles,seat,type Support} from '../flight/footpads.ts'
-import {footprint} from '../flight/terrain.ts'
-import {landingYaw} from '../flight/eagle.ts'
-import {TAU,smooth} from '../flight/math.ts'
+import {footprint,SITE_YAW} from '../flight/terrain.ts'
+import {ascentYaw,landingYaw,restYaw} from '../flight/eagle.ts'
+import {DEG,TAU,smooth} from '../flight/math.ts'
+import {between,type State} from '../flight/state.ts'
 import {extension,linkage} from '../flight/gear.ts'
 import {probePosition,seatedFoot} from '../flight/scuffs.ts'
 import {sensorHeight,sensorOutboard} from '../flight/landing.ts'
@@ -17,6 +18,18 @@ const [py,pz]=g.knee,[hy,hz]=g.trussRoot,[ty,tz]=g.trussJoint,[fy,fz]=g.socket
 export function surfaceFrame(x:number,h:number,z:number){
   const bed=footprint(x,z)
   return M(x,h,z).multiply(Z(Math.atan(bed.dx))).multiply(X(-Math.atan(bed.dz))).multiply(Y(landingYaw))
+}
+
+/** The tangent frame turns from the compass onto the landed cabin while
+ * the renderer pivots onto the survey site. Gives the horizontal position
+ * in that frame and the cabin's heading from the frame's x axis, radians.
+ * Descent and surface positions are kept in the site frame already.
+ * Orbital ones, as on the ascent, are metres west and north. */
+export function siteTurn(s:State,site:{x:number,z:number},pivot:number){
+  const turn=SITE_YAW*pivot
+  const a=(between(s.phase,'pdi','return')?SITE_YAW:0)-turn,c=Math.cos(a),k=Math.sin(a)
+  const yaw=s.phase==='rise'?ascentYaw(s.age):between(s.phase,'final','return')?s.descent.yaw??restYaw:0
+  return {x:(c*site.x+k*site.z)*pivot,z:(c*site.z-k*site.x)*pivot,heading:yaw*DEG-turn}
 }
 
 export function padContact(leg:Matrix4,yaw=landingYaw,support?:Support|null){

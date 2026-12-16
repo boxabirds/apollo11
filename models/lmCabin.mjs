@@ -133,10 +133,14 @@ function lmPanes(d){
 // Same canted frame, viewed from outside Eagle. Each facet closes
 // against the actual opening instead of a separate painted triangle.
 export function windowBlankets(d){
+  const proud=.15
   const perimeter=[
     [0,1.338,4.992,1.643],[4,1.181,5.67,1.638],[8,1.028,5.833,1.716],
     [9,.55,5.95,1.913],[13,.271,6.014,2.048],[17,.311,5.26,2.068],
-    [18,.323,4.855,2.069],[22,.417,4.691,2.044],[26,1.375,4.609,1.668]
+    // Under the lower corner the blanket turns straight down to the front
+    // face. It used to run half a metre forward to the hatch housing, as a
+    // shelf across everything below 30° on the commander's scale.
+    [18,.36,4.87,2.069],[22,.47,4.52,1.669],[26,1.375,4.609,1.668]
   ]
   for(const k of sides){
     const shell=(p)=>[k*p.x,p.y,p.z]
@@ -153,13 +157,17 @@ export function windowBlankets(d){
     for(let i=0;i<left.length;i++){
       const j=(i+1)%left.length
       const frame=(k,t)=>[opening(i,k,t),opening(j,k,t)]
-      d.sheet('insulation',[frame(1.16,.043),[outside(i),outside(j)]],.017)
-      d.sheet('darkMetal',[frame(1.019,.033),frame(1.046,.047)],.005)
-      d.sheet('black',[frame(1.035,.047),frame(1.208,.047)],.009)
-      d.sheet('titanium',[frame(1.201,.047),frame(1.229,.039)],.005)
-      d.rod('rubber',...frame(1.025,.037),.0063,9)
-      d.rod('iron',...frame(1.182,.052),.0043,7)
-      const a=v(...opening(i,1.12,.053)),b=v(...opening(j,1.12,.053))
+      // The retainer stands 4 cm outside the glass, which faces down and
+      // out. A sight line through the lower corner of the pane leaves it
+      // 5 cm lower still, so the outer opening is that much larger than
+      // the clear area. Otherwise it would end the scale at 59°, not 65°.
+      d.sheet('insulation',[frame(1.16+proud,.043),[outside(i),outside(j)]],.017)
+      d.sheet('darkMetal',[frame(1.019+proud,.033),frame(1.046+proud,.047)],.005)
+      d.sheet('black',[frame(1.035+proud,.047),frame(1.208+proud,.047)],.009)
+      d.sheet('titanium',[frame(1.201+proud,.047),frame(1.229+proud,.039)],.005)
+      d.rod('rubber',...frame(1.025+proud,.037),.0063,9)
+      d.rod('iron',...frame(1.182+proud,.052),.0043,7)
+      const a=v(...opening(i,1.12+proud,.053)),b=v(...opening(j,1.12+proud,.053))
       const n=Math.max(0,Math.round(a.distanceTo(b)/.071))
       for(let h=0;h<n;h++){
         const at=a.clone().lerp(b,(h+.5)/n)

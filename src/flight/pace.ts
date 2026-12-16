@@ -7,7 +7,7 @@ import {horizon,lunarDirection,lunarTrack,skyPositions} from './lunar.ts'
 import {attitude,events,releaseTime,turning,turnRate} from './rendezvous.ts'
 import {turnEnd,inspectTime} from './docking.ts'
 import {SEP2,TLI_END} from './saturn.ts'
-import {P64,P66} from './eagle.ts'
+import {faceUp,P64,TAKEOVER} from './eagle.ts'
 
 // Flight seconds to the feature of interest. An envelope in distance
 // gives a linear ramp in wall time even when the frame rate changes.
@@ -179,14 +179,14 @@ function baseRate(s:State,fast:boolean,autoPlay:boolean){
   }
   if(p==='brake'){
     const top=speed(20)
-    const rotation=Math.max(214-age,age-263)
+    const rotation=Math.max(faceUp.start-age,age-faceUp.end)
     return Math.min(pass(top,age-start,P64-age-1,wall),ramp(top,rotation,wall,fast?13:6.4))
   }
   if(p==='final'&&easy&&!s.descent.manual&&!s.descent.pilot){
     const remaining=(s.descent.h-31)/Math.max(.6,-s.orbit.u)
     return pass(2.85,age-3,remaining,2.8)
   }
-  if(p==='approach')return pass(speed(7.1),age-.86,P66-P64-age-1.5,wall)
+  if(p==='approach')return pass(speed(7.1),age-.86,TAKEOVER-P64-age-1.5,wall)
   if(p==='sii')return pass(speed(19),age-start,SEP2-t-end,wall)
   if(p==='sivb')return pass(speed(10),age-start,left-end,wall)
   if(p==='sic')return pass(speed(10),t-(fast?2:11),left-end,wall)

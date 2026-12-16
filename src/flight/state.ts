@@ -43,7 +43,7 @@ export const chapters = [
   ['separate','Dock & extract','CSM','Turn Columbia around and extract Eagle.'],
   ['loi','Lunar orbit','CSM + LM','Capture into lunar orbit and prepare the lander.'],
   ['pdi','Powered descent','LM-5','Brake from orbital velocity over the Sea of Tranquility.'],
-  ['final','Moon landing','LM-5','Fly the last 130 metres to the surface. Apollo 11 flew past a boulder field.'],
+  ['final','Moon landing','LM-5','Take over 175 metres up with boulders ahead. Fly on to clear ground, as Apollo 11 did.'],
   ['landed','Moonwalk','EVA','Plant your flag, collect samples and deploy the reflector.'],
   ['return','Lunar ascent','LM-5','Launch from Tranquility Base and rendezvous.'],
   ['tei','Return to Earth','CSM','Leave lunar orbit for the Pacific recovery zone.'],
@@ -95,7 +95,12 @@ export function freshGame(level:Difficulty,flag:string) {
     telemetry:{...stack(-30,101325), pitch:90,q:0,mach:0,g:1,drag:0},
     trim:0, trimTarget:0, manualInjection:false, armPosition:0, armSpeed:0, armSettle:-1, walk:false, hatch:false, tower:false, gear:false, shield:false,
     encounter:null as Encounter|null,docking:port(true), descent:{ gravityModel:2,scour:null as Scour|null,braking:null as null|{pitch:number[],power:number[]},impact:null as LandingImpact|null,probe:false,circularizePitch:152.2908683,doiPitch:194.2395332,launchTheta:0,x:-485800,z:0,dz:0,vx:0,h:15300,tilt:0,roll:0,throttle:0,rod:-3,manual:false,
-      pilot:false,sinkFor:0,stickPitch:0,stickRoll:0,lever:0,aimX:0,aimZ:0,slope:0, floor:0, tiltTarget:0,rollTarget:0, powerTarget:0 },
+      pilot:false,sinkFor:0,stickPitch:0,stickRoll:0,lever:0,aimX:0,aimZ:0,slope:0, floor:0, tiltTarget:0,rollTarget:0, powerTarget:0,
+      // x, z and the aim are metres in the site frame (terrain.ts). vx and dz are ground speeds west and north.
+      // yaw is degrees left of the westward track. siteFrame marks saves made after the frame was turned.
+      // speedX and speedZ are the ground speeds held in rate of descent, site frame, m/s.
+      // click is the wait before a held stick redesignates again, s.
+      yaw:0,siteFrame:1,speedX:0,speedZ:0,click:0 },
     astronaut:surfaceCrew(),
     heat:initShield(),sea:recoveryState(),entryAt:0,flown:0,
     stats:{maxQ:0, g:0, speed:0, fuel:0, landingV:0, landingH:0, range:0, touchdown:0, walked:0,

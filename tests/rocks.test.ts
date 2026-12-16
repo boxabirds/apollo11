@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {M,V,X,Y} from '../src/gpu/geometry.ts'
 import {facets} from '../src/flight/staticSurface.ts'
-import {lunarSurface,rockField} from '../src/flight/rocks.ts'
+import {firstBlock,lunarSurface,rockField} from '../src/flight/rocks.ts'
 import {ground,rocks,setTerrain} from '../src/flight/terrain.ts'
 import {SightMesh} from './sight-line.ts'
 
@@ -11,7 +11,9 @@ const bed=Uint8Array.from(readFileSync('public/assets/world/tranquility.bin')).b
 setTerrain(bed)
 test('the collision list preserves the seeded WebGPU field and refreshes on DTM changes',()=>{
   const stones=rockField()
-  assert.equal(stones.length,2649)
+  // The scatter round Eagle, and the blocks of the West Crater field.
+  assert.equal(stones.filter(s=>s.id<firstBlock).length,2649)
+  assert.equal(stones.length,2649+2200)
   assert.equal(rockField(),stones)
   const byId=new Map(stones.map(s=>[s.id,s]))
   const field=[...rocks(963,61,419),...rocks(816,175,129),...rocks(916,790,922)]

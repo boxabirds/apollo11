@@ -4,8 +4,12 @@ const lunarR=1737400.;
 const lunarGrid=vec2f(7712.,6656.);
 const metresPerDegree=30323.35176;
 const atlasScale=vec2f(360.,-180.);
+// Near the landing site the frame is turned about the vertical onto the
+// landed cabin. g.env.y is that angle from west-up-north, zero in orbit.
+fn siteTurn()->f32{return select(0.,g.env.y,g.geo.x==2.||g.geo.x==3.);}
 fn lunarUV(n:vec3f)->vec2f{
-  return bodyUV(n*vec3f(-1.,1.,-1.),g.geo.z,g.geo.w);
+  let m=rotate(n.xz,-siteTurn());
+  return bodyUV(vec3f(-m.x,n.y,-m.y),g.geo.z,g.geo.w);
 }
 struct Coverage {
   base:vec2f, belt:vec2f, approach:vec2f, weight:vec2f,
@@ -116,7 +120,8 @@ fn lunarSurface(pos:vec3f,eye:vec3f,px:f32)->vec3f{
   let day=dot(light,radial);
   let uv=lunarUV(radial);
   let survey=locate(uv);
-  let bearing=normalize(cross(vec3f(0.,sin(g.geo.w),cos(g.geo.w)),radial));
+  let pole=rotate(vec2f(0.,cos(g.geo.w)),siteTurn());
+  let bearing=normalize(cross(vec3f(pole.x,sin(g.geo.w),pole.y),radial));
   let north=cross(radial,bearing);
   let lat=(.5-uv.y)*PI;
   let span=max(.14,cos(lat));

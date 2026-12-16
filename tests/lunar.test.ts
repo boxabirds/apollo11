@@ -9,9 +9,10 @@ import {MOON,elements} from '../src/flight/dynamics.ts'
 import {DEG,angle} from '../src/flight/math.ts'
 import {neutral} from '../src/flight/state.ts'
 import {GET} from '../src/flight/transfer.ts'
-import {setTerrain,SITE,footprint} from '../src/flight/terrain.ts'
+import {compass,setTerrain,SITE,footprint} from '../src/flight/terrain.ts'
 import {earthVisible,horizon,lunarTrack,skyPositions,lunarDirection} from '../src/flight/lunar.ts'
 import {lunarView,sitePosition} from '../src/world/celestial.ts'
+import {siteTurn} from '../src/world/lander.ts'
 import {Frame,V} from '../src/gpu/geometry.ts'
 import {decodeMap,highWidth,highHeight,landingField} from '../src/world/moon-height.ts'
 
@@ -70,7 +71,9 @@ test('selenographic position, rotation and eclipse on the first two lunar orbits
 })
 test('powered descent advances every display tick without freezing before high gate',()=>{
   const m=Mission.start('pdi','easy'),s=m.s
-  const a=lunarTrack(s),initial=s.descent.x
+  // Downrange travel is west along the track. The site frame is turned.
+  const west=()=>compass(s.descent.x,s.descent.z).west
+  const a=lunarTrack(s),initial=west()
   m.act()
   near(lunarTrack(s).lon,a.lon,1e-8)
   assert.equal(m.speedFactor,1)
@@ -80,14 +83,16 @@ test('powered descent advances every display tick without freezing before high g
     near(s.time-t,1/60,1e-7)
     assert(s.descent.x>x+26)
   }
-  near(s.descent.x-initial,3372,10)
+  near(west()-initial,3372,10)
+  near(compass(s.descent.x,s.descent.z).north,0,1e-6)
   m.expedite()
   const p=sitePosition(s)
-  assert(p.x< -8000)
+  assert(compass(p.x,p.z).west< -8000)
   m.advance(1/60,neutral())
   assert(sitePosition(s).x>p.x+2)
   m.expedite()
-  assert(s.hold&&s.descent.h<140&&s.descent.h>110)
+  // Takeover, 575 ft above the ground.
+  assert(s.hold&&s.descent.h<185&&s.descent.h>165)
 })
 test('surveyed touchdown, historical lighting, anchored ascent and a finite pitch rate',()=>{
   const m=Mission.start('landed','easy'),s=m.s
@@ -108,9 +113,12 @@ test('surveyed touchdown, historical lighting, anchored ascent and a finite pitc
   const b=f.basis!,i=V(...b.slice(0,3)),j=V(...b.slice(3,6)),k=V(...b.slice(6,9))
   near(i.dot(j),0,.000001);near(i.cross(j).dot(k),1,.000001)
   const ascent=Mission.start('return','easy'),v=ascent.s
-  const base=sitePosition(v)
+  // On the ground the position is in the site frame. In flight it is
+  // west and north. Compare the two where the renderer puts them.
+  const placed=()=>{const p=sitePosition(v),q=siteTurn(v,p,1);return V(q.x,p.y,q.z)}
+  const base=placed()
   ascent.act()
-  near(sitePosition(v).distanceTo(base),0,.002)
+  near(placed().distanceTo(base),0,.002)
   // Measure deg/s on the flight clock, independently of adaptive playback.
   ascent.rate=1
   const bed=footprint(v.descent.x,v.descent.z)

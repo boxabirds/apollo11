@@ -4,7 +4,8 @@ import {sensorHeight,sensorOffset,sensorOutboard} from './landing.ts'
 import {localDatum} from './lunarGravity.ts'
 import {clamp,DEG} from './math.ts'
 import type {State} from './state.ts'
-import {ground,LEG_RADIUS} from './terrain.ts'
+import {fromCompass,ground,LEG_RADIUS} from './terrain.ts'
+import {restYaw} from './eagle.ts'
 
 type Point={x:number,y:number,z:number}
 type Segment=[number,number,number,number]
@@ -62,8 +63,9 @@ export function drag(path:Furrow,p?:Point){
   }
 }
 
-// Deployed frame Z(−x/R) X(z/R) Z(tilt) X(roll), using the same
-// signs and datum as the independent landing-gear contact test.
+// Deployed frame Z(−x/R) X(z/R) Y(yaw) Z(tilt) X(roll), using the same
+// signs and datum as the independent landing-gear contact test. The yaw
+// is what remains of the turn onto the site frame, zero near the ground.
 export function bedFrame(s:State){
   const d=s.descent
   const {x,z,roll,tilt}=d
@@ -72,9 +74,11 @@ export function bedFrame(s:State){
   const ca=Math.cos(a),sa=Math.sin(a),cb=Math.cos(b),sb=Math.sin(b)
   const cr=Math.cos(x/MOON.radius),sr=Math.sin(x/MOON.radius)
   const cz=Math.cos(z/MOON.radius),sz=Math.sin(z/MOON.radius)
+  const turn=(restYaw-(d.yaw??restYaw))*DEG,ct=Math.cos(turn),st=Math.sin(turn)
   function align(i:number,j:number,k:number){
-    const up=cb*j-sb*k,north=sb*j+cb*k
-    const west=i*ca-sa*up,vertical=i*sa+ca*up
+    const up=cb*j-sb*k,right=sb*j+cb*k
+    const forward=i*ca-sa*up,vertical=i*sa+ca*up
+    const west=forward*ct-right*st,north=forward*st+right*ct
     const h=vertical*cz-north*sz
     return {x:cr*west+sr*h,y:cr*h-sr*west,z:vertical*sz+north*cz}
   }
@@ -93,7 +97,7 @@ export function traceTips(s:State,marks:Marks,body:ReturnType<typeof bedFrame>){
     const mount={x:x+r*dir.x+up.x*sensorHeight,y:y+r*dir.y+up.y*sensorHeight,z:z+r*dir.z+up.z*sensorHeight}
     drag(paths[k],probePosition(mount,up,dir)?.tip)
   }
-  if(d.h<=0)marks.drift=[d.vx,d.dz]
+  if(d.h<=0){const v=fromCompass(d.vx,d.dz);marks.drift=[v.x,v.z]}
 }
 
 // Shoe cuts use the intersection of the same revolved dish profile as

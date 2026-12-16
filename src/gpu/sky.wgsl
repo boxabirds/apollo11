@@ -1,5 +1,17 @@
-fn stars(v:vec3f)->vec3f{
-  let p=vec2f(atan2(v.x,v.z),asin(v.y))*323.;
+// The stars stay put in space while the spacecraft, and the camera with it,
+// turn once per orbit. The equator vectors lead to the rotating Earth, and
+// its turn since launch (greenwich() in transferFrame.ts) to the fixed sky.
+const launchMeridian=137.21108419876;
+const earthSpin=7.292115e-5;
+fn fixedSky(v:vec3f)->vec3f{
+  if(g.eq0.w<.5){return v;}
+  let e=vec3f(dot(v,g.eq0.xyz),dot(v,g.eq90.xyz),dot(v,g.pole.xyz));
+  let a=radians(launchMeridian)+earthSpin*g.eq90.w;
+  return vec3f(cos(a)*e.x-sin(a)*e.y,e.z,sin(a)*e.x+cos(a)*e.y);
+}
+fn stars(view:vec3f)->vec3f{
+  let v=fixedSky(view);
+  let p=vec2f(atan2(v.x,v.z),asin(clamp(v.y,-1.,1.)))*323.;
   let h=hash12(floor(p));
   let w=length(fract(p)-.5);
   let spark=step(.991,h)*exp(-58.*w*w)*(.08+.77*hash12(floor(p)-32.));

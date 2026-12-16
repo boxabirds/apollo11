@@ -4,9 +4,10 @@ import {DEG,clamp,smoother} from '../flight/math.ts'
 import {MOON,MOON_G,speed} from '../flight/dynamics.ts'
 import {lunarHeight} from '../flight/lunar.ts'
 import {GET} from '../flight/transfer.ts'
-import {P66,throttleBand} from '../flight/eagle.ts'
+import {cabinAxes,P66,throttleBand} from '../flight/eagle.ts'
 import {between,type State} from '../flight/state.ts'
 import {ground} from '../flight/terrain.ts'
+import {computerAim} from '../flight/landingRun.ts'
 import type {CrewMember} from './astronaut.ts'
 import panel from '../../models/lm-layout.json' with {type:'json'}
 
@@ -19,6 +20,10 @@ const [eyeX,eyeY,eyeZ]=panel.eye
 const face=panel.faceZ
 export const inEagle=(s:State,mode:number)=>mode===2&&s.phase!=='eva'&&between(s.phase,'doi','rendezvous')
 
+export function sightTarget(s:State){
+  const d=s.descent,auto=between(s.phase,'pdi','approach')
+  return {x:d.aimX+(auto?computerAim.x:0),z:d.aimZ+(auto?computerAim.z:0)}
+}
 // V06 N63, N64 and N60 as in the April 1969 users' guide to Luminary 1A.
 // The boresight is the LM +Z axis. LPD is the angle *below that axis*,
 // not the elevation angle to the landing site from a level horizon.
@@ -30,13 +35,20 @@ export function lmReadings(s:State){
   const height=h/.3048,rate=landed?0:o.u/.3048
   const pitch=descent?90-d.tilt:landed?90:e.pitch
   const thrust=e.thrust/Math.max(1,e.mass*MOON_G)
-  const program=p==='brake'||p==='pdi'?63:p==='approach'?64:p==='final'?d.manual?67:66:p==='landed'?68:p==='rise'||p==='return'?12:p==='doi'?40:0
+  // Attitude hold came nine seconds before program 66 (report table 5-I).
+  const program=p==='brake'||p==='pdi'?63:p==='approach'?64:p==='final'?d.manual?67:s.time<GET.pdi+P66?64:66:p==='landed'?68:p==='rise'||p==='return'?12:p==='doi'?40:0
   const noun=program===64?64:program===66||program===67?60:program===63?63:62
-  const range=d.aimX-d.x,cross=d.aimZ-d.z
+  // The aim point and the cabin are in the site frame. Before the final
+  // turn to the left the windows still face along the track.
+  // Until takeover the sight is on the computer's target, short of the
+  // landing among the boulders, moved by any redesignation. After it the
+  // mark is the spot the commander is flying to.
+  const target=sightTarget(s)
+  const {forward:range,right:cross}=cabinAxes(target.x-d.x,target.z-d.z,landed?d.yaw??0:p==='final'?d.yaw:0)
   // Rotate the target into the cabin frame before subtracting the
   // pilot eye offset. The eye rotates with the craft. Range to the
   // aim point uses the survey datum, not the height under one foot.
-  const drop=lunarHeight(s)-ground(d.aimX,d.aimZ)+range*range/(2*MOON.radius)
+  const drop=lunarHeight(s)-ground(target.x,target.z)+(range*range+cross*cross)/(2*MOON.radius)
   const tilt=(90-pitch)*DEG
   const fwd=range*Math.cos(tilt)-drop*Math.sin(tilt)-eyeZ
   const below=drop*Math.cos(tilt)+range*Math.sin(tilt)+eyeY

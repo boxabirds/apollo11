@@ -42,20 +42,25 @@ export function load<T>(key:string,fallback:T):T{
 export function store(key:string,value:unknown){
   try{if(value===null)localStorage.removeItem('apollo11:'+key);else localStorage.setItem('apollo11:'+key,JSON.stringify(value))}catch{ /* session-only in private browsers */ }
 }
-export const defaults=()=>({level:'easy' as Difficulty,flag:'us',voice:'auto',autoPlay:false,flightBriefing:true,walkBriefing:true,music:true,musicVolume:.1764,volume:.77,audio:true,radio:true,authentic:true,generated:true,jumpLaugh:false,realisticSound:true,keys:true,tones:true,mixVersion:3,captions:true,quality:'auto',shake:true,sensitivity:1,fps:false,learn:false,technical:false})
+// Default music levels of earlier versions, by version. Raise the version
+// whenever the default changes.
+const oldMusic:Record<number,number>={1:.42,2:.252,3:.1764}
+const defaultMusic=.33,mixVersion=4
+export const defaults=()=>({level:'easy' as Difficulty,flag:'us',voice:'auto',autoPlay:false,flightBriefing:true,walkBriefing:true,music:true,musicVolume:defaultMusic,volume:.77,audio:true,radio:true,authentic:true,generated:true,jumpLaugh:false,realisticSound:true,keys:true,tones:true,mixVersion,captions:true,quality:'auto',shake:true,sensitivity:1,fps:false,learn:false,technical:false})
 export type Prefs=ReturnType<typeof defaults>
 const storedPrefs=load<Partial<Prefs>>('settings',{})
 export const prefs:Prefs={...defaults(),...storedPrefs}
 // Prior versions wrote all defaults to disk. Only migrate an exact old
-// default. As soon as v3 is saved, any slider setting is a user choice.
-if((storedPrefs.mixVersion??1)<3){
-  const oldMusic=storedPrefs.mixVersion===2?.252:.42
-  if(storedPrefs.musicVolume===oldMusic)prefs.musicVolume=defaults().musicVolume
+// default. Once the current version is saved, any slider setting is a
+// user choice.
+const storedMix=storedPrefs.mixVersion??1
+if(storedMix<mixVersion){
+  if(storedPrefs.musicVolume===oldMusic[storedMix])prefs.musicVolume=defaultMusic
   // Mixed voice choices and a manually selected accent are intentional.
-  if(storedPrefs.authentic===false&&storedPrefs.generated===false&&prefs.voice==='auto'){
+  if(storedMix<3&&storedPrefs.authentic===false&&storedPrefs.generated===false&&prefs.voice==='auto'){
     prefs.authentic=true;prefs.generated=true
   }
-  prefs.mixVersion=3
+  prefs.mixVersion=mixVersion
 }
 export const percent=(n:number)=>Number((100*n).toFixed(1))+'%'
 export const settingsChanged=()=>store('settings',prefs)

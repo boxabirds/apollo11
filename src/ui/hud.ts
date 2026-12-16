@@ -19,7 +19,7 @@ import {surfaceWind} from '../flight/entryMotion.ts'
 import {serviceMotion} from '../flight/service.ts'
 import {bagFill} from '../flight/flotation.ts'
 import {GET,moonAt,relative} from '../flight/transfer.ts'
-import {APS,verticalSpeedFor} from '../flight/eagle.ts'
+import {APS,faceUp,verticalSpeedFor} from '../flight/eagle.ts'
 import {lunarTrack} from '../flight/lunar.ts'
 import {signedGET,hatchClose,recordSampleMass} from '../flight/missionTime.ts'
 import {hatchDistance} from '../flight/state.ts'
@@ -27,6 +27,7 @@ import {cabinSeats} from '../flight/clothing.ts'
 import {hasCockpit} from '../world/cockpit.ts'
 import {inCabin} from '../world/cabin.ts'
 import {inEagle,lmReadings} from '../world/lmCabin.ts'
+import {siteAhead} from '../flight/landingRun.ts'
 import {coordinates,groundTrack} from "../flight/geography.ts"
 import {Mission,sequenced,stageWindow} from '../flight/mission.ts'
 import {phases,chapterIndex,between,isMoon,isDock,isCoast,type State,type Phase} from '../flight/state.ts'
@@ -140,9 +141,15 @@ export function stepAction(m:Mission):[string,string,boolean?]{
       return [s.order?'Descent orbit armed':'Arm descent orbit',s.age<gearTime?'Extending all four legs.':s.age<3?'Gear locked. Stand by for release.':s.age<107?'Back away to 40 feet for inspection.':s.running?'Columbia is checking each landing leg.':'Leave Columbia and coast to the braking burn.',s.age<gearTime||s.order]
     case 'doi':return ['','Braking on the night side. Cutoff in '+when+'.']
     case 'pdi':return ['Ignite descent engine','Start program 63 and brake from lunar orbit.']
-    case 'brake':return ['',s.age<214?'Flying feet first. Forward exhaust slows Eagle.':s.age<263?'Rolling windows up. The engine keeps braking.':'Pitching upright to slow the descent.']
+    case 'brake':return ['',s.age<faceUp.start?'Flying feet first, windows down. Forward exhaust slows Eagle.':s.age<faceUp.end?'Yawing right to bring the windows up. The engine keeps braking.':'Pitching upright to slow the descent.']
     case 'approach':return ['','Check the site at the indicated angle on the window scale.']
-    case 'final':return [s.hold?'Take command':m.hard?'':d.manual?'Use P66':'Direct throttle',s.hold?'Final approach is on hold. Resume to descend.':d.manual?'Control thrust and attitude. Arrest drift before contact.':m.guided?'P66 is guiding the landing. Use the controls to intervene.':'Set descent rate. Ease below 1 m/s near the surface.']
+    case 'final':return [s.hold?'Take over':m.hard?'':d.manual?'Use P66':'Direct throttle',
+      // Armstrong at 102:55:16: the targeting "was taking us right into a football-field-sized crater".
+      s.hold?(m.guided?'Boulders ahead. The computer is steering into the rocks by West Crater. The commander takes over and flies on past them.':
+        'Boulders ahead. The computer is steering into the rocks by West Crater. Level off, keep your speed and fly on past them.'):
+      d.manual?'Control thrust and attitude. Arrest drift before contact.':
+      m.guided&&!d.pilot?(siteAhead(s)>200?'Flying on past the boulders, level and fast, to clear ground beyond.':'Slowing over clear ground. Use the controls to take over.'):
+      'Fwd and Back set the speed over the ground. Lift and Sink set the descent rate. Stop before you touch down.']
     case 'landed':return ['Exit Eagle','Open the forward hatch and climb down the ladder.']
     case 'eva':
       if(a.ladder<1)return egressGuide(s)
@@ -224,7 +231,7 @@ export function axes(s:State){
   if(aligning(s))return [['a','Az −'],['d','Az +'],['w','Tilt −'],['s','Tilt +']]
   if(p==='eva')return [['a','Turn left'],['d','Turn right'],['q','Step left'],['e','Step right'],['s','Back'],['w','Fwd'],['j','Jump']]
   if(p==='arm')return [['s','Back'],['w','Walk']]
-  if(p==='approach')return [['a','Move landing point −'],['d','Move landing point +']]
+  if(p==='approach')return [['a','Aim left 2°'],['d','Aim right 2°'],['q','Aim short ½°'],['e','Aim long ½°']]
   if(between(p,'sic','sivb')||['tli','capture','depart','rise','entry'].includes(p))return [['a',p==='entry'?'Bank −':'Trim −'],['d',p==='entry'?'Bank +':'Trim +']]
   return []
 }
@@ -322,7 +329,8 @@ export function measurements(s:State){
     const display=(x:number)=>x.toFixed(2)+' m/s'
     return [['Altitude',distance(d.h)],['Vertical speed',display(o.u)],
       d.manual&&s.level==='hard'?['Pitch',e.pitch.toFixed(1)+'°']:[d.manual?'Suggested speed':'Target speed',display(target)],
-      ['Drift',display(Math.hypot(d.vx,d.dz))],['Throttle',number(d.throttle*100)+'%']]
+      [d.h<15?'Drift':'Ground speed',display(Math.hypot(d.vx,d.dz))],['Throttle',number(d.throttle*100)+'%'],
+      ['Apollo 11 site',distance(siteAhead(s))]]
   }
   if(between(p,'brake','landed')){
     const guidance=p==='approach'?['LPD',lmReadings(s).lpd.toFixed(1)+'°']:p==='landed'?['Slope',d.slope.toFixed(1)+'°']:['Pitch',e.pitch.toFixed(1)+'°']

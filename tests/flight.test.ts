@@ -2,7 +2,7 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import { EARTH,MOON, atmosphere,circle,coast,elements,padOrbit,speed } from '../src/flight/dynamics.ts'
-import { setTerrain,ground,footprint } from '../src/flight/terrain.ts'
+import { setTerrain,ground,footprint,fromCompass } from '../src/flight/terrain.ts'
 import { Mission } from '../src/flight/mission.ts'
 import { GET } from '../src/flight/transfer.ts'
 import { ascent,SEP1,SEP2,stack,SECO } from '../src/flight/saturn.ts'
@@ -16,8 +16,12 @@ test('atmospheric layers and terrain',()=>{
   assert(atmosphere(50000).rho<.0011)
   near(ground(0,0),0,.05)
   assert(footprint(0,0).slope<.2)
-  near(ground(350,10),.43,.04)
-  near(ground(500,10),6.24,.05)
+  // The same two points of the survey, west of the site. They are now
+  // given by compass from Eagle's own place in it, and heights are from
+  // the ground under Eagle, 0.6 m lower than the mound's flank was.
+  const west=(w:number,n:number)=>{const p=fromCompass(w,n);return ground(p.x,p.z)}
+  near(west(353.88,12.27),1.02,.04)
+  near(west(503.88,12.27),6.93,.05)
 })
 test('AS-506 first motion, max q, cutoff and parking orbit',()=>{
   const s=padOrbit()
@@ -52,7 +56,8 @@ test('all chapters to Pacific, including fuel, EVA and entry',()=>{
   assert(s.stats.walked>=6 && s.stats.dockRate<.25)
   near(s.stats.touchdown,GET.touchdown,8)
   assert(s.stats.fuel>0&&s.stats.fuel<550)
-  assert(s.stats.range<4 && Math.abs(s.stats.landingV)<1 && s.stats.landingH<.3)
+  // Eagle touched down drifting 2.1 ft/s to the crew's left (report §5.4).
+  assert(s.stats.range<4 && Math.abs(s.stats.landingV)<1 && s.stats.landingH<.75)
   near(s.stats.g,6.55,.38);near(s.stats.waterAt,GET.splash,15)
   assert(s.sea.inverted&&s.sea.stableAt>0)
   near(s.time-s.stats.waterAt,460,31)

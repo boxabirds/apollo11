@@ -92,7 +92,8 @@ test('power programme, measured terrain, contact indicators and fuel ledger agre
   }
   assert(q.hold)
   for(let j=0;j<120;j++)m.advance(1/60,neutral())
-  near(q.time,GET.pdi+617)
+  // Takeover, attitude hold at 102:43:13.
+  near(q.time,GET.pdi+608)
   m.proceed()
   let contactTime=0
   while(q.phase==='final'&&!q.failure){
@@ -106,7 +107,8 @@ test('power programme, measured terrain, contact indicators and fuel ledger agre
   assert.equal(q.phase,'landed')
   near(q.stats.touchdown,369939.9,.32)
   near(q.stats.landingV,-1.7*foot,.02)
-  near(q.stats.landingH,0,.01)
+  // "Approximately 2.1 ft/sec to the crew's left" (report §5.4).
+  near(q.stats.landingH,2.1*foot,.05)
   assert(q.stats.touchdown-contactTime>1.5&&q.stats.touchdown-contactTime<4)
   near(q.telemetry.mass/LB,16153.2,5)
   near((DPS.fuel-q.stats.fuel)/LB,17414,6)

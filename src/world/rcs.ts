@@ -5,7 +5,7 @@ import type {State} from '../flight/state.ts'
 import {inspection,jetThrust,turnover,turnEnd,drift,push,retractStart} from '../flight/docking.ts'
 import {attitude,activePulse,dockPitch,dockingTurn,holdError,turning,turnStart} from '../flight/rendezvous.ts'
 import {burnBank,burnPitch,leveling} from '../flight/guidance.ts'
-import {descentYaw,landingYaw} from '../flight/eagle.ts'
+import {ascentYaw,descentYaw,faceUp,landingYaw} from '../flight/eagle.ts'
 import {GET} from '../flight/transfer.ts'
 import {coastOrientation,rollTimes,spinUp} from './coastAttitude.ts'
 import {jet,hypergolic} from './plumes.ts'
@@ -179,22 +179,26 @@ export function returnPitch(time:number,angle:number){
   return mix(coast,angle*DEG,smooth(GET.tei-450,GET.tei-27,time))
 }
 
+const yawSlices=36
 export function descentJets(f:Frame,s:State,lm:Matrix4,rate:number){
   if(s.phase==='rise'&&s.burn){
     const b=s.burn,start=b.vertical
-    const level=b.pad&&s.age<leveling.end
-    if(!level&&(s.age<start||s.age>=start+13))return
+    // Leveling off the pad and the yaw back onto the track share the
+    // vertical rise. The pitch-over follows.
+    const rising=s.age<start
+    if(!rising&&s.age>=start+13)return
     const bank=quads(f,lm,true,rate)
     const moment=liftoff.clone().lerp(inserted,s.age/b.duration)
-    bank.steer(s.age,level?leveling.start:start,level?leveling.end:start+13,8,moment,t=>
-      Z((burnPitch(b,t)-90)*DEG).multiply(X(burnBank(b,t)*DEG)).multiply(Y(landingYaw)))
+    bank.steer(s.age,rising?leveling.start:start,rising?start:start+13,rising?10:8,moment,t=>
+      Y(ascentYaw(t)*DEG).multiply(Z((burnPitch(b,t)-90)*DEG)).multiply(X(burnBank(b,t)*DEG)).multiply(Y(landingYaw)))
     bank.fire()
   }else if(s.phase==='brake'){
     const t=s.time-GET.pdi
-    if(t<214||t>=263)return
+    if(t<faceUp.start||t>=faceUp.end)return
     const bank=quads(f,lm,true,rate)
-    // DPS pitch can use the gimbal. The 180° roll uses the quads.
-    bank.steer(t,214,263,14,full,u=>Y(descentYaw(u)))
+    // DPS pitch can use the gimbal. The 180° yaw uses the quads. Short
+    // slices let each halting pulse of the slow first part show.
+    bank.steer(t,faceUp.start,faceUp.end,yawSlices,full,u=>Y(descentYaw(u)))
     bank.fire()
   }
 }

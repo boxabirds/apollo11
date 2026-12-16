@@ -2,7 +2,8 @@ import type {Phase} from '../flight/state.ts'
 export type Cue='launch'|'orbit'|'moon-walk'|'landing'|'splashdown'
 // Each performance is independent. The landing music may still be playing
 // when the hatch opens. Only mark a performance once its source starts.
-export const scoreFlag=(cue?:Cue)=>cue==='splashdown'?'splashdown-score':cue==='landing'?'touchdown-score':cue==='moon-walk'?'moonwalk-score':undefined
+// Orbit and moonwalk music loops. Its silences are part of the recording.
+export const scoreFlag=(cue?:Cue)=>cue==='splashdown'?'splashdown-score':cue==='landing'?'touchdown-score':undefined
 export function musicCue(p:Phase):Cue|undefined{
   switch(p){
     // Through first-stage separation. The rest of the climb has no music.

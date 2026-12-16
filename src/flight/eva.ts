@@ -304,7 +304,9 @@ const panTurn=1.1,runUntil=4
 // Forward speed of a jump over a rock that he is touching, and how close
 // counts as touching. Both are estimates.
 const leapForward=1.15,leapReach=.35
-const lopeAcceleration=.72,boundRate=.7
+// The bound builds quickly from a walk. Just after a jump the legs have to
+// push up from a crouch first, so it takes longer.
+const lopeAcceleration=.72,boundRate=2.5,recoveryRate=.7,recovery=2.2
 // Faster than the Apollo 16 walking traverse, the second astronaut lopes.
 const lopeFrom=1.05
 function work(s:State,dt:number,call:Callout){
@@ -828,7 +830,7 @@ export function walk(s:State,i:Input,dt:number,call:Callout) {
     const loping=free&&(i.run&&i.z<0||Math.hypot(a.dx,a.dz)>EVA_WALK)
     // Guided walks lope too when they are long and the hands are empty.
     const guided=a.move&&pace>lopeFrom&&a.done<job.coreB&&!carriedSamples(s)
-    if(a.feet)a.feet.bound=approach(a.feet.bound??0,free&&i.run&&i.z<0||guided?1:0,dt*boundRate)
+    if(a.feet)a.feet.bound=approach(a.feet.bound??0,free&&i.run&&i.z<0||guided?1:0,dt*(a.landedAgo<recovery?recoveryRate:boundRate))
     const amount=Math.min(1,(working?2.72:loping?lopeAcceleration:1.21)*dt/Math.max(1e-8,Math.hypot(dx,dz)))
     a.dx+=amount*dx;a.dz+=amount*dz
   }

@@ -4,7 +4,7 @@ import {DEG,TAU,angle,smooth,mix,clamp} from './math.ts'
 import {between,type State} from './state.ts'
 import {GET} from './transfer.ts'
 import {arrivalArc,lunarFix} from './transferFrame.ts'
-import {SITE} from './terrain.ts'
+import {SITE,compass,fromCompass} from './terrain.ts'
 import {skyPositions} from './ephemeris.ts'
 export {skyPositions}
 
@@ -16,6 +16,8 @@ export const PDI_RANGE=486694.59619885
 // stack turns east with the Moon, including the long wait between the EVA
 // and liftoff. West is positive in the flight integrator.
 const pdiPhase=4648.3162795611*DEG
+// Ignition is due east of the site. Positions are kept in the site frame.
+export const pdiStart=()=>({...fromCompass(-PDI_RANGE,0),yaw:0,siteFrame:1})
 export const siteAngle=(t:number,x=0)=>pdiPhase+(PDI_RANGE+x)/localDatum-MOON.omega*(t-GET.pdi)
 export const liftoffPhase=siteAngle(GET.liftoff)
 export const dockingPhase=liftoffPhase+672.945456*DEG
@@ -65,13 +67,14 @@ function orbital(t:number,a:number) {
 export function lunarTrack(s:Pick<State,'phase'|'time'|'orbit'|'descent'>&Partial<Pick<State,'path'>>):Selenographic{
   if(s.path&&(s.phase==='outward'||s.phase==='inward'))return lunarFix(s.path,s.time)
   if(between(s.phase,'pdi','return')){
-    const x=s.phase==='pdi'?-PDI_RANGE:s.descent.x
+    const at=compass(s.descent.x,s.descent.z)
+    const x=s.phase==='pdi'?-PDI_RANGE:at.west
     const u=clamp(-x/PDI_RANGE)
     // The landing zone uses actual metre offsets. Match both ends of
     // the braking arc without distorting local scale on final approach.
     const a=SITE.lon*DEG, b=arrival.at(-1)!
     const lon=a-x/MOON.radius+(b.lon-a-PDI_RANGE/MOON.radius)*smooth(.02,1,u)
-    const lat=SITE.lat*DEG+s.descent.z/MOON.radius+(b.lat-SITE.lat*DEG)*smooth(.01,1,u)
+    const lat=SITE.lat*DEG+(s.phase==='pdi'?0:at.north)/MOON.radius+(b.lat-SITE.lat*DEG)*smooth(.01,1,u)
     return {lon,lat}
   }
   const q=orbital(s.time,s.orbit.theta)
@@ -79,8 +82,9 @@ export function lunarTrack(s:Pick<State,'phase'|'time'|'orbit'|'descent'>&Partia
     // Keep the ascent stage attached to the actual touchdown position until
     // it lifts clear. Blend the nominal cross-track correction over flight.
     const dt=s.time-GET.liftoff
-    const lon=SITE.lon*DEG-s.descent.x/MOON.radius-(s.orbit.theta-s.descent.launchTheta)-MOON.omega*dt
-    const lat=SITE.lat*DEG+s.descent.z/MOON.radius
+    const at=compass(s.descent.x,s.descent.z)
+    const lon=SITE.lon*DEG-at.west/MOON.radius-(s.orbit.theta-s.descent.launchTheta)-MOON.omega*dt
+    const lat=SITE.lat*DEG+at.north/MOON.radius
     const k=smooth(14,420,dt)
     return {lon:lon+k*angle(q.lon-lon),lat:mix(lat,q.lat,k)}
   }

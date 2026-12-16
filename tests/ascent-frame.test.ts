@@ -27,7 +27,9 @@ test('APS starts in the supported gear frame and eases out horizontal speed befo
   const gear=surfaceFrame(d.x,d.floor,d.z)
   const start=orientation(0)
   for(let i=0;i<12;i++)near(start.elements[i],gear.elements[i],1e-12)
-  assert(Math.hypot(b.pad!.pitch,b.pad!.bank)>4)
+  // Eagle rested 4.4° nose up and 0.5° in roll (Mission Report table 9.6-IV).
+  // The survey, once its mound over the descent stage is closed, gives 3.4°.
+  assert(b.pad!.pitch>3&&b.pad!.pitch<5&&Math.abs(b.pad!.bank)<1)
   let frames=0,maxRate=0,lateral=0,drift=0
   const dt=1/60
   for(let i=0;i<600;i++){
@@ -52,12 +54,13 @@ test('APS starts in the supported gear frame and eases out horizontal speed befo
     lateral+=dv
   }
   assert(frames>=10&&frames<=220,'steering flash frames '+frames)
-  assert(maxRate>3.5&&maxRate<4.1)
+  // The leveling rate scales with the tilt: 4.0°/s for the former 4.78°.
+  assert(maxRate>2.5&&maxRate<3.2)
   near(lateral,0,.002)
   near(drift,0,1)
   near(s.orbit.v+MOON.omega*s.orbit.r,0,.002)
   near(s.telemetry.pitch,90,1e-8)
-  near(s.orbit.r-lift.orbit.r,79.44,.01)
+  near(s.orbit.r-lift.orbit.r,79.52,.01)
 })
 
 test('in-progress old and new ascent saves preserve their flown state, cutoff and retry through rendezvous',()=>{

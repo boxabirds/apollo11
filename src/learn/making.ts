@@ -67,7 +67,7 @@ export const making:Library={
   'making-moon':{
     title:'Which parts of the Moon are real',category,
     plain:[
-      'The broad shape of the ground comes from a spacecraft survey of the landing site. Little West crater is in the right place because the survey shows it.',
+      'The broad shape of the ground comes from a spacecraft survey of the landing site. Little West crater and the larger West Crater are in the right places because the survey shows them.',
       'The survey is too coarse for small things. Pebbles, boulders and most small craters are invented and scattered by a rule. You cannot find a particular rock from a photograph.',
       'Earth also mixes sources. Its usual surface and clouds are modern, and so is the land around the launch pad.'
     ],
@@ -133,10 +133,10 @@ export const making:Library={
       'You change places for the dockings. Michael Collins flew both of them from Columbia, so the game hands you his controls. After leaving the Moon you are first in Eagle and then, for the last 18 metres, in Columbia.'
     ],
     technical:[
-      'On the real landing the computer was heading for a field of boulders, and Armstrong flew farther to reach clear ground. The game’s guidance aims at the final landing place from the start.',
-      tex`Eagle stands facing due west in the game. The real spacecraft was turned about $13^\circ$, so its shadow fell differently. The flag also points the wrong way.`
+      'On the real landing the computer was heading for a field of boulders by West Crater, and Armstrong flew about 1,100 feet farther to reach clear ground. The game does the same. The speeds and heights on the way follow the readings called out on the tape, so they agree with the record by design. The boulders are placed by a rule, because the survey shows the crater and not its rocks.',
+      tex`Eagle came to rest turned $13.3^\circ$ to the left of west, and it does so here. The survey of the ground was made forty years later with the descent stage still standing, and shows it as a mound. The game smooths that mound away and stands Eagle where it was.`
     ],
-    model:'The last two items are known faults that are due to be corrected. The invented commander and the choice of flag are deliberate.',
+    model:'The invented commander and the choice of flag are deliberate. Eagle rests about one degree less nose-up than the record, and no one knows the ground under it better than the survey does.',
     photo:frame(5875,'The flag at Tranquility Base.'),
     sources:[missionReport,ref('Lunar Surface Journal, the landing',alsj+'a11.landing.html'),flightJournal],related:['how-made','making-omissions','flag','docking']
   }

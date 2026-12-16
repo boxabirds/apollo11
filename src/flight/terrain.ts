@@ -2,6 +2,19 @@ import gear from '../data/spacecraft.json'
 import { clamp, mix, smooth, random } from './math.ts'
 
 export const SITE = { lat:.67416, lon:23.47314 }
+// Eagle came to rest yawed 13.3° to the left of its westward approach
+// (Mission Report table 9.6-IV: 13.32° abort guidance, 13.23° primary).
+// The site frame is fixed to the landed spacecraft: +x leaves the ladder
+// and +z the crew's right strut. The survey, the Sun and the Earth are
+// turned into this frame, so the moonwalk never needs a compass rose.
+export const SITE_YAW=13.3*Math.PI/180
+const siteCos=Math.cos(SITE_YAW),siteSin=Math.sin(SITE_YAW)
+/** Metres west and north of a point given in the site frame. */
+export const compass=(x:number,z:number)=>({west:siteCos*x+siteSin*z,north:siteCos*z-siteSin*x})
+/** Site-frame position of a point given in metres west and north. */
+export const fromCompass=(west:number,north:number)=>({x:siteCos*west-siteSin*north,z:siteSin*west+siteCos*north})
+/** A bearing in the site frame, from one measured west of north. */
+export const siteBearing=(fromNorth:number)=>fromNorth-SITE_YAW
 const extent=1024
 let data:Int16Array|undefined
 export let terrainRevision=0
@@ -13,11 +26,37 @@ export function setTerrain(binary:ArrayBuffer) {
   if(binary.byteLength!==extent*extent*2)throw new Error('Incomplete LROC terrain')
   terrainRevision++
   data = new Int16Array(binary)
+  clearStage(data)
   origin = elevation(0,0)
 }
-// Project the reference site into NAC DTM pixel centres (equirectangular,
-// lat_ts 1° N, central meridian 180° E, R=1737400 m, 2 m / pixel).
-// West is +x (downrange), north is +z. The tile is indexed east and south.
+// The stereo model was made from pictures taken forty years after the
+// landing, with Eagle's descent stage still standing. It appears as a
+// mound 1.6 m high and some 10 m across on otherwise even ground that
+// falls 3° to the east. That mound, not soil, marks where Eagle stands:
+// 3.9 m east and 2.3 m south of the catalogued coordinates projected
+// into the tile (equirectangular, lat_ts 1° N, central meridian 180° E,
+// R=1737400 m, 2 m / pixel, at column 511.538 and row 512.105). Centre
+// the site on it and close the surface underneath with a membrane held
+// by the surrounding samples. Measured in docs/audit/landing.md.
+const stage={u:513.48,v:513.24,radius:4.3}
+const sweeps=400
+function clearStage(h:Int16Array){
+  const cells:number[]=[]
+  for(let v=Math.floor(stage.v-stage.radius);v<=stage.v+stage.radius;v++)
+    for(let u=Math.floor(stage.u-stage.radius);u<=stage.u+stage.radius;u++)
+      if(Math.hypot(u-stage.u,v-stage.v)<stage.radius)cells.push(v*extent+u)
+  const inside=new Set(cells),z=new Map<number,number>()
+  const around=(j:number)=>[j-1,j+1,j-extent,j+extent]
+  // Depend on the rim alone, so that clearing twice changes nothing.
+  const rim=cells.flatMap(j=>around(j).filter(k=>!inside.has(k)).map(k=>h[k]))
+  const mean=rim.reduce((a,b)=>a+b,0)/rim.length
+  for(const j of cells)z.set(j,mean)
+  for(let n=0;n<sweeps;n++)for(const j of cells)
+    z.set(j,around(j).reduce((sum,k)=>sum+(z.get(k)??h[k]),0)/4)
+  for(const j of cells)h[j]=Math.round(z.get(j)!)
+}
+// West and north here are compass directions from the centre of Eagle.
+// The tile is indexed east and south.
 // Interpolate both axes with a continuous tangent. The DTM stores samples,
 // not flat facets; a linear patch would turn each pixel edge into a crease.
 function cubic(a:number,b:number,c:number,d:number,t:number){
@@ -26,10 +65,10 @@ function cubic(a:number,b:number,c:number,d:number,t:number){
 function row(v:Int16Array,idx:number,t:number){
   return cubic(v[idx-1],v[idx],v[idx+1],v[idx+2],t)
 }
-function elevation(x:number,z:number) {
+function elevation(west:number,north:number) {
   if(!data)return 0
-  const u=clamp(511.53800265-x/2,1,1021.9999)
-  const v=clamp(512.10503903-z/2,1,1021.9999)
+  const u=clamp(stage.u-west/2,1,1021.9999)
+  const v=clamp(stage.v-north/2,1,1021.9999)
   const j=(v|0)*extent+(u|0),a=u%1
   return .01*cubic(row(data,j-extent,a),row(data,j,a),row(data,j+extent,a),row(data,j+2*extent,a),v%1)
 }
@@ -60,13 +99,18 @@ function crater(x:number,z:number,cell:number){
   const rim=.068*(1-smooth(.018,t>.93?.54:.37,Math.abs(t-.93)))
   return (bowl+rim)*r*cell*scuff*(1-smooth(1.33,1.53,t))
 }
-export function measured(x:number,z:number){return elevation(x,z)-origin}
+export function measured(x:number,z:number){
+  const p=compass(x,z)
+  return elevation(p.west,p.north)-origin
+}
 // Spatial frequencies above the DTM sampling limit are synthetic and
 // deterministic. The collision and rendering systems use this same function.
 export function ground(x:number,z:number){
   const range=Math.max(Math.abs(x),Math.abs(z))
-  const far=smooth(910,1230,range)
-  let h=measured(x,z)
+  // The survey tile is square to the compass, not to the site frame.
+  const p=compass(x,z)
+  const far=smooth(910,1230,Math.max(Math.abs(p.west),Math.abs(p.north)))
+  let h=elevation(p.west,p.north)-origin
   if(far>0)h=mix(h,35*noise(x/350,z/350)+12*noise((x+z)/81,(z-x)/81)+2.1*noise(x/12,z/12)+crater(x,z,193)+crater(.8*x+.6*z,.8*z-.6*x,37),far)
   const a=x*.8+z*.6,b=.8*z-.6*x
   const disturbance=.065*noise(a*1.37,b*1.37)+.026*noise((x-z)*2.91,(x+z)*2.91)+.011*noise(10.3*x,10.3*z)

@@ -166,7 +166,7 @@ export const spacecraft:Library={
       '$$\\dot m=\\frac{F}{g_0 I_{sp}},\\qquad F_{\\rm hover}=\\frac{mg}{\\cos\\theta\\cos\\phi}$$',
       'Here $\\theta$ is the tilt from the vertical in the flight plane and $\\phi$ is the tilt out of that plane. The hover estimate neglects surface curvature and changes in horizontal speed. Losing propellant lowers the thrust needed to hover.'
     ],
-    model:'The simulation uses 43.35 kN at full power. Effective specific impulse is 299.78 s for the short orbit-lowering burn and 300.20 s for the long descent. Both are fitted averages. The plume is a visibility aid. In vacuum it could be very difficult to see. The propellant gauge shows usable propellant only. After landing about 770 lb (349 kg) remained in all, so the gauge reads lower.',
+    model:'The simulation uses 43.35 kN at full power. Effective specific impulse is 299.78 s for the short orbit-lowering burn and 300.79 s for the long descent. Both are fitted averages. The plume is a visibility aid. In vacuum it could be very difficult to see. The propellant gauge shows usable propellant only. After landing about 770 lb (349 kg) remained in all, so the gauge reads lower.',
     photo:plate(5921,'The landing engine bell and the disturbed surface beneath Eagle.'),
     sources:[engine,landing,report],related:['ejecta','lunar-landing','lm-programs','lm-radar','plume','ascent-engine']
   },

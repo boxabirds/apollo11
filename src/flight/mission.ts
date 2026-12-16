@@ -11,7 +11,7 @@ import {trimLaser} from './science.ts'
 import {ascentCutoff,dockPitch,events,flyEncounter,planEncounter,releaseTime,separationMass,recoil,activePulse} from './rendezvous.ts'
 import {gearTime} from './gear.ts'
 import {translate,port,takeColumbia,lmRcs,smRcs,inspectTime,turnEnd,jetIsp} from './docking.ts'
-import {earthVisible,lunarViews,PDI_RANGE} from './lunar.ts'
+import {earthVisible,lunarViews,PDI_RANGE,pdiStart} from './lunar.ts'
 import { EARTH, MOON, coast, elements, fly, padOrbit, speed, type Orbit } from './dynamics.ts'
 import { entryPace } from './entryPace.ts'
 import {rcsShare,serviceLoss} from './serviceLedger.ts'
@@ -23,7 +23,7 @@ import { EI, beginEntry, entryBank, bankStep, entryStep, recoveryEvent, updateMa
 import { DEG, G0, approach, clamp, TAU, smooth, mix } from './math.ts'
 import {transferReady,transit,projectPath,travelEnd,clearanceSeconds} from './journey.ts'
 import {adaptive,lastSunset} from './pace.ts'
-import { APS, DPS, P64, P66, SURFACE_V } from './eagle.ts'
+import { APS, DPS, P64, TAKEOVER, SURFACE_V } from './eagle.ts'
 import { padPressure } from './launchAir.ts'
 import { ascent, ESCAPE, SEP1, SEP2, SECO, stack, TLI, TLI_END, pitchProgram } from './saturn.ts'
 import { CSM, CM, GET, LB, LM, moonAt, propagate, relativeBurn, SPS, flightPath } from './transfer.ts'
@@ -84,7 +84,7 @@ const roleNotice='You now fly Columbia as command module pilot. Eagle holds stil
 const copy = (s:State):State=>structuredClone(s)
 const endAt:Partial<Record<Phase,number>>={
   count:0,sic:SEP1,sii:SEP2,sivb:SECO,park:TLI,tli:TLI_END,separate:GET.csm,extract:GET.extract,
-  doi:GET.doi+30,low:GET.pdi,brake:GET.pdi+P64,approach:GET.pdi+P66,
+  doi:GET.doi+30,low:GET.pdi,brake:GET.pdi+P64,approach:GET.pdi+TAKEOVER,
   orient:GET.entry,
 }
 const physicsStep=1/60
@@ -185,7 +185,7 @@ export class Mission {
     if(next==='inward')s.target=GET.inboundFix
     if(isMoon(next))s.signal=earthVisible(s)
     if(next==='pdi'){
-      s.descent.x=-PDI_RANGE
+      Object.assign(s.descent,pdiStart())
       s.descent.h=s.orbit.r-localDatum
       s.descent.tilt=89.679695
       s.descent.vx=s.orbit.v-SURFACE_V
@@ -603,10 +603,10 @@ export class Mission {
         this.program(descentOrbitBurn(s.orbit,s.telemetry.mass),s.telemetry.mass)
         this.transition('doi');break
       case 'pdi':
-        s.descent.x=-PDI_RANGE
+        Object.assign(s.descent,pdiStart())
         s.descent.h=s.orbit.r-localDatum
         s.descent.tilt=89.68
-        s.descent.braking=brakingProgram(s.orbit,s.telemetry.mass,s.descent.x)
+        s.descent.braking=brakingProgram(s.orbit,s.telemetry.mass,-PDI_RANGE)
         this.transition('brake');break
       case 'final':
         if(s.hold){s.hold=false;break}

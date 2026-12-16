@@ -369,7 +369,7 @@ export const controls:Library={
       tex`$$a_T=\frac{\mu_M}{r^2}-\frac{w^2}{r}+\Delta a$$`,
       tex`The correction $\Delta a=0.92\,\mathrm{s^{-1}}(v_\mathrm{set}-v)$ is limited to $-0.55$ through $+0.74\,\mathrm{m/s^2}$. If the lander is sinking 0.5 m/s faster than requested, that adds $0.46\,\mathrm{m/s^2}$. Full input changes the requested rate by up to $1.25\,\mathrm{m/s}$ per second. In direct mode full input changes demanded throttle by 8.5 percentage points per second.`
     ],
-    model:'The assisted flight modes also shape lateral acceleration and limit sink commands. Hard starts the final phase with direct control.',
+    model:'With the rate of descent switch the stick changes a speed over the ground, which Eagle then holds, much as attitude hold did. In Easy the commander flies the recorded run unless you take over, and letting go of the stick brings Eagle to a stop. Hard starts at takeover with direct control.',
     photo:training,sources:[ref('NASA · Hand controller development, figures 11–12','https://ntrs.nasa.gov/api/citations/19750010202/downloads/19750010202.pdf#page=17'),ref('NASA · Apollo 16 TTCA closeout photograph',journal+'a16/LM11-co22.jpg'),lm('hand controllers',45),program('P66 and P67',16),program('vertical control law',15)],related:['lm-programs','lm-pointer','lm-tape','thrust-control']
   },
   'lunar-contact':{
@@ -409,10 +409,10 @@ export const controls:Library={
       'In P66 the commander chooses a rate of descent and steers while the computer handles the throttle. Direct manual throttle corresponds to P67. P68 confirms landing. The crew used P66 for Apollo 11’s final approach.'
     ],
     technical:[
-      tex`Ignition came at mission time 102 h 33 min 05 s. The reported P64 transition was 507 s later, with P66 at 617 s. Landing followed at about 755 s. The simulation’s first two intervals follow those times. Piloting changes the last one.`,
+      tex`Ignition came at mission time 102 h 33 min 05 s. The reported P64 transition was 507 s later. The commander went to attitude hold at 608 s and P66 followed at 617 s. Landing came at about 755 s. The game hands you the controls at 608 s. Piloting changes what follows.`,
       tex`In a local vertical plane let $\theta$ be tilt from upright toward braking. At thrust $T$ and mass $m$, the acceleration against travel is $(T/m)\sin\theta$ and the outward component is $(T/m)\cos\theta$. Rotating around the thrust axis can move the windows without changing these two components.`
     ],
-    model:'At ignition the simulation adjusts three pitch commands and one throttle command to reach the approach gate. The gate targets include a height of 7,129 ft and a descent rate of 125 ft/s. Assisted final approach adds automatic steering beyond historic P66.',
+    model:'At ignition the simulation adjusts three pitch commands and one throttle command to reach the approach gate. The gate targets include a height of 7,129 ft and a descent rate of 125 ft/s. On the assisted final approach the game also flies the commander’s part: the speeds and sink rates of the real run, taken from the pilot’s readings on the tape.',
     photo:practice,sources:[program('P63 braking',2),p64,p66,report('lunar descent events',62)],related:['lm-stick','lpd','dsky','lm-alarm','doi']
   },
   'lm-radar':{

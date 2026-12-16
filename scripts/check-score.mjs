@@ -22,7 +22,7 @@ try{
   assert(tracks.size>0)
   for(const [query,cue,flag] of [
     ['chapter=landed','landing','touchdown-score'],
-    ['eva=contingency','moon-walk','moonwalk-score'],
+    ['eva=contingency','moon-walk',undefined],
     ['chapter=splash','splashdown','splashdown-score']
   ]){
     await page.goto(new URL('?diagnostics&'+query,base).href)

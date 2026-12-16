@@ -6,6 +6,7 @@ import {liftoffPhase,siteAngle} from '../src/flight/lunar.ts'
 import {DEG} from '../src/flight/math.ts'
 import {GET} from '../src/flight/transfer.ts'
 import type {State} from '../src/flight/state.ts'
+import {compass} from '../src/flight/terrain.ts'
 
 const legacy=(s:State)=>{
   Reflect.deleteProperty(s.descent,'doiPitch')
@@ -41,7 +42,8 @@ test('an older EVA resumes on the same ground and an airborne return keeps its s
   s.descent.x=19
   migrateLunar(s,Mission.start)
   assert.equal(s.descent.x,19)
-  assert.equal(s.orbit.theta,siteAngle(s.time,19))
+  // The phase follows the distance west, not the site frame's x.
+  assert.equal(s.orbit.theta,siteAngle(s.time,compass(19,s.descent.z).west))
   assert(s.astronaut.sample)
   const flight=Mission.start('rendezvous','easy'),r=flight.s
   const error=4663.466389*DEG-liftoffPhase

@@ -47,15 +47,17 @@ test('inspection uses the active nozzle, counts only airborne soil after cutoff 
   const q=view.erosion!
   const body=structuredClone(q)
   const ring=thickestRing(q)!
-  assert(Math.abs(ring.radius-7.06)<.07)
-  assert(Math.abs(ring.mass-.03282)<.0004)
-  assert(Math.abs(ring.depth-.902)<.003)
+  // At 40 ft on the recorded run: 2.5 ft/s down and 3 ft/s forward, over
+  // the level ground where the stereo model had the descent stage.
+  assert(Math.abs(ring.radius-6.94)<.07)
+  assert(Math.abs(ring.mass-.03493)<.0004)
+  assert(Math.abs(ring.depth-.933)<.003)
   const equipment=eagleReadings(s,q),soil=ejectaReadings(q,s)
   const values=(rows:typeof soil)=>Object.fromEntries(rows.map(({label,value})=>[label,value]))
   for(const {slug} of [...equipment,...soil])assert(library[slug],slug)
   assert.equal(values(equipment)['Soil lifted'],values(soil)['Soil lifted'])
-  assert.match(values(soil)['Mean launch speed'],/^12\.9\d m\/s$/)
-  assert.match(values(soil)['Light through ring'],/^40\.\d%$/)
+  assert.match(values(soil)['Mean launch speed'],/^13\.2\d m\/s$/)
+  assert.match(values(soil)['Light through ring'],/^39\.\d%$/)
   assert.deepEqual(s,before)
   assert.deepEqual(q,body)
   s.phase='landed'

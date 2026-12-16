@@ -1,6 +1,7 @@
 import {job} from './jobs.ts'
 import {clamp,mix,smooth} from './math.ts'
 import type {State} from './state.ts'
+import {fromCompass,siteBearing} from './terrain.ts'
 
 // Armstrong's unplanned run to Little West crater. Lunar Surface Journal,
 // closeout chapter: he left after 111:10:49 and was away for 3 min 15 s,
@@ -10,10 +11,11 @@ export const runStart=met(111,10,49)
 const outSeconds=75,stopSeconds=60,awaySeconds=195
 export const runEnd=runStart+awaySeconds
 
-// Metres from the nominal landing point, west +x and north +z. The survey
-// grid puts the bowl's low point at (-70, 8). The west rim crests 54 m out.
-export const bowl={x:-70,z:8}
-const rim={x:-55.2,z:7.4}
+// The survey grid puts the bowl's low point 66 m east and 10.5 m north of
+// Eagle. The west rim crests 51 m out. Both are kept in the site frame,
+// which is turned with the landed Eagle.
+export const bowl=fromCompass(-66,10.5)
+const rim=fromCompass(-51.3,9.7)
 /** A manual landing can end up beside the crater or far away from it. */
 const nearest=25,farthest=110
 export function rimSite(s:State){
@@ -30,7 +32,7 @@ export function craterInReach(s:State){
 export const firstFrame=5954,frameCount=8
 const raise=2.2,interval=2.3
 export const panSeconds=raise+interval*frameCount+1.6
-const panFrom=-.62,panTo=-4.35
+const panFrom=siteBearing(-.62),panTo=siteBearing(-4.35)
 export function panHeading(t:number){
   const n=clamp((t-raise)/interval,0,frameCount-1),i=Math.floor(n)
   // Turn between exposures and hold still for each one.

@@ -12,7 +12,7 @@ import g from '../data/spacecraft.json'
 import {orbitalJets,descentJets} from './rcs.ts'
 import {coupler,booster,ships,stowedAntenna,splitAt,discardedRing,serviceJets,serviceView} from './vehicles.ts'
 import {ingressHatch,boardingCamera} from './boarding.ts'
-import {eagle,lowerStage,surfaceFrame} from './lander.ts'
+import {eagle,lowerStage,siteTurn,surfaceFrame} from './lander.ts'
 import {GET} from '../flight/transfer.ts'
 import {burnBank,burnPitch,leveling} from '../flight/guidance.ts'
 import {DPS,descentYaw,landingYaw} from '../flight/eagle.ts'
@@ -40,7 +40,7 @@ import {frameLaunch} from './launchFrame.ts'
 import {launchAir} from '../flight/launchAir.ts'
 import {jet,padCloud,stageVfx,vents} from './plumes.ts'
 import {bedView} from '../flight/scour.ts'
-import {rockField} from '../flight/rocks.ts'
+import {stonesFrom} from '../flight/rocks.ts'
 import {ground,SITE,footprint} from '../flight/terrain.ts'
 import {EARTH_WALK} from '../flight/locomotion.ts'
 import {bayView} from './mesaRelease.ts'
@@ -403,9 +403,9 @@ export class World{
     if(t<49)padCloud(f,site,t)
     if(t>=-6.4)stageVfx(f,base,t,launchAir(h).p)
   }
-  terrain(f:Frame){
+  terrain(f:Frame,x=0,z=0){
     f.draw('terrain',M())
-    for(const r of rockField())f.draw(r.kind,r.matrix,r.shade)
+    for(const r of stonesFrom(x,z))f.draw(r.kind,r.matrix,r.shade)
   }
   descent(f:Frame,s:State){
     const d=s.descent,a=s.astronaut,ascent=s.phase==='rise'
@@ -418,7 +418,7 @@ export class World{
     const pivot=smooth(3740,2320,h)*smooth(16200,9700,Math.hypot(site.x,site.z))
     const local=pivot===1
     lunarView(f,s,local,pivot)
-    const x=site.x*pivot,z=site.z*pivot
+    const {x,z,heading}=siteTurn(s,site,pivot)
     const y=h*pivot+(site.y-h)*pivot*pivot
     // Early saves fitted a vertical start. Keep those trajectories intact,
     // including the interpolated camera tilt, until their next liftoff.
@@ -438,11 +438,15 @@ export class World{
     const level=settling?compression:bed?1-smooth(.15,6,s.age):0
     const bank=ascent?0:d.roll*DEG
     const craft=onFloor&&!settling?surfaceFrame(x,y,z):M(x,y+depth*(1-compression),z)
-      .multiply(Z(lifting?(burnPitch(lifting,s.age)-90)*DEG-x/MOON.radius:mix(-x/MOON.radius,Math.atan(bed?.dx??0),level)))
-      .multiply(X(lifting?burnBank(lifting,s.age)*DEG+z/MOON.radius:mix(z/MOON.radius,-Math.atan(bed?.dz??0),level)))
-      .multiply(Z(tilt*DEG*(settling?1-compression:1))).multiply(X(bank*(1-level))).multiply(Y(descentYaw(s.time-GET.pdi)))
+      .multiply(Z(mix(-x/MOON.radius,Math.atan(bed?.dx??0),level)))
+      .multiply(X(mix(z/MOON.radius,-Math.atan(bed?.dz??0),level)))
+      // Pitch and bank act about the cabin's own axes. Its heading in the
+      // turning tangent frame is zero once it stands on the surface.
+      .multiply(Y(heading))
+      .multiply(Z(lifting?(burnPitch(lifting,s.age)-90)*DEG:tilt*DEG*(settling?1-compression:1)))
+      .multiply(X(lifting?burnBank(lifting,s.age)*DEG:bank*(1-level))).multiply(Y(descentYaw(s.time-GET.pdi)))
     if(local){
-      this.terrain(f)
+      this.terrain(f,x,z)
       if(s.phase==='final'||onFloor||ascent)f.scour=bedView(s,this.elapsed)
     }
     f.shadowAt.set(x,y+3,z)

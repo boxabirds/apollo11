@@ -95,13 +95,18 @@ test('the map follows real manual steering and records the last powered sample',
   assert.equal(parked.phase,'landed')
   assert.equal(away.phase,'landed')
   const h=parked.descent.scour!,w=away.descent.scour!
-  near(sum(h.pulses),2236.82,3)
+  // The recorded run spends a minute below 100 ft, where the former
+  // straight descent took forty seconds and lifted 2,237 kg.
+  near(sum(h.pulses),2966.74,3)
   assert(sum(w.pulses)<sum(h.pulses))
-  assert(away.descent.x>15&&away.descent.z< -9)
+  // The stick now changes a held speed, so the same touch carries farther.
+  assert(Math.hypot(away.descent.x,away.descent.z)>15)
   assert(h.pulses.at(-1)![5]+.51>h.elapsed)
   const table=new ScourTable(),field=bedView(parked,4)!
   assert(table.update(field))
-  assert.equal(table.params[4],1)
+  // The recorded run crosses the ground while it comes down, so its
+  // releases no longer share one origin as a straight descent did.
+  assert(table.params[4]>1&&table.params[4]<=128)
   const result=table.profiles.slice()
   assert(!table.update(bedView(parked,10)!))
   for(const phase of ['eva','return','rise'] as const){

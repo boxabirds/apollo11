@@ -94,8 +94,10 @@ test('both automatic routes take a clear detour around the same real face',()=>{
 test('a jump onto the 32 cm crest stays ballistic in world Y, reloads exactly and stamps no buried tracks',()=>{
   const b=crest
   for(const hz of [30,60,120]){
-    // A longer run-up, since a lope takes a few hops to gather speed.
-    const s=approach(b,3.17),a=s.astronaut,dt=1/hz
+    // A longer run-up, since a lope takes a few hops to gather speed. The
+    // survey under this stone turned with the site frame, so the run-up
+    // that lands on the crown moved from 3.02 m to the middle of 3.1–3.3 m.
+    const s=approach(b,3.2),a=s.astronaut,dt=1/hz
     let descending=false,landed=false,first=false,contacts=0
     let resume:State|undefined
     for(let i=0;i<6*hz;i++){

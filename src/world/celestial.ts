@@ -12,7 +12,7 @@ import {greenwich} from '../flight/transferFrame.ts'
 import {solarFraction,solarAngle,au} from '../flight/solar.ts'
 import {lightDeparture} from './marble.ts'
 import {lunarLight} from './lunarHorizon.ts'
-import {SITE} from '../flight/terrain.ts'
+import {SITE,SITE_YAW} from '../flight/terrain.ts'
 
 // Lambert phase integral from a distant observer. Close to Earth,
 // weight the local cap more strongly than the hemisphere behind it.
@@ -80,8 +80,14 @@ function lunarSky(f:Frame,s?:State,siteMix=1){
   const track={lon:mix(q.lon,surfaceSite.lon,siteMix),lat:mix(q.lat,surfaceSite.lat,siteMix)}
   f.weatherTime=s?.time??GET.eva
   const sky=skyPositions(f.weatherTime)
-  f.sun.set(...lunarDirection(track,sky.sun))
-  const toEarth=V(...lunarDirection(track,sky.earth))
+  // Near the site the tangent frame turns from west-up-north onto the
+  // landed cabin (terrain.ts). The Sun, the Earth and with them the stars
+  // turn the other way. In orbit the frame stays on the compass.
+  const turn=SITE_YAW*siteMix,vertical=V(0,1,0)
+  const compassSun=V(...lunarDirection(track,sky.sun))
+  f.sun.copy(compassSun).applyAxisAngle(vertical,-turn)
+  f.skyYaw=turn
+  const toEarth=V(...lunarDirection(track,sky.earth)).applyAxisAngle(vertical,-turn)
   f.earth.copy(toEarth).multiplyScalar(sky.distance)
   f.earth.y-=MOON.radius+h
   f.earthSize=EARTH.radius/f.earth.length()
@@ -97,7 +103,7 @@ function lunarSky(f:Frame,s?:State,siteMix=1){
   f.moon.set(0,-1,0)
   f.moonSize=MOON.radius/(MOON.radius+h)
   const distance=magnitude(plus(sunAt(f.weatherTime),moonAt(f.weatherTime),-1))
-  f.light=lunarLight(track.lon,track.lat,h,f.sun,spaceLight(f,distance),f.params)
+  f.light=lunarLight(track.lon,track.lat,h,compassSun,spaceLight(f,distance),f.params)
   f.shadowAt.set(0,2,0);f.shadowWidth=42;f.shadowDepth=110
   return {h,track}
 }

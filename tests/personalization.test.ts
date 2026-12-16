@@ -41,7 +41,7 @@ test('score transitions and random choice do not immediately repeat in a multi-t
     assert.equal(musicCue(p),'orbit')
   assert.equal(musicCue('landed'),'landing')
   assert.equal(musicCue('eva'),'moon-walk')
-  assert.equal(scoreFlag(musicCue('eva')),'moonwalk-score')
+  assert.equal(scoreFlag(musicCue('eva')),undefined)
   assert.equal(scoreFlag(musicCue('landed')),'touchdown-score')
   for(const p of ['sic','tli','final'] as const)assert.equal(scoreFlag(musicCue(p)),undefined)
   assert.equal(musicCue('return'),undefined)

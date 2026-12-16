@@ -211,7 +211,9 @@ export function bayCrew(pilot:boolean,time:number):Station{
   }
   const q=(x:number,r:number)=>seqSpot(x,r)
   return walkPath(t,bayPilot,scienceBearing)
-    .move(q(.51,3.353),0,2.414)
+    // The insulation is at shoulder height from level ground. Stand two
+    // thirds of a metre back from the bay face, with the arm out in front.
+    .move(q(.51,4.013),0,2.414)
     .move(q(.51,4.436),3.217,5.615)
     .move(q(-.295,3.396),5.922,7.736)
     .move(q(-.295,4.218),9.07,10.51)

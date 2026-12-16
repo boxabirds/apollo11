@@ -1,3 +1,4 @@
+import {lunarTrack} from '../flight/lunar.ts'
 import {Quaternion,type Vector3} from 'three'
 import {M,V,X,Z,type Camera,type Frame} from '../gpu/geometry.ts'
 import {DEG,smooth,smoother} from '../flight/math.ts'
@@ -164,11 +165,20 @@ export function projection(c:Camera,width:number,height:number){
   }
 }
 
+// Angle in radians between the ground track and due west. The orbit is
+// inclined by little more than a degree to the lunar equator.
+function trackSlope(s:State){
+  const step=.01,at=(d:number)=>lunarTrack({...s,orbit:{...s.orbit,theta:s.orbit.theta+d}}).lat
+  return Math.atan2(at(step)-at(-step),2*step)
+}
 export function lunarCamera(f:Frame,s:State,t:number,controls:Controls){
   const c=f.cam,b=centres(f)
   const near=capturePose(c),a=s.orbit.theta
   const tangent=Math.tan(16*DEG)
-  const rotation=new Quaternion().setFromAxisAngle(V(0,0,1),Math.PI/2+a)
+  // Look square onto the plane of the orbit, which is fixed in space. The
+  // local north axis would make the stars nod once per revolution.
+  const plane=new Quaternion().setFromAxisAngle(V(0,1,0),-trackSlope(s))
+  const rotation=plane.clone().multiply(new Quaternion().setFromAxisAngle(V(0,0,1),Math.PI/2+a))
   const fill=Math.min(.31,.38*c.aspect)
   const distance=s.orbit.r*Math.hypot(1,.5/(tangent*fill))
   const aim=b.moon.clone().addScaledVector(V(0,1,0).applyQuaternion(rotation),-.10*distance*tangent)
@@ -192,6 +202,6 @@ export function lunarCamera(f:Frame,s:State,t:number,controls:Controls){
   observe(f,s,b)
   // Conic and marker occupy the same local axes as the ship and Sun.
   // At q == a and r == current radius the result is the origin.
-  const point=(q:number,r:number)=>V(Math.sin(q-a)*r,Math.cos(q-a)*r-s.orbit.r,0)
+  const point=(q:number,r:number)=>V(Math.sin(q-a)*r,Math.cos(q-a)*r,0).applyQuaternion(plane).sub(V(0,s.orbit.r,0))
   return {b,point}
 }

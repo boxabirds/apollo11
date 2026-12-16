@@ -2,21 +2,52 @@ import {between,type State} from './state.ts'
 import {liftoffPhase,siteAngle} from './lunar.ts'
 import type {Mission} from './mission.ts'
 import {DEG,clamp} from './math.ts'
-import {DPS,P66} from './eagle.ts'
+import {DPS,P66,restYaw,yawLeft} from './eagle.ts'
+import {compass,footprint,fromCompass} from './terrain.ts'
 import {GET,LB} from './transfer.ts'
 import {MOON} from './dynamics.ts'
 import {localDatum} from './lunarGravity.ts'
 
 /** Reintegrate only superseded automatic legs. Retain mission time, orders,
  * the pilot's P64 markings, direct control on final and all visited ground. */
+/** Saves made before the site frame was turned onto the landed Eagle kept
+ * positions as metres west and north. Keep each one over the same ground.
+ * The surface layout was always relative to the cabin, so it turns with it. */
+function turnFrame(s:State){
+  const d=s.descent
+  if(d.siteFrame===1)return false
+  d.siteFrame=1
+  const landed=between(s.phase,'landed','return')
+  d.yaw=landed?restYaw:s.phase==='final'?yawLeft(d.h):0
+  if(!between(s.phase,'brake','rise'))return true
+  const turn=(x:number,z:number)=>fromCompass(x,z)
+  Object.assign(d,turn(d.x,d.z))
+  const aim=turn(d.aimX,d.aimZ)
+  d.aimX=aim.x;d.aimZ=aim.z
+  // Sealed rows are cached by identity, so replace them.
+  if(d.scour){
+    const at=(x:number,z:number):[number,number]=>{const p=turn(x,z);return [p.x,p.z]}
+    d.scour.pulses=d.scour.pulses.map(p=>[...at(p[0],p[1]),p[2],p[3],p[4],p[5],p[6]])
+    for(const probe of d.scour.probes??[])probe.lines=probe.lines.map(l=>[...at(l[0],l[1]),...at(l[2],l[3])])
+    if(d.scour.drift)d.scour.drift=at(...d.scour.drift)
+  }
+  // The four pads now rest on slightly different ground.
+  if(landed)d.floor=footprint(d.x,d.z).height-(d.impact?.drop??0)
+  return true
+}
 export function migrateLunar(s:State,start:typeof Mission.start) {
   const d=s.descent,p=s.phase
-  const older=d.doiPitch==null
-  if(!older&&d.gravityModel===2)return
+  // The braking and approach tables were refitted with the frame. A save
+  // made part-way down them is flown again from its last phase change.
+  const refit=turnFrame(s)&&(p==='brake'||p==='approach')
+  const older=d.doiPitch==null,current=!older&&d.gravityModel===2
+  if(current&&!refit)return
   d.gravityModel=2
   d.braking=null
-  d.circularizePitch=152.29
-  d.doiPitch=194.24
+  if(!current){
+    d.circularizePitch=152.29
+    d.doiPitch=194.24
+  }
   if(between(p,'capture','approach')){
     const m=start(p,s.level,s.flag),q=m.s
     if(p==='orbit'&&s.leg){
@@ -28,6 +59,9 @@ export function migrateLunar(s:State,start:typeof Mission.start) {
     else while(q.time<s.time-1e-6&&q.phase===p&&q.running&&!q.failure&&!q.hold){
       m.step(Math.min(1/60,s.time-q.time))
     }
+    // The approach now ends at takeover, nine seconds sooner. A save from
+    // those seconds resumes there, on hold, with the same difficulty.
+    if(q.phase!==p){Object.assign(s,q,{level:s.level,flag:s.flag});return}
     if(p!=='undock')s.target=q.target
     for(const key of ['orbit','burn','burnMass','telemetry','rcs','sps','signal'] as const){
       Object.assign(s,{[key]:q[key]})
@@ -36,7 +70,7 @@ export function migrateLunar(s:State,start:typeof Mission.start) {
     return
   }
   if(between(p,'final','return')){
-    s.orbit.theta=siteAngle(s.time,d.x)
+    s.orbit.theta=siteAngle(s.time,compass(d.x,d.z).west)
     if(p==='final'){
       s.orbit.r+=localDatum-MOON.radius
       s.orbit.v+=MOON.omega*(MOON.radius-localDatum)

@@ -217,6 +217,8 @@ export function descentOrbitBurn(s:Orbit,mass:number){
 // The guided braking arc responds to the actual state. Retarget four
 // commands that have authority before high gate. The engine remains at
 // 13% then full until throttle recovery. No changes to position or speed.
+// Ground speed and range to go at high gate, from the fitted approach.
+const gate={speed:151.9408882008,range:8160.8858788138}
 export function brakingProgram(o:Orbit,mass:number,range:number){
   const make=([a,b,c,w]:number[])=>{
     const pitch=pitchTable.slice(),power=powerTable.slice()
@@ -238,7 +240,7 @@ export function brakingProgram(o:Orbit,mass:number,range:number){
     const x=range+(q.theta-o.theta)*localDatum-SURFACE_V*P64
     // Measured gate height and descent rate. The tangential rate and
     // remaining range come from the fitted approach profile.
-    return [(q.r-localDatum-7129*.3048)*.001,q.u+125*.3048,q.v-SURFACE_V-174.92517,(x+8636.186)*.001]
+    return [(q.r-localDatum-7129*.3048)*.001,q.u+125*.3048,q.v-SURFACE_V-gate.speed,(x+gate.range)*.001]
   }
   const solution=shoot([0,0,0,0],residual,[2,2,2,.035],5,4e-5)
   return make(solution)

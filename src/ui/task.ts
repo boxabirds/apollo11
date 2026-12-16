@@ -79,12 +79,14 @@ export function brief(m:Mission,[button,hint,off]:[string,string,boolean?]):Brie
     detail='With control, use Trim − and Trim + to match Pitch to Target pitch as the burn progresses. Return to guidance hands the burn back to the crew. On Apollo 11 the Saturn computer flew this burn. Steering it yourself is a game option.'
   }else if(p==='final'){
     title='Land Eagle'
-    goal=s.hold?(m.guided?'Begin the final descent. P66 will guide Eagle unless you intervene.':'Begin the final descent. You will control Eagle’s rate of descent.'):
+    goal=s.hold?(m.guided?'The computer is steering into boulders by West Crater. Take over, and the commander flies on past them unless you intervene.':
+        'The computer is steering into boulders by West Crater. Take over, level off and fly on past them.'):
       s.descent.manual?'Control thrust and attitude. Cancel drift and ease below 1 m/s before contact.':
-      s.descent.pilot||!m.guided?'Use Lift and Sink to set the target speed. Cancel drift before contact.':'P66 is guiding Eagle. Use Lift or Sink to change the target speed.'
-    detail='Left and Right control lateral drift. Back and Fwd control the other horizontal axis. '+
+      s.descent.pilot||!m.guided?'Fwd and Back set the speed over the ground. Lift and Sink set the descent rate. Stop over clear ground.':
+      'The commander is flying on past the boulders. Use any control to take over.'
+    detail='Apollo 11 landed 920 m beyond the point of takeover, about 335 m past the computer’s target. Fwd and Back change the speed over the ground, which Eagle then holds. Left and Right do the same sideways. '+
       (s.descent.manual?'Thrust and Cut change engine power directly.':'Lift makes the target speed less negative. Sink increases the descent rate. Direct throttle switches from rate control to engine power.')+
-      ' Aim for a near-vertical landing on level ground.'
+      ' Slow down in good time. The fuel allows about 45 seconds more than the real landing took. Touch down nearly vertically on level ground clear of rocks.'
   }else if(p==='undock'){
     detail=s.gear?'Approve departure after the landing legs extend. Columbia will finish the inspection before the descent orbit burn.':'Transfer to Eagle and extend all four landing legs. Once they lock, you can authorize the descent orbit burn.'
   }else if(p==='sii'&&!m.guided&&!s.tower){

@@ -35,7 +35,8 @@ test('P63 exhaust points downrange through the roll and the indicated decelerati
     assert.ok(plume.x>.85&&plume.y<0&&v>0)
     const rate=horizontalRate(s)
     if(time===t){
-      assert.ok(rate< -3.50&&rate> -3.55)
+      // The refitted braking programme holds 74.6° here, where it was 77.8°.
+      assert.ok(rate< -3.46&&rate> -3.50)
       assert.ok(v>1015&&v<1022)
     }
     assert.ok(rate<0)

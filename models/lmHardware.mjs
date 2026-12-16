@@ -123,7 +123,8 @@ export function ascentFinish(d){
     d.box('titanium',[k*.451,4.916,1.835],[.072,.091,.056],.008)
     d.rod('foil',[k*1.354,5.343,1.797],[k*1.211,5.717,1.797],.018)
     d.rod('titanium',[k*.473,5.869,1.836],[k*1.084,5.708,1.839],.014)
-    d.rod('insulation',[k*.537,4.788,1.753],[k*1.232,4.84,1.746],.04)
+    // The blanket roll lies on the front face under the sill, below 65°.
+    d.rod('insulation',[k*.52,4.42,1.705],[k*1.25,4.52,1.705],.04)
     // Aft equipment bay edges.
     for(const [x,h] of [[.273,1.93],[.756,1.93],[1.206,1.35]]){
       d.box('titanium',[k*x,4.039+.5*h,-2.015],[.008,h,.012])
@@ -160,7 +161,8 @@ export function ascentFinish(d){
     d.box('blanketBlack',[k*.467,4.215,2.129],[.108,1.168,.097],.026)
     d.box('steel',[k*.4264,4.167,2.186],[.04,1.059,.041],.009)
     d.tube('aluminium',[[k*.467,3.574,2.213],[k*.487,3.594,2.312],[k*.487,4.422,2.312],[k*.477,4.517,2.18]],.022)
-    d.box('foil',[k*.525,4.202,2.07],[.054,1.331,.069])
+    // Edge trim of the hatch housing, inboard of the commander's sight line.
+    d.box('foil',[k*.468,4.202,2.07],[.054,1.331,.069])
     for(let j=0;j<6;j++)d.cyl('steel',[k*.468,3.773+.133*j,2.227],.013,.032,6,[90,0,0])
   }
   d.box('iron',[0,3.676,2.143],[.916,.12,.113],.011)
@@ -173,12 +175,18 @@ export function ascentFinish(d){
 // 32 in on a side (LM Operations Handbook, vol. 1, section 1.2) and a real
 // passage between the front ring and midstep. Closed latch and door solids
 // share these LM coordinates so their locks and hinge axes stay concentric.
+// "For maximum downward vision the upper part of the compartment is
+// constructed to extend forward of the lower portion" (Grumman Apollo News
+// Reference, LV-3), and the commander's scale reads down to a lower window
+// limit of 65° (TN D-6846, fig. 31). The flight stations stand 44 in apart
+// and the hatch is 32 in wide, so its housing stays inboard of both sight
+// lines: nothing below the windows rises outboard of the hatch jambs.
 export function pressureCabin(d){
   // Pressure shell, two cheek panels and the reinforcement behind the rim.
   d.panel('gray',[[-1.088,5.441],[1.088,5.441],[.67,5.827],[0,6.005],[-.67,5.827]],1.604,.057)
   d.panel('steel',[[-.963,3.702],[.963,3.702],[.672,3.471],[0,3.292],[-.672,3.471]],1.604,.052)
   d.box('aluminium',[0,5.18,2.058],[.65,1.16,.074],.022)
-  d.box('insulation',[0,4.717,2.029],[1.132,.278,.088],.025)
+  d.box('insulation',[0,4.717,2.029],[.9,.278,.088],.025)
   d.box('insulation',[0,3.556,1.9],[1.101,.322,.355],.027)
   d.box('dark',[0,3.667,1.355],[1.53,.106,1.479],.013)
   d.box('interior',[0,3.858,.306],[1.54,.508,.111],.031)
@@ -186,7 +194,7 @@ export function pressureCabin(d){
   d.box('darkMetal',[0,3.714,1.843],[1.299,.024,.468])
   d.box('steel',[0,3.726,2.118],[.848,.02,.155])
   for(let j=0;j<6;j++)d.box('iron',[0,3.736,2.093+j*.018],[.778,.002,.006])
-  d.box('darkMetal',[0,4.639,1.855],[1.26,.08,.437])
+  d.box('darkMetal',[0,4.639,1.855],[.94,.08,.437])
   // LEC webbing turns over the guide just inside the upper edge.
   d.cyl('titanium',[.103,4.579,1.937],.052,.089,18,[0,0,90])
   for(const k of sides){
@@ -196,9 +204,9 @@ export function pressureCabin(d){
   }
   d.box('iron',[0,4.577,2.136],[.855,.0564,.09])
   for(const k of sides){
-    d.panel('aluminium',[[k*.644,3.664],[k*.945,3.696],[k*1.181,4.007],[k*1.377,4.67],[k*.645,4.67]],1.604,.065)
-    d.box('titanium',[k*.741,4.159,1.823],[.192,.951,.481],.019)
-    d.box('insulation',[k*.633,4.149,2.08],[.351,.891,.047],.018)
+    d.panel('aluminium',[[k*.47,3.664],[k*.945,3.696],[k*1.181,4.007],[k*1.377,4.67],[k*.9,4.52],[k*.47,4.52]],1.604,.065)
+    d.box('titanium',[k*.47,4.159,1.823],[.06,.951,.481],.012)
+    d.box('insulation',[k*.485,4.149,2.08],[.07,.891,.047],.012)
     // The sealing face and latch keeper are behind the outer weather lip.
     d.box('steel',[k*.4364,4.1424,2.127],[.06,.866,.088],.006)
     d.box('rubber',[k*.434,4.1424,2.081],[.051,.845,.007])

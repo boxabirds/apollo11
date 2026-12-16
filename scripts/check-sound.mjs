@@ -26,7 +26,7 @@ try{
   await page.evaluate(v=>localStorage.setItem('apollo11:settings',JSON.stringify({musicVolume:v,volume:.64,flag:'gb'})),mobile?.17:.42)
   await page.reload();await ready()
   await click('sound')
-  assert.equal(await level.inputValue(),mobile?'0.17':'0.1764')
+  assert.equal(await level.inputValue(),mobile?'0.17':'0.33')
   assert.equal(await master.inputValue(),'0.64')
   await page.locator('#music').uncheck()
   assert(await level.isDisabled())
