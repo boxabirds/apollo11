@@ -1,5 +1,5 @@
 import {headingOut} from './crater.ts'
-import {crewAlignment,crewCommand,sequenced,stageWindow} from './checklist.ts'
+import {crewAlignment,crewCommand,dwell,routine,sequenced,stageWindow} from './checklist.ts'
 export {sequenced,stageWindow} from './checklist.ts'
 import {rehearsal,type Rehearsal} from './rehearsal.ts'
 import {advanceSoil} from './regolith.ts'
@@ -128,6 +128,8 @@ export class Mission {
   /** A second request to hurry. Only has an effect together with fast. */
   rush=false
   private seated=0
+  /** Wall seconds that a routine step has waited for the crew. */
+  settled=0
   autoPlay=false
   setAutoPlay(value:boolean){
     if(value===this.autoPlay)return
@@ -352,7 +354,12 @@ export class Mission {
     return rate
   }
   advance(wall:number,controls:Input) {
-    if(!this.autoPlay)return this.advanceClock(wall,controls)
+    if(!this.autoPlay){
+      const busy=controls.x||controls.y||controls.z||controls.turn||controls.jump
+      this.settled=routine(this)&&!busy?this.settled+wall:0
+      if(this.settled&&(this.fast||this.settled>=dwell(this.s))){this.settled=0;crewCommand(this)}
+      return this.advanceClock(wall,controls)
+    }
     const s=this.s
     if(!s.flags.includes('auto-play'))s.flags.push('auto-play')
     if(aligning(s))crewAlignment(s,wall)

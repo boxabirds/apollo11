@@ -1,3 +1,4 @@
+import {lensRange} from './lensLimits.ts'
 import type {Matrix4,Vector3} from 'three'
 import {Frame,V,X,Y,Z,child} from '../gpu/geometry.ts'
 import {DEG,clamp,smoother} from '../flight/math.ts'
@@ -159,8 +160,8 @@ export function lmView(f:Frame,s:State,lm:Matrix4,crew:CrewMember[],aspect:numbe
   cam.vertical.set(0,1-.88*down,-down).transformDirection(body)
   // Keep both gloved hands in the resting downward frame on a phone.
   // Once the pilot zooms in, normal optical control still applies.
-  const wide=Math.tan(38*DEG)*clamp(zoom,.448,1.4)*clamp(.73/aspect,1,1.321)
-  const near=Math.max(.642,Math.min(1.296,.592/aspect))*clamp(zoom,.448,1.4)
+  const wide=Math.tan(38*DEG)*clamp(zoom,...lensRange)*clamp(.73/aspect,1,1.321)
+  const near=Math.max(.642,Math.min(1.296,.592/aspect))*clamp(zoom,...lensRange)
   cam.fov=2*Math.atan(wide+(Math.min(near,1.46)-wide)*down)/DEG
   cam.near=.012
   cam.build(aspect)

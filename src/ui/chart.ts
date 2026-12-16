@@ -73,8 +73,11 @@ export class FlightChart {
     Object.assign(w,this.outside)
     try{draw()}finally{Object.assign(w,chosen)}
   }
+  private caption?:HTMLElement
   private exit(){
     this.active=''
+    this.caption?.remove()
+    this.caption=undefined
     this.el?.remove()
     this.el=undefined
     app.classList.remove('charting','chart-order','earth-portrait')
@@ -145,6 +148,8 @@ export class FlightChart {
         this.el.setAttribute('aria-hidden','true')
         this.el.className='flight-chart'
         this.el.innerHTML=layout
+        this.caption=this.el.querySelector<HTMLElement>('.plot-caption')!
+        document.querySelector('.stack')?.append(this.caption)
       }
       app.prepend(this.el)
       app.classList.add('charting')
@@ -183,8 +188,10 @@ export class FlightChart {
     const detail=(travel?Math.min(smooth(.52,.82,travel.pull),smooth(.43,.13,travel.arrive)):smooth(.82,.98,orbit!))*smooth(.82,.98,share)
     const visible=smooth(140,3400,f.cam.eye.length())
     node('.pointer').style.opacity=String(visible)
-    for(const q of ['.plot','.plot-caption'])node(q).style.opacity=String(detail)
-    const caption=node('.plot-caption span'),value=node('.plot-caption b')
+    node('.plot').style.opacity=String(detail)
+    const note=this.caption!,caption=note.querySelector('span')!,value=note.querySelector('b')!
+    note.style.opacity=String(detail)
+    note.hidden=!detail
     const label=(earth:boolean,p?:Pixel)=>{
       const rim=node(earth?'.earth-rim':'.moon-rim')
       const text=node(earth?'.epos':'.mpos')

@@ -31,7 +31,7 @@ test('queued and delayed descent orders produce the same integrated DOI and PDI'
     }else{
       m.expedite()
       const t=s.time
-      for(let n=0;n<240;n++)m.advance(1/60,neutral())
+      for(let n=0;n<240;n++)m.step(1/60,neutral())
       near(s.time,t)
       m.proceed()
     }
@@ -58,7 +58,7 @@ test('queued and delayed descent orders produce the same integrated DOI and PDI'
     near(lunarHeight(s)/foot,49376,.1)
     near(speed(s.orbit)/foot,5564.9,10)
     const atRest=structuredClone(s)
-    for(let n=0;n<600;n++)m.advance(1/60,neutral())
+    for(let n=0;n<600;n++)m.step(1/60,neutral())
     assert.deepEqual(s,atRest)
     m.proceed()
     near(e.prop,atRest.telemetry.prop)

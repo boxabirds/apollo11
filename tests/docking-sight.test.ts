@@ -11,7 +11,7 @@ import {World} from '../src/world/world.ts'
 test('Eagle and Columbia have unobstructed collars through approach, yaw, hard dock, hold and pullback',()=>{
   const clearLM=sightLine('upper'),clearCM=sightLine('command')
   const w=Object.create(World.prototype) as World
-  Object.assign(w,{mode:0,lens:{work:{amount:0,panX:0,panY:0},panX:0,panY:0},hardDockAt:-1e4,shake:false})
+  Object.assign(w,{mode:0,lens:{work:{amount:0,grip:0,panX:0,panY:0},panX:0,panY:0},hardDockAt:-1e4,shake:false})
   const f=new Frame(new Map())
   f.draw=()=>{}
   const m=Mission.start('dock','easy')
@@ -59,9 +59,16 @@ test('Eagle and Columbia have unobstructed collars through approach, yaw, hard d
     run(m.s,u,1.8)
     assert(f.cam.eye.distanceTo(old)>.015,'shift drag should still move the lens')
     for(const side of [-1,1]){
-      Object.assign(w,{yaw:side*2.5,pitch:-side*1.5,panX:.34*side,panY:-.5*side,zoom:side===1?.4:2.6})
-      run(m.s,u,1.8)
-      run(m.s,u,.46)
+      // Looking away is the player's own choice. The camera must follow it
+      // all the way, with no limit to keep the rings in view.
+      const bearing=()=>Math.atan2(f.cam.eye.x-f.cam.target.x,f.cam.eye.z-f.cam.target.z)
+      const look=(yaw:number)=>{
+        Object.assign(w,{yaw,pitch:0,panX:0,panY:0,zoom:1})
+        f.reset();f.clock=u;w.draw(f,m.s,1.8,m.s.age);w.frameCamera(f,m.s)
+        return bearing()
+      }
+      const turned=look(side*1.5)-look(0)
+      assert(Math.abs(Math.abs(Math.atan2(Math.sin(turned),Math.cos(turned)))-1.5)<.02,'turned '+turned)
     }
     w.panX=w.panY=w.yaw=w.pitch=0;w.zoom=1
     for(let k=0;k<=28;k++)run({...m.s,running:true,age:k*.25},u+k*.25,k%2?.46:1.75)

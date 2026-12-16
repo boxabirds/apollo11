@@ -109,9 +109,6 @@
   .hud.on-moon .route i{width:18px;height:18px}
   .hud.on-moon .route i svg{width:11px}
 }
-@media(orientation:landscape) and (max-height:580px){
-  .hud.fieldwork .radio{top:var(--under-tools)}
-}
 
 /* Keep the sight below both velocities and the two lateral readings.
    Account for the measured header, gauges and confirmation card. */
@@ -138,7 +135,6 @@
   .hud.on-moon .inputs:has(#steer){bottom:0}
 }
 @media(orientation:landscape) and (pointer:coarse) and (max-height:510px){
-  .hud.on-moon:not(.fieldwork) .radio{top:var(--under-tools);bottom:auto;right:calc(var(--edge) + var(--safeR));max-width:min(34vw,225px);width:max-content}
   .hud.on-moon:has(.radio:not([hidden])):not(.fieldwork) .route{visibility:hidden}
   .hud.on-moon .order:has(.walk-intro:not([hidden])) #task-goal{display:none}
   .hud.on-moon .order:has(.walk-intro:not([hidden])) .walk-touch{line-height:1.2}

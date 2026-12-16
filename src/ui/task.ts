@@ -1,6 +1,6 @@
 import {isDock,type Phase} from '../flight/state.ts'
 import type {Mission} from '../flight/mission.ts'
-import {request,type Request} from '../flight/checklist.ts'
+import {request,routine,type Request} from '../flight/checklist.ts'
 
 // The cockpit has the real sight in place of the ring on the display.
 export const ringGoal='Center the orange ring.',sightGoal='Fly toward Eagle’s target until it is in the middle of the sight.'
@@ -19,7 +19,7 @@ const explanation:Partial<Record<Phase,string>>={
   arm:'Start the crossing to walk the full length of the arm. You can also hold Walk or Back to set your own pace. Stop at the hatch to board.',
   hatch:'Run a voice check with Mission Control before the final count. This also confirms the crew can hear one another.',
   ready:'Confirm that all three fuel cells are connected in Systems. Confirming advances the clock to the final ten seconds of the count.',
-  sic:'Authorize separation of the first stage. The flight computer waits for the planned release time before firing the next stage. On Apollo 11 the Saturn computer sequenced this by itself. Trim is a game control: Saturn guidance steered the real ascent.',
+  sic:'Authorize separation of the first stage. The flight computer waits for the planned release time before firing the next stage. On Apollo 11 the Saturn computer sequenced this by itself.',
   sii:'Authorize the next release. The interstage around the five engines drops away automatically. The flared sleeve above the second stage leaves with that stage. On Apollo 11 the Saturn computer did this by itself.',
   sivb:'Authorize engine cutoff at the parking orbit. The single J-2 will be needed again to leave Earth. On Apollo 11 the Saturn computer commanded cutoff by itself.',
   park:'Arm the restart. The third stage will fire at the departure point. You can watch the coast or advance to the burn.',
@@ -55,7 +55,7 @@ export const dismissible=(task?:Brief)=>!!task&&task.kind!=='optional'
 // The short wording stays next to the actual control. The expanded
 // explanation is available without losing mission time or moving the camera.
 export function brief(m:Mission,[button,hint,off]:[string,string,boolean?]):Brief|undefined{
-  if(m.autoPlay)return
+  if(m.autoPlay||routine(m))return
   const kind=request(m)
   if(!kind)return
   const s=m.s,p=s.phase,d=s.docking
@@ -76,7 +76,7 @@ export function brief(m:Mission,[button,hint,off]:[string,string,boolean?]):Brie
   }else if(p==='tli'){
     title='Control the departure burn'
     goal=s.manualInjection?hint:'The computer is steering toward the Moon. Take over to fly the pitch program yourself.'
-    detail='With control, use Trim − and Trim + to match Pitch to Target pitch as the burn progresses. Return to guidance hands the burn back to the crew. On Apollo 11 the Saturn computer flew this burn. Steering it yourself is a game option.'
+    detail='With control, use Nose down and Nose up to keep Pitch equal to Target pitch while the engine burns. Return to guidance hands the burn back to the crew. On Apollo 11 the Saturn computer flew this burn. Steering it yourself is a game option.'
   }else if(p==='final'){
     title='Land Eagle'
     goal=s.hold?(m.guided?'The computer is steering into boulders by West Crater. Take over, and the commander flies on past them unless you intervene.':

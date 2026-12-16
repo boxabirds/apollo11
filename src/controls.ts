@@ -1,8 +1,10 @@
-import {isDock,type Input,type State} from './flight/state.ts'
+import {isDock,neutral,type Input,type State} from './flight/state.ts'
 import type {World} from './world/world.ts'
 import {clamp} from './flight/math.ts'
 import {suitControls} from './flight/suitControls.ts'
 import {aligning} from './flight/fieldwork.ts'
+import {computerSteers} from './ui/axes.ts'
+import {nearest,farthest} from './world/lensLimits.ts'
 import {canvas,prefs} from './ui/kit.ts'
 
 const keys:Record<string,string>={ArrowUp:'w',ArrowDown:'s',ArrowLeft:'a',ArrowRight:'d'}
@@ -110,7 +112,7 @@ export class Controls{
       const dx=e.clientX-p.x,dy=e.clientY-p.y
       if(this.points.size>1){
         const b=[...this.points.values()].find(x=>x!==p)!
-        w.orbitInput.zoom=clamp(w.orbitInput.zoom*Math.hypot(p.x-b.x,p.y-b.y)/Math.max(4,Math.hypot(e.clientX-b.x,e.clientY-b.y)),.4,3)
+        w.orbitInput.zoom=clamp(w.orbitInput.zoom*Math.hypot(p.x-b.x,p.y-b.y)/Math.max(4,Math.hypot(e.clientX-b.x,e.clientY-b.y)),nearest,farthest)
         w.strafe(dx*.5,dy*.5,canvas.clientHeight)
       }else if(e.shiftKey||e.buttons===4){
         w.strafe(dx,dy,canvas.clientHeight)
@@ -125,7 +127,7 @@ export class Controls{
     })
     canvas.addEventListener('wheel',e=>{
       const w=world()
-      if(w&&canFrame()){e.preventDefault();w.orbitInput.zoom=clamp(w.orbitInput.zoom*Math.exp(e.deltaY*.001),.4,3)}
+      if(w&&canFrame()){e.preventDefault();w.orbitInput.zoom=clamp(w.orbitInput.zoom*Math.exp(e.deltaY*.001),nearest,farthest)}
     },{passive:false})
     canvas.addEventListener('dblclick',()=>{const w=world();if(w?.studyOrbit)w.studyOrbit.reset();else if(w?.lens.active)w.lens.reset();else w?.reset(false)})
   }
@@ -140,6 +142,7 @@ export class Controls{
     const walk=s.phase==='arm'||s.phase==='eva'
     // Let the pilot brake before lifting their other finger from Close.
     const axial=isDock(s.phase)&&k('q')?-1:k('e')-k('q')
+    if(computerSteers(s))return neutral()
     return {x:k('d')-k('a'),y:walk?0:k('w')-k('s'),z:walk?(k('w')-k('s'))*(s.phase==='eva'?-1:1):axial,jump:false,yaw:0}
   }
 }

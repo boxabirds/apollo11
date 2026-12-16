@@ -1,3 +1,4 @@
+import {farthest,lensRange,nearest} from './lensLimits.ts'
 import {siteEarth,ascentEarth,arrivalEarth,lunarEarth,returnEarth} from './earthrise.ts'
 import {SuitContact} from './clothContact.ts'
 import {FlagLiner} from '../cloth/flagLiner.ts'
@@ -66,7 +67,7 @@ export class World{
   lens=new SurveyLens()
   studyOrbit?:{zoom:number;yaw:number;pitch:number;panX:number;panY:number;reset:()=>void}
   get orbitInput():Pick<World,'zoom'|'yaw'|'pitch'|'panX'|'panY'>{
-    return this.studyOrbit??(this.lens.active?this.lens:this.lens.work.amount>0?this.lens.work:this)
+    return this.studyOrbit??(this.lens.active?this.lens:this.lens.work.grip>0?this.lens.work:this)
   }
   yaw=0
   pitch=0
@@ -109,8 +110,8 @@ export class World{
   next(){this.reset(false);this.mode=(this.mode+1)%3}
   strafe(dx:number,dy:number,height:number){
     const inv=1/Math.max(1,height)
-    const w=this.orbitInput,limit=w===this ? .96 : .405
-    w.panX=clamp(w.panX-dx*inv,-Math.min(limit,this.aspect),Math.min(limit,this.aspect))
+    const w=this.orbitInput,limit=3 // heights of the picture
+    w.panX=clamp(w.panX-dx*inv,-limit,limit)
     w.panY=clamp(w.panY+dy*inv,-limit,limit)
   }
   // Translate the whole camera in its own image plane. Store the offset
@@ -118,17 +119,12 @@ export class World{
   frameCamera(f:Frame,s?:State){
     if(this.windows?.framed(f))return
     const hand=this.lens.work
-    const panX=mix(mix(this.panX,hand.panX,hand.amount),this.lens.panX,f.examine)
-    const panY=mix(mix(this.panY,hand.panY,hand.amount),this.lens.panY,f.examine)
+    const panX=mix(this.panX*(1-hand.amount)+hand.panX*hand.grip,this.lens.panX,f.examine)
+    const panY=mix(this.panY*(1-hand.amount)+hand.panY*hand.grip,this.lens.panY,f.examine)
     if(!panX&&!panY)return
     const c=f.cam
     const scale=2*c.eye.distanceTo(c.target)*Math.tan(c.fov*DEG*.5)
     const offset=c.right.clone().multiplyScalar(panX*scale).addScaledVector(c.up,panY*scale)
-    if(this.dockingGuard){
-      const radius=Math.max(.00001,offset.length())
-      const reach=scale*.068
-      offset.multiplyScalar(mix(1,Math.tanh(radius/reach)*reach/radius,this.dockingGuard))
-    }
     if(s){
       if(inEagle(s,this.mode))lmParallax(c.eye,offset,this.crew[0]?.skeleton?.chest,this.pitch)
       else if(inCabin(s,this.mode))offset.clampLength(0,.29)
@@ -156,18 +152,13 @@ export class World{
       const offset=cam.eye.sub(at)
       const el=Math.asin(offset.y/offset.length())
       const hand=this.lens?.work
-      const yaw=hand?.amount?mix(angle(this.yaw),hand.yaw,hand.amount):this.yaw
-      const zoom=hand?.amount?mix(this.zoom,hand.zoom,hand.amount):this.zoom
-      const pitch=hand?.amount?mix(this.pitch,hand.pitch,hand.amount):this.pitch
-      // Settle inherited offsets as the two ports enter frame. Keep
-      // drag, zoom and strafe live inside the unobstructed window.
-      const lock=this.dockingGuard
-      const turn=lock?mix(angle(yaw),.126*Math.tanh(angle(yaw)/.126),lock):yaw
-      const tilt=lock?mix(pitch,.082*Math.tanh(pitch/.082),lock):pitch
-      const scale=lock?mix(zoom,1+.17*Math.tanh((zoom-1)/.17),lock):zoom
-      const a=Math.atan2(offset.x,offset.z)+turn*(1-f.examine)
-      const length=offset.length()*mix(scale,1,f.examine)
-      const p=clamp(el+tilt*(1-f.examine),-1.51,1.51)
+      const own=1-(hand?.amount??0),grip=hand?.grip??0
+      const yaw=grip?angle(this.yaw)*own+hand.yaw*grip:this.yaw
+      const zoom=grip?Math.pow(this.zoom,own)*Math.pow(hand.zoom,grip):this.zoom
+      const pitch=grip?this.pitch*own+hand.pitch*grip:this.pitch
+      const a=Math.atan2(offset.x,offset.z)+yaw*(1-f.examine)
+      const length=offset.length()*mix(zoom,1,f.examine)
+      const p=clamp(el+pitch*(1-f.examine),-1.51,1.51)
       cam.eye.set(Math.sin(a)*Math.cos(p),Math.sin(p),Math.cos(a)*Math.cos(p)).multiplyScalar(length).add(at)
     }
     cam.fov=2*Math.atan(Math.tan(fov*DEG*.5)*Math.max(1,.78/this.aspect))/DEG
@@ -264,7 +255,7 @@ export class World{
       const walking=Math.abs(s.armSpeed??0)
       const {base:suit,pose:walker,x,y,duck:fraction}=gantryWalk(s.armPosition,walking)
       f.mode=5;f.shadowAt.set(x-2.3,99,0);f.shadowWidth=17;f.shadowDepth=65
-      const yaw=clamp(this.yaw,-2.6,2.6)+(this.mode===2?Math.PI:0)
+      const yaw=this.yaw+(this.mode===2?Math.PI:0)
       const dir=V(-1,-.119-.28*fraction,0).applyMatrix4(Z(-this.pitch)).applyMatrix4(Y(yaw))
       if(this.mode===1){
         // Travel backwards through the 1.24 m doorway in front of the
@@ -282,7 +273,7 @@ export class World{
         // account for gaze stabilisation. Keep the camera within the hatch.
         cam.eye.set(mix(x-.129,head.x,.49-.28*bob),mix(y+1.711-.797*fraction,head.y,.42-.25*fraction),head.z*.63)
         cam.target.copy(cam.eye).add(dir)
-        cam.fov=2*Math.atan(Math.tan(34*DEG)*clamp(this.zoom,.44,1.36))/DEG
+        cam.fov=2*Math.atan(Math.tan(34*DEG)*clamp(this.zoom,...lensRange))/DEG
         cam.near=.022
         cam.build(this.aspect)
       }
@@ -580,7 +571,7 @@ export class World{
       lens=view.fov
     }
     if(interior)lmView(f,s,craft,this.crew,this.aspect,this.yaw,this.pitch,this.zoom,this.shake)
-    else this.look(f,at,eye,eva?this.mode===2?mix(clamp(79*this.zoom,48,98),lens,f.examine):lens:departure?lens:47,this.mode!==2)
+    else this.look(f,at,eye,eva?this.mode===2?mix(79*clamp(this.zoom,...lensRange),lens,f.examine):lens:departure?lens:47,this.mode!==2)
     if((s.phase==='final'||s.phase==='landed'||departure&&h<36)&&!interior){
       const eye=f.cam.eye
       const bottom=ground(eye.x,eye.z)+.147
@@ -832,8 +823,8 @@ export class World{
     if(entry&&entry.settled<this.dockingGuard){
       const step=this.dockingGuard-entry.settled
       this.yaw-=entry.yaw*step;this.pitch=clamp(this.pitch-entry.pitch*step,-1.53,1.53)
-      this.zoom=clamp(this.zoom*Math.pow(entry.zoom,-step),.4,3)
-      this.panX=clamp(this.panX-entry.panX*step,-.96,.96);this.panY=clamp(this.panY-entry.panY*step,-.96,.96)
+      this.zoom=clamp(this.zoom*Math.pow(entry.zoom,-step),nearest,farthest)
+      this.panX-=entry.panX*step;this.panY-=entry.panY*step
       entry.settled=this.dockingGuard
     }
     this.look(f,at,eye,lens)

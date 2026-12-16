@@ -60,13 +60,7 @@
   .marble h2{font-size:20px}
 }
 @media(prefers-reduced-motion:reduce){.marble header,.marble footer{transition:none}}
-.earth-portrait .hud .time-cue{bottom:calc(var(--space) + var(--safeB))}
-@media(min-width:830px){
-  .earth-portrait .hud .radio{left:calc(var(--edge) + var(--safeL));transform:none;max-width:24vw;bottom:calc(var(--space) + var(--safeB))}
-}
 @media(max-width:630px){
-  .earth-portrait .hud .time-cue{left:calc(var(--edge) + var(--safeL));transform:none}
   .earth-pass .btn{padding:6px 9px;gap:6px;font-size:12px}
-  .earth-portrait .hud .radio{bottom:calc(var(--space) + var(--safeB) + 58px)}
 }
 @media(max-width:420px){.earth-pass .btn .ico:first-child{display:none}.earth-portrait .time-cue{font-size:13px;padding:0 7px}.earth-portrait .time-cue b{font-size:12px;margin-left:5px}}

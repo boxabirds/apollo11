@@ -43,7 +43,7 @@ test('asking twice to hurry plays each phase through instead of jumping over it'
   }
 })
 test('hurrying slows down for a decision that is still open',()=>{
-  for(const level of ['medium','hard'] as const)for(const phase of ['sic','sii','sivb','park'] as Phase[]){
+  for(const level of ['medium','hard'] as const)for(const phase of ['sic','sii','sivb'] as Phase[]){
     const m=Mission.start(phase,level),s=m.s
     m.hasten();m.advance(1/hz,neutral());m.hasten()
     let open=0

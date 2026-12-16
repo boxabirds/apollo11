@@ -39,6 +39,7 @@ import {app,overlay,canvas,prefs,percent,settingsChanged,selected,fieldStart,sel
 import {home} from './ui/home.ts'
 import {brief,dismissible,patience,timeLeft} from './ui/task.ts'
 import {crewCommand} from './flight/checklist.ts'
+import {nearest,farthest} from './world/lensLimits.ts'
 import {Hud,allowSkip,coastJump,stepAction} from './ui/hud.ts'
 import * as panel from './ui/dialogs.ts'
 import {clamp} from './flight/math.ts'
@@ -528,7 +529,7 @@ async function action(id:string){
       if(lens?.active){
         if(name==='lens-reset')lens.reset()
         else if(name==='lens-light')lens.light=!lens.light
-        else lens.zoom=clamp(lens.zoom*(name==='lens-in'?.82:1/.82),.407,2.43)
+        else lens.zoom=clamp(lens.zoom*(name==='lens-in'?.82:1/.82),nearest,farthest)
       }
       break
     }
@@ -849,5 +850,5 @@ function draw(now:number){
 }
 viewHome()
 if(import.meta.env.DEV||location.search.includes('diagnostics')){
-  Object.defineProperties(window,{r:{get:()=>renderer},flight:{get:()=>flight},world:{get:()=>world},mixer:{get:()=>audio},study:{get:()=>guide}})
+  Object.defineProperties(window,{r:{get:()=>renderer},flight:{get:()=>flight},world:{get:()=>world},mixer:{get:()=>audio},study:{get:()=>guide},hud:{get:()=>hud}})
 }

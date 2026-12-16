@@ -1,10 +1,10 @@
 import type {Mission} from './mission.ts'
 import {isDock,type Phase,type State} from './state.ts'
-import {firstView} from './firstStep.ts'
+import {firstView,testAt} from './firstStep.ts'
 import {gearTime} from './gear.ts'
 import {EARTH} from './dynamics.ts'
-import {aligning,job} from './fieldwork.ts'
-import {objective} from './eva.ts'
+import {aligning,inspecting,isCore,job,pullAt} from './fieldwork.ts'
+import {canPlant,objective} from './eva.ts'
 import {posing} from './crater.ts'
 import {trimLaser,levelAt} from './science.ts'
 import {DEG,clamp} from './math.ts'
@@ -57,6 +57,25 @@ export function request(m:Mission):Request|undefined{
     }
   }
 }
+
+/** A step with nothing for the player to choose, time or steer. The crew
+ * does it at every level. Otherwise the player would only press a button. */
+export function routine(m:Mission){
+  if(request(m)!=='confirm')return false
+  const s=m.s,p=s.phase,a=s.astronaut
+  // Walk across at your own pace.
+  if(p==='arm')return false
+  if(p==='eva')return !(
+    a.ladder<1&&a.exitTime===testAt|| // the first step
+    canPlant(s)&&!a.work|| // where the flag goes
+    inspecting(s)|| // turn the rock in the light
+    isCore(a.work)&&s.hold&&a.workAt<pullAt) // each blow of the hammer
+  // Easy has no deadlines. Elsewhere these can be too early or too late,
+  // and the fuel cells have to be connected by hand.
+  return m.guided||!['ready','sic','sii','sivb','final','entry','drogue','splash'].includes(p)
+}
+/** Seconds to take in the scene before the crew carries on. */
+export const dwell=(s:State)=>({hatch:4.5,landed:14,final:3,splash:4.5,eva:1.6} as Partial<Record<Phase,number>>)[s.phase]??.9
 
 // The crew operates the live mission. No pre-recorded states, checkpoint
 // jumps, time skips or replacement of the player's chosen difficulty.

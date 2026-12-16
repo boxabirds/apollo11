@@ -17,7 +17,7 @@
 .fuel{min-width:165px;display:grid;gap:8px;text-align:right}
 .fuel .tank{width:100%;height:7px;background:#92a1ac74}
 .tank i{display:block;background:#ff782e;height:100%}
-.radio{display:flex;align-items:flex-start;gap:14px;position:absolute;left:50%;transform:translateX(-50%);bottom:calc(160px + var(--safeB));max-width:600px;padding:13px 19px;background:#081420e0;font-size:15px;border-radius:7px;border:1px solid #deecf12e}
+.radio{display:flex;align-items:flex-start;gap:14px;padding:13px 19px;background:#081420e0;font-size:15px;border-radius:7px;border:1px solid #deecf12e}
 .radio strong{color:#ff9654;font:600 12px var(--mono);letter-spacing:.09em;white-space:nowrap;text-transform:uppercase;padding-top:2px}
 .order{width:min(32vw,364px);display:grid;gap:14px}
 #objective{font-size:16px;max-width:350px;text-shadow:0 1px 3px #000,0 0 5px #000d,0 0 16px #031125}
@@ -34,7 +34,7 @@ kbd{font:500 11px var(--mono);text-transform:uppercase;background:#0815241a;bord
 .countdown{top:42%;font:600 104px var(--display);left:29%}
 .target{position:absolute;aspect-ratio:1;pointer-events:none;border-radius:50%;background:radial-gradient(closest-side,#00102485,#020e2096 68%,#010e229e 86%,#01091659 87%,transparent)}
 .target svg{width:100%;height:100%;display:block}
-.hud.photo>*:not(.photo-exit){display:none}
+.hud.photo>*:not(.photo-exit):not(.stack),.hud.photo .stack>*{display:none}
 .hud.photo{background:none}
 @media(pointer:coarse){
   kbd{display:none}
@@ -82,8 +82,7 @@ kbd{font:500 11px var(--mono);text-transform:uppercase;background:#0815241a;bord
   #objective{max-width:none;font-size:14px}
   .inputs{left:auto;right:0;bottom:calc(100% + 15px);transform:none;grid-template-columns:repeat(2,68px);gap:6px}
   .inputs button{min-height:45px;font-size:12px;justify-content:center}
-  .radio{bottom:calc(121px + var(--safeB));left:var(--edge);width:calc(100% - 2 * var(--edge));transform:none}
-  .hud:has(.inputs button) .radio{width:calc(100% - 182px);flex-direction:column}
+  .hud:has(.inputs button) .radio{flex-direction:column}
   .notice{width:88%;top:48%}
   .countdown{left:38%}
 }
@@ -92,7 +91,7 @@ kbd{font:500 11px var(--mono);text-transform:uppercase;background:#0815241a;bord
   .readouts b{font-size:12px}
   .readouts div{gap:0}
   .phase b{font-size:19px}
-  .radio{bottom:109px;left:auto;right:calc(var(--edge) + var(--safeR));max-width:25vw;transform:none;display:grid;gap:4px;font-size:11px}
+  .radio{display:grid;gap:4px;font-size:11px}
   .notice{top:20%;font-size:13px}
   .inputs button{min-height:34px}
 }
@@ -128,7 +127,7 @@ kbd{font:500 11px var(--mono);text-transform:uppercase;background:#0815241a;bord
   .route i svg{width:13px}
   .on-moon .inputs{bottom:calc(100% + 12px)}
   .on-moon .order{width:100%;text-align:left;justify-items:start}
-  .hud.on-moon .radio{width:calc(100% - 32px);bottom:calc(var(--safeB) + 251px);flex-direction:row}
+  .hud.on-moon .radio{flex-direction:row}
   #pin{font-size:11px}
 }
 @media (orientation:landscape) and (max-height:580px){
@@ -136,7 +135,6 @@ kbd{font:500 11px var(--mono);text-transform:uppercase;background:#0815241a;bord
   .route i{width:22px;height:22px}
   .on-moon .inputs{bottom:0}
   .on-moon .readouts{top:39%}
-  .on-moon .radio{bottom:auto;top:calc(var(--safeT) + 66px)}
   .on-moon #steer{width:98px;height:98px}
 }
 @media (orientation:landscape) and (max-height:580px) and (pointer:coarse){
@@ -164,15 +162,14 @@ kbd{font:500 11px var(--mono);text-transform:uppercase;background:#0815241a;bord
   .hud .target{top:calc(56px + var(--safeT));width:clamp(100px,31vh,143px)}
   .hud:has(.target:not([hidden])) .inputs{left:54%;right:auto;transform:translateX(-50%)}
   .hud:has(.target:not([hidden])) .fuel{position:static}
-  .hud:has(.target:not([hidden])) .radio{left:calc(var(--edge) + var(--safeL));right:auto;bottom:calc(115px + var(--safeB));max-width:29vw}
 }
 .readouts .setpoint b,.readouts .setpoint span{color:#84efd9}
 .readouts .contact span{font-weight:700;color:#a7eaff;text-shadow:0 1px 3px #061321}
 .readouts .contact span::before{content:'';display:inline-block;width:.78em;height:.78em;border-radius:50%;margin-right:.56em;background:#baf1ff;box-shadow:0 0 6px 2px #36b6ffba}
 .readouts .unsafe b,.readouts .unsafe span{color:#ff9f68}
 
-.hud.on-moon>:is(.hud-head,.hud-foot,.readouts,.route,.radio,.view-name,.fuel){transition:opacity .34s ease}
-.hud.first-print>:not(.photo-exit){opacity:0;pointer-events:none}
+.hud.on-moon>:is(.hud-head,.hud-foot,.readouts,.route,.stack,.view-name,.fuel){transition:opacity .34s ease}
+.hud.first-print>:not(.photo-exit):not(.stack),.hud.first-print .stack>*{opacity:0;pointer-events:none}
 .hud.first-print button{pointer-events:none}
 .hud.first-print{background:transparent}
 .hud.egress .readouts{display:none}
@@ -181,7 +178,6 @@ kbd{font:500 11px var(--mono);text-transform:uppercase;background:#0815241a;bord
 
 /* Keep hands, tools and the centre of the inspection lens clear. */
 .hud.fieldwork .inputs{display:none}
-.hud.fieldwork .radio{bottom:calc(var(--safeB) + 105px);max-width:440px}
 .hud.examine{background:linear-gradient(90deg,#020913db,transparent 34%,transparent 72%,#02091366)}
 .hud.examine :is(.phase,.route,.readouts,.radio,.view-name,.tool.rate,[data-do=view],[data-do=systems]){display:none}
 .hud.examine .hud-head{justify-content:end}
@@ -209,10 +205,8 @@ kbd{font:500 11px var(--mono);text-transform:uppercase;background:#0815241a;bord
   .lens-tools .tool{width:43px;height:43px}
   .hud.examine .order{width:100%}
   .hud.examine #act{max-width:none}
-  .hud.fieldwork .radio{bottom:calc(var(--safeB) + 136px);max-width:calc(100% - 32px)}
 }
 @media (orientation:landscape) and (max-height:580px){
-  .hud.fieldwork .radio{bottom:auto;top:calc(var(--safeT) + 56px);left:auto;right:calc(var(--safeR) + var(--edge));transform:none;max-width:240px}
   .spec-notes{max-width:28vw}
   .spec-notes h2{font-size:20px;margin-bottom:4px}
   .spec-notes strong{font-size:10px}
@@ -244,15 +238,11 @@ kbd{font:500 11px var(--mono);text-transform:uppercase;background:#0815241a;bord
 
 /* Mission clock and time pacing share the same effective flight rate. */
 .hud #clock{width:auto;font:500 14px/1 var(--mono);white-space:nowrap;padding:0 13px;font-variant-numeric:tabular-nums}
-.hud{--clearance:var(--controls-h,0px);--cue-bottom:calc(var(--safeB) + var(--space) + var(--clearance) + 9px)}
-.time-cue{
-  position:absolute;bottom:var(--cue-bottom);left:50%;transform:translateX(-50%);
-  display:flex;align-items:center;padding:0 14px 0 10px;min-height:43px;
+.time-cue{display:flex;align-items:center;padding:0 14px 0 10px;min-height:43px;
   border:1px solid #d0eaff55;border-radius:8px;background:#04101eeb;box-shadow:0 3px 15px #0004;
   white-space:nowrap;font:600 clamp(15px,1.45vw,18px)/1.2 var(--display);
   color:#f7fbff;pointer-events:none;opacity:0;visibility:hidden;
-  transition:opacity .22s ease,visibility .22s,min-height .24s
-}
+  transition:opacity .22s ease,visibility .22s,min-height .24s}
 .time-cue.shown{opacity:1;visibility:visible}
 .time-cue .ico{color:#ff9654}
 .time-cue[data-direction=down] .ico{transform:rotate(180deg)}
@@ -266,12 +256,8 @@ kbd{font:500 11px var(--mono);text-transform:uppercase;background:#0815241a;bord
 .time-cue.compact b{font-size:13px;margin-left:6px}
 .time-cue.compact.automatic b::before{content:'AUTO';font-size:10px;letter-spacing:.08em;color:#dce8f2;margin-right:8px}
 .time-cue.compact .ico{width:14px;height:14px}
-.hud.charting{--clearance:62px}
-.hud:has(.time-cue.shown) .radio{bottom:max(calc(160px + var(--safeB)),calc(var(--cue-bottom) + 52px))}
 @media(max-width:1000px){
   .hud #clock{padding:0 9px;font-size:12px}
-  .hud:not(.charting){--clearance:max(var(--controls-h,0px),var(--foot-h,0px))}
-  .hud.chart-order{--clearance:var(--foot-h,0px)}
   .time-cue{font-size:15px;min-height:36px}
   .time-cue b{font-size:14px}
 }
@@ -280,11 +266,8 @@ kbd{font:500 11px var(--mono);text-transform:uppercase;background:#0815241a;bord
   .hud .tools{position:static}
   .phase{min-height:31px;width:calc(100% - 117px)}
   .phase b{font-size:clamp(16px,4.8vw,20px);line-height:1.06}
-  .hud:not(.charting){--clearance:calc(var(--controls-h,0px) + var(--foot-h,0px) + 14px)}
-  .hud:has(.time-cue.shown) .radio{bottom:calc(var(--cue-bottom) + 44px)}
-  .hud:has(.time-cue.shown):has(.inputs button) .radio{width:auto;right:calc(var(--edge) + var(--safeR));flex-direction:row}
-  .hud:has(.time-cue.shown):has(.inputs button:nth-child(5)) .radio{width:calc(100% - 182px);flex-direction:column;bottom:calc(var(--safeB) + var(--space) + var(--foot-h,0px) + 18px)}
-  .hud.charting:not(.chart-order){--clearance:51px}
+  .hud:has(.time-cue.shown):has(.inputs button) .radio{flex-direction:row}
+  .hud:has(.time-cue.shown):has(.inputs button:nth-child(5)) .radio{flex-direction:column}
 }
 @media(max-height:675px) and (orientation:portrait){
   .hud:has(.inputs button:nth-child(5)) .inputs{gap:4px}
@@ -319,32 +302,26 @@ kbd{font:500 11px var(--mono);text-transform:uppercase;background:#0815241a;bord
   .time-cue{min-height:31px;padding:0 8px;font-size:13px}
   .time-cue b{font-size:13px;margin-left:8px}
   .time-cue.compact{min-height:25px}
-  .hud:has(.time-cue.shown) .radio{bottom:calc(112px + var(--safeB))}
 }
 @media(max-height:510px) and (orientation:landscape){
   .hud .tool{height:35px;width:35px}
-  .hud:has(.target:not([hidden])) .radio,.hud:has(.time-cue.shown):has(.target:not([hidden])) .radio{top:calc(57px + var(--safeT));bottom:auto;left:50%;transform:translateX(-50%);max-width:45vw;width:max-content;display:flex;gap:8px}
-  .hud.charting:has(.time-cue.shown) .radio{bottom:calc(var(--space) + var(--safeB))}
+  .hud:has(.target:not([hidden])) .radio,.hud:has(.time-cue.shown):has(.target:not([hidden])) .radio{display:flex;gap:8px}
 }
 @media(prefers-reduced-motion:reduce){.time-cue,.time-cue span{transition:none}}
 
 
 .radio[data-origin=archive] strong{color:#82e3d0}
 .radio strong{letter-spacing:.045em}
-.radio.voice-badge{padding:7px 11px;max-width:max-content}
+.radio.voice-badge{padding:7px 11px}
 .radio.voice-badge span{display:none}
 .hud.examine .radio.voice-badge{display:block}
 @media(max-width:700px){.hud .radio[data-origin=archive]{flex-direction:column;gap:4px}}
 
 /* Retain the source of a generated transmission in camera views that
    suppress ordinary captions. Give the fully clean frame back on expiry. */
-.hud:is(.photo,.first-print,.examine) .radio[data-origin="guidance"][data-audible="true"]:not([hidden]){
-  display:block;opacity:1;top:auto;bottom:calc(12px + var(--safeB));left:calc(12px + var(--safeL));right:auto;transform:none;
-  width:max-content;max-width:calc(100% - 24px);padding:6px 10px;pointer-events:none
-}
+.hud:is(.photo,.first-print,.examine) .radio[data-origin="guidance"][data-audible="true"]:not([hidden]){display:block;opacity:1;padding:6px 10px;pointer-events:none}
 .hud:is(.photo,.first-print,.examine) .radio[data-origin="guidance"][data-audible="true"] span{display:none}
 
-/* Clock-only acceleration and explicit jumps share the existing caption clearance. */
 .time-cue[data-direction=clock] b{color:#a7efe0}
 @media(max-width:394px){
   .time-cue[data-direction=jump],.time-cue[data-direction=clock]{font-size:13px;padding:0 8px}
@@ -391,8 +368,6 @@ kbd{font:500 11px var(--mono);text-transform:uppercase;background:#0815241a;bord
 }
 @media(max-width:800px) and (orientation:portrait){
   #task{max-width:none}
-  .hud .radio{bottom:calc(var(--safeB) + var(--space) + var(--foot-h,0px) + 12px)}
-  .hud.on-moon:not(.fieldwork) .radio{bottom:calc(var(--safeB) + var(--space) + var(--foot-h,0px) + var(--controls-h,0px) + 26px)}
   #take-control{min-height:44px}
 }
 @media(orientation:landscape) and (max-height:510px){
@@ -472,7 +447,6 @@ kbd{font:500 11px var(--mono);text-transform:uppercase;background:#0815241a;bord
 .hud.awaiting:not(.on-moon) .order{width:min(92vw,560px)}
 .hud.awaiting:not(.on-moon) .fuel{position:absolute;right:0;bottom:0}
 .hud.awaiting:not(.on-moon) .inputs{display:none}
-.hud.awaiting:not(.on-moon) .radio{bottom:calc(var(--safeB) + var(--space) + var(--foot-h,190px) + 18px)}
 @media(prefers-reduced-motion:no-preference){
   .hud.awaiting #task{animation:task-enter .28s ease-out both,task-glow 1.9s ease-in-out .3s 3}
   @keyframes task-glow{50%{box-shadow:inset 5px 0 #ff813e,0 0 0 3px #ff985a73,0 0 58px #ff7b3aa6,0 8px 30px #0009}}
@@ -516,3 +490,10 @@ kbd{font:500 11px var(--mono);text-transform:uppercase;background:#0815241a;bord
 .hud.presentation{background:none}
 .hud.presentation>*{display:none!important}
 .presenting,.presenting *{cursor:none!important}
+/* The one column for radio calls, time notices and the caption of the orbit
+   map. hud.ts place() keeps it clear of the buttons and gauges. Give these
+   messages no position of their own anywhere else. */
+.stack{position:absolute;left:var(--x,50%);bottom:var(--lift,160px);transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:9px;width:max-content;max-width:min(600px,calc(100vw - 2*var(--edge)));pointer-events:none}
+.stack>*{max-width:100%;box-sizing:border-box}
+.stack>.time-cue:not(.shown){display:none}
+@media(max-height:580px) and (orientation:landscape){.stack{max-width:min(44vw,420px);gap:6px}}

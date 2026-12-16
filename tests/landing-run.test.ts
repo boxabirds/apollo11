@@ -79,7 +79,8 @@ test('the approach pitches over at high gate and aims 1,100 ft short, among the 
   near(cabinSpeed(s).forward/foot,65,.5)
   const here=compass(d.x,d.z)
   near(-here.west,920,2);near(here.north,0,.5)
-  assert.match(brief(m,['Take over',''])!.goal,/boulders by West Crater/)
+  // In Easy the commander takes over by himself. Above it the player does.
+  assert.equal(brief(m,['Take over','']),undefined)
   assert.match(brief(fly('medium',false,s),['Take over',''])!.goal,/level off and fly on past them/)
 })
 

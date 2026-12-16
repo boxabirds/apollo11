@@ -1,3 +1,5 @@
+import {axes} from './axes.ts'
+import {routine} from '../flight/checklist.ts'
 import {brief,dismissible,ringGoal,sightGoal} from './task.ts'
 import {lunarHeight} from '../flight/lunar.ts'
 import {aimError,tolerance,seismicDeployment} from '../flight/science.ts'
@@ -223,18 +225,6 @@ export function allowSkip(m:Mission){
   if(!m.guided&&!s.order&&(p==='entry'||p==='drogue')&&s.orbit.r-EARTH.radius<(p==='entry'?9700:4100))return false
   return true
 }
-export function axes(s:State){
-  const p=s.phase
-  if(isDock(p)&&(s.docking.roll||s.docking.contactAge>=0))return []
-  if(isDock(p))return [['a','Left'],['d','Right'],['w','Up'],['s','Down'],['q','Brake'],['e','Close']]
-  if(p==='final')return [['a','Left'],['d','Right'],['q','Back'],['e','Fwd'],['s',s.descent.manual?'Cut':'Sink'],['w',s.descent.manual?'Thrust':'Lift']]
-  if(aligning(s))return [['a','Az −'],['d','Az +'],['w','Tilt −'],['s','Tilt +']]
-  if(p==='eva')return [['a','Turn left'],['d','Turn right'],['q','Step left'],['e','Step right'],['s','Back'],['w','Fwd'],['j','Jump']]
-  if(p==='arm')return [['s','Back'],['w','Walk']]
-  if(p==='approach')return [['a','Aim left 2°'],['d','Aim right 2°'],['q','Aim short ½°'],['e','Aim long ½°']]
-  if(between(p,'sic','sivb')||['tli','capture','depart','rise','entry'].includes(p))return [['a',p==='entry'?'Bank −':'Trim −'],['d',p==='entry'?'Bank +':'Trim +']]
-  return []
-}
 // The keys are only reminders where there is a keyboard, so they can go.
 const dismissKeys='<span class="keys-off"><button data-do="keys" title="Hide these keys" aria-label="Hide these keys">'+icon('X',14)+'</button></span>'
 const showKeys='<span class="keys-on"><button data-do="keys" title="Show the flight keys" aria-label="Show the flight keys">'+icon('Keyboard',15)+'Keys</button></span>'
@@ -394,10 +384,12 @@ export class Hud{
       <button id="cockpit" class="tool cockpit" data-do="cockpit" aria-keyshortcuts="V" hidden></button>
       <div class="tools"><button class="tool rate" data-do="rate" title="Time acceleration and orbital views (R)"></button>${tool('skip','Advance to next event (N)','SkipForward')}${tool('view','Change camera (C)','Camera')}${tool('systems','Spacecraft systems (I)','Gauge')}${learnTool()}${tool('sound','Sound settings · M to mute',prefs.audio&&prefs.volume?'Volume2':'VolumeX')}${tool('settings','Settings · Music, sound and graphics (,)','Settings')}${tool('pause','Flight menu (Esc)','Menu')}</div>
     </div>
-    <div class="time-cue" aria-hidden="true">
-      ${icon('ChevronsRight',20)}<span aria-live="polite"></span><b></b>
+    <div class="stack">
+      <div class="radio" id="radio" aria-live="polite" hidden></div>
+      <div class="time-cue" aria-hidden="true">
+        ${icon('ChevronsRight',20)}<span aria-live="polite"></span><b></b>
+      </div>
     </div>
-    <div class="radio" id="radio" aria-live="polite" hidden></div>
     <div class="readouts"></div><div class="countdown" hidden></div>
     <div class="target" hidden aria-hidden="true">
       <svg viewBox="-100 -100 200 200" fill="none">
@@ -471,6 +463,29 @@ export class Hud{
     this.sizes.observe($('.readouts'))
     this.cache=''
     this.last=''
+  }
+  // Every message along the bottom sits in one column, the stack. Keep the
+  // column clear of whatever else is there: in the middle, unless moving
+  // aside saves a climb of a fifth of the screen. Nothing in the column has a position of its own.
+  place(){
+    const stack=$('.stack')
+    if(!stack)return
+    const gap=12,detour=.2,w=innerWidth,h=innerHeight,width=stack.offsetWidth
+    const foot=$('.hud-foot').getBoundingClientRect().bottom
+    const blocks=[...document.querySelectorAll<HTMLElement>('.order>*,.inputs>*,.fuel>*,.earth-pass>*,.route,.readouts')].flatMap(el=>{
+      const r=el.getBoundingClientRect()
+      return r.width&&r.height&&r.bottom>h*.6&&getComputedStyle(el).visibility!=='hidden'?[r]:[]
+    })
+    // Where would the foot of the column rest if it stood at x?
+    const rest=(x:number)=>Math.min(foot,...blocks.filter(r=>r.left<x+width/2+gap&&r.right>x-width/2-gap).map(r=>r.top-gap))
+    const middle=w/2,room=Math.max(0,middle-width/2-gap)
+    let x=middle,top=rest(x)
+    for(let off=gap;off<=room;off+=gap)for(const at of [middle-off,middle+off]){
+      const y=rest(at)
+      if(y>top+detour*h){x=at;top=y}
+    }
+    stack.style.setProperty('--x',Math.round(x)+'px')
+    stack.style.setProperty('--lift',Math.round(h-top)+'px')
   }
   /** Show how long the crew will wait, or nothing. */
   waiting(left:number|undefined,whole:number){
@@ -557,8 +572,11 @@ export class Hud{
     }
     if(this.captionTime<=0)$('#radio').hidden=true
     const next=stepAction(m)
-    const [label,tip,off]=next
     const task=brief(m,next)
+    // A step the crew is about to do needs no button. Say only what the
+    // player would want to know about.
+    const own=!m.autoPlay&&routine(m)
+    const label=own?'':next[0],tip=own&&p!=='landed'&&p!=='final'?'':next[1],off=next[2]
     const inspect=inspecting(s)
     const field=p==='eva'&&s.astronaut.work!==0
     app.classList.toggle('examine',inspect)
@@ -567,7 +585,7 @@ export class Hud{
     const trim=aligning(s)
     app.classList.toggle('aligning',trim)
     const unoccupied=m.autoPlay||p==='eva'&&(field||s.astronaut.ladder<1||firstView(s))&&!trim
-    const token=p+String(s.descent.manual)+String(mode)+String(isDock(p)&&!!s.docking.roll)+String(s.docking.contactAge>=0)+String(unoccupied)+Number(trim)+Number(cabinSeats(s).pilot)+Number(prefs.keys)
+    const token=p+String(s.manualInjection)+String(s.descent.manual)+String(mode)+String(isDock(p)&&!!s.docking.roll)+String(s.docking.contactAge>=0)+String(unoccupied)+Number(trim)+Number(cabinSeats(s).pilot)+Number(prefs.keys)
     if(this.cache!==token){
       this.cache=token
       put($('.program'),two(chapterIndex(p)+1)+' / '+levels[s.level])
@@ -685,5 +703,6 @@ export class Hud{
       const k=Math.min(scale,84/Math.max(.001,Math.hypot(d.x,d.y)))
       target.querySelector('.aim')!.setAttribute('transform','translate('+(d.x*k).toFixed(2)+' '+(-d.y*k).toFixed(2)+')')
     }
+    this.place()
   }
 }

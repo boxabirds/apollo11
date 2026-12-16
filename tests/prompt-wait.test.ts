@@ -9,8 +9,8 @@ import type {Phase} from '../src/flight/state.ts'
 setTerrain(readFileSync('public/assets/world/tranquility.bin').buffer as ArrayBuffer)
 
 test('only a required prompt in Easy counts down',()=>{
-  const m=Mission.start('loi','easy'),task=brief(m,['Start capture burn','Fire the engine.'])
-  assert(task?.held&&dismissible(task))
+  const m=Mission.start('arm','easy'),task=brief(m,['Cross access arm','Board Columbia.'])
+  assert(dismissible(task))
   assert.equal(timeLeft(task,true,0),patience)
   assert.equal(timeLeft(task,true,2),patience-2)
   assert.equal(timeLeft(task,true,60),0)

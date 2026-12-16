@@ -1,3 +1,4 @@
+import {farthest,nearest} from './lensLimits.ts'
 import {staff} from '../data/flagKit.ts'
 import {windStance} from '../flight/operations.ts'
 import {stationDelay} from '../flight/mesa.ts'
@@ -20,6 +21,9 @@ import {onTrip,rimSite,trip} from '../flight/crater.ts'
 // the heading used for controls when the player resumes walking.
 class WorkLens{
   amount=0
+  /** How much of the player's own adjustment counts. It is whole from the
+   * first moment of a job, and fades only as the walking camera returns. */
+  grip=0
   private az=0
   private el=0
   private range=1
@@ -27,17 +31,17 @@ class WorkLens{
   private dy=0
   private id=0
   get yaw(){return this.az}
-  set yaw(q:number){this.az=clamp(q,-.41,.41)}
+  set yaw(q:number){this.az=q}
   get pitch(){return this.el}
-  set pitch(q:number){this.el=clamp(q,-.19,.29)}
+  set pitch(q:number){this.el=clamp(q,-1.4,1.4)}
   get zoom(){return this.range}
-  set zoom(q:number){this.range=clamp(q,.75,1.42)}
+  set zoom(q:number){this.range=clamp(q,nearest,farthest)}
   get panX(){return this.dx}
-  set panX(q:number){this.dx=clamp(q,-.125,.125)}
+  set panX(q:number){this.dx=q}
   get panY(){return this.dy}
-  set panY(q:number){this.dy=clamp(q,-.112,.112)}
+  set panY(q:number){this.dy=q}
   reset(){
-    this.id=this.amount=this.az=this.el=this.dx=this.dy=0
+    this.id=this.amount=this.grip=this.az=this.el=this.dx=this.dy=0
     this.range=1
   }
   track(s:State,mode:number){
@@ -47,6 +51,7 @@ class WorkLens{
     if(!task)return
     const duration=tasks[task-1].seconds
     this.amount=now(t,0,1.33,duration-1.59,duration)
+    this.grip=t<duration/2?1:this.amount
   }
 }
 
@@ -277,7 +282,7 @@ export function fieldCamera(f:Frame,s:State,view:Tracking,aspect:number,actor:Ac
       lens.elevation=Math.asin(top.y)
       const el=clamp(lens.elevation+lens.pitch,-1.511,1.511)
       const dir=V(0,0,1).applyMatrix4(X(-el)).applyMatrix4(Y(az))
-      const size=clamp(lens.zoom,.407,2.43)*mix(1.097,1,smooth(.7,1.3,aspect))
+      const size=clamp(lens.zoom,nearest,farthest)*mix(1.097,1,smooth(.7,1.3,aspect))
       composeView(view,rock,dir.multiplyScalar(.214*size),34,macro)
       f.examine=macro
       f.cam.near=mix(f.cam.near,.0037,macro)

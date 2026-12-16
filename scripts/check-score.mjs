@@ -48,14 +48,14 @@ try{
       })
       assert.deepEqual(initial,{phase:'mains',silent:true})
     }
-    await wait(key=>window.flight.s.flags.includes(key)&&window.mixer.music.current,flag)
+    await wait(key=>(!key||window.flight.s.flags.includes(key))&&window.mixer.music.current,flag)
     const result=await page.evaluate(()=>{
       const music=mixer.music,c=music.current
       return {cue:music.cue,phase:flight.s.phase,path:c.path,seconds:c.source.buffer.duration,loop:c.source.loop,contact:window.contact}
     })
     console.log(query,result)
     assert.equal(result.cue,cue)
-    assert.equal(result.loop,false)
+    assert.equal(result.loop,cue==='moon-walk')
     assert(result.seconds>1)
     if(cue==='landing'||cue==='splashdown'){
       // The two performances may be different random picks from the same folder.

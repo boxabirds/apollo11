@@ -67,8 +67,9 @@ test('both core holds frame the tool from the front, independently of walking ca
           assert.equal(world.orbitInput,work)
           for(const k of [0,-1,1]){
             const lens=world.orbitInput
-            lens.yaw=5*k;lens.pitch=2*k;lens.zoom=k===0?1:k>0?.4:3
-            lens.panX=2*k;lens.panY=-2*k
+            // Small adjustments keep the tool in the picture.
+            lens.yaw=.41*k;lens.pitch=k>0?.29:.19*k;lens.zoom=k===0?1:k>0?.75:1.42
+            lens.panX=.125*k;lens.panY=-.112*k
             world.look(f,view.at,view.eye,view.fov);world.frameCamera(f,s)
             const tool=cam.ndc(target),head=cam.ndc(origin(field.core.head))
             assert(Math.max(Math.abs(tool.x),Math.abs(tool.y),Math.abs(head.x),Math.abs(head.y))<.91)

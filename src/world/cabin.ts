@@ -1,3 +1,4 @@
+import {lensRange} from './lensLimits.ts'
 import type {Matrix4} from 'three'
 import {Frame, M, V, X, Z, child} from '../gpu/geometry.ts'
 import {DEG, clamp, mix, smooth, smoother} from '../flight/math.ts'
@@ -196,7 +197,7 @@ export function cabinView(f:Frame,s:State,crew:CrewMember[],aspect:number,yaw:nu
   }
   cam.target.copy(cam.eye).add(direction)
   const fit=mix(Math.max(1,Math.min(1.56,.85/aspect)),Math.max(1,1/aspect),lean)
-  cam.fov=2*Math.atan(Math.tan(mix(.506+.091*opening+.067*glance,sightField,sight))*clamp(zoom,.4,1.62)*fit)/DEG
+  cam.fov=2*Math.atan(Math.tan(mix(.506+.091*opening+.067*glance,sightField,sight))*clamp(zoom,...lensRange)*fit)/DEG
   cam.near=.012
   cam.build(aspect)
   drawCabin(f,s,M(),crew)
