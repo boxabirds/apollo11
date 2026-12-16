@@ -38,6 +38,7 @@ import {V,type Camera} from '../gpu/geometry.ts'
 import {app,$,icon,tool,learnTool,put,markup,duration,levels,prefs,two,esc} from './kit.ts'
 import {cameras} from '../world/world.ts'
 import {originLabel,type Transmission} from '../sound/missionVoices.ts'
+import './radio.css'
 import {approachAt,earthsetAt} from '../flight/journey.ts'
 import {playbackBar} from './playback.ts'
 import {MissionTimeNotice,RateNotice,rateText} from './rateNotice.ts'
@@ -344,6 +345,7 @@ export function measurements(s:State){
 }
 export class Hud{
   captionTime=0
+  private recent?:{label:string,mode:Transmission['mode'],remaining:number}
   last=''
   cache=''
   private rateNotice=new RateNotice()
@@ -351,6 +353,8 @@ export class Hud{
   timeJump(seconds:number){this.timing.jump(seconds)}
   private sizes?:ResizeObserver
   create(){
+    this.recent=undefined
+    this.captionTime=0
     app.className='hud'
     app.innerHTML=`
     ${playbackBar()}
@@ -471,22 +475,30 @@ export class Hud{
   say(call:Transmission,seconds=0){
     const box=$('#radio')
     if(!box)return
+    // The laugh lasts only 726 ms. When a tape resumes, caption it at
+    // once and retain the reaction's separate source long enough to read.
+    const label=originLabel(call)
+    if(call.reaction&&seconds>0)this.recent={label,mode:call.mode,remaining:2.15}
+    const prior=!call.reaction&&this.recent?
+      '<small class="prior-reaction" data-origin="'+this.recent.mode+'">Earlier · '+esc(this.recent.label)+'</small>':''
     box.dataset.origin=call.mode
     box.dataset.audible=String(seconds>0)
-    markup(box,'<strong>'+icon('AudioLines',16)+' '+esc(originLabel(call))+'</strong><span>'+esc(call.words)+'</span>')
+    markup(box,'<strong>'+icon('AudioLines',16)+' '+esc(label)+'</strong><span>'+esc(call.words)+'</span>'+prior)
     box.dataset.reaction=call.reaction??''
-    this.captionTime=call.reaction?2.15:call.line==='count'?10:Math.max(seconds+.23,clamp(call.words.length*.066,3.4,7))
+    this.captionTime=call.reaction&&this.recent?this.recent.remaining:call.line==='count'?10:Math.max(seconds+.23,clamp(call.words.length*.066,3.4,7))
     this.captionVisibility()
   }
   captionVisibility(){
     const box=$('#radio')
     if(!box)return
     const badge=(box.dataset.origin==='guidance'||box.dataset.reaction==='laugh')&&box.dataset.audible==='true'
-    box.hidden=this.captionTime<=0||!prefs.captions&&!badge
-    box.classList.toggle('voice-badge',!prefs.captions&&badge)
+    box.hidden=this.captionTime<=0||!prefs.captions&&!badge&&!this.recent
+    box.classList.toggle('voice-badge',!prefs.captions&&(badge||!!this.recent))
+    box.classList.toggle('prior-only',!prefs.captions&&!badge&&!!this.recent)
   }
   dismissRadio(){
     this.captionTime=0
+    this.recent=undefined
     const box=$('#radio')
     if(box){box.hidden=true;delete box.dataset.markup;box.replaceChildren()}
   }
@@ -494,6 +506,13 @@ export class Hud{
     const s=m.s,e=s.telemetry,p=s.phase
     if(!force&&this.cache===p&&dt<=0)return
     this.captionTime-=dt
+    if(this.recent&&(this.recent.remaining-=dt)<=0){
+      this.recent=undefined
+      const box=$('#radio')
+      box.querySelector('.prior-reaction')?.remove()
+      delete box.dataset.markup
+      this.captionVisibility()
+    }
     if(this.captionTime<=0)$('#radio').hidden=true
     const next=stepAction(m)
     const [label,tip,off]=next
