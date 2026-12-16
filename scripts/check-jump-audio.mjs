@@ -87,6 +87,16 @@ async function check(width,height,captions){
       assert.deepEqual(issues,[])
       return
     }
+    // Testing the intercom twice must not stack previews over the tape.
+    await act('sound')
+    await act('preview')
+    await wait(()=>mixer.previewSource?.buffer)
+    await act('preview')
+    await wait(()=>mixer.previewSource?.buffer)
+    assert(await p.evaluate(()=>!mixer.current&&!mixer.playing&&mixer.queue.length===1&&mixer.queue[0].prepared===boots.buffer))
+    await act('close')
+    await wait(()=>!mixer.previewSource&&mixer.playing?.buffer===boots.buffer)
+    assert(await p.evaluate(()=>mixer.music.current.source===score&&!mixer.queue.length))
     // An inaudible second-jump comment is not a fresh instruction on reload.
     await p.reload()
     await ready()
@@ -131,6 +141,32 @@ async function check(width,height,captions){
     })
     assert.deepEqual(race,{heard:0,untouched:true,late:true})
     assert(await silent())
+    // A preview requested during the 726 ms replay leaves only the
+    // interrupted tape parked. Test its natural end without closing.
+    await p.evaluate(()=>flight.say('outside'))
+    await wait(()=>mixer.playing?.buffer&&mixer.ctx.currentTime-mixer.voiceStart>.2)
+    await act('sound')
+    await p.evaluate(async()=>{
+      window.original=mixer.playing.buffer
+      await mixer.jump(1,()=>{})
+      if(mixer.current.tape!=='jumpLaugh')throw Error('replay did not start')
+      await mixer.preview()
+    })
+    assert(await p.evaluate(()=>!!mixer.previewSource&&!mixer.playing&&mixer.queue.length===1&&mixer.queue[0].prepared===original))
+    await wait(()=>!mixer.previewSource&&mixer.playing?.buffer===original)
+    assert(await p.evaluate(()=>!mixer.queue.length&&mixer.current.offset>.19))
+    // Setting the master slider to zero discards the parked source, even
+    // if the player raises it again immediately after closing the dialog.
+    await act('preview')
+    await wait(()=>mixer.previewSource?.buffer)
+    const volume=p.locator('#slider-volume')
+    await volume.press('Home')
+    assert(await silent())
+    assert(await p.evaluate(()=>!mixer.previewSource))
+    await volume.press('End')
+    await act('close')
+    assert(await silent())
+    await wait(()=>mixer.ctx.currentTime-mixer.lastReaction>4)
     await p.evaluate(()=>flight.say('smallStep'))
     await wait(()=>mixer.current?.line==='smallStep'&&mixer.playing)
     assert(await p.evaluate(async()=>{

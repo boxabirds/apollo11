@@ -131,13 +131,7 @@ export class AudioSystem{
     }
     if(this.current){
       if(this.current!==current)return
-      const buffer=this.playing?.buffer
-      const offset=buffer?Math.max(0,c.currentTime+release-this.voiceStart):current.offset??0
-      // Protect the last syllable. Keep the actual keyed buffer and its
-      // playhead so resuming cannot repeat the leading radio tone.
-      if(buffer&&buffer.duration-offset<.115)return
-      this.queue.unshift({...current,offset,prepared:buffer??undefined})
-      this.cutVoice(release)
+      if(!this.parkVoice(false))return
     }
     if(call.reaction)this.lastReaction=c.currentTime
     this.queue.unshift({...call,caption,prepared})
@@ -167,6 +161,7 @@ export class AudioSystem{
     if(!this.current)void this.playNext()
   }
   async playNext(){
+    if(this.current||this.previewSource)return
     const c=this.ctx,call=this.queue.shift()
     if(!c||!call)return
     if(!call.file){
@@ -208,27 +203,53 @@ export class AudioSystem{
       if(this.queue.length)void this.playNext()
     }
   }
-  stopPreview(){
+  // Keep the keyed buffer and its playhead so a transmission resumes
+  // without repeating a radio tone. A replay yields to the final syllable.
+  // An explicit sound check may cut the line, but never delays a jump
+  // reaction until the player comes back from settings.
+  private parkVoice(preview:boolean){
+    const call=this.current,c=this.ctx
+    if(!call||!c)return true
+    const buffer=this.playing?.buffer
+    const offset=buffer?Math.max(0,c.currentTime+release-this.voiceStart):call.offset??0
+    if(buffer&&buffer.duration-offset<.115){
+      if(!preview)return false
+    }else if(call.line!=='jump')this.queue.unshift({...call,offset,prepared:buffer??undefined})
+    this.cutVoice(release)
+    return true
+  }
+  stopPreview(resume=true){
     this.previewId++
     this.previewSource?.stop()
     this.previewSource=undefined
+    // Settings changes and seeks also stop the preview. Give those
+    // synchronous actions a chance to discard the parked transmission.
+    if(resume&&this.queue.length)queueMicrotask(()=>void this.playNext())
   }
   async preview(){
     const ctx=this.ctx
     if(!ctx||!prefs.audio||!prefs.radio||prefs.volume===0)return
-    this.stopPreview()
+    this.stopPreview(false)
     const serial=this.previewId
     const call=selectCall(prefs.authentic?'moon':'check',prefs.flag,prefs)
     const voice=await this.load(call).catch(()=>undefined)
-    if(serial!==this.previewId||!voice)return
+    if(serial!==this.previewId)return
+    if(!voice){
+      if(this.queue.length)void this.playNext()
+      return
+    }
+    this.pendingJump=undefined
+    this.parkVoice(true)
     const source=this.previewSource=ctx.createBufferSource()
     source.buffer=prefs.tones&&call.tones?withTones(ctx,voice):voice
     source.connect(this.master)
     source.onended=()=>{
-      if(this.previewSource===source)this.previewSource=undefined
       source.disconnect()
+      if(this.previewSource!==source)return
+      this.previewSource=undefined
+      if(this.queue.length)void this.playNext()
     }
-    source.start()
+    source.start(ctx.currentTime+.013)
   }
   clearRadio(){
     this.pendingJump=undefined
@@ -254,7 +275,7 @@ export class AudioSystem{
   }
   stop(finishSplashdown=false){
     this.lastReaction=-Infinity
-    this.stopPreview()
+    this.stopPreview(false)
     // Recovery can finish before the last note, especially on Auto play.
     // Keep that one performance at normal speed while the report is open.
     const music=this.music
