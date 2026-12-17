@@ -45,7 +45,10 @@ test('score transitions and random choice do not immediately repeat in a multi-t
   assert.equal(scoreFlag(musicCue('landed')),'touchdown-score')
   for(const p of ['sic','tli','final'] as const)assert.equal(scoreFlag(musicCue(p)),undefined)
   assert.equal(musicCue('return'),undefined)
-  assert.equal(musicCue('mains'),undefined)
+  // Owner, 17 December: the way home plays the travel music; re-entry has its own loop.
+  for(const p of ['tei','depart','inward'] as const)assert.equal(musicCue(p),'orbit')
+  for(const p of ['service','orient','entry','drogue','mains'] as const)assert.equal(musicCue(p),'reentry')
+  assert.equal(scoreFlag(musicCue('entry')),undefined)
   assert.equal(musicCue('splash'),'splashdown')
   assert.equal(scoreFlag(musicCue('splash')),'splashdown-score')
   assert.notEqual(scoreFlag(musicCue('splash')),scoreFlag(musicCue('landed')))

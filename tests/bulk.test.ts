@@ -54,7 +54,9 @@ test('22 separate bulk loads, exact action gates and mission times under manual 
         const time=s.time
         m.advance(.11,input)
         near(time,s.time)
-        if(a.workAt===openAt)near(time,396752)
+        // The President's call (110:16:30 to 110:18:21) now ends the flag
+        // job, so the scoop is opened after 110:18:31, not at 110:12:32.
+        if(a.workAt===openAt)assert(time>=397111&&time<397360,'opened at '+time)
         if(a.workAt===firstCut)near(time,397360)
         if(a.workAt===sealBulk)near(time,398156)
         m.act()

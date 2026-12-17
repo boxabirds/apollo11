@@ -1,7 +1,7 @@
 import {pickTrack,scoreFlag,streamed,type Cue} from './score.ts'
 import {Blocked,Streams,type Deck} from './stream.ts'
 
-const files=import.meta.glob<string>('/music/{orbit,launch,landing,moon-walk}/*.{mp3,MP3,m4a,ogg,opus,wav,flac,aac}',{eager:true,query:'?url',import:'default'})
+const files=import.meta.glob<string>('/music/{orbit,launch,landing,moon-walk,reentry}/*.{mp3,MP3,m4a,ogg,opus,wav,flac,aac}',{eager:true,query:'?url',import:'default'})
 const library=new Map<Cue,string[]>()
 for(const [path,url] of Object.entries(files)){
   const cue=path.split('/')[2] as Cue

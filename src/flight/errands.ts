@@ -21,7 +21,7 @@ export interface Spot{
   x:number,z:number,face:number
   /** Seconds there. With none he turns past it without stopping. */
   stay:number
-  /** Top speed in m/s. Over about 1.05 he lopes. */
+  /** Top speed in m/s, at most 1.04 (eva.ts). Over about 0.98 he lopes. */
   pace:number
   hop?:boolean
 }
@@ -64,9 +64,10 @@ export const bulkLegs:readonly Leg[]=[
   leg(12.1,-1.2,south,10,walk,245),
   leg(15.8,-3.6,-west,11,walk,265),
   leg(11.3,-6.8,-.9,12,walk,285),
-  leg(7.9,-2.9,-west,11,walk,272),
-  leg(13.4,-.4,-.9,12,walk,276),
-  leg(11.9,5.8,south,9,walk,280),
+  // Deadlines set for runs at Apollo 11's 1.04 m/s, not 1.35.
+  leg(7.9,-2.9,-west,11,walk,282),
+  leg(13.4,-.4,-.9,12,walk,296),
+  leg(11.9,5.8,south,9,walk,312),
   // The panorama, 30 to 40 feet out.
   leg(14.6,1.6,-.9,7,walk,320,{from:290}),
   leg(14.6,1.6,.5,7,walk,330),

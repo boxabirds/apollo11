@@ -12,7 +12,7 @@ export const names:Record<string,string>={
   'command-windows':'Windows','cm-jets':'Steering jets',rcs:'Steering jets',probe:'Docking gear','docking-ring':'Docking tunnel',
   's-band':'Radio dish','heat-shield':'Heat shield',alignment:'Docking sight',
   lander:'Eagle','lunar-hatch':'Front hatch','landing-gear':'Landing leg','descent-engine':'Descent engine',
-  'ascent-engine':'Ascent engine','thermal-blanket':'Gold foil',footpad:'Footpad',ladder:'Ladder','lunar-contact':'Contact probe',
+  'ascent-engine':'Ascent engine','thermal-blanket':'Gold foil',footpad:'Footpad',ladder:'Ladder','plaque-call':'Plaque','lunar-contact':'Contact probe',
   'cm-console':'Control panel',annunciator:'Warning lights',meters:'Gauges','launch-controls':'Launch controls',
   'sps-controls':'Engine controls','emergency-detection':'Emergency lights',dsky:'Computer keyboard',fdai:'Attitude ball',sextant:'Sextant and telescope',
   scs:'Attitude control',agc:'Guidance computer',imu:'Inertial platform',gdc:'Backup attitude','rcs-controls':'Jet controls',

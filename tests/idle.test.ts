@@ -84,17 +84,13 @@ test('the pilot is never motionless for long, through the whole walk and a three
       })
       range=Math.max(range,Math.hypot(...span))
     }
-    // Where he may stand still, each for its reason. All three need arm
-    // and hand movement, which waits for the trial of recorded movement
-    // (owner's decision of 17 December). Anywhere else he moves.
-    const hand=!lmp.pose.carrying&&!!(lmp.pose.left&&(lmp.pose.reachLeft??1)>.3||lmp.pose.right&&(lmp.pose.reachRight??1)>.3)
+    // Where he may stand still: inside his own jobs, where a script
+    // moves him. Holding the flag staff and with his hand on the table he
+    // used to be exempt too; since 17 December he moves there as well
+    // (world/holding.ts, tests/holding.test.ts). Anywhere else he moves.
     const reason=
       // His own jobs and winding in the foil: a script moves him.
-      ownJobs.has(a.work)&&!a.staging||a.done>=job.coreB&&a.foilTime<collectFoilTime?'inside his own job':
-      // From setting up the table until the flag is planted.
-      hand&&(a.done===job.station||a.work===job.flag)?'holding the flag staff':
-      // From the second core until the box is sealed.
-      hand&&a.done>=job.coreB&&a.done<job.seal?'hand on the table':''
+      ownJobs.has(a.work)&&!a.staging||a.done>=job.coreB&&a.foilTime<collectFoilTime?'inside his own job':''
     const holding=!!reason
     if(holding){held+=dt;exempt.set(reason,(exempt.get(reason)??0)+dt)}
     still=range<visible&&!holding?still+dt:0

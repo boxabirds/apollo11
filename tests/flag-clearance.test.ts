@@ -88,10 +88,12 @@ test('the pilot can arrive, back away, salute and leave the staff standing near 
     assert(canPlant(s))
     m.act()
     let wait=0,mark=Infinity
-    for(let i=0;i<60*75&&wait<1080;i++){
+    // The flag job now goes on to the photographed salute and the
+    // President's call (flight/ceremony.ts): wait after the job instead.
+    for(let i=0;i<60*140&&wait<1080;i++){
       if(s.hold||wait===120)m.act()
       m.step(1/60)
-      if(a.flag)wait++
+      if(a.done===job.flag)wait++
       if(a.done===job.flag)mark=Math.min(mark,Math.hypot(a.partnerX-1.177,a.partnerZ-6.56))
       const dx=Math.abs(a.partnerX),dz=Math.abs(a.partnerZ)
       assert(Math.min(dx,dz)>.54||Math.max(dx,dz)>4.81)

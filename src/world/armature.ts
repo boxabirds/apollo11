@@ -260,6 +260,8 @@ const sin35=Math.sin(35*DEG),sin47=Math.sin(47*DEG)
 // Each prospective wrist lies on a sphere around the tool. The
 // intersection of two more spheres gives a circle of feasible elbows.
 // Search that circle with the chest, helmet, pack and both knees present.
+const elbowLow=4000 // cost per square metre of elbow above the shoulder
+const overheadShare=.6 // of a hand's height above the shoulder that the elbow may follow
 export function suitedArm(space:SuitSpace,pose:Pose,k:number,rest:Point,natural:Matrix4,translation?:Point){
   const {inv,chest,dt}=space
   const j=k<0?0:1
@@ -297,6 +299,14 @@ export function suitedArm(space:SuitSpace,pose:Pose,k:number,rest:Point,natural:
   const guide=V(k*(.86-.43*tuck),-.79,-.184+1.49*tuck)
   const carrying=weight*(pose.carrying??0)
   const gravity=carrying?V(0,-1,0).transformDirection(inv):null
+  // Nobody lifts or holds a load with the elbow raised. In the Apollo film
+  // and photographs a suited arm works with the elbow low and close, below
+  // the shoulder, and the legs and trunk bring the hand to the load. The
+  // grip's own costs never asked for this, so an awkward handle direction
+  // could buy itself an elbow above the shoulder. Above the shoulder the
+  // elbow may rise only with a hand that is higher still, and then to a
+  // part of that height (an overhead reach).
+  const upward=V(0,1,0).transformDirection(inv)
   if(gravity){
     // Let the elbow settle under its own weight. The upper sleeve
     // keeps a small abduction angle to clear the inflated jacket.
@@ -357,6 +367,8 @@ export function suitedArm(space:SuitSpace,pose:Pose,k:number,rest:Point,natural:
   const best={cost:Infinity,upper:M(),glove:M(),flex:0,angle:0,offset:0,c:1,s:0}
   const gripAxisWeight=(j?pose.axisWeightLeft:pose.axisWeightRight)??pose.axisWeight??7.3
   function score(cost:number,f:number,b:number,c:number,s:number,z0:Point){
+    const rise=e.dot(upward)-root.dot(upward),overhead=positive(contact.dot(upward)-root.dot(upward))
+    cost+=elbowLow*sq(positive(rise-overheadShare*overhead))
     const co=Math.cos(f)
     if(gravity){
       // For fixed shoulder and grip, the moving portion of the arm's

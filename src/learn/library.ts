@@ -30,7 +30,7 @@ const areas:Record<string,string>={
   hatch:'unifiedHatch hatchFrame hatchDoor', 'docking-ring':'forwardHatch ringAssembly releaseRing',
   probe:'probe pitchArms drogue stowed', alignment:'coas coasReticle', 's-band':'antenna', 'escape-tower':'cover',
   'lunar-hatch':'lunarHatch lunarLatch', 'lm-console':'lunarPanels', 'landing-gear':'strut piston truss strutPair',
-  footpad:'shoe', ladder:'stair', 'lunar-contact':'probes feeler',
+  footpad:'shoe', ladder:'stair', 'lunar-contact':'probes feeler', 'plaque-call':'plaqueCover',
   'cm-console':'selector toggle guard cmToggle cmCentre cmCover cmStripedCover cmKnob',annunciator:'warningLight lens',meters:'meterNeedle cmNeedle cmPointer', 'access-arm':'placard',
   helmet:'helmet pressureHelmet bubble', suit:'arm torso padTorso suitPatch suitTag leg cabinBoot','white-room':'airUnit airCoil hoseLink hoseJoint padHead padCap leadCap padShoe padChair', plss:'lifeSupport', rcu:'rcu','oxygen-dial':'rcuNeedle',
   'grip-test':'gripGauge', glove:'glove gripGlove ivaGlove ivaGrip', overshoe:'boot', 'cabin-clothes':'jacket collarCap flightSleeve flightLeg bootie hand handGrip',

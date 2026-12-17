@@ -61,7 +61,8 @@ test('left and right shuffles, backing, pivot and lope plant in the frame of the
   }
   const back=traverse(0,-.58)
   assert(back.last.z<back.first.z&&back.slip===0&&back.flight===0)
-  const run=traverse(0,EVA_LOPE)
+  // At Apollo 11's top speed a lope needs the intent to bound, as in play.
+  const run=traverse(0,EVA_LOPE,0,60,1)
   assert(run.flight>.22&&run.flight<.5&&run.slip===0)
 })
 test('a lope is a slow, floating bound and not an Earth jog',()=>{
@@ -110,7 +111,8 @@ test('both actors keep their space through the assisted EVA, including the final
   let closest=100,wait=8*60,rest=0,footSpeed=0
   let commander=Infinity,buddy=Infinity,handover=Infinity
   const last:(ReturnType<typeof V>[]|undefined)[]=[]
-  for(let j=0;j<78000&&s.phase==='eva';j++){
+  // 84000: the plaque and the salute and call at the flag add 90 s (17 December).
+  for(let j=0;j<84000&&s.phase==='eva';j++){
     const pause=a.done===job.seal&&wait>0
     if(pause){
       // He may take a short walk of his own (errands.ts), but on his

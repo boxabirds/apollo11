@@ -9,6 +9,9 @@ import {oxygenFraction} from './lifeSupport.ts'
 import {leap,preload,launchSpeed} from './leap.ts'
 import {bulkLegs,nearby,nextLeg,outings,pick,spotOf,type Errand,type Spot} from './errands.ts'
 import {advanceTools} from './toolMotion.ts'
+import {holdClock} from './holding.ts'
+import {leadSpot,pilotSpot,planted} from './ceremony.ts'
+import {plaqueSeconds,plaqueSpot,plaqueTime,unveiling} from './plaque.ts'
 import {advanceStep,onMarks,stance} from './steps.ts'
 import {carryMarks,experimentPrints,plantedFeet,startMarks} from './experimentSteps.ts'
 import {unloadTime,bayPilot,bayObserver,laserObserver,observerHold,crossingSpace,loadedClearance,traverseSeconds,waitNotice,waitPatience,reflectorSite,setLaser,registered,levelAt,alignTimeStep,seismicFlipAt,unturned} from './science.ts'
@@ -322,7 +325,13 @@ const leapForward=1.15,leapReach=.35
 // push up from a crouch first, so it takes longer.
 const lopeAcceleration=.72,boundRate=2.5,recoveryRate=.7,recovery=2.2
 // Faster than the Apollo 16 walking traverse, the second astronaut lopes.
-const lopeFrom=1.05
+const lopeFrom=(EVA_WALK+EVA_LOPE)/2
+// Gait speed reported for the timed routes of scripted work. Those routes
+// keep their recorded clocks, so they keep the earlier ceiling.
+const routeTop=1.4
+// Above an ordinary walk, a stop from a lope eases off over "two to three
+// or maybe four easy paces" (Aldrin, 110:13:42, Apollo 11 mobility page).
+const strollPace=.56
 function work(s:State,dt:number,call:Callout){
   const a=s.astronaut,id=a.work
   if(!id)return
@@ -363,7 +372,10 @@ function work(s:State,dt:number,call:Callout){
     if(id===job.reflector)call('laserReady')
   }
   const last=a.workAt,stop=nextStop(s)
-  const waiting=id===job.station&&s.age<a.pilotAt+ladderTime
+  // Once the pilot is down the commander unveils the plaque (plaque.ts).
+  const atPlaque=id===job.station&&Math.abs(last-4.21)<1e-9&&s.age>=a.pilotAt+ladderTime&&plaqueTime(a)<plaqueSeconds
+  if(atPlaque)a.plaqueAt=Math.min(plaqueSeconds,(a.plaqueAt??0)+dt)
+  const waiting=id===job.station&&(s.age<a.pilotAt+ladderTime||atPlaque)
   a.workAt=Math.min(target.seconds,stop,waiting?4.21:Infinity,id===job.contingency?samplerTimeStep(last,dt):isCore(id)?coreTimeStep(id===job.coreB,last,dt):id===job.reflector?alignTimeStep(last,dt):last+dt)
   if(a.legacyTransfer&&id===job.board&&last<pilotInside&&a.workAt>=pilotInside)a.workAt+=secondLift-pilotInside
   if(a.workAt===stop)s.hold=true
@@ -374,9 +386,12 @@ function work(s:State,dt:number,call:Callout){
     a.bulkMass=weighedMass
   }
   const shipping=!a.legacyTransfer&&(id===job.seal||id===job.board&&a.workAt<secondExit-padApproach)
-  if(id===job.contingency||id===job.station||id===job.reflector||id===job.fetch||id===job.bulk||shipping){
-    const p=id===job.bulk?bulkCrew(a.workAt):id===job.seal?sealCrew(a.workAt):id===job.board?returnCrew(a.workAt):
-      id===job.station?setupCrew(false,a.workAt):id===job.fetch?bayCrew(false,a.workAt):
+  // The flag stands part way through its job. The salute and the call follow.
+  if(id===job.flag&&last<planted&&a.workAt>=planted&&!a.flag){a.flag=true;a.flagT=planted;call('flag')}
+  const ceremony=id===job.flag&&a.workAt>planted
+  if(id===job.contingency||id===job.station||id===job.reflector||id===job.fetch||id===job.bulk||shipping||ceremony){
+    const p=ceremony?leadSpot(a,a.workAt):id===job.bulk?bulkCrew(a.workAt):id===job.seal?sealCrew(a.workAt):id===job.board?returnCrew(a.workAt):
+      id===job.station?(unveiling(a)?plaqueSpot(setupCrew(false,4.21),plaqueTime(a)):setupCrew(false,a.workAt)):id===job.fetch?bayCrew(false,a.workAt):
       id===job.reflector?scienceCrew(false,a.workAt):samplerPath(scoopTime(a.workAt))
     const step=Math.hypot(p.x-a.x,p.z-a.z)
     a.heading=p.heading;a.x=p.x;a.z=p.z
@@ -399,7 +414,8 @@ function work(s:State,dt:number,call:Callout){
         a.pilotAt=s.age+1.82
         call('contingency');break
       case job.flag:
-        a.flag=true;a.flagT=target.seconds;call('flag');break
+        if(!a.flag){a.flag=true;a.flagT=target.seconds;call('flag')}
+        break
       case job.fetch:a.carryTime=0;break
       case job.reflector:a.seismic=true;a.laser=true;call('laserSet','laserSet:script');break
       case job.coreA:a.sampleMass+=coreMass[0];call('secondCore');break
@@ -498,7 +514,8 @@ function waitingPlace(s:State):{x:number,z:number,heading:number}|undefined{
   if(a.done===job.contingency)return setupCrew(true,0)
   if(a.done===job.flag)return bulkObserver
   if(a.done===job.bulk)return bayPilot
-  if(a.done>=job.seal)return {...buddyReturn,heading:facingEagle}
+  // From the start of the seal he waits at the foot of the ladder.
+  if(a.done>=job.seal||a.work===job.seal&&!a.staging)return {...buddyReturn,heading:facingEagle}
   // From the instruments he comes back around the seismometer first.
   if(a.done>=job.reflector&&a.partnerZ>=seismicSite.z+1.63)return {...lmpStation,heading:tableYaw}
 }
@@ -627,6 +644,9 @@ function hop(s:State,go:Spot|undefined,dt:number){
 }
 const pilotStill=.01 // m/s
 export const pilotEase=1.5 // s
+// Once a job is called he lets his own business go at once: the job
+// waits for it to end (work), so a slow ease-out kept the player waiting.
+const jobCalled=4 // per second
 function partner(s:State,dt:number){
   const a=s.astronaut
   if(a.seismic){a.seismicAge+=dt}
@@ -651,8 +671,9 @@ function partner(s:State,dt:number){
   const mark=go?{...go,heading:go.face}:waitingPlace(s)
   const wanted=!!mark&&(Math.hypot(mark.x-a.partnerX,mark.z-a.partnerZ)>(go?.17:.02)||Math.abs(angle(mark.heading-a.partnerAngle))>.12)
   // At the foot of the ladder too: the climb waits for it to end.
-  const unasked=!reel&&!wanted&&!a.staging&&!a.partnerJump&&(!a.work||a.work===job.bulk)
-  a.pilotRest=unasked&&a.partnerSpeed<pilotStill?Math.min(pilotEase,(a.pilotRest??0)+dt):Math.max(0,(a.pilotRest??0)-1.5*dt)
+  const unasked=!reel&&!wanted&&!a.staging&&!a.partnerJump&&(!a.work||a.work===job.bulk||a.work===job.seal)
+  a.pilotRest=unasked&&a.partnerSpeed<pilotStill?Math.min(pilotEase,(a.pilotRest??0)+dt):Math.max(0,(a.pilotRest??0)-(a.staging?jobCalled:1.5)*dt)
+  holdClock(a,dt)
   if(a.done===job.fetch||a.work===job.fetch&&!a.staging){
     const fetch=a.work===job.fetch
     const deploy=a.work===job.reflector&&!a.staging
@@ -670,7 +691,7 @@ function partner(s:State,dt:number){
     }
     const p=fetch?bayCrew(true,a.workAt):deploy?scienceCrew(true,a.workAt):carryIn(a.carryTime)
     const step=Math.hypot(p.x-a.partnerX,p.z-a.partnerZ)
-    a.partnerSpeed=Math.min(EVA_LOPE,step/dt)
+    a.partnerSpeed=Math.min(routeTop,step/dt)
     a.partnerX=p.x;a.partnerZ=p.z;a.partnerAngle=p.heading;a.partnerTurn=0
     gait(s,1,step,.69,a.partnerSpeed,fetch||deploy?dt:a.carryTime-clock)
     return
@@ -683,9 +704,9 @@ function partner(s:State,dt:number){
       a.foilTime=clearTime(a,returnFoil,clock,Math.min(collectFoilTime,clock+dt),sharing?tableSpace:walkingSpace)
       heldUp(a,a.foilTime-clock,clock<collectFoilTime,dt)
     }
-    const p=a.work===job.flag?flagPartner(a,a.workAt):roll?returnFoil(a.foilTime):a.done===job.contingency?setupCrew(true,a.workAt):pilotRoute(a.work===job.coreB,a.workAt)
+    const p=a.work===job.flag?pilotSpot(a,a.workAt):roll?returnFoil(a.foilTime):a.done===job.contingency?setupCrew(true,a.workAt):pilotRoute(a.work===job.coreB,a.workAt)
     const step=Math.hypot(p.x-a.partnerX,p.z-a.partnerZ)
-    a.partnerSpeed=Math.min(EVA_LOPE,step/dt)
+    a.partnerSpeed=Math.min(routeTop,step/dt)
     a.partnerX=p.x;a.partnerZ=p.z;a.partnerAngle=p.heading;a.partnerTurn=0
     gait(s,1,step,.54,a.partnerSpeed)
     return
@@ -736,7 +757,7 @@ function partner(s:State,dt:number){
   const dx=tx-a.partnerX,dz=tz-a.partnerZ,r=Math.hypot(dx,dz)
   const left=Math.max(0,r-(assigned?0:.12))
   // Before a hop he turns on the spot to face the way he will go.
-  const targetSpeed=go?.hop&&left>1.2?0:Math.min(go?.pace??Infinity,.57+.35*smooth(.52,3.3,r)+.43*smooth(3.83,6.18,r),Math.sqrt(2*1.087*left),left*(assigned?4.17:1.97))
+  const targetSpeed=go?.hop&&left>1.2?0:Math.min(go?.pace??Infinity,.57+.35*smooth(.52,3.3,r)+(EVA_LOPE-.92)*smooth(3.83,6.18,r),Math.sqrt(2*1.087*left),left*(assigned?4.17:1.97))
   const radius=station||a.work===job.flag?tableSpace:walkingSpace
   const disks=[{x:0,z:0,r:exclusion},{x:a.x,z:a.z,r:station?tableSpace:radius+.079}]
   // The commander goes to and fro here with the scoop and looks at his feet.
@@ -876,7 +897,7 @@ export function walk(s:State,i:Input,dt:number,call:Callout) {
   const distance=a.move?objective(s).distance:0
   const running=onTrip(s)&&a.move&&distance>runUntil
   const pace=i.run&&!backing&&!side||running?EVA_LOPE:a.move?
-    .48+(EVA_WALK-.48)*smooth(.5,4.8,distance)+(1.32-EVA_WALK)*smooth(5.8,10,distance):
+    .48+(EVA_WALK-.48)*smooth(.5,4.8,distance)+(EVA_LOPE-EVA_WALK)*smooth(5.8,10,distance):
     backing||side?.42:.56
   if(a.move){
     if(x||z||i.jump)a.move=false
@@ -1005,7 +1026,7 @@ export function walk(s:State,i:Input,dt:number,call:Callout) {
     }
     const dx=tx-a.dx,dz=tz-a.dz
     const free=!working&&!a.move&&!a.staging
-    const loping=free&&(i.run&&i.z<0||Math.hypot(a.dx,a.dz)>EVA_WALK)
+    const loping=free&&(i.run&&i.z<0||Math.hypot(a.dx,a.dz)>strollPace)
     // Guided walks lope too when they are long and the hands are empty.
     const guided=a.move&&pace>lopeFrom&&a.done<job.coreB&&!carriedSamples(s)
     if(a.feet)a.feet.bound=approach(a.feet.bound??0,free&&i.run&&i.z<0||guided?1:0,dt*(a.landedAgo<recovery?recoveryRate:boundRate))

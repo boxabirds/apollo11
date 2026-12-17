@@ -1,6 +1,9 @@
 import {collectFoilTime} from '../flight/operations.ts'
 import {equipmentDust} from './soil.ts'
 import {boxContacts} from './boxContact.ts'
+import {holdingLife} from './holding.ts'
+import {ceremonyPoses} from './ceremony.ts'
+import {padActor,plaqueScene} from './plaque.ts'
 import {bulkCollection} from './bulk.ts'
 import access from '../data/egress.json' with {type:'json'}
 import {plantedFeet} from '../flight/experimentSteps.ts'
@@ -289,6 +292,8 @@ export function lead(s:State):Actor{
   const a=s.astronaut,d=s.descent
   if(a.ladder<1)return exitLadder(s,a.exitTime,false,firstDescent)
   if(a.work===job.board&&!a.staging&&a.workAt>=secondExit-padApproach)return boardActor(s,false,ladder,walkingTreads(s,false))
+  const onPad=padActor(s,()=>walkingTreads(s,false))
+  if(onPad)return onPad
   const jump=smooth(0,.406,a.h)
   const stroke=jumpStroke(a.jumpDelay,a.h,a.landedAgo,Math.hypot(a.dx,a.dz))
   const crouch=stroke?.crouch??0
@@ -339,11 +344,14 @@ export function equipment(s:State,f:Frame,actor?:Actor,buddy=actor?assistant(s):
   jettisonBag(s,f)
   if(buddy)kick(s,buddy)
   const flag=flagAssembly(s,f,actor,buddy)
+  plaqueScene(s,f,actor)
   const science=instruments(s,f,actor,buddy)
   boxContacts(s,station,bulk?.lid,core.hammer,core.handle,sample.holder,actor,buddy)
   // Last of all: a hand left resting on the table is spoken for too.
   if(actor)standingLife(s,actor,false)
   if(buddy)standingLife(s,buddy,true)
+  if(buddy)holdingLife(s,buddy,flag.lower)
+  ceremonyPoses(s,actor,buddy)
   return {sample,core,bulk,station,buddy,early,wind,flag,science}
 }
 export type Field=ReturnType<typeof equipment>

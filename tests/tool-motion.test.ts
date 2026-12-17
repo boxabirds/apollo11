@@ -17,6 +17,7 @@ import {flagAssembly} from '../src/world/flagKit.ts'
 import {bundleSide,carryY,receiveY,upperLoad as upper,lowerLoad as pilot} from '../src/world/flagCarrier.ts'
 import {lead,assistant} from '../src/world/moonwalk.ts'
 import {solvePose,type Skeleton} from '../src/world/body.ts'
+import {staffSlide} from '../src/world/holding.ts'
 
 setTerrain(Uint8Array.from(readFileSync('public/assets/world/tranquility.bin')).buffer)
 const standby=M(.37,1.11,.446)
@@ -127,7 +128,8 @@ test('the same pole passes through both gloves before the commander releases, an
     for(const [j,object] of [parts.upper,parts.lower].entries()){
       const actor:Actor=j?second:first
       const grip=actor.pose[j?'right':'left']
-      const height=j?receiveY:carryY
+      // Waiting, the pilot lets the staff slide down through his glove (holding.ts).
+      const height:number=j?receiveY+staffSlide(second):carryY
       const side=j?0:bundleSide
       assert(grip&&grip.distanceTo(pos(object,side,height,0))<1e-8)
       const frame=local(actor,object),before=rest[j]??=frame

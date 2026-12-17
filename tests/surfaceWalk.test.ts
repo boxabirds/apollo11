@@ -102,7 +102,9 @@ test('a jump onto the 35 cm crest stays ballistic in world Y, reloads exactly an
     // A longer run-up, since a lope takes a few hops to gather speed. The
     // survey under this stone turned with the site frame, so the run-up
     // that lands on the crown moved from 3.02 m to the middle of 3.1–3.3 m.
-    const s=approach(b,3.2),a=s.astronaut,dt=1/hz
+    // The lope now tops out at Apollo 11's 1.04 m/s, not 1.4, so the jump
+    // carries less far: the crown is reached from 2.3–2.45 m.
+    const s=approach(b,2.35),a=s.astronaut,dt=1/hz
     let descending=false,landed=false,first=false,contacts=0
     let resume:State|undefined
     for(let i=0;i<6*hz;i++){

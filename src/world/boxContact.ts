@@ -2,8 +2,11 @@ import type {Matrix4} from 'three'
 import type {State} from '../flight/state.ts'
 import {isCore,job} from '../flight/fieldwork.ts'
 import {returnAt} from '../flight/bulk.ts'
-import {smooth} from '../flight/math.ts'
-import {child,V} from '../gpu/geometry.ts'
+import {clamp,smooth} from '../flight/math.ts'
+import {child,M,V} from '../gpu/geometry.ts'
+// The closed lid's top and half its size, in the box frame (the lid panel
+// below), with the glove's thickness above it.
+const lidTop=.202+.05,lidHalf=[.2,.11] as const
 import {panel} from './gloveContact.ts'
 import {origin,pos,phase,grasp,type Actor,type workBox} from './fieldKit.ts'
 
@@ -37,7 +40,17 @@ export function boxContacts(s:State,kit:ReturnType<typeof workBox>,firstLid:Matr
         pilot.pose.handArc={x:.058,y:.063,z:.089}
         pilot.pose.gaitRelease=1-depart
       }
-      grasp(pilot,false,pilot.frame,[.401-.17*clear+.06*lower,1.29-.088*clear-.173*lower,.255-.042*clear+.096*lower],V(1,0,0),w)
+      // Waiting, the glove rests on the lid of the closed bulk box, the
+      // nearest point of it, fingers forward: the old place was in the
+      // air above the table, at a height that raised the elbow above the
+      // shoulder. Turning away, and passing the tools, it leaves from there.
+      const place=pos(pilot.frame,.401-.17*clear+.06*lower,1.29-.088*clear-.173*lower,.255-.042*clear+.096*lower)
+      if(depart>0){
+        const local=place.clone().applyMatrix4(kit.bulkBox.clone().invert())
+        local.set(clamp(local.x,-lidHalf[0],lidHalf[0]),lidTop,clamp(local.z,-lidHalf[1],lidHalf[1]))
+        place.lerp(local.applyMatrix4(kit.bulkBox),depart*(1-clear))
+      }
+      grasp(pilot,false,M(),[place.x,place.y,place.z],V(0,0,1).transformDirection(pilot.frame),w)
       // On the way to the foil, return the free stride and finger
       // curl gradually as the left hand releases the box.
       const leaving=leave>0&&s.astronaut.foilTime>0
@@ -45,18 +58,22 @@ export function boxContacts(s:State,kit:ReturnType<typeof workBox>,firstLid:Matr
       pilot.pose.gripLeft=.203+(leaving?.39*(1-w):0)
     }
   }
-  if(staging||legacyTransfer||!firstLid)return
+  // The pilot's glove resting on the bulk box lid keeps its contact with
+  // the box between the jobs too, or it would jump as they change.
+  const resting=!!pilot&&!legacyTransfer&&smooth(26.228,26.657,s.astronaut.foilTime)*(1-smooth(.926,1.91,phase(s,job.seal)))>0
+  if((staging&&!resting)||legacyTransfer||!firstLid)return
   const core=isCore(id)
-  if(!((id===job.bulk&&t>returnAt+3.05)||core&& (t<5.6||t>23.45)
-    ||id===job.tools||id===job.basalt||id===job.seal))return
+  const working=!staging&&((id===job.bulk&&t>returnAt+3.05)||core&& (t<5.6||t>23.45)
+    ||id===job.tools||id===job.basalt||id===job.seal)
+  if(!working&&!resting)return
   for(const actor of [commander,pilot]){
-    if(!actor||id===job.basalt&&actor===commander||id===job.bulk&&actor===pilot)continue
+    if(!actor||!working&&actor===commander||id===job.basalt&&actor===commander||id===job.bulk&&actor===pilot)continue
     const foot=origin(actor.frame)
     const d=origin(kit.table).sub(foot)
     if(d.x*d.x+d.z*d.z>1.54**2)continue
     const {pose}=actor
     const guards=pose.guards??=[]
-    if(id>=job.tools){
+    if(id>=job.tools||resting&&actor===pilot){
       for(const [parent,a,b,r] of [[hammer,0,.391,.0152],[shaft,.012,.582,.0114]] as const){
         guards.push({a:pos(parent,0,a,0),b:pos(parent,0,b,0),r,solid:true})
       }

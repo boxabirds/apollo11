@@ -35,7 +35,7 @@ export function home(scene:number=0){
         <button class="btn start-other start-present" data-do="present" title="Present: the crew flies, with only the picture on screen. Esc or a long press ends it">${icon('Projector',18)}Present</button>
       </div>
       ${showResume?`<button data-do="resume" class="resume btn">${icon('Play',15)}Resume · ${phases[save.s.phase]}</button>`:''}
-      <div class="home-links"><button data-do="chapters">${icon('Layers3',18)}Mission select</button><i></i><button data-do="manual">${icon('BookOpen',18)}Flight manual</button></div>
+      <div class="home-links"><button data-do="chapters">${icon('Layers3',18)}Scene select</button><i></i><button data-do="manual">${icon('BookOpen',18)}Flight manual</button></div>
     </div>
   </div>
   <div class="showcase">

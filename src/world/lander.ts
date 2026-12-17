@@ -49,6 +49,19 @@ export function padContact(leg:Matrix4,yaw=landingYaw,support?:Support|null){
   return {piston,shoe}
 }
 
+// The plaque on the ladder strut, as models/landingGear.mjs stair() places
+// it, and its cover closed over it. The cover mesh is built about its
+// hinge at the plaque's left edge (models/equipment.mjs plaqueCover).
+export const plaqueFrame=(leg:Matrix4)=>child(leg,0,1.56,3.5537,-30.98*DEG)
+const coverRadius=.1016+.006,coverHalf=.1183
+export const coverHinge=[-coverRadius*Math.sin(coverHalf/coverRadius),0,coverRadius*Math.cos(coverHalf/coverRadius)-.1016] as const
+/** The cover on its hinge, opened by an angle in radians. */
+export const plaqueCoverAt=(leg:Matrix4,open=0)=>child(plaqueFrame(leg),coverHinge[0],0,coverHinge[2],0,-open)
+/** The ladder leg of the landed Eagle, as lowerStage() draws it. */
+export function ladderLeg(m:Matrix4,deploy=2){
+  const q=linkage(extension(deploy,0))
+  return child(m,0,py,pz,q.theta).multiply(M(0,-py,-pz))
+}
 export function ladderBracket(leg:Matrix4){
   return child(leg,-.477,.758,4.161,-.537)
 }
@@ -85,7 +98,7 @@ export function lowerStage(f:Frame,m:Matrix4,deploy:number,h=Infinity,landed=fal
     f.draw('strutPair',pair)
     if(k===0){
       f.draw('stair',leg)
-      if(!landed||f.mode!==3||f.menu||h>=240)closedFlag(f,leg)
+      if(!landed||f.mode!==3||f.menu||h>=240){closedFlag(f,leg);f.draw('plaqueCover',plaqueCoverAt(leg))}
     }
 
     const {piston,shoe}=landed?padContact(leg,landingYaw+k*TAU/4,support):{piston:leg,shoe:leg}

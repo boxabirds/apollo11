@@ -11,6 +11,7 @@ import {ladderBracket,surfaceFrame} from './lander.ts'
 import {flagFall} from './flagFall.ts'
 import {between,grasp,origin,pos,phase,place,poseAt,type Actor} from './fieldKit.ts'
 import {closeFingers} from './glove.ts'
+import {salute as saluteWith} from './ceremony.ts'
 import {rodPanel} from './gloveContact.ts'
 import type {Matrix4} from 'three'
 
@@ -144,16 +145,8 @@ export function flagAssembly(s:State,f:Frame,lead?:Actor,pilot?:Actor){
     }
     pilot.pose.neckPitch=-.196*pull+.215*to(t,11,13.8,17.14,18.76)
     pilot.pose.reach=-.168*to(t,4.622,5.653,10.047,11.118)+.254*to(t,11.631,13.756,17.189,18.398)
-    const salutePose=salute(t)
-    if(salutePose){
-      pilot.pose.right=pos(pilot.frame,-.251,1.597,.374)
-      pilot.pose.reachRight=salutePose
-      pilot.pose.gripRight=.554-.514*salutePose
-      pilot.pose.axisWeight=.39
-      pilot.pose.rightAxis=V(-.739,-.31,.387).transformDirection(pilot.frame)
-      pilot.pose.signedRight=true
-      pilot.pose.palmRight=V(.71,.21,.4).transformDirection(pilot.frame)
-    }
+    // The first salute, in the 16 mm film, from the fly end (110:09:50).
+    saluteWith(pilot,salute(t))
   }
   // Resolve finger and wrist contact against both halves of the folded
   // assembly, even before the first hand has completely closed.

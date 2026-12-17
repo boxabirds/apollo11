@@ -52,7 +52,7 @@ export function chooseChapter(){
     }
     return row
   })
-  dialog('Mission select','<p>Start at a flight checkpoint. You can continue through splashdown from any chapter.</p><div class="chapters">'+cards.join('')+'</div>','wide')
+  dialog('Scene select','<p>Start at a flight checkpoint. You can continue through splashdown from any chapter.</p><div class="chapters">'+cards.join('')+'</div>','wide')
 }
 export function flightTime(rate:number,views:{label:string,time:number}[],outside=false){
   const rates=[0,1,2,5,10,50,100,1000].map(n=>button('speed:'+n,n?n+'×':'Adaptive','btn '+(n===rate?'enabled':''))).join('')

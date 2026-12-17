@@ -433,9 +433,10 @@ test('on the surface "Magnificent desolation" follows the second man down, and t
   for(const line of ['desolation','plaque','president','honor'] as Line[])assert.deepEqual(times(m,line,false),[],line)
 })
 test('the President\'s call is not made without the flag',()=>{
-  const m=Mission.field('bulk','easy'),s=m.s,a=s.astronaut
-  assert.ok(a.flag&&s.time<at.president)
-  a.flag=false
+  // The call now comes at the end of the flag job, after the flag stands
+  // (flight/ceremony.ts), so start before it and keep the flag down.
+  const m=Mission.field('flag','easy'),s=m.s,a=s.astronaut
+  assert.ok(!a.flag&&s.time<at.president)
   for(let i=0;i<60*600&&s.time<at.honor+30&&s.phase==='eva';i++){
     if(s.hold||i%30===0&&a.ladder>=1&&!a.move&&!a.work)m.act()
     m.step(1/60)

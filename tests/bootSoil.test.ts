@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {type Trace,trace,looseDepth,bootArea,depression,suitedWeight,pushOff,plannedContact,jumpLanding} from '../src/flight/bootSoil.ts'
-import {EVA_LOPE} from '../src/flight/locomotion.ts'
 import {MOON_G} from '../src/flight/dynamics.ts'
 import {advanceStep,stance} from '../src/flight/steps.ts'
 import {Mission} from '../src/flight/mission.ts'
@@ -22,10 +21,13 @@ test('descending contact recovers a variable-step quadratic trajectory even acro
 })
 
 test('last centimetre of travel agrees with 240 Hz independent finite-difference survey',()=>{
-  const survey=[[.42,.901,.0322],[.9144,1.020,.0406],[EVA_LOPE,.940,.0467]]
+  // The fast bound was surveyed at 1.4 m/s, the earlier lope. Lopes now top
+  // out at Apollo 11's 1.04 m/s; the boot model still covers the faster case.
+  const bounding=1.4
+  const survey=[[.42,.901,.0322],[.9144,1.020,.0406],[bounding,.940,.0467]]
   for(const hz of [30,60,120])for(const [speed,target,slide] of survey){
     const step=stance({x:0,z:0,yaw:0})
-    step.bound=Number(speed===EVA_LOPE)
+    step.bound=Number(speed===bounding)
     let n=0,v=0,r=0
     for(let j=1;j<=20*hz;j++){
       const t=j/hz

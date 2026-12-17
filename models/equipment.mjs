@@ -275,3 +275,22 @@ export function closeupCamera(d){
   d.rod('chrome',[0,.34,-.045],[0,.72,-.045],.009,12)
   d.rod('black',[-.07,.725,-.045],[.07,.725,-.045],.013,12)
 }
+// The plaque's cover: a curved, hinged sheet of stainless steel over the
+// plaque on the ladder strut (ALSJ note at 109:52:27; S69-39193 shows it
+// held open on a hinge at the plaque's left edge, a latch at the other).
+// Built about its hinge line so that one turn opens it. The plaque is a
+// 9 by 7 5/8 inch sheet bent to a 4 inch radius (landingGear.mjs); the
+// cover stands 6 mm off it and overlaps each edge by 4 mm (estimates).
+const plaqueCoverShape={bend:.1016,gap:.006,half:.1183,high:.2017}
+export function plaqueCover(d){
+  const {bend,gap,half,high}=plaqueCoverShape,r=bend+gap,a0=-half/r
+  const hinge=[r*Math.sin(a0),0,r*Math.cos(a0)-bend]
+  d.sheet('steel',Array.from({length:5},(_,i)=>Array.from({length:25},(_,j)=>{
+    const a=a0+2*half/r*j/24
+    return [r*Math.sin(a)-hinge[0],high*(i/4-.5),r*Math.cos(a)-bend-hinge[2]]
+  })),.0012)
+  // Hinge knuckles at the left edge, the latch tab at the right.
+  for(const y of [-.07,.07])d.cyl('steel',[0,y,0],.004,.03,8)
+  const b=-a0
+  d.box('steel',[r*Math.sin(b)-hinge[0]+.006,0,r*Math.cos(b)-bend-hinge[2]+.004],[.014,.03,.004],.001)
+}

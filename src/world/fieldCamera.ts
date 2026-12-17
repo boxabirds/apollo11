@@ -16,6 +16,11 @@ import {frameTogether} from './alignView.ts'
 import {place} from './fieldKit.ts'
 import {tubeTop} from './driveTube.ts'
 import {onTrip,rimSite,trip} from '../flight/crater.ts'
+import {calledAt,planted} from '../flight/ceremony.ts'
+import {ladderTime} from '../flight/fieldwork.ts'
+import {plaque,plaqueTime,unveiling} from '../flight/plaque.ts'
+import {ladderLeg,plaqueFrame,surfaceFrame} from './lander.ts'
+import {tvSite} from '../flight/television.ts'
 
 // Walking can leave the camera many turns around the astronaut. A
 // director's view uses its own orbit and pan. Dragging it never changes
@@ -379,7 +384,28 @@ export function fieldCamera(f:Frame,s:State,view:Tracking,aspect:number,actor:Ac
     const thermal=pos(bench,.222,.188+.545*smooth(.923,3.166,t),-.327)
     const uncover=smooth(3.171,5.882,t)
     if(field.bulk)thermal.lerp(pos(field.bulk.rim,0,-.041,-.047),uncover)
-    stage(thermal,bench,.611-.318*uncover,.127+.071*uncover,-.312-.033*uncover,42+7*uncover,peel,close)
+    // While he is away at the plaque the close-up of the bay lets go, so
+    // that he never walks out through the camera.
+    // It starts to let go in the last second and a half of the pilot's
+    // descent, before the commander moves off.
+    const a0=s.astronaut,held=id===job.station&&!a0.staging&&Math.abs(t-4.21)<1e-9&&plaqueTime(a0)<plaque.back[1]
+    const away=held?smooth(-1.5,0,s.age-a0.pilotAt-ladderTime)*(1-smooth(plaque.back[1]-1.5,plaque.back[1],plaqueTime(a0))):0
+    stage(thermal,bench,.611-.318*uncover,.127+.071*uncover,-.312-.033*uncover,42+7*uncover,peel*(1-away),close)
+    if(unveiling(s.astronaut)){
+      // Over the commander's right shoulder and above it, looking down
+      // past his helmet at the plaque: its face and the cover his right
+      // glove swings open, with the pilot and the flag carrier on the
+      // other side. Swung round on this side, never through either man.
+      const u=plaqueTime(s.astronaut),d=s.descent
+      const board=plaqueFrame(ladderLeg(surfaceFrame(d.x,d.floor,d.z)))
+      const plate=origin(board),normal=V(0,0,1).transformDirection(board).setY(0).normalize()
+      const side=V(normal.z,0,-normal.x)
+      if(buddy&&side.dot(origin(buddy.frame).sub(plate))>0)side.negate()
+      const aim=plate.clone().lerp(origin(actor.frame).add(V(0,1.4,0)),.15)
+      const offset=normal.multiplyScalar(1.15).addScaledVector(side,.55).multiplyScalar(close).add(V(0,.95,0))
+      const q=now(u,plaque.walk[1]-1.4,plaque.up[1]-.2,plaque.read[1],plaque.back[0]+1.5)
+      composeView(view,aim,offset,46,q)
+    }
     let stake:Vector3|undefined
     if(buddy&&t>=4.21){
       const progress=now(t,6.632,8.14,29.11+stationDelay,32.01+stationDelay)
@@ -515,6 +541,21 @@ export function fieldCamera(f:Frame,s:State,view:Tracking,aspect:number,actor:Ac
     stage(span,facing,1.276,.523,1.877,42,pull,scale)
     stage(origin(upper).lerp(pos(lower,0,staff.lower-.004,0),.48),facing,.364,.061,.527,36,insert)
     stage(pos(lower,0,.244,0),facing,.431,.339,.968,39,plant)
+    if(buddy&&t>planted){
+      // The salute as the commander photographs it: over his shoulder,
+      // towards the pilot and the flag (AS11-40-5874). Then the call,
+      // from the side of the television camera, with both men and the flag.
+      const pilot=origin(buddy.frame),lead=origin(actor.frame),flag=origin(upper)
+      const subject=pilot.clone().lerp(flag,.35).add(V(0,1.15,0))
+      const back=lead.clone().sub(subject).setY(0),reach=back.length()
+      const across=V(back.z,0,-back.x).normalize()
+      const photo=back.normalize().multiplyScalar(reach+1.6).addScaledVector(across,.9).add(V(0,.75,0))
+      composeView(view,subject,photo,40,now(t,planted+2,planted+8.5,calledAt,calledAt+3.5))
+      const both=pilot.clone().add(lead).add(flag).multiplyScalar(1/3).add(V(0,1.05,0))
+      const tv=place(s.descent,tvSite)
+      const toward=tv.sub(both).setY(0).normalize()
+      composeView(view,both,toward.multiplyScalar(7.4*scale).add(V(0,1.1,0)),44,now(t,calledAt+2,calledAt+6.5,duration-1.6,duration))
+    }
     f.exposure=mix(f.exposure,1.827,focus)
     f.shadowAt.lerp(view.at,focus)
     f.shadowWidth=mix(24,5.69,focus)

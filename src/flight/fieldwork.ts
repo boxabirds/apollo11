@@ -1,5 +1,7 @@
 import records from '../data/collection.json' with {type:'json'}
 import {tableEnd,kitGate,flagSeconds,flagHolds,spreadAt} from './flagProgram.ts'
+import {ceremonyEnd,photoAt,calledAt,presidentAt,thanksAt} from './ceremonyTimes.ts'
+import {plaque,plaqueTime,unveiling} from './plaque.ts'
 import {exitCrawl,firstPad,pilotStep,repeatAt} from './ladder.ts'
 import {sealSeconds,boardTime,closeoutGuide,recoverFilm,lockFilm} from './closeout.ts'
 import {bulkGuide,bulkStops,bulkSeconds} from './bulk.ts'
@@ -75,7 +77,7 @@ export const rockSeconds=17.83
 export const tasks=[
   {name:'Contingency sample',icon:'Layers3',...fieldSite,reach:1.24,action:'Unfold sampler',walk:'first sample',seconds:samplerTime,hint:'Use the folding sampler before the pilot comes down.'},
   {name:'Equipment bay',icon:'PanelTop',...cdrStation,reach:1.24,action:'Prepare the table',walk:'equipment bay',seconds:tableEnd,hint:'Lift the thermal cover while the pilot climbs down.'},
-  {name:'Mission flag',icon:'Flag',...flagSite,reach:1.3,action:'Plant flag',walk:'flag site',seconds:flagSeconds,hint:'Join the pilot and unfold the flag clear of Eagle.'},
+  {name:'Mission flag',icon:'Flag',...flagSite,reach:1.3,action:'Plant flag',walk:'flag site',seconds:ceremonyEnd,hint:'Join the pilot and unfold the flag clear of Eagle.'},
   {name:'Bulk collection',icon:'Layers3',...bulkStation,reach:1.31,action:'Prepare the scoop',walk:'large scoop',seconds:bulkSeconds,hint:'Collect the first box of rock and soil in sunlight.'},
   {name:'Science package',icon:'Layers3',...bayObserver,reach:1.33,action:'Inspect science bay',walk:'science bay',seconds:unloadSeconds,hint:'Help the pilot unload two experiments from Eagle’s rear bay.'},
   {name:'Laser reflector',icon:'Satellite',...laserObserver,reach:1.38,action:'Deploy reflector',walk:'reflector site',seconds:deploySeconds,hint:'Aim the laser array while the pilot deploys the seismometer.'},
@@ -143,7 +145,10 @@ export function fieldGuide(s:State):[string,string,boolean?]{
   if(work===job.flag){
     if(s.hold)return t<flagHolds[1]?['Raise the crossbar','Swing the support up until the hinge locks.']:t<flagHolds[2]?
       ['Pull the rod','Hold the upper pole as the pilot tries the sliding rod.']:['Plant the flag','Twist and press the lower tube into the soil.']
-    return ['',t<2.4?'Taking hold of the hinged support.':t<5.62?'Raising the support past the catch.':t<7.8?'Pulling on the sliding rod.':t<spreadAt?'Trying again. The rod is stuck.':t<13.9?'Lifting the upper staff clear of the socket.':t<16.42?'Joining both sections.':t<20.21?'Twisting the tube into the soil.':'The flag is standing.']
+    return ['',t<2.4?'Taking hold of the hinged support.':t<5.62?'Raising the support past the catch.':t<7.8?'Pulling on the sliding rod.':t<spreadAt?'Trying again. The rod is stuck.':t<13.9?'Lifting the upper staff clear of the socket.':t<16.42?'Joining both sections.':t<20.21?'Twisting the tube into the soil.':t<flagSeconds?'The flag is standing.':
+      t<photoAt[0]+.6?'Stepping back to photograph the pilot’s salute.':t<calledAt?'A second picture from further back.':
+      t<presidentAt?'Houston asks for both of you in the television picture.':t<thanksAt?'The President is on the line from the White House.':
+      'The call is over. The bulk sample is next.']
   }
   if(work===job.station){
     if(s.hold)return t<10?['Deploy collector','The pilot will unroll the foil and point it toward the Sun.']:['Release flag kit','Remove the shroud from the left ladder rail.']
@@ -152,6 +157,11 @@ export function fieldGuide(s:State):[string,string,boolean?]{
       if(elapsed<pilotStep)return ['',elapsed<exitCrawl?'Watch the pilot clear the hatch.':
         elapsed<firstPad?'The pilot is descending the ladder.':
         elapsed<repeatAt?'The pilot is checking the return jump.':'The pilot is trying the bottom rung again.']
+    }
+    if(unveiling(s.astronaut)){
+      const u=plaqueTime(s.astronaut)
+      return ['',u<plaque.up[1]?'To the ladder, to uncover the plaque.':u<plaque.read[0]?'Opening the cover over the plaque.':
+        u<plaque.read[1]?'Reading the plaque on the ladder leg.':'Back to the equipment bay.']
     }
     return ['',t<3.92?'Rolling back the thermal blanket.':t<8.18?'The pilot is joining you at the equipment bay.':
       t<8.48?'Lifting the folded weigh bag.':t<11.56?'Swing the table level and secure the bag.':t<13.24?'Releasing the lower hoop.':

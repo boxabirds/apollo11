@@ -4,6 +4,7 @@ import type {Matrix4} from 'three'
 import {M,V,X,Y,Z,child,type Frame} from '../gpu/geometry.ts'
 import {clamp,mix,smooth} from '../flight/math.ts'
 import {cameraUp,posing} from '../flight/crater.ts'
+import {leadPhoto} from '../flight/ceremony.ts'
 import {dataCamera} from '../flight/dataCamera.ts'
 import {chestMount,cameraGrip,magazineBehind} from './dataCamera.ts'
 import {cameraOnLine} from './tether.ts'
@@ -59,7 +60,8 @@ function wearCamera(s:State,table:Matrix4,actor?:Actor){
     return true
   }
   pose.camera={mount:1,held:0,turn:1,hand:-1,magazine:true}
-  const up=posing(s)?cameraUp(s.astronaut.tripAt):0
+  const a=s.astronaut
+  const up=posing(s)?cameraUp(a.tripAt):a.work===job.flag&&!a.staging?leadPhoto(a.workAt):0
   if(up>0)for(let pass=0;pass<2;pass++){
     // The trunk yields a little to the raised arms. Solve it again.
     const body=chestMount(chestOf(actor))

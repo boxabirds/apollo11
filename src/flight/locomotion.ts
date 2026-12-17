@@ -5,15 +5,20 @@ export const body=anatomy.dimensions
 export const limits=anatomy.limits
 export const mass=anatomy.masses
 export const EVA_WALK=3*.3048
-// "More than 5 km/h" when running on the later missions, Lunar Surface
-// Journal, Apollo 11 mobility commentary. Armstrong averaged about 1 m/s.
-export const EVA_LOPE=1.4
+// The fastest Apollo 11 run measured: Aldrin, 1.04 m/s at 110:15:46.
+// Armstrong ran to Little West crater at 0.89 m/s. Carr and McGee 2009,
+// PLoS ONE 4:e6614, table S1, after Fordham 1970. The "more than 5 km/h"
+// in the Journal's mobility commentary was on later missions.
+export const EVA_LOPE=1.04
 // Seconds between footfalls. The Apollo 16 time and motion study timed
 // 35 to 52 strides a minute, two steps each. The share of a stride that
 // each boot spends down is an estimate: no source gives time aloft.
 // A hurried walk with tools in hand only takes on part of the lope.
 const hurriedWalk=1.52
 const hopTime=.6,lopeTime=.714,lopeStance=.275
+// Speed by which short hops have become the long lope. Timed routes in
+// scripted work still reach it, so it stays above the player's lope.
+const fullLope=1.4
 export const EARTH_STRIDE=1.429
 export const EARTH_WALK=EARTH_STRIDE/anatomy.walk.period
 export const footWidth=.152
@@ -27,7 +32,7 @@ export function gaitParameters(speed:number,eva=true,bound=0){
   if(!eva)return {stride:EARTH_STRIDE,stance:anatomy.walk.stance,lope:0,float:0}
   const hurry=smooth(EVA_WALK,hurriedWalk,speed),float=bound*smooth(.1,.45,speed)
   const walk=mix(.398,.782,smooth(.08,.42,speed))+(4.56*.3048-.782)*smooth(.42,EVA_WALK,speed)+.256*hurry
-  const stride=mix(walk,2*speed*mix(hopTime,lopeTime,smooth(.3,EVA_LOPE,speed)),float)
+  const stride=mix(walk,2*speed*mix(hopTime,lopeTime,smooth(.3,fullLope,speed)),float)
   const stance=mix(mix(.69,.514,smooth(.42,EVA_WALK,speed))-.193*hurry,lopeStance,float)
   return {stride,stance,lope:Math.max(hurry,float),float}
 }

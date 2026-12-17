@@ -67,7 +67,8 @@ export function standingLife(s:State,actor:Actor,pilot:boolean){
   // between two grasps. Anything of his own would be cut short there.
   // The player starts a job at any moment, so it is let down over the
   // job's first moments.
-  const during=pilot&&a.work&&!a.staging&&a.work!==job.bulk?a.workAt:-1
+  // So is the seal: the pilot waits at the foot of the ladder meanwhile.
+  const during=pilot&&a.work&&!a.staging&&a.work!==job.bulk&&a.work!==job.seal?a.workAt:-1
   const reel=pilot&&a.done>=job.coreB?smooth(0,handover,a.foilTime)*(1-smooth(collectFoilTime-handover,collectFoilTime,a.foilTime)):0
   free*=(during<0?1:1-smooth(0,handover,during))*(1-reel)
   if(free<=0)return

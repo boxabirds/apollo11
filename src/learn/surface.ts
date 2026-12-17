@@ -451,12 +451,13 @@ export const surface:Library={
     technical:[
       tex`A later Apollo 16 traverse covered 297 ft in 99 s, averaging $0.9144\,\mathrm{m\,s^{-1}}$. Its mean 4.56 ft stride is 1.390 m. At that speed the step frequency is`,
       tex`$$f_{\rm step}=\frac{2v}{L_{\rm stride}}\simeq1.32\,\mathrm{s^{-1}}$$`,
-      'At a slower 0.42 m/s, an Apollo film study gives a 0.391 m step and both boots supporting the body 40% of the time. The game follows that pattern. A lope at 1.4 m/s takes a longer step about every 0.72 s, with both boots off the ground for about 0.32 s between footfalls.'
+      'At a slower 0.42 m/s, an Apollo film study gives a 0.391 m step and both boots supporting the body 40% of the time. The game follows that pattern. A lope at 1.04 m/s, the fastest Apollo 11 run measured, takes a 0.71 m step about every 0.68 s, with both boots off the ground for about 0.31 s between footfalls.'
     ],
     model:'The walking model uses filmed working steps and a later traverse. The animated joints use a reduced OpenSim skeleton and interpolated gait curves. They do not reproduce an individual’s recorded stride.',
     photo:frame(5945,'The reflector rests on end while the pilot carries the other package farther out.'),
     sources:[ntrs('Apollo 16 Time and Motion Study, walking traverse',19730008098,67),mobility,
       ref('Stance and Gait Analysis of Apollo Astronauts on the Moon','https://pmc.ncbi.nlm.nih.gov/articles/PMC13047954/'),
+      ref('The Apollo Number: Space Suits, Self-Support, and the Walk-Run Transition, table S1','https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0006614'),
       ref('OpenSim, Rajagopal musculoskeletal reference model','https://github.com/opensim-org/opensim-models/tree/master/Models/Rajagopal')],
     related:['lunar-gaits','footprint','jump','overshoe','pallet']
   },

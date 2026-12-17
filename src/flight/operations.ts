@@ -1,5 +1,7 @@
 import {tripClock} from './crater.ts'
 import {barTravel,flagSeconds,kitGate,tableEnd,unpackDelay} from './flagProgram.ts'
+import {ceremonyClock} from './ceremonyTimes.ts'
+import {afterPlaque,plaqueClock,plaqueSeconds,plaqueTime,unveiling} from './plaque.ts'
 import {staff} from '../data/flagKit.ts'
 import {ladderTime,exitCrawl,firstPad,repeatAt} from './ladder.ts'
 import {collectorPlanted,collectorReleased,stationDelay,stationSite} from './mesa.ts'
@@ -92,7 +94,7 @@ const events:Record<number,number[][]>={
     [34.37,met(109,36,52)],[39.44,met(109,37,8)]],
   [job.station]:[[4.21,met(109,43,16)],[8.18,met(109,58,32)],[collectorPlanted,met(110,3,20)],
     [collectorReleased,met(110,3,36)],[kickAt,met(110,4,40)],[kitGate+5.105,met(110,5,22)],[kitGate+10.573+unpackDelay,met(110,6,29)],[tableEnd,met(110,7,1)]],
-  [job.flag]:[[5.137,met(110,7,30)],[8.116,met(110,8,0)],[15.88,met(110,8,30)],[flagSeconds,met(110,11,0)]],
+  [job.flag]:[[5.137,met(110,7,30)],[8.116,met(110,8,0)],[15.88,met(110,8,30)],[flagSeconds,met(110,11,0)],...ceremonyClock.map(([t,at])=>[t,at])],
   [job.bulk]:[[openAt,met(110,12,32)],[firstCut,met(110,22,40)],[sealBulk,met(110,35,56)],[bulkSeconds,met(110,36,7)]],
   [job.fetch]:[[2.835,met(110,52,57)],[5.62,met(110,53,38)],[9.07,met(110,54,4)],[13.19,met(110,55,42)],
     [17.93,met(110,56,30)],[24.62,met(110,57,39)],[30.72,met(110,57,53)]],
@@ -133,6 +135,10 @@ export function fieldClock(s:State){
   // The pilot began the first core during the run. Here the commander is
   // back for it, so carry on from the return without winding back.
   if(ran)time=tripClock(a.tripTime,time)
+  // The unveiling of the plaque, while the job waits at 4.21 s (plaque.ts).
+  if(unveiling(a))return Math.max(plaqueClock(0),plaqueClock(plaqueTime(a)))
+  if(id===job.station&&a.plaqueAt===plaqueSeconds&&a.workAt>4.21&&a.workAt<8.18)
+    return mix(afterPlaque,met(109,58,32),smooth(4.21,8.18,a.workAt))
   if(id===job.station&&a.pilotAt>=0&&a.workAt<=4.21){
     // The commander opens the thermal blanket while the pilot backs
     // out of the hatch. The equipment waits until both are outside.

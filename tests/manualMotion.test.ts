@@ -49,8 +49,10 @@ test('instruments and foil wait with the carrier during interception and resume 
     for(const attack of ['block','walk','lope','jump','wait']){
       const s=m.s=structuredClone(start),a=s.astronaut
       const clock=()=>science?a.carryTime:a.foilTime
-      // Far enough along that a loping commander gets there first.
-      const block=route(science?12:6.19)
+      // Far enough along that a loping commander gets there first. At
+      // Apollo 11's 1.04 m/s he only overtakes the 0.945 m/s carry near
+      // its end (26 to 27 s of 28.32); at 1.4 m/s that was 12 s.
+      const block=route(science?26.5:6.19)
       let nearest=Infinity,walking=true,stall=0
       for(let i=0;i<(duration+4)*60;i++){
         const dx=a.x-(attack==='block'?block.x:a.partnerX),dz=a.z-(attack==='block'?block.z:a.partnerZ)

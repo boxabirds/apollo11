@@ -84,6 +84,10 @@ export function surfaceCrew(){
     pilotWait:0,carryRejoin:0,
     // The player asked the crew to line up the reflector.
     crewAligns:false,
+    // Seconds the pilot has stood waiting with something in his hand (flight/holding.ts).
+    holdRest:0,
+    // Seconds into the unveiling of the plaque (flight/plaque.ts).
+    plaqueAt:0,
     // The run to Little West crater: its stage, time spent on the pictures
     // and the furthest point reached on the recorded clock.
     trip:0,tripAt:0,tripTime:0

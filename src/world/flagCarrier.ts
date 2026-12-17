@@ -11,6 +11,7 @@ import {between,grasp,phase,place,pos,poseAt,type Actor} from './fieldKit.ts'
 import {toolGrip} from './toolGrip.ts'
 import {panel,ringPanel} from './gloveContact.ts'
 import {RigidDrop} from './rigidDrop.ts'
+import {staffCarry,staffSlide} from './holding.ts'
 import {loose,type LooseSpec} from './loose.ts'
 
 // The lower portion of the closed crossbar nestles alongside the mast.
@@ -202,8 +203,8 @@ function swingRod(a:Matrix4,b:Matrix4,u:number,y:number,lift:number){
   hand.y+=4*lift*u*(1-u)
   return M().makeRotationFromQuaternion(basis).setPosition(hand).multiply(M(0,-y,0))
 }
-function carryFoot(actor:Actor,weight:number){
-  const grip=child(actor.frame,-.387,1.106,.408,.074,.12,.026)
+function carryFoot(s:State,actor:Actor,weight:number){
+  const grip=staffCarry(s,actor,child(actor.frame,-.387,1.106,.408,.074,.12,.026))
   return toolGrip(actor,grip,-1,lowerLoad,weight).multiply(M(0,-receiveY,0))
 }
 export function unpackFlag(f:Frame,s:State,rail:Matrix4,lead?:Actor,pilot?:Actor){
@@ -261,11 +262,11 @@ export function unpackFlag(f:Frame,s:State,rail:Matrix4,lead?:Actor,pilot?:Actor
     if(pilot){
       const receive=child(frame,-.172,.514,.606)
       foot=swingRod(foot,receive,smooth(11.466,12.682,t),footY,0)
-      const low=carryFoot(pilot,smooth(14.37,15.98,t)*(1-smooth(.451,2.31,plant)))
+      const low=carryFoot(s,pilot,smooth(14.37,15.98,t)*(1-smooth(.451,2.31,plant)))
       foot=swingRod(foot,low,smooth(14.213,16.145,t),receiveY,.026)
       if(carrying){
         const hold=smooth(12.409,13.262,t)
-        holdStaff(pilot,true,foot,receiveY,hold)
+        holdStaff(pilot,true,foot,receiveY+staffSlide(pilot),hold)
         if(hold)staffGuard(pilot,foot,0,staff.lower,staff.radius)
       }
     }
