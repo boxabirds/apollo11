@@ -52,6 +52,26 @@ The [gait and support checks](gait.md) compare midstance, stride, reaction force
 
 The [spacing model](../../src/flight/crewClearance.ts) normally reserves 1.03 m while walking and 0.897 m at shared work. Horizontal discs approximate the suited volume. Clearance of two centres cannot establish clearance of every finger, backpack and hose. The test omits the ladder transfer where one crew member is above the other. The [carried box model](../../src/flight/carry.ts) adds a 7.6 kg packing and container estimate and six damped degrees of freedom. Its spring constants approximate active support by two arms.
 
+### The pilot's own walks
+
+While the commander digs the bulk sample the pilot walks a fixed programme, and between jobs he takes short walks. The code is in [errands](../../src/flight/errands.ts) and [eva](../../src/flight/eva.ts). Walking and loping use the same [measured gaits](gait.md) as the commander. All of it is a function of the saved state.
+
+| Recorded, [Surface Journal](https://apollojournals.org/alsj/a11/a11.mobility.html) | In the game |
+| --- | --- |
+| 110:13:15. Aldrin ran 10 to 15 m west, out of the television picture ("I believe I'm out of your field-of-view"), and back towards the equipment bay | From the start of the sample. He goes round the solar wind foil and the commander's digging, runs 11 m west, out of the picture, and back to 7.5 m in front of the bay |
+| 110:13:42 onwards. He changed direction "like a football player", tried "the so-called kangaroo hop" and a sustained pace, returned to the television camera and ran back towards Eagle | Three changes of direction, three two-footed hops towards the camera, a walk to 4 m from it and a run back to Eagle, all in the picture. The game covers the first ten minutes of the sample in ten seconds, so this takes about 80 s from 110:12:32 by the game's clock |
+| 110:18:31 to 110:21:08. Part way to the flag, facing Eagle, he kicked soil south, then west; past the flag, largely out of the picture, he kicked it north | He stands at those three places facing those ways. The kicks are not played |
+| 110:24:35 to 110:27, took the camera and photographed bootprints | Not played. The camera stays on the table |
+| 110:21:24 and 110:28:40, spoke of going into Eagle's shadow and of the light across and down Sun | He walks between nine places in front of Eagle, in and out of its shadow |
+| 110:31:28, a panorama "about 30 to 40 feet out" from the plus-Z strut | He stands 14.7 m from Eagle's centre and turns, without a camera |
+| 110:34:13, in the area of the minus-Y (south) strut | He stops beside it, then at the front pad |
+
+Inference: every position, route, length of stay and speed, the number of hops and changes of direction, the order of the places in the light, and all of the walks between jobs. The hop leaves the ground at 0.82 m/s, rises 0.2 to 0.3 m over the uneven ground and travels at up to 0.9 m/s. Those figures are estimates. The footage was not measured. The television picture is judged from the tripod's mapped place, its aim at the equipment bay and the 35 degree lens.
+
+Between jobs he goes 1.4 m or less from his mark while the commander is close. He goes farther only while the commander needs longer to reach the next job than he needs to return. A job waits until he is back. He does the same at the foot of the ladder before boarding, where he looks at the front pad and under Eagle. With the flag staff in his hand, with a hand on the table from the second core until the box is sealed, and inside his own jobs he still stands. Those need arm and hand movement, which waits for the trial of recorded movement.
+
+[Tests](../../tests/errands.test.ts) check his distance from the commander, Eagle, the flag, the solar wind foil and the television tripod, that standing boots do not slide, that the gait trial is mostly in the television picture with every hop in it, his return, the delay to the player and a save in mid-hop. The [idle test](../../tests/idle.test.ts) fails if any point of him stays within 8 cm for over about 4 s, except for those three reasons, each named.
+
 ### Load transfer on a slope
 
 The [slope test](../../tests/walkingSlope.test.ts) samples both crew members on ten paths, including four difficult transfers found in a longer survey. A sole in stance holds its surveyed position and the swinging leg accommodates the change in ground height. At 60 Hz the test compares the lateral movement of the helmet in two consecutive intervals, measured in the walking frame. This highlights fast changes of direction even when the overall motion is small. In a 100-path survey with 62,900 comparisons, the largest change dropped from 24.6 to 2.2 mm. The new RMS change was 0.22 mm. These are numerical motion checks. They do not establish the helmet trajectory of either astronaut on the Moon.

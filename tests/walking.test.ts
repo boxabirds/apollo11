@@ -6,7 +6,7 @@ import {neutral,type Print} from '../src/flight/state.ts'
 import {Mission} from '../src/flight/mission.ts'
 import {setTerrain} from '../src/flight/terrain.ts'
 import {EVA_LOPE} from '../src/flight/locomotion.ts'
-import {job} from '../src/flight/fieldwork.ts'
+import {job,buddyReturn} from '../src/flight/fieldwork.ts'
 import {tableSpace} from '../src/flight/crewClearance.ts'
 import {lead,assistant} from '../src/world/moonwalk.ts'
 import {supportedBox} from '../src/world/carried.ts'
@@ -113,7 +113,9 @@ test('both actors keep their space through the assisted EVA, including the final
   for(let j=0;j<78000&&s.phase==='eva';j++){
     const pause=a.done===job.seal&&wait>0
     if(pause){
-      if(--wait<180)rest=Math.max(a.partnerSpeed,rest)
+      // He may take a short walk of his own (errands.ts), but on his
+      // mark he does not creep.
+      if(--wait<180&&!a.errand&&Math.hypot(a.partnerX-buddyReturn.x,a.partnerZ-buddyReturn.z)<.002)rest=Math.max(a.partnerSpeed,rest)
     }else if(s.hold||a.ladder>=1&&!a.move&&!a.work)m.act()
     const beforeX=a.partnerX,beforeZ=a.partnerZ
     m.step(1/60)

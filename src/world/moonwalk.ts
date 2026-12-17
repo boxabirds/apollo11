@@ -268,7 +268,8 @@ export function firstDescent(s:State,time:number,pilot=false):Actor{
 function walkingTreads(s:State,pilot:boolean,scripted=plantedFeet(s.astronaut,pilot,true)){
   const gait=pilot?s.astronaut.partnerFeet:s.astronaut.feet
   const feet=scripted??gait?.pads.map(p=>p.sole)
-  return feet?.map((p,i)=>bootContact(s,p,i,scripted?undefined:gait??undefined,pilot?0:s.astronaut.h))
+  const a=s.astronaut,air=pilot?a.partnerJump?.h??0:a.h
+  return feet?.map((p,i)=>bootContact(s,p,i,scripted?undefined:gait??undefined,air,pilot?{x:a.partnerX,z:a.partnerZ,dy:a.partnerJump?.dy??0}:a))
 }
 function taskSway(a:State['astronaut'],pilot:boolean){
   // During recovery the pilot reaches the table on a separate clock.
@@ -353,7 +354,8 @@ export function assistant(s:State):Actor|undefined{
   if(s.age<a.pilotAt+ladderTime)return exitLadder(s,s.age-a.pilotAt,true,firstDescent)
   if(a.work===job.board&&!a.staging)return boardActor(s,true,ladder,walkingTreads(s,true))
   const x=d.x+a.partnerX,z=d.z+a.partnerZ
-  const frame=M(x,ground(x,z)+(a.partnerFeet?.relief??0),z).multiply(Y(a.partnerAngle))
+  const hopping=a.partnerJump,height=hopping?.h??0
+  const frame=M(x,ground(x,z)+(a.partnerFeet?.relief??0)+height,z).multiply(Y(a.partnerAngle))
   // Once the second core is ready the pilot follows the collector’s
   // own clock. Putting the basalt away and sealing the box must not
   // move the pilot's pelvis from a walking stance to a tool stance.
@@ -363,6 +365,11 @@ export function assistant(s:State):Actor|undefined{
   const pose:Pose={step:a.partnerStep,phase:2.61,move:a.partnerSpeed,eva:true,stride:a.partnerFeet??undefined,
     work,treads,contacts:{marks:a.prints,id:1,x:d.x,z:d.z},look:.13*Math.sin(.61*s.age)}
   pose.taskSway=taskSway(a,true)
+  if(hopping){
+    const stroke=jumpStroke(hopping.delay,height,hopping.ago,a.partnerSpeed)
+    pose.stroke=stroke;pose.crouch=stroke?.crouch??0
+    pose.airborne=smooth(0,.406,height)
+  }
   if(a.done===job.fetch&&!work&&planned&&treads){
     // The two handles and shoulders follow the supporting grade. Do not
     // drive the entire load up and down over a hollow between the boots.

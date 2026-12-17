@@ -15,6 +15,7 @@ type Follow={shift:[Vector3,Vector3],from:Vector3,to:Vector3,turn:Quaternion,act
 const solved=new WeakMap<Actor,({result:Follow|null,poise:number}|undefined)[]>()
 const still=new Quaternion()
 const toeOut=.075 // as the solver stands a resting boot
+const cadenceLoad=[.019,1.084] as const // steps a second, as solveTrunk loads a stance
 /** `shared` is 1 for one load in both hands: the solver then turns the
  * thorax less and stands it more upright, and the reference must too. */
 function follow(actor:Actor,shared:number){
@@ -44,9 +45,14 @@ function follow(actor:Actor,shared:number){
     const from=rest[0].clone().lerp(rest[1],.5),to=now[0].clone().lerp(now[1],.5)
     const turn=new Quaternion().setFromUnitVectors(rest[1].clone().sub(rest[0]).normalize(),now[1].clone().sub(now[0]).normalize())
     // Standing still, every load stays exactly where its task put it.
-    // Travel alone decides it. A boot settling on its mark at the start
-    // of a task shifts the hips a little and must not shift the load.
-    const active=Math.max(smooth(.05,.45,pace),smooth(0,.05,pose.airborne??0),pose.stroke?1:0)
+    // While the boots keep stepping the trunk keeps its gait: through a
+    // stop and turn, a pivot on the spot and the steps that settle a halt,
+    // so the load goes with the shoulders until the last boot is down.
+    // Speed alone let go of it there, and it hung still while the
+    // shoulders sank as much as 70 mm. Stepping is weighed as the trunk
+    // weighs its stance loading (solveTrunk) and ends with the steps.
+    const stepping=smooth(...cadenceLoad,pose.stride.cadence)
+    const active=Math.max(smooth(.05,.45,pace),stepping,smooth(0,.05,pose.airborne??0),pose.stroke?1:0)
     to.lerpVectors(from,to,active)
     result={shift:[now[0].sub(rest[0]).multiplyScalar(active),now[1].sub(rest[1]).multiplyScalar(active)],from,to,turn:still.clone().slerp(turn,active),active}
   }

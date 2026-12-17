@@ -7,6 +7,7 @@ import access from '../data/egress.json' with {type:'json'}
 import {avoidOverlap,clearTime,keepDistance,navigate,tableSpace,walkingSpace} from './crewClearance.ts'
 import {oxygenFraction} from './lifeSupport.ts'
 import {leap,preload,launchSpeed} from './leap.ts'
+import {bulkLegs,nearby,nextLeg,outings,pick,spotOf,type Errand,type Spot} from './errands.ts'
 import {advanceTools} from './toolMotion.ts'
 import {advanceStep,onMarks,stance} from './steps.ts'
 import {carryMarks,experimentPrints,plantedFeet,startMarks} from './experimentSteps.ts'
@@ -287,6 +288,13 @@ function footprints(s:State,id:number,dt:number){
     a[key]=pair
     return
   }
+  if(pilot&&a.partnerJump){
+    const feet=a.partnerFeet??=stance(c)
+    if(a.partnerJump.h>0||feet.liftoff)leap(feet,c,dt,a.partnerJump.h,0)
+    // Both boots stay down while he gathers himself and while he lands.
+    else feet.previous=c
+    return
+  }
   const feet=a[key]??=stance(c)
   if(Math.hypot(c.x-feet.previous.x,c.z-feet.previous.z)>.45){
     a[key]=stance(c)
@@ -334,6 +342,9 @@ function work(s:State,dt:number,call:Callout){
     }
     if(id===job.fetch&&(Math.hypot(a.partnerX-bayPilot.x,a.partnerZ-bayPilot.z)>sharedMark||Math.abs(angle(a.partnerAngle-bayPilot.heading))>.031))return
     if(id===job.reflector&&a.carryTime<traverseSeconds)return
+    // Nobody starts a job half way through something of his own.
+    if((a.leadRest??0)>0||(a.pilotRest??0)>0||a.partnerJump)return
+    if(id===job.station&&!onHisMark(s))return
     if(!onMarks(a.feet,startMarks(a,false))||!onMarks(a.partnerFeet,startMarks(a,true)))return
     // Let a pivot finish before gripping something fixed to the lander.
     // Otherwise the bespoke tool choreography starts on a different foot.
@@ -480,6 +491,140 @@ function walkAround(s:State,dt:number){
 }
 // Keep the cases clear of Eagle's legs and of the flag.
 const eagleSpace=4.991,flagSpace=1.12
+/** Where he stands while he waits for the next job, if it has a place. */
+function waitingPlace(s:State):{x:number,z:number,heading:number}|undefined{
+  const a=s.astronaut
+  if(a.work===job.flag)return flagPartner(a,0)
+  if(a.done===job.contingency)return setupCrew(true,0)
+  if(a.done===job.flag)return bulkObserver
+  if(a.done===job.bulk)return bayPilot
+  if(a.done>=job.seal)return {...buddyReturn,heading:facingEagle}
+  // From the instruments he comes back around the seismometer first.
+  if(a.done>=job.reflector&&a.partnerZ>=seismicSite.z+1.63)return {...lmpStation,heading:tableYaw}
+}
+function onHisMark(s:State){
+  const a=s.astronaut,p=waitingPlace(s)
+  if(a.pilotAt<0||s.age<a.pilotAt+ladderTime||!p)return true
+  return !a.errand&&Math.hypot(a.partnerX-p.x,a.partnerZ-p.z)<.002&&Math.abs(angle(a.partnerAngle-p.heading))<.02&&
+    a.partnerSpeed<.044&&!a.partnerFeet?.pads.some(q=>q.moving)
+}
+// Walking pace used to judge how long either man needs to be back.
+const backPace=.75,comingPace=1.35
+/** Where he goes with his own time: the gaits and walks of the bulk
+ * sample, or a short walk between jobs. Returns the place he is at or on
+ * his way to. */
+function errands(s:State,dt:number):Spot|undefined{
+  const a=s.astronaut,sampling=a.work===job.bulk&&!a.staging
+  const free=sampling||!a.work
+  let e=a.errand
+  if(e&&(e.spot?!free:!sampling))e=a.errand=undefined
+  if(!e){
+    const p=waitingPlace(s)
+    const settled=!!p&&a.partnerSpeed<pilotStill&&Math.hypot(p.x-a.partnerX,p.z-a.partnerZ)<.02
+    a.pilotIdle=free&&settled?(a.pilotIdle??0)+dt:0
+    if(sampling&&!a.sampled){
+      const i=nextLeg(a.workAt,0)
+      a.sampled=true
+      if(i<bulkLegs.length)e=a.errand={leg:i,t:0,stuck:0}
+    }else if(free&&settled&&a.pilotIdle>2.6+2.4*pick(a.outings??0,3)){
+      a.pilotIdle=0
+      e=a.errand=outing(s)
+    }
+    if(!e)return
+  }
+  const here=spotOf(e)!
+  if(e.spot&&!outingHolds(s,here)){a.errand=undefined;return}
+  const gap=Math.hypot(here.x-a.partnerX,here.z-a.partnerZ),stopped=a.partnerSpeed<.03&&!a.partnerJump
+  const there=stopped&&gap<.17&&Math.abs(angle(here.face-a.partnerAngle))<.13
+  // A stone or the other man can keep him from the very spot.
+  e.stuck=stopped&&!there&&(a.pilotRest??0)<=0?e.stuck+dt:0
+  if(there||e.t>0||e.stuck>3)e.t+=dt
+  if(here.stay?e.t<here.stay:gap>=.7&&!e.t)return here
+  if(e.spot){
+    // Often on to somewhere else, sometimes back to his mark first.
+    a.pilotIdle=0
+    e=a.errand=pick(a.outings??0,7)<.6?outing(s):undefined
+    return spotOf(e)
+  }
+  const i=nextLeg(a.workAt,e.leg+1),next=bulkLegs[i]
+  if(next?.from&&a.workAt<next.from)return here
+  a.errand=next&&{leg:i,t:0,stuck:0}
+  return next
+}
+function outing(s:State):Errand|undefined{
+  const a=s.astronaut,list=outings(a.done),n=a.outings??0
+  a.outings=n+1
+  for(let k=0;k<list.length;k++){
+    // Take them in turn, in strides that share no factor with their number.
+    const spot=list[(n*(list.length%5?5:3)+k)%list.length]
+    if(Math.hypot(spot.x-a.partnerX,spot.z-a.partnerZ)<.8||Math.hypot(spot.x-a.x,spot.z-a.z)<1.4)continue
+    if(a.flag&&Math.hypot(spot.x-a.flagX,spot.z-a.flagZ)<1.2)continue
+    if(outingHolds(s,spot))return {leg:-1,t:0,stuck:0,spot}
+  }
+}
+/** He may be a pace or two from his mark at any time. Farther only while
+ * the commander needs longer to reach the next job than he to come back. */
+function outingHolds(s:State,spot:Spot){
+  const a=s.astronaut,p=waitingPlace(s)
+  if(!p)return false
+  const back=Math.hypot(spot.x-p.x,spot.z-p.z)
+  if(back<nearby)return true
+  const coming=a.work===job.bulk?tasks[job.bulk-1].seconds-a.workAt:Math.max(0,objective(s).distance-1)/comingPace
+  return coming>1.35*back/backPace+2
+}
+// The two-footed hop. "The so-called kangaroo hop does work, but it seems
+// as though your forward mobility is not quite as good" (110:13:42). The
+// height and the pace of it are estimates.
+const hopLaunch=.82,hopGather=.34,hopSettle=.3
+function hop(s:State,go:Spot|undefined,dt:number){
+  const a=s.astronaut,d=s.descent
+  let j=a.partnerJump
+  const left=go?Math.hypot(go.x-a.partnerX,go.z-a.partnerZ):0
+  const bearing=go?Math.atan2(go.x-a.partnerX,go.z-a.partnerZ):a.partnerAngle
+  if(!j){
+    // Walk round to face the way he means to go, stop, then hop.
+    if(!go?.hop||left<1.2||a.partnerSpeed>.03||(a.pilotRest??0)>0||Math.abs(angle(bearing-a.partnerAngle))>.2)return false
+    if(a.partnerFeet?.pads.some(p=>p.moving))return false
+    j=a.partnerJump={h:0,dy:0,delay:preload,ago:preload,speed:0}
+  }
+  const si=Math.sin(a.partnerAngle),co=Math.cos(a.partnerAngle)
+  const x0=a.partnerX,z0=a.partnerZ
+  j.ago+=dt
+  if(!j.h&&!j.dy){
+    if(j.delay>0){
+      j.delay-=dt
+      // Leaning into it over the last part of the push.
+      if(j.delay<hopGather*.6)j.speed=approach(j.speed,go?.pace??0,dt*(go?.pace??0)/(hopGather*.6))
+      if(j.delay<=0){
+        j.delay=0;j.dy=hopLaunch
+        for(const [i,pad] of a.partnerFeet?.pads.entries()??[])
+          a.prints.push({x:pad.sole.x,z:pad.sole.z,yaw:pad.sole.yaw,time:s.age,foot:2*i-1,crew:1,impact:.9,contact:pushOff(s.age-dt,2,hopLaunch,preload)})
+      }
+    }else{
+      j.speed=approach(j.speed,0,dt*(go?.pace??.9)/hopSettle)
+      if(j.ago>hopSettle+.08&&j.speed===0){
+        if(go?.hop&&left>1.2)j.delay=preload
+        else if(j.ago>=preload){a.partnerJump=undefined;a.partnerSpeed=0;return true}
+      }
+    }
+  }
+  const step=surfaceStep(d,{x:x0,z:z0},si*j.speed*dt,co*j.speed*dt,a.partnerFeet?.relief)
+  const free=avoidOverlap(x0-a.x,z0-a.z,step.x,step.z,walkingSpace)
+  a.partnerX+=free.x;a.partnerZ+=free.z
+  a.partnerSpeed=Math.hypot(free.x,free.z)/dt;a.partnerTurn=0
+  if(j.h>0||j.dy){
+    const bed=ground(d.x+x0,d.z+z0)-ground(d.x+a.partnerX,d.z+a.partnerZ)
+    const h=j.h+j.dy*dt-.5*MOON_G*dt*dt+bed
+    j.dy-=MOON_G*dt
+    if(h<=0&&j.dy<0){
+      const contact=jumpLanding(s.age,h,free.x/dt,free.z/dt,-j.dy)
+      const impact=Math.max(.5,-j.dy)
+      j.h=j.dy=0;j.ago=0
+      for(const sign of [-1,1])recordFoot(s,1,sign,impact,0,{...contact})
+    }else j.h=Math.max(1e-6,h)
+  }
+  return true
+}
 const pilotStill=.01 // m/s
 export const pilotEase=1.5 // s
 function partner(s:State,dt:number){
@@ -497,14 +642,17 @@ function partner(s:State,dt:number){
     a.partnerTurn=0;a.partnerSpeed=0
     return
   }
-  // How long he has stood with nothing asked of him, up to a couple of
-  // seconds. What he does of his own accord eases in on this, and out
-  // again as slowly. Saves from before it start at nought.
   const reel=a.done>=job.coreB&&a.foilTime<collectFoilTime
-  // Not at the foot of the ladder before boarding: the climb is scripted
-  // from its first frame and would cut him short.
-  const unasked=!reel&&a.done<job.seal&&(!a.work||a.staging||a.work===job.bulk)
-  a.pilotRest=unasked&&a.partnerSpeed<pilotStill?Math.min(pilotEase,(a.pilotRest??0)+dt):Math.max(0,(a.pilotRest??0)-dt)
+  const go=reel||a.done===job.fetch?undefined:errands(s,dt)
+  // How long he has stood with nothing asked of him, up to a couple of
+  // seconds. What he does of his own accord eases in on this and out
+  // again before he sets off or a job begins. Saves from before it start
+  // at nought.
+  const mark=go?{...go,heading:go.face}:waitingPlace(s)
+  const wanted=!!mark&&(Math.hypot(mark.x-a.partnerX,mark.z-a.partnerZ)>(go?.17:.02)||Math.abs(angle(mark.heading-a.partnerAngle))>.12)
+  // At the foot of the ladder too: the climb waits for it to end.
+  const unasked=!reel&&!wanted&&!a.staging&&!a.partnerJump&&(!a.work||a.work===job.bulk)
+  a.pilotRest=unasked&&a.partnerSpeed<pilotStill?Math.min(pilotEase,(a.pilotRest??0)+dt):Math.max(0,(a.pilotRest??0)-1.5*dt)
   if(a.done===job.fetch||a.work===job.fetch&&!a.staging){
     const fetch=a.work===job.fetch
     const deploy=a.work===job.reflector&&!a.staging
@@ -528,35 +676,37 @@ function partner(s:State,dt:number){
     return
   }
   const roll=a.done>=job.coreB&&a.foilTime<collectFoilTime
-  if(roll||a.done===job.contingency||(isCore(a.work)||a.work===job.flag)&&!a.staging){
+  if(roll||a.done===job.contingency&&a.work===job.station&&!a.staging||(isCore(a.work)||a.work===job.flag)&&!a.staging){
     if(roll){
       const sharing=Math.hypot(a.x-cdrStation.x,a.z-cdrStation.z)<.46
       const clock=a.foilTime
       a.foilTime=clearTime(a,returnFoil,clock,Math.min(collectFoilTime,clock+dt),sharing?tableSpace:walkingSpace)
       heldUp(a,a.foilTime-clock,clock<collectFoilTime,dt)
     }
-    const p=a.work===job.flag?flagPartner(a,a.workAt):roll?returnFoil(a.foilTime):a.done===job.contingency?setupCrew(true,a.staging?0:a.workAt):pilotRoute(a.work===job.coreB,a.workAt)
+    const p=a.work===job.flag?flagPartner(a,a.workAt):roll?returnFoil(a.foilTime):a.done===job.contingency?setupCrew(true,a.workAt):pilotRoute(a.work===job.coreB,a.workAt)
     const step=Math.hypot(p.x-a.partnerX,p.z-a.partnerZ)
     a.partnerSpeed=Math.min(EVA_LOPE,step/dt)
     a.partnerX=p.x;a.partnerZ=p.z;a.partnerAngle=p.heading;a.partnerTurn=0
     gait(s,1,step,.54,a.partnerSpeed)
     return
   }
-  const board=a.work===job.board||a.done>=job.seal||a.work===job.seal&&!a.staging
+  const atLadder=a.work===job.board||a.done>=job.seal||a.work===job.seal&&!a.staging,board=atLadder&&!go
   // After stowing the solar wind reel the pilot is already at the
   // sample table. Remain there until the commander starts sealing the
   // box, then head for the ladder in a single turn out of the station.
-  const station=!board&&a.done>=job.reflector
+  const station=!go&&!atLadder&&a.done>=job.reflector
   if(board&&a.work===job.board&&!a.staging)return
+  if(hop(s,go,dt))return
   // Move to the next fixed work station once the kit is ready. Waiting
   // for the command to arrive on the other side of the lander caused a
   // sharp turn with a long swing already committed to the old heading.
-  const meet=a.done===job.flag?bulkObserver:a.work===job.flag?flagPartner(a,0):a.done===job.bulk?bayPilot:undefined
+  const meet=go?undefined:a.done===job.contingency?setupCrew(true,0):
+    a.done===job.flag?bulkObserver:a.work===job.flag?flagPartner(a,0):a.done===job.bulk?bayPilot:undefined
   const clear=station&&a.partnerZ<seismicSite.z+1.63
   const out=a.partnerX>seismicSite.x-1.459
   const assigned=!!meet||board||station
-  let tx=meet?meet.x:clear?seismicSite.x-1.541:board?buddyReturn.x:station?lmpStation.x:a.x+(a.flag?-2.22:2.02)
-  let tz=meet?meet.z:clear?seismicSite.z+(out?-1.4:2):board?buddyReturn.z:station?lmpStation.z:a.z-1.25
+  let tx=go?go.x:meet?meet.x:clear?seismicSite.x-1.541:board?buddyReturn.x:station?lmpStation.x:a.x+(a.flag?-2.22:2.02)
+  let tz=go?go.z:meet?meet.z:clear?seismicSite.z+(out?-1.4:2):board?buddyReturn.z:station?lmpStation.z:a.z-1.25
   // A following position can be inside the lander. Project the *goal*
   // onto accessible ground, never the walking astronaut. This also
   // keeps the pilot on the assigned side when waiting for the rock box.
@@ -585,9 +735,12 @@ function partner(s:State,dt:number){
   }
   const dx=tx-a.partnerX,dz=tz-a.partnerZ,r=Math.hypot(dx,dz)
   const left=Math.max(0,r-(assigned?0:.12))
-  const targetSpeed=Math.min(.57+.35*smooth(.52,3.3,r)+.43*smooth(3.83,6.18,r),Math.sqrt(2*1.087*left),left*(assigned?4.17:1.97))
+  // Before a hop he turns on the spot to face the way he will go.
+  const targetSpeed=go?.hop&&left>1.2?0:Math.min(go?.pace??Infinity,.57+.35*smooth(.52,3.3,r)+.43*smooth(3.83,6.18,r),Math.sqrt(2*1.087*left),left*(assigned?4.17:1.97))
   const radius=station||a.work===job.flag?tableSpace:walkingSpace
   const disks=[{x:0,z:0,r:exclusion},{x:a.x,z:a.z,r:station?tableSpace:radius+.079}]
+  // The commander goes to and fro here with the scoop and looks at his feet.
+  if(a.work===job.bulk&&!a.staging)disks.push({x:3.75,z:5.45,r:2.75})
   if(staff)disks.push({...staff,r:.473})
   if(a.flag&&Math.hypot(a.partnerX-a.flagX,a.partnerZ-a.flagZ)<3.1)disks.push({x:a.flagX,z:a.flagZ,r:.52})
   disks.push(...obstacles)
@@ -607,6 +760,7 @@ function partner(s:State,dt:number){
     const stride=!settle&&targetSpeed>lopeFrom&&a.partnerSpeed>lopeFrom*.6?1:0
     a.partnerFeet.bound=approach(a.partnerFeet.bound??0,stride,dt*boundRate)
   }
+  const still=a.partnerSpeed<pilotStill
   const stepSpeed=settle?approach(a.partnerSpeed,Math.max(.015,targetSpeed),dt*1.21):
     left<.016?0:approach(a.partnerSpeed,targetSpeed*slow,dt*1.21)
   const turnSpeed=settle?stepSpeed:Math.min(stepSpeed,.109+1.28*slow*slow)
@@ -617,11 +771,13 @@ function partner(s:State,dt:number){
   const delta=surfaceStep(s.descent,start,step.x,step.z,a.partnerFeet?.relief)
   const move=Math.hypot(delta.x,delta.z)
   a.partnerSpeed=move/dt
-  const desired=left>.138?course:meet?meet.heading:board?facingEagle:station?tableYaw:Math.atan2(a.x-a.partnerX,a.z-a.partnerZ)
+  const desired=left>.138?course:go?go.face:meet?meet.heading:board?facingEagle:station?tableYaw:Math.atan2(a.x-a.partnerX,a.z-a.partnerZ)
   // The next short waypoint can change direction abruptly at a tangent.
   // A loaded pilot needs time to reverse the yaw of the suit and pack.
   // Use stopping distance to decelerate into the requested bearing.
   const error=angle(desired-a.partnerAngle)
+  // Let what he is doing come to an end before the first step.
+  if(still&&a.pilotRest>0&&(wanted||a.staging)){a.partnerSpeed=0;a.partnerTurn=0;return}
   const yawAccel=5.7
   const speed=Math.min(2.17,Math.sqrt(2*yawAccel*Math.abs(error)),7.2*Math.abs(error))
   const initial=a.partnerTurn??0
@@ -687,8 +843,8 @@ export function walk(s:State,i:Input,dt:number,call:Callout) {
   }
   work(s,dt,call)
   // The same for the commander while the player leaves him standing.
-  const waiting=a.ladder>=1&&(!a.work||a.staging)&&Math.hypot(a.dx,a.dz)<pilotStill
-  a.leadRest=waiting?Math.min(pilotEase,(a.leadRest??0)+dt):Math.max(0,(a.leadRest??0)-dt)
+  const waiting=a.ladder>=1&&!a.work&&Math.hypot(a.dx,a.dz)<pilotStill
+  a.leadRest=waiting?Math.min(pilotEase,(a.leadRest??0)+dt):Math.max(0,(a.leadRest??0)-1.5*dt)
   partner(s,dt)
   const clearing=firstView(s)
   if(clearing){

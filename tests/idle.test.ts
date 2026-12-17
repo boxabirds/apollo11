@@ -25,10 +25,10 @@ const patience=5.2 // "about 4 s": the window, and one fade of a second or so
 const waitAtEachJob=180
 const dt=1/20
 const gentle=2.2 // m/s for a glove or an elbow, half of what the jobs ask of them
-// For the helmet, chest, hips and knees. Not yet as gentle as it should
-// be: a job the player starts while the pilot is leaning or bending moves
-// his helmet 5 cm and his hips 2.5 cm in one frame (1.07 m/s at 20 Hz).
-const steady=1.2
+const steady=1 // m/s for the helmet, chest, hips and knees
+// The jobs in which a script places him: getting the table ready as he
+// comes down, the flag, the instruments, the cores and the climb.
+const ownJobs=new Set<number>([job.station,job.flag,job.fetch,job.reflector,job.coreA,job.coreB,job.board])
 
 test('the pilot is never motionless for long, through the whole walk and a three minute wait at every job',()=>{
   const m=Mission.field('contingency','easy'),s=m.s,a=s.astronaut,f=new Frame(meshes as never)
@@ -36,6 +36,7 @@ test('the pilot is never motionless for long, through the whole walk and a three
   let last:Skeleton|undefined,bare:Skeleton|undefined,before:ReturnType<typeof marks>|undefined
   const snaps:string[]=[],stops:string[]=[]
   let waited=0,done=-1,still=0,held=0,worst={seconds:0,work:0,done:0,at:0},frames=0,alive=0
+  const exempt=new Map<string,number>()
   for(let i=0;i<600000&&a.done<job.board+1&&s.phase==='eva';i++){
     if(done!==a.done){done=a.done;waited=0}
     const waiting=a.ladder>=1&&!a.move&&!a.work
@@ -44,8 +45,7 @@ test('the pilot is never motionless for long, through the whole walk and a three
     if(waiting)waited+=dt
     m.step(dt)
     // Once he starts up the ladder he is on the rungs, then inside Eagle.
-    // Before that he waits at its foot, still. That wait is not done yet.
-    const aboard=a.done>=job.seal
+    const aboard=a.work===job.board&&!a.staging
     // The same frame without his own business, to see what it adds.
     standing.alive=false
     f.reset();f.clock=s.age
@@ -60,7 +60,7 @@ test('the pilot is never motionless for long, through the whole walk and a three
     const base=marks(bare=solvePose(plain.frame,plain.pose,s.age,bare,dt) as Skeleton)
     const now=marks(rig),life=lmp.pose.life??0
     frames++
-    if(life>.5)alive++
+    if(life>.5||a.errand&&a.partnerSpeed>.05)alive++
     // What it adds is unhurried and never snaps, in or out, whatever the
     // job is doing with him at that moment.
     const added=now.map((p,j)=>p.clone().sub(base[j]))
@@ -84,20 +84,27 @@ test('the pilot is never motionless for long, through the whole walk and a three
       })
       range=Math.max(range,Math.hypot(...span))
     }
-    // A tool or a staff held for a job keeps him as the job has him.
-    // So far he is only given something of his own between jobs and through
-    // the bulk sample. His own jobs, and winding in the foil, are scripted.
-    const asked=a.work!==0&&!a.staging&&a.work!==job.bulk||a.done>=job.coreB&&a.foilTime<collectFoilTime
-    const holding=asked||!lmp.pose.carrying&&!!(lmp.pose.left&&(lmp.pose.reachLeft??1)>.3||lmp.pose.right&&(lmp.pose.reachRight??1)>.3)
-    if(holding)held+=dt
+    // Where he may stand still, each for its reason. All three need arm
+    // and hand movement, which waits for the trial of recorded movement
+    // (owner's decision of 17 December). Anywhere else he moves.
+    const hand=!lmp.pose.carrying&&!!(lmp.pose.left&&(lmp.pose.reachLeft??1)>.3||lmp.pose.right&&(lmp.pose.reachRight??1)>.3)
+    const reason=
+      // His own jobs and winding in the foil: a script moves him.
+      ownJobs.has(a.work)&&!a.staging||a.done>=job.coreB&&a.foilTime<collectFoilTime?'inside his own job':
+      // From setting up the table until the flag is planted.
+      hand&&(a.done===job.station||a.work===job.flag)?'holding the flag staff':
+      // From the second core until the box is sealed.
+      hand&&a.done>=job.coreB&&a.done<job.seal?'hand on the table':''
+    const holding=!!reason
+    if(holding){held+=dt;exempt.set(reason,(exempt.get(reason)??0)+dt)}
     still=range<visible&&!holding?still+dt:0
     if(within+still>patience&&within+still<=patience+dt+1e-6)stops.push('at '+s.age.toFixed(1)+' in job '+a.work+' (after '+a.done+')')
     if(within+still>worst.seconds)worst={seconds:within+still,work:a.work,done:a.done,at:a.workAt}
   }
   assert.equal(a.done,job.board,'the walk was not finished')
-  assert(alive>frames*.3,'he had little time of his own: '+alive+' of '+frames)
+  assert(alive>frames*.3,'he stood or walked little on his own account: '+alive+' of '+frames)
   assert.deepEqual(snaps,[],'his own business snaps')
-  assert.deepEqual(stops,[],'he stops for long; held by a job for '+held.toFixed(0)+' s in all')
+  assert.deepEqual(stops,[],'he stops for long; exempt for '+held.toFixed(0)+' s in all: '+[...exempt].map(([k,v])=>k+' '+v.toFixed(0)+' s'))
   assert(worst.seconds<patience,'the pilot stood still for '+worst.seconds.toFixed(1)+' s in job '+worst.work+' (after '+worst.done+') at '+worst.at.toFixed(1))
 })
 

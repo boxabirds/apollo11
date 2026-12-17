@@ -6,13 +6,13 @@ import type {State} from './state.ts'
 
 type Swing=Pick<Stride['pads'][0],'origin'|'target'|'u'|'moving'>
 type Support=Placement&{clearance:number,swing?:Swing}&Partial<Tread>
-export function bootContact(s:State,p:Support,i:number,g?:Stride,air=0){
+export function bootContact(s:State,p:Support,i:number,g?:Stride,air=0,flyer:{x:number,z:number,dy:number}=s.astronaut){
   const d=s.descent,x=d.x+p.x,z=d.z+p.z
   const pad=p.swing??g?.pads[i]
   const release=g?.liftoff?.feet[i]
-  const from=release&&s.astronaut.dy>0?release.from:p
+  const from=release&&flyer.dy>0?release.from:p
   let h,r,b
-  if(pad?.moving&&(!release||release.swing&&s.astronaut.dy>0)){
+  if(pad?.moving&&(!release||release.swing&&flyer.dy>0)){
     // A swinging boot has no contact normal. Interpolate between the
     // departing and landing planes, so crossing a crater in flight
     // doesn't drag the sole under the surface then kick it back up.
@@ -32,7 +32,7 @@ export function bootContact(s:State,p:Support,i:number,g?:Stride,air=0){
   }
   if(air>0){
     const tuck=smooth(0,.235,air)
-    h=mix(h,ground(d.x+s.astronaut.x,d.z+s.astronaut.z)+(g?.relief??0),tuck)+air
+    h=mix(h,ground(d.x+flyer.x,d.z+flyer.z)+(g?.relief??0),tuck)+air
     b*=1-tuck;r*=1-tuck
   }
   const m=soleFrame(x,h+p.clearance,z,p.yaw,r,b+(p.pitch??0),p.bank)

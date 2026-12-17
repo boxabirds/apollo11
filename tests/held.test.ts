@@ -122,11 +122,13 @@ test('the two halves of the flag staff ride on the shoulders on the way to the f
   rides(pilot,0,'lower staff')
 })
 
-test('the sample box in both hands rises and falls with the shoulders, at a walk and in the lope, under player control',()=>{
-  const m=Mission.field('boarding','easy'),s=m.s,a=s.astronaut,f=frame()
+/** Drive the commander, box in both hands, through `legs` under player
+ * control. For each leg after its first half second: the standard
+ * deviation of the shoulders' height and the share of it the box takes. */
+function boxLegs(m:Mission,legs:[string,number,Partial<Input>][]){
+  const s=m.s,a=s.astronaut,f=frame()
   let last:Skeleton|undefined
-  const legs:[string,number,Partial<Input>][]=[['walk',6,{z:-1}],['turning walk',2,{z:-1,turn:1}],['walk on',4,{z:-1}],['stop',2,{}],
-    ['lope',7,{z:-1,run:true}],['turning lope',2.5,{z:-1,run:true,turn:-1}],['lope on',5,{z:-1,run:true}],['stop',3,{}],['backwards',3,{z:1}],['sideways',3,{x:1}]]
+  const result:{label:string,bob:number,share:number,box:number}[]=[]
   for(const [label,seconds,input] of legs){
     const box:number[]=[],shoulders:number[]=[]
     for(let i=0;i<seconds/dt;i++){
@@ -145,15 +147,42 @@ test('the sample box in both hands rises and falls with the shoulders, at a walk
       box.push(origin(field.station.bulkBox).y-y)
       shoulders.push((rig.limbs[0].shoulder.y+rig.limbs[1].shoulder.y)/2-y)
     }
-    if(label==='stop')continue
     const mean=(x:number[])=>x.reduce((p,q)=>p+q,0)/x.length,b=mean(box),c=mean(shoulders)
     const share=box.reduce((p,q,i)=>p+(q-b)*(shoulders[i]-c),0)/shoulders.reduce((p,q)=>p+(q-c)**2,0)
-    assert(sd(shoulders)>.01,label+': no bob to follow')
-    // It floated at 0.6 to 0.8, with a spring near the pace of a stride
-    // and a trunk that leaned away from the box on every step.
-    assert(share>.8&&share<1.1,label+': the box takes up '+share+' of the shoulders’ bob')
-    assert(sd(box)<1.15*sd(shoulders),label+': the box moves more than its carrier')
+    result.push({label,bob:sd(shoulders),share,box:sd(box)})
   }
+  return result
+}
+function ridesWithShoulders({label,bob,share,box}:ReturnType<typeof boxLegs>[number],when=''){
+  if(label==='stop')return
+  assert(bob>.01,label+when+': no bob to follow, '+bob)
+  // It floated at 0.6 to 0.8, with a spring near the pace of a stride
+  // and a trunk that leaned away from the box on every step.
+  assert(share>.8&&share<1.1,label+when+': the box takes up '+share+' of the shoulders’ bob')
+  assert(box<1.15*bob,label+when+': the box moves more than its carrier')
+}
+const boxWalk:[string,number,Partial<Input>][]=[['walk',6,{z:-1}],['turning walk',2,{z:-1,turn:1}],['walk on',4,{z:-1}],['stop',2,{}],
+  ['lope',7,{z:-1,run:true}],['turning lope',2.5,{z:-1,run:true,turn:-1}],['lope on',5,{z:-1,run:true}],['stop',3,{}],['backwards',3,{z:1}],['sideways',3,{x:1}]]
+
+test('the sample box in both hands rises and falls with the shoulders, at a walk and in the lope, under player control',()=>{
+  for(const leg of boxLegs(Mission.field('boarding','easy'),boxWalk))ridesWithShoulders(leg)
+})
+
+test('the sample box follows the shoulders whatever the commander was doing when the walk began',()=>{
+  // Arrival states differ with whatever came before: still settling,
+  // standing a while, mid-stride at a walk or a lope, turning, stepping
+  // back or sideways. The walk's bob and the carry must not depend on it.
+  const m=Mission.field('boarding','easy')
+  const before:[string,number,Partial<Input>][]=[['still braking',0,{}],['after standing',1,{}],['after a long stand',1.7,{}],
+    ['mid-stride',.5,{z:-1}],['a stride later',1.3,{z:-1}],['two strides later',2.1,{z:-1}],['from a lope',1,{z:-1,run:true}],
+    ['from a step back',1,{z:1}],['from a side step',1,{x:1}],['from a turn on the spot',1,{turn:1}]]
+  const faults:string[]=[]
+  for(const [when,seconds,input] of before){
+    m.retry()
+    for(let i=0;i<seconds/dt;i++)m.step(dt,{...neutral(),...input})
+    for(const leg of boxLegs(m,boxWalk.slice(0,7)))try{ridesWithShoulders(leg,' '+when)}catch(e){faults.push((e as Error).message)}
+  }
+  assert.deepEqual(faults,[])
 })
 
 test('the data camera is worn on the chest, set on the table for the bulk sample and taken up again',()=>{

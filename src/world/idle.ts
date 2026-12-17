@@ -17,9 +17,8 @@ import {chestOf} from './carried.ts'
 // at 109:26:54), looked down at the soil and his bootprints (110:16 to 110:27),
 // described the light across and down Sun (110:28:40) and inspected Eagle
 // and its footpads (110:34:13, 110:51:29). Which of these he does at which
-// moment, and every angle below, is ours. The walking parts of those
-// tasks, his gait tests, the kicked sprays and his photographs are not
-// played: he keeps his boots on his marks so that the next job starts on time.
+// moment, and every angle below, is ours. Where he walks meanwhile is in
+// flight/errands.ts. The soil he kicked and his photographs are not played.
 //
 // Everything is a function of the mission state and its clock, so a
 // rewind, a saved game or a replay shows the same thing. On the Moon the
@@ -107,7 +106,9 @@ export function standingLife(s:State,actor:Actor,pilot:boolean){
       life.lean=.42*much*e;life.bend=.12*e;life.twist=side*.08*e;break
     case 2: // the checklist on the left glove
       if(reading>0){life.left=front(.04,.14,.46);life.grip=e*reading;life.lean=.12*e;life.twist=.06*e}
-      else{life.shift=side*.035*e;life.roll=side*.03*e}
+      // He reads it only on his mark in the bulk sample. Otherwise a slow
+      // shift of weight, large enough to see: at half this he stood still.
+      else{life.shift=side*.06*e;life.roll=side*.045*e}
       break
     case 3:{ // Eagle and its footpads: round to it, or down at the pad in front
       const round=toward(0,0)

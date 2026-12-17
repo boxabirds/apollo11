@@ -6,7 +6,8 @@ import type {Stride} from './steps.ts'
 // serial number, 6.89–8.9 kg. We use 7.6 kg before adding the samples.
 export const packedBoxMass=7.6
 const armHz=5
-export type Suspension={q:number[],rate:number[],yawRate:number}
+/** `hands` is the previous tick's carryHands, for the rate it moves at. */
+export type Suspension={q:number[],rate:number[],yawRate:number,hands?:number[]}
 export const supported=():Suspension=>({q:[0,0,0,0,0,0],rate:[0,0,0,0,0,0],yawRate:0})
 
 // Where the two gloves would be with no load between them.
@@ -27,7 +28,8 @@ export function carryStep(g:Stride,dt:number,mass:number){
   b.yawRate=g.turn
   const x=g.ax*co-g.az*si+.482*angular
   const z=g.az*co+g.ax*si-.482*g.turn*g.turn
-  const hands=carryHands(g)
+  const hands=carryHands(g),before=b.hands??hands
+  b.hands=hands
   // Moments for a rectangular load about its centre of mass. The hands
   // apply supporting forces 0.219 m from that centre, one on each side.
   const w=.46,h=.21,l=.277
@@ -42,7 +44,10 @@ export function carryStep(g:Stride,dt:number,mass:number){
   const n=Math.max(1,Math.ceil(dt*120)),step=dt/n
   for(let k=0;k<n;k++)for(let j=0;j<6;j++){
     const c=1.41*Math.sqrt(inertia[j]*springs[j])
-    const a=(springs[j]*(hands[j]-q[j])+force[j]-c*d[j])/inertia[j]
+    // The arms damp the load's motion relative to the gloves, not to the
+    // ground. Damped against the ground, the load trailed half a bob
+    // behind the gloves at the pace of a stride and seemed to float.
+    const a=(springs[j]*(hands[j]-q[j])+force[j]-c*(d[j]-(hands[j]-before[j])/dt))/inertia[j]
     d[j]+=a*step
     q[j]+=d[j]*step
     if(Math.abs(q[j])>beyond[j]){

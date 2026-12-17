@@ -44,6 +44,9 @@ export interface Stride{
   support:number;balance:number;load:number
   lope:number;flight:number;rise:number
   roll:number;ax:number;az:number
+  /** Phase still to be taken up so the trunk's gait cycle keeps time
+   * with the boots that actually lift. */
+  slip?:number
 }
 function freeAt(center:Placement,k:number,w=footWidth){
   return {x:center.x+k*w*Math.cos(center.yaw),z:center.z-k*w*Math.sin(center.yaw),yaw:center.yaw+k*.075}
@@ -71,6 +74,9 @@ export function onMarks(g:Stride|null,marks?:Placement[]){
 // The longest a boot may stay up, walking and loping. Lunar gravity needs
 // about a second to bring the body down between full strides.
 const walkSwing=.801,lopeSwing=1.1,flightGrace=.27
+// Rate, per second, at which the trunk's cycle closes on the boots: most
+// of an error gone within one step of a walk.
+const phaseLock=6
 export function pacing(forward:number,side:number,turn:number,bound=0){
   const speed=Math.hypot(forward,side)
   const {stride,stance:duty,lope,float}=gaitParameters(speed,true,forward>0?bound:0)
@@ -154,6 +160,13 @@ function lift(g:Stride,pad:Step,k:number,c:Placement,pace:ReturnType<typeof paci
   pad.dwell=0
   const span=near(pad.target,pad.origin)
   pad.lift=clamp(.043+Math.min(1.23,span)*.066+.028*highStep,.043,.155)
+  // The trunk follows a measured gait cycle run by g.phase, in which this
+  // boot leaves the ground at its stance fraction. Integrated from the
+  // cadence alone, that cycle kept whatever offset the walk began with,
+  // so hips and shoulders could rise as the boots came down and the bob
+  // cancelled out. Take up the error over the next step instead.
+  const toeOff=TAU*(gaitParameters(speed,true).stance-(k>0?0:.5))
+  g.slip=angle(toeOff-g.phase)
   g.next=-k
   g.since=0
 }
@@ -292,6 +305,10 @@ export function advanceStep(g:Stride,c:Placement,dt:number,now:number,id:number,
   g.roll=mix(g.roll,g.balance,1-Math.exp(-dt*6.9))
   g.cadence=mix(g.cadence,stopped&&!moving?0:1/p.period,a)
   g.phase+=Math.PI*g.cadence*dt
+  if(g.slip){
+    const take=g.slip*(1-Math.exp(-dt*phaseLock))
+    g.phase+=take;g.slip-=take
+  }
   if(right.moving&&left.moving){
     const remaining=Math.min((1-right.u)*right.time,(1-left.u)*left.time)
     g.flight+=dt
