@@ -213,7 +213,8 @@ export class Control{
       if(mode==='key')line=(upcoming?keyStarts[next(p)]:keyStarts[p])??phases[p]
     }
     const holding=step==='given'&&holdsClock.includes(p)&&!timed(s)
-    const compact=(yours||look)&&this.used&&this.idle<stuckSeconds
+    // The walking keys are the guide for the whole moonwalk: they never shrink to "?".
+    const compact=(yours||look)&&this.used&&this.idle<stuckSeconds&&p!=='eva'
     return {mode,owner,step,label,yours,line,holding,compact,look}
   }
 }

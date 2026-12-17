@@ -100,7 +100,7 @@ export function brief(m:Mission,[button,hint,off]:[string,string,boolean?]):Brie
     if(kind==='walk'){
       title='Reach the next site'
       goal='Follow the marker. '+hint+'.'
-      detail='W walks in the direction you face. S backs up. A and D turn. Q and E or Shift+A and Shift+D sidestep. Shift+W starts a lope. Space jumps. On a touchscreen use the stick and side arrows. Enter handles equipment.'
+      detail='W walks in the direction you face. S backs up. With the keyboard alone, A and D turn, and Q and E or Shift+A and Shift+D sidestep. With the mouse, drag to steer, and A and D sidestep. Shift+W starts a lope. Space jumps. On a touchscreen use the stick and side arrows. Enter handles equipment.'
     }else if(kind==='align'){
       title='Align the reflector'
       detail='Turn − and Turn + (A and D) swing the pallet until the pin’s thin shadow lies on the red line. Tip − and Tip + (W and S) bring the bubble into the ring. Confirm once both errors are inside 5°, or let the crew line it up.'

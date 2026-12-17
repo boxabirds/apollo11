@@ -209,3 +209,17 @@ test('the jobs that are the player’s, by level',()=>{
   for(const j of ['gangway','tli','dock1','capture','landing','moonwalk','liftoff','dock2','home','shield'])assert(playerJob(j,'easy'),j)
   for(const j of ['launch','staging','chutes','splash']){assert(!playerJob(j,'easy'),j);assert(playerJob(j,'medium'),j)}
 })
+test('the walking keys stay on the screen for the whole moonwalk, however much the player has pressed',()=>{
+  const g=given('easy','landed')
+  let walked=0
+  for(let t=0;t<3*3600&&g.m.s.phase!=='return'&&!g.m.s.failure;t+=frame){
+    const own=g.cue.owner==='player'
+    if(own&&!timed(g.m.s))crewCommand(g.m)
+    g.frame(true)
+    if(g.m.s.phase==='eva'&&g.cue.yours){
+      walked++
+      assert(!g.cue.compact,'the W A S D guide must not shrink to "?" at '+t+' s')
+    }
+  }
+  assert(walked>0,'the player had control on the Moon')
+})

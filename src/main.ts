@@ -670,6 +670,8 @@ function hideControls(on=!bare){
   $('.bare-exit')?.remove()
   // A touchscreen has no Tab key: a small eye brings the controls back.
   if(bare&&matchMedia('(pointer: coarse)').matches)app.insertAdjacentHTML('beforeend',tool('bare','Show the controls','Eye',16,'bare-exit'))
+  // A keyboard has the key, but nothing says so: a short note that fades away.
+  else if(bare)app.insertAdjacentHTML('beforeend','<span class="bare-exit bare-hint" role="status">Controls hidden. Press Tab or Esc to show them.</span>')
 }
 // A presentation: a run of its own, Watch with the director's camera only
 // and nothing over the picture. Ready for recording: a fixed start from the

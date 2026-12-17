@@ -462,6 +462,8 @@ kbd{font:500 11px var(--mono);text-transform:uppercase;background:#0815241a;bord
 /* Tab: the controls are hidden and the flight plays on. */
 .hud.bare{background:none}
 .hud.bare>:not(.bare-exit){display:none!important}
+.bare-hint{padding:6px 10px;border-radius:8px;background:rgba(0,0,0,.55);color:#fff;font:500 13px var(--mono);animation:bare-hint 4.5s ease forwards;pointer-events:none}
+@keyframes bare-hint{0%,70%{opacity:.85}100%{opacity:0}}
 .bare-exit{position:fixed;top:max(10px,env(safe-area-inset-top));right:max(10px,env(safe-area-inset-right));opacity:.38;transform:scale(.8);pointer-events:auto}
 /* The one column for radio calls, time notices and the caption of the orbit
    map. hud.ts place() keeps it clear of the buttons and gauges. Give these
