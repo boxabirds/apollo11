@@ -95,6 +95,15 @@ export function tensionOf(s:State):Tension{
   if(a.ladder<1||firstView(s))return 'key'
   return a.staging?'free':jobTension[a.work]??'task'
 }
+// Faster than the sway of a planted stance, m/s.
+const strolling=.05
+/** The player walks the commander, free of any job. The director then tracks
+ * him: the walking shot swings in behind (chase.ts) and a look the player
+ * took is given back at once, with no wait after release. */
+export function walking(s:State){
+  const a=s.astronaut
+  return s.phase==='eva'&&a.ladder>=1&&!a.work&&Math.hypot(a.dx,a.dz)>strolling
+}
 /** The picture changes with the scene. An offset is never carried into the next one. */
 export function sceneOf(s:State){
   const a=s.astronaut

@@ -4,6 +4,8 @@ import {readFileSync} from 'node:fs'
 import {Mission} from '../src/flight/mission.ts'
 import {crewCommand} from '../src/flight/checklist.ts'
 import {timed} from '../src/flight/handsOn.ts'
+import {firstView} from '../src/flight/firstStep.ts'
+import {posing} from '../src/flight/crater.ts'
 import {setTerrain} from '../src/flight/terrain.ts'
 import {neutral,type Difficulty,type Phase} from '../src/flight/state.ts'
 import {Leash} from '../src/world/leash.ts'
@@ -127,20 +129,36 @@ test('before the turn, a heads-up says what is next and whose it is',()=>{
   moon.run(3*3600,()=>!!moon.cue.line)
   assert.equal(moon.cue.line,'Lunar orbit insertion is next. You can stop the engine.')
 })
-test('routine steps inside the player’s job do not flip the label, through the whole moonwalk',()=>{
+test('routine steps inside the player’s job keep the one handover, and the label says what the player can do',()=>{
   const g=given('easy','landed'),job=jobOf(g.m.s.phase)
-  let flips=0,yours=true
+  let changes=0,looked=0,acted=0
+  g.control.said='';g.control.chime=false
   for(let t=0;t<3*3600&&jobOf(g.m.s.phase)===job&&!g.m.s.failure;t+=frame){
     const own=g.cue.owner==='player'
     // The player does each of his own steps as the crew would.
     if(own&&!timed(g.m.s))crewCommand(g.m)
+    // The label is decided before the step, from the state as it was.
+    const a={...g.m.s.astronaut},crewStep=a.work>0||a.staging||firstView(g.m.s)||posing(g.m.s)
     g.frame(own)
     if(jobOf(g.m.s.phase)!==job)break
-    if(g.cue.yours!==yours){flips++;yours=g.cue.yours}
+    if(a.ladder<1)continue
+    // Control never changes hands inside the job: no tone, no announcement.
+    if(g.control.step!=='yours'||g.control.chime||g.control.said)changes++
+    assert.equal(g.cue.owner,'player')
+    if(g.cue.look){
+      // A scripted step the player cannot steer: grey, and only the camera is his.
+      looked++
+      assert.equal(g.cue.label,'You can look around');assert(!g.cue.yours)
+      assert(crewStep,'look around only while the crew does a step, at work '+a.work)
+    }else{
+      acted++
+      assert.equal(g.cue.label,'You have control');assert(g.cue.yours)
+    }
   }
   assert.equal(g.m.s.failure,'');assert.equal(g.m.s.phase,'return')
   g.frame(false)
-  assert.equal(flips,0,'the label stayed “You have control” to the end of the job')
+  assert.equal(changes,0,'one handover for the whole moonwalk')
+  assert(looked>0&&acted>0,'both labels appear: look '+looked+', act '+acted)
   // Then the result, then “I have control”, then grey.
   assert(g.cue.yours);assert.equal(g.cue.line,'Both astronauts are back in Eagle.')
   g.run(resultSeconds+frame)

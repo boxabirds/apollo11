@@ -4,6 +4,7 @@ import {siteEarth,ascentEarth,arrivalEarth,moonEclipse,lunarEarth,returnEarth} f
 import {SuitContact} from './clothContact.ts'
 import {FlagLiner} from '../cloth/flagLiner.ts'
 import {clearEagle,fieldCamera,SurveyLens} from './fieldCamera.ts'
+import {Chase,dolly,panReach,softPan,standClear,walkOffset} from './chase.ts'
 import {job,inMacro,secondPorch} from '../flight/fieldwork.ts'
 import {meanDepth} from '../flight/bulk.ts'
 import {crawlTime} from '../flight/ladder.ts'
@@ -89,6 +90,11 @@ export class World{
   holding=false
   /** The point the director chose to look at, before the player's offsets. */
   readonly subject=V()
+  /** On the Moon: the commander's chest, which the player's zoom closes in on (chase.ts). */
+  body?:Vector3
+  // The director's own distance from him this frame, m.
+  private own=Infinity
+  readonly chase=new Chase()
   visorHeading?:number
   shake=true
   flag?:Mesh
@@ -159,6 +165,10 @@ export class World{
       else if(inCabin(s,this.mode))offset.clampLength(0,.29)
       if(s.phase==='arm'&&this.mode!==1)offset.clampLength(0,.38)
       if(s.phase==='eva'&&this.mode===2)offset.clampLength(0,.16)
+      if(this.body&&!this.mode){
+        // Recompute from the softly limited pan, which keeps him in the middle part.
+        offset.copy(c.right).multiplyScalar(softPan(panX,panReach*this.aspect)*scale).addScaledVector(c.up,softPan(panY)*scale)
+      }
       if(between(s.phase,'final','return')||s.phase==='rise'&&f.mode===3){
         offset.y=Math.max(offset.y,ground(c.eye.x+offset.x,c.eye.z+offset.z)+mix(.12,.006,f.examine)-c.eye.y)
       }
@@ -174,23 +184,35 @@ export class World{
     const h=pacific().surface(w.x+c.eye.x,w.z+c.eye.z,w.seconds).h
     c.eye.y=Math.max(c.eye.y,h+.45-f.altitude)
   }
+  /** The player's zoom as the picture uses it: a job's own lens hands it
+   * back as the job ends (fieldCamera.ts), and the inspection lens has its own. */
+  zoomed(f?:Frame){
+    const hand=this.lens?.work,own=1-(hand?.amount??0),grip=hand?.grip??0
+    const zoom=grip?Math.pow(this.zoom,own)*Math.pow(hand.zoom,grip):this.zoom
+    return f?mix(zoom,1,f.examine):zoom
+  }
   look(f:Frame,at:Vector3,from:Vector3,fov:number,automatic=true){
     const cam=f.cam
     this.subject?.copy(at) // absent on the bare worlds some tests build
     cam.target.copy(at)
     cam.eye.copy(from)
     if(automatic){
+      at=at.clone()
       const offset=cam.eye.sub(at)
       const el=Math.asin(offset.y/offset.length())
       const hand=this.lens?.work
       const own=1-(hand?.amount??0),grip=hand?.grip??0
       const yaw=grip?angle(this.yaw)*own+hand.yaw*grip:this.yaw
-      const zoom=grip?Math.pow(this.zoom,own)*Math.pow(hand.zoom,grip):this.zoom
       const pitch=grip?this.pitch*own+hand.pitch*grip:this.pitch
       const a=Math.atan2(offset.x,offset.z)+yaw*(1-f.examine)
-      const length=offset.length()*mix(zoom,1,f.examine)
+      // Zooming in on the Moon closes in on the commander (chase.ts).
+      const close=this.zoomed(f)
+      const length=dolly(at,this.body,offset.length(),close)
+      cam.target.copy(at)
       const p=clamp(el+pitch*(1-f.examine),-1.51,1.51)
       cam.eye.set(Math.sin(a)*Math.cos(p),Math.sin(p),Math.cos(a)*Math.cos(p)).multiplyScalar(length).add(at)
+      this.own=this.body?from.distanceTo(this.body):Infinity
+      standClear(cam.eye,this.body,close,this.own)
     }
     cam.fov=2*Math.atan(Math.tan(fov*DEG*.5)*Math.max(1,.78/this.aspect))/DEG
     this.clearWater(f)
@@ -198,7 +220,7 @@ export class World{
     cam.build(this.aspect)
   }
   preview(f:Frame,id:number,aspect:number,study=false){
-    this.aspect=aspect;this.dockingGuard=0;this.approachOrigin=undefined
+    this.aspect=aspect;this.body=undefined;this.dockingGuard=0;this.approachOrigin=undefined
     f.menu=true
     if(!id){
       showroom(f,aspect)
@@ -225,7 +247,7 @@ export class World{
     }
   }
   draw(f:Frame,s:State,aspect:number,elapsed:number,playback=1){
-    f.menu=false;this.playback=playback
+    f.menu=false;this.playback=playback;this.body=undefined
     this.aspect=aspect;this.elapsed=elapsed
     // The television picture exists only while the camera is working.
     if(this.mode===3&&!tvAvailable(s))this.mode=0
@@ -548,7 +570,9 @@ export class World{
     if(actor){
       const center=V().setFromMatrixPosition(actor.frame)
       at=center.clone().add(V(0,1.03-.49*a.h,0))
-      eye=at.clone().add(V(-2.48,1.23,4.59).applyMatrix4(Y(landingYaw)))
+      // From a rear quarter, swinging in behind him as he walks (chase.ts).
+      eye=at.clone().add(V(walkOffset.x,walkOffset.y,walkOffset.z).applyMatrix4(Y(this.chase?.follow(s,f.clock)??landingYaw)))
+      if(!this.mode&&a.ladder>=1)this.body=center.clone().add(V(0,1.03-.49*a.h,0))
       const task=a.work>0&&a.work<=job.reflector
       const focus=task?smooth(0,.713,a.workAt)*(1-smooth(-.823,0,a.workAt-tasks[a.work-1].seconds)):0
       if(task&&this.mode===0){
@@ -637,6 +661,8 @@ export class World{
     }
     if(eva&&this.mode!==2){
       if(!this.mode&&a.ladder>=1)clearEagle(f.cam.eye,f.cam.target,d,1-this.lens.work.amount)
+      // Clearing Eagle draws the lens in. Not into the suit (chase.ts).
+      standClear(f.cam.eye,this.body,this.zoomed(f),this.own)
       f.cam.eye.y=Math.max(f.cam.eye.y,ground(f.cam.eye.x,f.cam.eye.z)+mix(.17,.006,f.examine))
       f.cam.build(this.aspect)
     }

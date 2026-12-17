@@ -378,6 +378,9 @@ kbd{font:500 11px var(--mono);text-transform:uppercase;background:#0815241a;bord
 .walk-keyboard kbd,.move-keys kbd{background:#112439e6;color:#e5effa;opacity:1}
 .walk-keyboard kbd:last-child{margin-right:3px}
 .walk-touch,.sidesteps{display:none}
+/* Walking keys for the device in use (controls.ts sets data-walk on the root). */
+:root:not([data-walk=mouse]) .by-mouse,:root[data-walk=mouse] .by-keys{display:none!important}
+.move-keys>span{display:flex;gap:8px;align-items:center}
 @media(pointer:coarse){
   .walk-keyboard{display:none}
   .walk-touch{display:block;font-size:13px;line-height:1.33;color:#cbd9ed}
@@ -451,6 +454,15 @@ kbd{font:500 11px var(--mono);text-transform:uppercase;background:#0815241a;bord
 .hud.presentation{background:none}
 .hud.presentation>*{display:none!important}
 .presenting,.presenting *{cursor:none!important}
+/* Radio subtitles in a presentation, when Settings asks for them: the crew and Houston only. */
+.hud.presentation.subtitles>.stack{display:block!important}
+.hud.presentation.subtitles .stack>:not(#radio),.hud.presentation .radio[data-origin=guidance]{display:none!important}
+/* Nothing else over a presentation's picture. */
+.presenting #overlay>*,.presenting .shade,.presenting [role=tooltip]{display:none!important}
+/* Tab: the controls are hidden and the flight plays on. */
+.hud.bare{background:none}
+.hud.bare>:not(.bare-exit){display:none!important}
+.bare-exit{position:fixed;top:max(10px,env(safe-area-inset-top));right:max(10px,env(safe-area-inset-right));opacity:.38;transform:scale(.8);pointer-events:auto}
 /* The one column for radio calls, time notices and the caption of the orbit
    map. hud.ts place() keeps it clear of the buttons and gauges. Give these
    messages no position of their own anywhere else. */

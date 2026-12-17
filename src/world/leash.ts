@@ -1,6 +1,6 @@
 import {angle} from '../flight/math.ts'
 import type {State} from '../flight/state.ts'
-import {keyAfter,keyLead,keyNow,keyStarts,keyTimes,linger,nextKey,returnSeconds,sceneOf,tensionOf,type Tension} from './tension.ts'
+import {keyAfter,keyLead,keyNow,keyStarts,keyTimes,linger,nextKey,returnSeconds,sceneOf,tensionOf,walking,type Tension} from './tension.ts'
 
 /** The player's turn, zoom and pan, as held by the world or by a lens. */
 export interface View{yaw:number;pitch:number;zoom:number;panX:number;panY:number}
@@ -44,7 +44,9 @@ export class Leash{
   /** Wall-clock seconds to the next key moment or end of the scene. */
   until=Infinity
   /** Seconds after release before the return starts in this scene. */
-  get wait(){return this.stale?0:Math.max(0,Math.min(linger[this.tension],this.until-keyLead))}
+  get wait(){return this.stale||this.walking?0:Math.max(0,Math.min(linger[this.tension],this.until-keyLead))}
+  /** The commander walks free (tension.ts): the director tracks him. */
+  walking=false
   private note(s:State,dt:number,rate:number){
     this.wall+=dt
     const scene=sceneOf(s),passed=keyTimes(s).filter(t=>t<=s.time).length,contact=keyNow(s)
@@ -57,6 +59,7 @@ export class Leash{
     const own=tensionOf(s)
     this.key=own==='key'||this.wall-this.keyAt<keyAfter||this.until<keyLead
     this.tension=this.key?'key':own
+    this.walking=this.tension==='free'&&walking(s)
   }
   /** Paused, in Learn or waiting for a panel: the view stays where the
    * player left it, and the wait after release starts again on return. */

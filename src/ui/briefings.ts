@@ -13,8 +13,8 @@ export function canWalk(s:State){
   return s.phase==='eva'&&a.ladder>=1&&!a.work&&!a.staging&&!a.h&&!s.hold&&!firstView(s)
 }
 
-const row=(glyph:Icon,title:string,detail:string,shortcut='')=>
-  `<li>${icon(glyph,26)}<div><h3>${title}</h3>${shortcut?'<kbd>'+shortcut+'</kbd>':''}<p>${detail}</p></div></li>`
+const row=(glyph:Icon,title:string,detail:string,shortcut='',only='')=>
+  `<li${only?' class="'+only+'"':''}>${icon(glyph,26)}<div><h3>${title}</h3>${shortcut?'<kbd>'+shortcut+'</kbd>':''}<p>${detail}</p></div></li>`
 const key=(s:string)=>'<kbd>'+s+'</kbd>'
 function flight(touch:boolean){
   const audio=prefs.authentic?
@@ -34,8 +34,11 @@ function walk(touch:boolean){
     row('ChevronsRight','Lope','Push the stick fully forward for a longer, bouncing stride.')+
     row('ArrowUp','Jump','Tap Jump with both boots down. You’ll keep moving the way you took off.')+
     row('Hand','Equipment','Follow the marker. Tap the orange action button to use a tool.'):
-    row('Footprints','Walk and turn',key('W')+' walks the way you face. '+key('S')+' backs up. Turn with '+key('A')+' and '+key('D')+'.')+
-    row('Move','Sidestep','Use '+key('Q')+' or '+key('E')+' to step sideways. '+key('Shift')+' with '+key('A')+' or '+key('D')+' works too.')+
+    // Both ways are listed, and the one in use shows (controls.ts sets data-walk).
+    row('Footprints','Walk and turn',key('W')+' walks the way you face. '+key('S')+' backs up. Turn with '+key('A')+' and '+key('D')+'.','','by-keys')+
+    row('Move','Sidestep','Use '+key('Q')+' or '+key('E')+' to step sideways. '+key('Shift')+' with '+key('A')+' or '+key('D')+' works too.','','by-keys')+
+    row('Footprints','Walk and steer',key('W')+' walks the way you face. '+key('S')+' backs up. Drag the picture while you walk to steer. Standing still, a drag looks around without turning you.','','by-mouse')+
+    row('Move','Sidestep',key('A')+' and '+key('D')+' step sideways. Prefer the keyboard alone? Press '+key('Q')+' or '+key('E')+' and '+key('A')+' and '+key('D')+' turn again.','','by-mouse')+
     row('ChevronsRight','Lope','Hold '+key('Shift')+' with '+key('W')+' for a longer, bouncing stride.')+
     row('ArrowUp','Jump','Press '+key('Space')+' with your boots planted. Your direction at takeoff carries you through the air.')+
     row('Hand','Equipment','Follow the marker. Press '+key('Enter')+' to perform the action on the orange button.')

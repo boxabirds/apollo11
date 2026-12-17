@@ -3,6 +3,8 @@ import {offered,timed} from '../flight/handsOn.ts'
 import {phases,sequence,type Phase} from '../flight/state.ts'
 import {keyLead,keyStarts,type Tension} from '../world/tension.ts'
 import {brief} from './task.ts'
+import {firstView} from '../flight/firstStep.ts'
+import {posing} from '../flight/crater.ts'
 
 /** What the screen shows, from least to most asked of the player. The
  * director's tension (tension.ts, read through the leash) decides which.
@@ -100,6 +102,17 @@ export interface Cue{
   holding:boolean
   /** The key reminders shrink to "?". */
   compact:boolean
+  /** Inside the player's job the crew does a step he cannot steer, so only
+   * the camera is his. Grey, and not a change of control. */
+  look:boolean
+}
+/** On the surface, a step the crew does by itself inside the player's
+ * moonwalk: a job, settling into place for one, or the crater photographs.
+ * Anything that waits for the player (an alignment, the rock under the
+ * lens, a hammer blow, the flag) is a task and not this. */
+export const scripted=(m:Mission,task:boolean)=>{
+  const s=m.s,a=s.astronaut
+  return s.phase==='eva'&&a.ladder>=1&&!task&&(a.work>0||a.staging||posing(s)||firstView(s))
 }
 
 /** Who has control and how the screen says so. One object per flight. Pure
@@ -119,7 +132,7 @@ export class Control{
   said=''
   /** Play the one soft tone of a handover, once. */
   chime=false
-  cue:Cue={mode:'quiet',owner:'crew',step:'crew',label:'',yours:false,line:'',holding:false,compact:false}
+  cue:Cue={mode:'quiet',owner:'crew',step:'crew',label:'',yours:false,line:'',holding:false,compact:false,look:false}
   /** The player did something: a key, a control, an action. */
   touched(){
     this.idle=0;this.poked=true
@@ -173,22 +186,24 @@ export class Control{
     if(s.failure&&(this.step==='given'||this.step==='yours'))this.step='crew'
     const owner:Owner=this.step==='given'||this.step==='yours'?'player':now
     const mode:Mode=owner==='player'?tension==='free'?'free':'task':tension==='key'&&this.step!=='returning'?'key':'quiet'
-    this.cue=this.describe(m,mode,owner,until)
+    this.cue=this.describe(m,mode,owner,until,!!task)
     return this.cue
   }
-  private describe(m:Mission,mode:Mode,owner:Owner,until=Infinity):Cue{
+  private describe(m:Mission,mode:Mode,owner:Owner,until=Infinity,task=false):Cue{
     const upcoming=until<keyLead
     const s=m.s,p=s.phase,step=this.step
     // The result comes first, still in the player's colours. Then the crew
     // says "I have control" and label and corners fade to grey.
     const told=step==='returning'&&this.age<resultSeconds
-    const yours=owner==='player'||told
+    const look=owner==='player'&&!told&&scripted(m,task)
+    const yours=(owner==='player'||told)&&!look
     let label='',line=''
     if(yours)label='You have control'
+    if(look)label='You can look around'
     if(step==='returning'){
       if(!told)label='I have control'
       line=this.result
-    }else if(!yours){
+    }else if(!yours&&!look){
       const ahead=!m.autoPlay?coming(m,this.job,this.had):undefined
       const after=next(p)
       // The heads-up names the player's next job, so the label need not.
@@ -198,7 +213,7 @@ export class Control{
       if(mode==='key')line=(upcoming?keyStarts[next(p)]:keyStarts[p])??phases[p]
     }
     const holding=step==='given'&&holdsClock.includes(p)&&!timed(s)
-    const compact=yours&&this.used&&this.idle<stuckSeconds
-    return {mode,owner,step,label,yours,line,holding,compact}
+    const compact=(yours||look)&&this.used&&this.idle<stuckSeconds
+    return {mode,owner,step,label,yours,line,holding,compact,look}
   }
 }

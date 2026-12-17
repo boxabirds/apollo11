@@ -1,7 +1,7 @@
 import {isDock,neutral,type Input,type State} from './flight/state.ts'
 import type {World} from './world/world.ts'
 import {clamp} from './flight/math.ts'
-import {suitControls} from './flight/suitControls.ts'
+import {suitControls,walkDevice,type WalkDevice} from './flight/suitControls.ts'
 import {aligning} from './flight/fieldwork.ts'
 import {computerSteers} from './ui/axes.ts'
 import {closest,widest} from './world/lensLimits.ts'
@@ -11,6 +11,10 @@ const keys:Record<string,string>={ArrowUp:'w',ArrowDown:'s',ArrowLeft:'a',ArrowR
 // A wheel or a key has no release. Count the camera as held this long
 // after the last one, which also covers a trackpad's coasting scroll.
 const touchGrace=350 // ms
+// Walking with the mouse, a drag this fast turns the commander at his full
+// rate, px/s at normal sensitivity. The suit's own turn rate limits it.
+const fullTurnDrag=480
+const walkKeys=['w','s','a','d','q','e']
 export class Controls{
   held=new Set<string>()
   points=new Map<number,{x:number,y:number}>()
@@ -20,8 +24,22 @@ export class Controls{
   private taps=new Set<string>()
   stick={id:-1,x:0,z:0}
   private touchedAt=-Infinity
-  /** The player is dragging, pinching or scrolling the camera now. */
-  get holding(){return this.points.size>0||performance.now()-this.touchedAt<touchGrace}
+  /** How the player walks on the Moon, from the last input that tells (suitControls.ts). */
+  device:WalkDevice='keyboard'
+  // The pointer whose drag is steering the walk, and the drag since the last step, px.
+  private steerer=-1
+  private steered=0
+  private steeredAt=performance.now()
+  /** The player is dragging, pinching or scrolling the camera now. A drag
+   * that steers the walk is not holding the camera: the director follows him. */
+  get holding(){return [...this.points.keys()].some(id=>id!==this.steerer)||performance.now()-this.touchedAt<touchGrace}
+  private use(device:WalkDevice){
+    if(device===this.device)return
+    this.device=device
+    document.documentElement.dataset.walk=device
+  }
+  /** Any key that walks, or the stick: the commander is being walked. */
+  private get walking(){return walkKeys.some(k=>this.held.has(k))||this.stick.id!==-1}
   touch(){this.touchedAt=performance.now()}
   consume(){this.jumpPulse=false;this.taps.clear()}
   get steering(){return this.held.size>0||this.touches.size>0||this.stick.id!==-1}
@@ -68,7 +86,7 @@ export class Controls{
         if(!e.repeat)act(action)
         return
       }
-      if(['a','s','d','w','q','e','j','shift'].includes(k)){e.preventDefault();mark(k,true)}
+      if(['a','s','d','w','q','e','j','shift'].includes(k)){e.preventDefault();mark(k,true);if(eva())this.use(walkDevice(this.device,{key:k}))}
     })
     window.addEventListener('keyup',e=>{if(this.held.has(key(e)))mark(key(e),false)})
     window.addEventListener('blur',()=>this.clear())
@@ -107,6 +125,7 @@ export class Controls{
     })
     const up=(e:PointerEvent)=>{
       if(this.stick.id===e.pointerId)this.center()
+      if(this.steerer===e.pointerId)this.steerer=-1
       this.points.delete(e.pointerId)
       const k=this.touches.get(e.pointerId)
       if(k){this.touches.delete(e.pointerId);mark(k,false)}
@@ -119,13 +138,22 @@ export class Controls{
       const w=world()
       if(!p||!w)return
       const dx=e.clientX-p.x,dy=e.clientY-p.y
+      // A drag of the picture with a mouse means the mouse walks him too.
+      const mouse=e.pointerType==='mouse'&&this.points.size===1
+      if(mouse&&(dx||dy))this.use(walkDevice(this.device,{drag:true}))
       if(this.points.size>1){
         const b=[...this.points.values()].find(x=>x!==p)!
         w.orbitInput.zoom=clamp(w.orbitInput.zoom*Math.hypot(p.x-b.x,p.y-b.y)/Math.max(4,Math.hypot(e.clientX-b.x,e.clientY-b.y)),closest,widest)
         w.strafe(dx*.5,dy*.5,canvas.clientHeight)
       }else if(e.buttons===2||e.buttons===4||e.shiftKey&&!eva()){
         w.strafe(dx,dy,canvas.clientHeight)
+      }else if(mouse&&eva()&&playing()&&this.walking){
+        // Walking with the mouse: the drag steers him and the camera follows.
+        // Standing still it falls through to a look around that leaves him be.
+        this.steerer=e.pointerId
+        this.steered+=dx
       }else if(canFrame()){
+        if(this.steerer===e.pointerId)this.steerer=-1
         const orbit=w.orbitInput
         orbit.yaw-=dx*.005*prefs.sensitivity
         const tilt=dy*.005*prefs.sensitivity
@@ -141,6 +169,13 @@ export class Controls{
     },{passive:false})
     canvas.addEventListener('dblclick',()=>{const w=world();if(w?.studyOrbit)w.studyOrbit.reset();else if(w?.lens.active)w.lens.reset();else w?.reset(false)})
   }
+  // The mouse's turn since the last step, from the speed of the drag: positive to the left.
+  private steer(){
+    const now=performance.now(),seconds=Math.max(1e-3,(now-this.steeredAt)*.001)
+    const turn=clamp(-this.steered/seconds/(fullTurnDrag/prefs.sensitivity),-1,1)
+    this.steered=0;this.steeredAt=now
+    return turn
+  }
   center(){
     this.stick={id:-1,x:0,z:0}
     document.getElementById('steer')?.removeAttribute('style')
@@ -154,7 +189,7 @@ export class Controls{
   input(s:State,_w:World):Input{
     // The launch switches count presses. Everything else is held.
     const k=(name:string)=>Number(this.held.has(name)||s.phase==='return'&&this.taps.has(name))
-    if(s.phase==='eva'&&!aligning(s))return suitControls(this.held,this.stick,this.jumpPulse)
+    if(s.phase==='eva'&&!aligning(s))return suitControls(this.held,this.stick,this.jumpPulse,this.device,this.steer())
     const walk=s.phase==='arm'||s.phase==='eva'
     // Let the pilot brake before lifting their other finger from Close.
     const axial=isDock(s.phase)&&k('q')?-1:k('e')-k('q')

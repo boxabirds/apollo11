@@ -241,7 +241,7 @@ const dismissKeys='<span class="keys-off"><button data-do="keys" title="Hide the
 const keysHelp='<span class="keys-help"><button data-do="keys-peek" title="Show the keys" aria-label="Show the keys">?</button></span>'
 const showKeys='<span class="keys-on"><button data-do="keys" title="Show the flight keys" aria-label="Show the flight keys">'+icon('Keyboard',15)+'Keys</button></span>'
 export function controls(s:State){
-  if(s.phase==='eva'&&!aligning(s))return '<button id="steer" aria-label="Walk and turn" tabindex="-1">'+icon('Move',26)+'</button><span class="move-keys"><kbd>W S</kbd>Walk <kbd>A D</kbd>Turn <kbd>Q E</kbd>Step</span><div class="moon-actions"><button class="jump" data-control="j" aria-label="Jump"><kbd>Space</kbd>'+icon('ArrowUp',16)+'Jump</button><div class="sidesteps"><button data-control="q" aria-label="Step left">'+icon('ArrowLeft',18)+'</button><button data-control="e" aria-label="Step right">'+icon('ArrowRight',18)+'</button></div></div>'
+  if(s.phase==='eva'&&!aligning(s))return '<button id="steer" aria-label="Walk and turn" tabindex="-1">'+icon('Move',26)+'</button><span class="move-keys"><span class="by-keys"><kbd>W S</kbd>Walk <kbd>A D</kbd>Turn <kbd>Q E</kbd>Step</span><span class="by-mouse"><kbd>W S</kbd>Walk <kbd>Drag</kbd>Steer <kbd>A D</kbd>Step</span></span><div class="moon-actions"><button class="jump" data-control="j" aria-label="Jump"><kbd>Space</kbd>'+icon('ArrowUp',16)+'Jump</button><div class="sidesteps"><button data-control="q" aria-label="Step left">'+icon('ArrowLeft',18)+'</button><button data-control="e" aria-label="Step right">'+icon('ArrowRight',18)+'</button></div></div>'
   return axes(s).map(([k,text])=>'<button data-control="'+k+'" aria-label="'+text+'"><kbd>'+k.toUpperCase()+'</kbd>'+text+'</button>').join('')
 }
 const number=(x:number)=>Number.isFinite(x)?x.toLocaleString('en-US',{maximumFractionDigits:x<10&&x>-10?2:1}):'—'
@@ -458,9 +458,13 @@ export class Hud{
           <span class="task-name">${icon('Hand',17)}Hands on <strong></strong>${icon('CircleHelp',17)}</span>
           <span id="task-goal" aria-live="polite"></span>
           <span class="walk-intro" hidden>
-            <span class="walk-keyboard">
+            <span class="walk-keyboard by-keys">
               <span><kbd>W</kbd><kbd>S</kbd> Walk</span><span><kbd>A</kbd><kbd>D</kbd> Turn</span>
               <span><kbd>Q</kbd><kbd>E</kbd> Sidestep</span><span><kbd>Shift W</kbd> Lope</span>
+            </span>
+            <span class="walk-keyboard by-mouse">
+              <span><kbd>W</kbd><kbd>S</kbd> Walk</span><span><kbd>Drag</kbd> Steer</span>
+              <span><kbd>A</kbd><kbd>D</kbd> Sidestep</span><span><kbd>Shift W</kbd> Lope</span>
             </span>
             <span class="walk-touch">Try the stick to walk and turn. Push fully forward to lope. The arrows let you sidestep.</span>
           </span>

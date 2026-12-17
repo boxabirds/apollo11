@@ -2,7 +2,7 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {Mission} from '../src/flight/mission.ts'
-import {suitControls} from '../src/flight/suitControls.ts'
+import {suitControls,walkDevice} from '../src/flight/suitControls.ts'
 import {setTerrain} from '../src/flight/terrain.ts'
 import {EVA_LOPE} from '../src/flight/locomotion.ts'
 import {stance} from '../src/flight/steps.ts'
@@ -104,4 +104,21 @@ test('a live rewind retains fractional solver time, speed changes and retry on r
   assert.deepEqual(back.checkpoint,m.checkpoint)
   assert.equal(back.rate,m.rate)
   assert.equal(back.accum,m.accum)
+})
+test('with a mouse, A and D sidestep and the mouse turns. With the keyboard alone, A and D turn and Q and E sidestep',()=>{
+  const mouse=(names:string[],turn=0)=>suitControls(new Set(names),{x:0,z:0},false,'mouse',turn)
+  for(const [side,step] of [['a','q'],['d','e']])assert.deepEqual(mouse([side]),keys(step),side+' sidesteps')
+  assert.deepEqual(mouse(['w','a']),keys('w','q'),'walking and sidestepping at once')
+  assert.equal(mouse(['w'],.4).turn,.4);assert.equal(mouse(['w'],-3).turn,-1)
+  assert.equal(mouse(['w','shift']).run,true)
+  assert.equal(keys('a').turn,1);assert.equal(keys('d').turn,-1)
+  // The mouse's turn means nothing to the keyboard.
+  assert.equal(suitControls(new Set(['w']),{x:0,z:0},false,'keyboard',.7).turn,0)
+})
+test('the walking device follows the last input that tells them apart',()=>{
+  assert.equal(walkDevice('keyboard',{drag:true}),'mouse')
+  assert.equal(walkDevice('mouse',{key:'q'}),'keyboard')
+  assert.equal(walkDevice('mouse',{key:'e'}),'keyboard')
+  for(const key of ['w','a','s','d','shift','j'])assert.equal(walkDevice('mouse',{key}),'mouse',key)
+  assert.equal(walkDevice('keyboard',{key:'a'}),'keyboard')
 })

@@ -39,6 +39,7 @@ import {Controls} from './controls.ts'
 import {Leash} from './world/leash.ts'
 import {SubjectArrow} from './ui/subjectArrow.ts'
 import {trainingPoint} from './flight/mission.ts'
+import {longPress,pictureKey,presentOnLoad} from './ui/present.ts'
 import {app,overlay,canvas,prefs,percent,settingsChanged,selected,fieldStart,selectChapter,saveFlight,resumeFlight,type FlightPoint,$,icon,tool,put,esc} from './ui/kit.ts'
 import {home} from './ui/home.ts'
 import {brief} from './ui/task.ts'
@@ -77,7 +78,8 @@ const playing=()=>!!flight&&!modal&&!starting&&!frozen&&!playback.seeking
 const controls=new Controls(()=>world,playing,id=>void action(id),()=>flight?.s.phase==='eva',()=>(!modal||modal==='learn')&&!starting)
 function save(){
   const m=flight
-  if(!m||m.s.phase==='complete')return
+  // A presentation is not the player's flight.
+  if(!m||presenting||m.s.phase==='complete')return
   const active=modal==='timeline'?parent:modal
   const paused=active==='jump'||active==='restored'?active:undefined
   saveFlight({s:m.s.failure?m.checkpoint:m.s,checkpoint:m.checkpoint,origin,paused,...(frozen?{frozen}:{}),
@@ -136,6 +138,10 @@ function pausePlayback(value:boolean){
 }
 function createHud(){
   hud.create()
+  // A new heads-up display keeps the picture as it was.
+  if(presenting)app.classList.add('presentation')
+  if(presenting&&prefs.presentCaptions)app.classList.add('subtitles')
+  if(bare)hideControls(true)
   playback.connect({
     begin(){
       fromPause=frozen
@@ -172,7 +178,7 @@ function changed(){
   refresh()
 }
 function viewHome(){
-  endPresentation()
+  endPresentation();bare=false
   if(gallery)endGallery()
   guide?.dispose();guide=undefined
   playback.cancel()
@@ -214,6 +220,7 @@ const load=localReady.then(()=>Renderer.open(canvas,prefs.flag)).then(r=>{
     const page=new URLSearchParams(location.search).get('learn')
     if(page&&!flight&&!modal&&!starting){initialSubject=page;show('learn')}
     else if((initialView==='marble'||initialView==='marble11')&&!flight&&!modal&&!starting)show(initialView)
+    else if(presentOnLoad(location.search)&&!flight&&!modal&&!starting)void present()
   })
 }).catch(error)
 async function start(resume=false){
@@ -308,7 +315,7 @@ async function start(resume=false){
     control.reset();ceded=''
     world?.windows.reset()
     offerWalk=!snapshot||m.s.phase!=='eva'||m.s.astronaut.ladder<1||firstView(m.s)
-    m.setAutoPlay(prefs.autoPlay)
+    m.setAutoPlay(prefs.autoPlay||presenting)
     m.onPhase=changed
     m.onRadio=radio
     modal=parent=''
@@ -361,7 +368,9 @@ function jumpTo(target?:State|FlightPoint,inline=false){
 }
 const mixing=(panel:string)=>panel==='sound'||panel==='settings'
 function show(name:string,back=''){
-  endPresentation()
+  // Nothing comes up over a presentation.
+  if(presenting)return
+  hideControls(false)
   timeline.close()
   controls.clear()
   parent=back;modal=name
@@ -489,7 +498,8 @@ async function action(id:string){
       // the rest of it. Otherwise, walking too, this is the menu key.
       return action(m&&!modal&&!playback.seeking&&!m.autoPlay&&control.cue.owner==='player'&&control.cue.mode==='task'&&control.step!=='returning'?'hand-over':'pause')
     case 'keys':prefs.keys=!prefs.keys;settingsChanged();refresh();break
-    case 'present':if(modal==='pause')close();present();break
+    case 'present':void present();break
+    case 'bare':if(modal==='pause')close();hideControls();break
     case 'hand-over':
       // The crew flies this job to its end. The next one is offered again.
       if(m&&!modal&&!m.autoPlay&&control.cede(m)){
@@ -652,42 +662,56 @@ async function action(id:string){
   }
   if(m&&!modal){refresh();save();finish()}
 }
-// Nothing but the picture. The crew flies, and the only way to interact is
-// to leave again, which gives the flight back as it was.
-let presenting:{auto:boolean}|undefined
-function present(){
-  const m=flight
-  if(presenting)return endPresentation()
-  if(!m||modal||starting||playback.seeking)return
-  presenting={auto:m.autoPlay}
-  controls.clear()
-  m.setAutoPlay(true)
-  if(frozen)pausePlayback(false)
-  app.classList.add('presentation');document.body.classList.add('presenting')
+// Tab hides every control and reading. The flight stays fully playable (present.ts).
+let bare=false
+function hideControls(on=!bare){
+  bare=on&&!!flight
+  app.classList.toggle('bare',bare)
+  $('.bare-exit')?.remove()
+  // A touchscreen has no Tab key: a small eye brings the controls back.
+  if(bare&&matchMedia('(pointer: coarse)').matches)app.insertAdjacentHTML('beforeend',tool('bare','Show the controls','Eye',16,'bare-exit'))
+}
+// A presentation: a run of its own, Watch with the director's camera only
+// and nothing over the picture. Ready for recording: a fixed start from the
+// chosen chapter, no save, no briefings, no panels (present.ts).
+let presenting=false
+async function present(){
+  if(starting||presenting)return
+  if(flight)viewHome()
+  presenting=true
+  document.body.classList.add('presenting')
+  await start()
+  if(!flight){endPresentation();return}
+  app.classList.add('presentation')
+  app.classList.toggle('subtitles',prefs.presentCaptions)
 }
 function endPresentation(){
   if(!presenting)return
-  if(!presenting.auto)flight?.setAutoPlay(false)
-  presenting=undefined
-  app.classList.remove('presentation');document.body.classList.remove('presenting')
-  controls.clear();refresh()
+  presenting=false
+  clearTimeout(pressing)
+  app.classList.remove('presentation','subtitles');document.body.classList.remove('presenting')
 }
+function leavePresentation(){endPresentation();viewHome()}
+let pressing:ReturnType<typeof setTimeout>|undefined
 // Come before every other listener, so that no key or drag gets through.
 window.addEventListener('keydown',e=>{
   if(e.metaKey||e.ctrlKey||e.altKey)return
-  const toggle=e.key==='Tab'&&!e.shiftKey
-  if(presenting||toggle&&flight&&!modal&&!starting){
-    e.preventDefault();e.stopImmediatePropagation()
-    if((toggle||e.key==='Escape')&&!e.repeat)present()
-  }
+  const what=pictureKey(e.key,e.shiftKey,{presenting,hidden:bare,flying:!!flight&&!modal&&!starting})
+  if(what==='pass')return
+  e.preventDefault();e.stopImmediatePropagation()
+  if(e.repeat)return
+  if(what==='leave')leavePresentation()
+  else if(what==='toggle')hideControls()
+  else if(what==='show')hideControls(false)
 },true)
-for(const type of ['keyup','pointerdown','pointermove','pointerup','wheel','click','dblclick','touchstart','touchmove'] as const)
+for(const type of ['keyup','pointerdown','pointermove','pointerup','pointercancel','wheel','click','dblclick','contextmenu','touchstart','touchmove','touchend'] as const)
   window.addEventListener(type,e=>{
     if(!presenting)return
     e.stopImmediatePropagation()
-    if(type==='wheel'||type==='touchmove')e.preventDefault()
-    // A touchscreen has no Tab key. Tap anywhere to come back.
-    if(type==='click'&&matchMedia('(pointer: coarse)').matches)endPresentation()
+    if(type==='wheel'||type==='touchmove'||type==='contextmenu')e.preventDefault()
+    // A long press is the way out on a touchscreen.
+    if(type==='pointerdown'&&(e as PointerEvent).pointerType!=='mouse'){clearTimeout(pressing);pressing=setTimeout(leavePresentation,longPress)}
+    if(type==='pointerup'||type==='pointercancel')clearTimeout(pressing)
   },{capture:true,passive:false})
 // A key moment hides the controls. Moving the pointer, touching, a key or
 // focus brings them back at once.
@@ -699,8 +723,7 @@ function handover(m:Mission,dt:number){
   const cue=control.update(m,leash.tension,dt,controls.steering,leash.until)
   // The job given back with Esc has ended. The next one is the player's again.
   if(ceded&&!control.ceded){
-    if(presenting)presenting.auto=prefs.autoPlay
-    else if(!prefs.autoPlay){controls.clear();m.setAutoPlay(false)}
+    if(!prefs.autoPlay&&!presenting){controls.clear();m.setAutoPlay(false)}
   }
   ceded=control.ceded
   if(controls.points.size&&!prefs.looked){prefs.looked=true;settingsChanged()}
@@ -736,7 +759,8 @@ function syncIcons(){
   if(full){full.innerHTML=icon(document.fullscreenElement?'Minimize':'Maximize',19);full.title=document.fullscreenElement?'Exit full screen':'Full screen'}
 }
 function finish(){
-  if(!flight||modal)return
+  // A presentation holds the last picture until the audience leaves.
+  if(!flight||modal||presenting)return
   if(flight.s.phase==='complete'||flight.s.failure){
     if(!flight.s.failure)saveFlight(origin?{...origin,paused:'restored'}:null)
     audio.stop(!flight.s.failure)
@@ -759,7 +783,7 @@ document.addEventListener('input',e=>{
     audio.configure();settingsChanged();syncIcons()
   }
   if(t.dataset.audio){
-    const key=t.dataset.audio as 'audio'|'radio'|'captions'|'tones'|'authentic'|'generated'|'jumpLaugh'|'realisticSound'
+    const key=t.dataset.audio as 'audio'|'radio'|'captions'|'presentCaptions'|'tones'|'authentic'|'generated'|'jumpLaugh'|'realisticSound'
     prefs[key]=t.checked
     if(key==='captions')hud.captionVisibility()
     if(key==='authentic'||key==='generated'||key==='radio'||key==='audio'){
