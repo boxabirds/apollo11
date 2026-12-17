@@ -6,6 +6,7 @@ import {aligning} from './flight/fieldwork.ts'
 import {computerSteers} from './ui/axes.ts'
 import {closest,widest} from './world/lensLimits.ts'
 import {canvas,prefs} from './ui/kit.ts'
+import {keyActions} from './keyActions.ts'
 
 const keys:Record<string,string>={ArrowUp:'w',ArrowDown:'s',ArrowLeft:'a',ArrowRight:'d'}
 // A wheel or a key has no release. Count the camera as held this long
@@ -79,7 +80,7 @@ export class Controls{
         }
       }
       if(e.key===' '&&document.activeElement instanceof HTMLButtonElement&&document.activeElement.matches(':focus-visible'))return
-      const action=({' ':'act',enter:'act',p:'play',n:'skip',m:'mute',',':'settings','?':'task',i:'systems',f:'fullscreen',r:'rate',h:'photo'} as Record<string,string>)[k]
+      const action=keyActions[k]
       if(action){
         if((e.key==='Enter'||e.key===' ')&&document.activeElement instanceof HTMLButtonElement&&document.activeElement.matches(':focus-visible'))return
         e.preventDefault()

@@ -6,9 +6,10 @@ export type Cue='launch'|'orbit'|'moon-walk'|'landing'|'splashdown'|'reentry'
 export const scoreFlag=(cue?:Cue)=>cue==='splashdown'?'splashdown-score':cue==='landing'?'touchdown-score':undefined
 export function musicCue(p:Phase):Cue|undefined{
   switch(p){
-    // Through first-stage separation. The rest of the climb has no music.
+    // Through first-stage separation. The second stage has no music.
     case 'count':case 'sic':return 'launch'
-    case 'park':case 'tli':case 'separate':case 'transpose':case 'extract':
+    // The third stage burns into orbit: the orbit music starts with it (owner, 17 December).
+    case 'sivb':case 'park':case 'tli':case 'separate':case 'transpose':case 'extract':
     case 'outward':case 'loi':case 'capture':case 'orbit':case 'undock':
     case 'doi':case 'low':case 'pdi':case 'brake':case 'approach':case 'final':return 'orbit'
     // The way home plays the travel music again (owner, 17 December).

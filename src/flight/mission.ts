@@ -26,7 +26,7 @@ import {transferReady,transit,projectPath,travelEnd,clearanceSeconds} from './jo
 import {adaptive,lastSunset} from './pace.ts'
 import { APS, DPS, P64, TAKEOVER, SURFACE_V } from './eagle.ts'
 import { padPressure } from './launchAir.ts'
-import { ascent, ESCAPE, SEP1, SEP2, SECO, stack, TLI, TLI_END, pitchProgram } from './saturn.ts'
+import { ascent, ESCAPE, RING, SEP1, SEP2, SECO, stack, TLI, TLI_END, pitchProgram } from './saturn.ts'
 import { CSM, CM, GET, LB, LM, moonAt, propagate, relativeBurn, SPS, flightPath } from './transfer.ts'
 import {lunarCoast,localDatum} from './lunarGravity.ts'
 import { brakingProgram,correction, descentOrbitBurn, pdiError, injectionTarget, captureBurn, captureTarget, circularization, longestRepair, powerStep, launchAttitude, returnVector, coursePulse, ejection, clearance, shortIsp, teiEngine, targetBurn, type Burn } from './guidance.ts'
@@ -130,6 +130,10 @@ export const earthViews=[
   {time:Math.floor(lastSunset)-17,label:'Orbital sunset'},
   {time:10130,label:'Pacific sunrise'}
 ]
+/** Seconds before the ring lets go that the clock is already at real time. */
+const stagingLead=4
+/** Seconds the tower and cover stay in view after release (discarded.escape.visible in world/discard.ts). */
+export const towerWatch=25
 export const inputFree = ['count','tli','capture','doi','low','brake','approach','rise','rendezvous','depart','mains','splash'] as Phase[]
 
 /** Mission director. All velocities/positions evolve in simulation time.
@@ -389,6 +393,9 @@ export class Mission {
       // The crew has just taken it over. Do not rush past the moment that was on offer.
       if(s.hands==='crew'&&isCutoff(p)&&!hurried&&untilMoment(s)<standby)rate=Math.min(rate,crewFinish)
     }
+    // The interstage ring and then the escape tower with its cover fly off here.
+    // At a faster clock they are gone in a frame or two, so they are watched in real time.
+    if(p==='sii'&&s.time>=RING-stagingLead&&s.time<ESCAPE+towerWatch)rate=Math.min(rate,1)
     if(p==='orient'&&s.turn)rate=Math.min(rate,!s.shield?1:Math.abs(s.turn.off)>1?crewTurnRate:Infinity)
     const h=s.orbit.r-EARTH.radius
     if(selected&&!this.hard&&((p==='entry'&&h<9500&&!s.order)||(p==='drogue'&&h<3900&&!s.order)||(p==='mains'&&h<55)))rate=Math.min(rate,1)

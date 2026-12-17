@@ -32,9 +32,10 @@ test('each regional voice has offline audio, with a fallback for other flags',()
 test('score transitions and random choice do not immediately repeat in a multi-track folder',()=>{
   assert.equal(musicCue('arm'),undefined)
   assert.equal(musicCue('count'),'launch')
-  // The launch piece ends with the first stage. The orbit piece waits for orbit.
+  // The launch piece ends with the first stage. The orbit piece starts with the third stage.
   assert.equal(musicCue('sic'),'launch')
-  for(const p of ['sii','sivb'] as const)assert.equal(musicCue(p),undefined)
+  assert.equal(musicCue('sii'),undefined)
+  assert.equal(musicCue('sivb'),'orbit')
   assert.equal(musicCue('park'),'orbit')
   assert.equal(musicCue('tli'),musicCue('park'))
   for(const p of ['separate','transpose','extract','outward','loi','capture','orbit','undock','doi','low','pdi','brake','approach','final'] as const)
@@ -56,4 +57,10 @@ test('score transitions and random choice do not immediately repeat in a multi-t
   assert.equal(pickTrack(['A'],'A'),'A')
   assert.equal(pickTrack(['A','B','C'],'B',()=>0),'A')
   assert.equal(pickTrack(['A','B','C'],'B',()=>.95),'C')
+})
+test('Space pauses and resumes, and Enter still confirms',async()=>{
+  const {keyActions}=await import('../src/keyActions.ts')
+  assert.equal(keyActions[' '],'play')
+  assert.equal(keyActions.p,'play')
+  assert.equal(keyActions.enter,'act')
 })
