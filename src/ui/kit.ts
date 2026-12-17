@@ -46,7 +46,9 @@ export function store(key:string,value:unknown){
 // whenever the default changes.
 const oldMusic:Record<number,number>={1:.42,2:.252,3:.1764,4:.33}
 const defaultMusic=.09,mixVersion=5
-export const defaults=()=>({level:'easy' as Difficulty,flag:'us',voice:'auto',autoPlay:false,flightBriefing:true,walkBriefing:true,music:true,musicVolume:defaultMusic,volume:.77,audio:true,radio:true,authentic:true,generated:true,jumpLaugh:false,realisticSound:true,keys:true,tones:true,mixVersion,captions:true,quality:'auto',shake:true,sensitivity:1,fps:false,learn:false,technical:false})
+// Cabin and suit sound starts off until the owner has listened to it.
+export const defaultAmbience=.3
+export const defaults=()=>({level:'easy' as Difficulty,flag:'us',voice:'auto',autoPlay:false,flightBriefing:true,walkBriefing:true,music:true,musicVolume:defaultMusic,volume:.77,audio:true,radio:true,authentic:true,generated:true,jumpLaugh:false,realisticSound:true,ambience:false,ambienceVolume:defaultAmbience,keys:true,tones:true,mixVersion,captions:true,quality:'auto',shake:true,sensitivity:1,fps:false,learn:false,technical:false})
 export type Prefs=ReturnType<typeof defaults>
 const storedPrefs=load<Partial<Prefs>>('settings',{})
 export const prefs:Prefs={...defaults(),...storedPrefs}

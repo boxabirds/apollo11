@@ -34,6 +34,7 @@ import {audible,noteDelivery} from './sound/missionVoices.ts'
 import {surfaceCrew,sequence,type Difficulty,type Phase,type Line,type State,type RadioEntry} from './flight/state.ts'
 import {GET} from './flight/transfer.ts'
 import {AudioSystem} from './audio.ts'
+import {ambienceControls} from './ui/ambienceSettings.ts'
 import {Controls} from './controls.ts'
 import {HandBack} from './world/handBack.ts'
 import {trainingPoint} from './flight/mission.ts'
@@ -58,6 +59,7 @@ const chart=new FlightChart(),timeline=new Timeline(),playback=new Playback()
 let frozen=false,fromPause=false,offerWalk=false
 let origin:FlightPoint|undefined
 const hud=new Hud(),audio=new AudioSystem(),recording=new FlightRecording()
+ambienceControls(audio)
 audio.onRadioCleared=()=>hud.dismissRadio()
 let renderer:Renderer|undefined,world:World|undefined,flight:Mission|undefined
 let showcase=0,modal='',parent='',fatal='',starting=false
@@ -390,7 +392,7 @@ function show(name:string,back=''){
   if(name==='report'&&flight){
     const finale=audio.music?.current
     panel.report(flight.s,origin?.s.time,!!finale)
-    finale?.source.addEventListener('ended',()=>{
+    finale?.source?.addEventListener('ended',()=>{
       if(modal!=='report'||audio.music?.current)return
       overlay.querySelector('[data-do=stop-score]')?.remove()
       void audio.ctx?.suspend()

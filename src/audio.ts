@@ -11,9 +11,13 @@ import {EARTH} from './flight/dynamics.ts'
 import {isMoon} from './flight/state.ts'
 import {EngineSound} from './sound/engineSound.ts'
 import {RotorSound} from './sound/rotorSound.ts'
+import {Ambience,Contacts,ambienceMix,previewMix,quietMix,type Scene} from './sound/ambience.ts'
+import {defaultAmbience} from './ui/kit.ts'
 
 type Call=Transmission&{offset?:number,prepared?:AudioBuffer,caption:(message:Transmission,seconds:number)=>void}
 const release=.009,jumpDeadlineMs=400
+// Long enough to judge a scene, short enough to compare all four.
+const ambiencePreviewSeconds=8,previewStride=.95
 const urgent=new Set<Line>(['count','lift','abort','terminal','low','landed','water','alarm','entry','eva','smallStep'])
 
 export class AudioSystem{
@@ -35,17 +39,27 @@ export class AudioSystem{
   private lastReaction=-Infinity
   private pendingJump?:Transmission
   private audible=true
+  // Built on first use: nothing runs while the setting is off.
+  ambience?:Ambience
+  private scene=quietMix()
+  private readonly quiet=quietMix()
+  private contacts=new Contacts()
+  private knock=(impact:number)=>this.ambience?.knock(impact)
+  private ambiencePreview=0
+  private ambienceSerial=0
   onRadioCleared?:()=>void
   enable(){
     if(!window.AudioContext)return
     if(this.ctx){
       if(this.ctx.state==='suspended')void this.ctx.resume()
+      this.music?.unlock()
       this.configure()
       return
     }
     const c=this.ctx=new AudioContext()
     this.master=c.createGain()
     this.music=new Music(c,this.master)
+    this.music.unlock()
     const limit=c.createDynamicsCompressor()
     limit.threshold.value=-14;limit.ratio.value=5;limit.attack.value=.003
     this.master.connect(limit).connect(c.destination)
@@ -64,13 +78,14 @@ export class AudioSystem{
     if(!this.ctx)return
     this.music?.volume(prefs.music?prefs.musicVolume:0)
     if(!prefs.music&&this.music?.cue)this.music.stop(.11)
+    this.ambience?.level(this.ambiencePreview?prefs.ambienceVolume||defaultAmbience:prefs.ambience?prefs.ambienceVolume:0)
     this.master.gain.setTargetAtTime(prefs.audio?prefs.volume:0,this.ctx.currentTime,.015)
     const audible=prefs.audio&&prefs.radio&&prefs.volume>0
     if(!audible){
       // Moving the master slider to zero is a mute too. Cancel a pending
       // decode and its badge once, then let silent captions continue.
       if(this.audible||this.current||this.queue.length)this.clearRadio()
-      this.stopPreview()
+      this.stopPreview(true,false)
     }
     this.audible=audible
   }
@@ -219,7 +234,31 @@ export class AudioSystem{
     this.cutVoice(release)
     return true
   }
-  stopPreview(resume=true){
+  /** A few seconds of one scene's cabin or suit sound, even when the
+   * setting is off, so that it can be judged before switching it on. */
+  previewAmbience(scene:Exclude<Scene,'none'>){
+    this.enable()
+    const c=this.ctx
+    if(!c)return
+    this.stopPreview(false)
+    const a=this.surround(c)
+    // A serial that never repeats, so an older preview's timer cannot end this one.
+    const id=this.ambiencePreview=++this.ambienceSerial
+    a.apply(previewMix(scene,this.scene))
+    a.level(prefs.ambienceVolume||defaultAmbience)
+    if(scene==='suit')for(let t=.6;t<ambiencePreviewSeconds-.5;t+=previewStride)a.knock(.75+.25*Math.sin(t*7),c.currentTime+t)
+    setTimeout(()=>{if(id===this.ambiencePreview)this.endAmbiencePreview()},ambiencePreviewSeconds*1000)
+  }
+  private endAmbiencePreview(){
+    if(!this.ambiencePreview)return
+    this.ambiencePreview=0
+    this.ambience?.apply(this.quiet)
+    this.ambience?.cancelKnocks()
+    this.configure()
+  }
+  // A muted radio keeps a cabin preview: it is not a radio sound.
+  stopPreview(resume=true,ambience=true){
+    if(ambience)this.endAmbiencePreview()
     this.previewId++
     this.previewSource?.stop()
     this.previewSource=undefined
@@ -289,6 +328,8 @@ export class AudioSystem{
       this.engine.silence()
       this.rotors.play([],{inside:false,realistic:false})
     }
+    this.ambience?.apply(this.quiet)
+    this.contacts.reset()
   }
   tick(s:State,inside=true,distance=0,helicopters:readonly number[]=[]){
     const c=this.ctx
@@ -296,6 +337,7 @@ export class AudioSystem{
     if(s.phase!=='eva')this.pendingJump=undefined
     this.recovery?.tick(s)
     this.rotors.play(s.phase==='mains'||s.phase==='splash'?helicopters:[],{inside,realistic:prefs.realisticSound})
+    this.surroundings(s,inside,distance)
     if(prefs.music&&(s.phase==='mains'||s.phase==='final'&&s.descent.h<40))this.music?.prepareLanding()
     this.music?.play(prefs.music?musicCue(s.phase):undefined,!!this.current,s.flags)
     if(!s.signal){
@@ -319,5 +361,21 @@ export class AudioSystem{
     const power=clamp(e.thrust/(e.stage===1?35e6:e.stage===2?5e6:e.stage===3?1e6:60000))
     this.engine.play({stage:e.stage,power,pressure:e.q},
       {inside,distance,altitude:isMoon(s.phase)?undefined:s.orbit.r-EARTH.radius,realistic:prefs.realisticSound})
+  }
+  private surround(c:AudioContext){
+    if(!this.ambience){
+      this.ambience=new Ambience(c,this.master)
+      this.ambience.level(prefs.ambience?prefs.ambienceVolume:0)
+    }
+    return this.ambience
+  }
+  private surroundings(s:State,inside:boolean,distance:number){
+    if(this.ambiencePreview||!prefs.ambience&&!this.ambience)return
+    const a=this.surround(this.ctx!)
+    if(!prefs.ambience){a.apply(this.quiet);return}
+    const m=ambienceMix(s,inside,!!this.current,distance,this.scene)
+    a.apply(m)
+    if(m.scene==='suit')this.contacts.update(s,this.knock)
+    else this.contacts.reset()
   }
 }

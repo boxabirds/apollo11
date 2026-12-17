@@ -157,6 +157,7 @@ self.addEventListener('fetch',event=>{
     }
     if(!hit)return fetch(req)
     const range=req.headers.get('Range')
-    return range&&url.pathname.endsWith('.mp3')?audioRange(range,hit):hit
+    // Any audio format the music folders accept (src/sound/music.ts).
+    return range&&/\.(mp3|m4a|aac|ogg|opus|wav|flac)$/i.test(url.pathname)?audioRange(range,hit):hit
   })())
 })

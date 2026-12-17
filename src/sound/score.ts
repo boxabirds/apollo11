@@ -16,6 +16,10 @@ export function musicCue(p:Phase):Cue|undefined{
     case 'eva':return 'moon-walk'
   }
 }
+// The long pieces play from a stream. Decoded whole, the ten-minute one
+// takes about 230 MB. Short timed pieces stay decoded, so that the
+// touchdown music starts in the frame of contact.
+export const streamed=(cue:Cue)=>cue==='orbit'||cue==='moon-walk'
 /** Uniform choice excluding the previous piece where the folder allows. */
 export function pickTrack(tracks:string[],previous:string|undefined,rng=Math.random){
   const options=tracks.length>1?tracks.filter(t=>t!==previous):tracks

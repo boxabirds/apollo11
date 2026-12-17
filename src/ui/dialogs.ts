@@ -9,6 +9,7 @@ import {chapters,phases,chapterIndex,type State} from '../flight/state.ts'
 import flags from '../data/flags.json'
 import {controls} from './hud.ts'
 import {logMessages,originLabel,source} from '../sound/missionVoices.ts'
+import {ambienceRows} from './ambienceSettings.ts'
 
 const button=(a:string,b:string,c='btn')=>'<button class="'+c+'" data-do="'+a+'">'+b+'</button>'
 const data=(k:string,v:string)=>'<div class="datum"><span>'+k+'</span><b>'+v+'</b></div>'
@@ -69,6 +70,7 @@ function mixerRows(){
   return '<div class="mix-group">'+check('audio','Sound')+slider('Master volume','volume')+check('realisticSound','Realistic sound from camera viewpoint')+
     '<p class="voice-note">Outside views fall silent in space, where there is no air to carry sound. Radio and music still play.</p></div>'+
     '<div class="mix-group">'+check('music','Music')+slider('Music volume','musicVolume')+'</div>'+
+    ambienceRows()+
     '<div class="radio-group">'+check('radio','Crew intercom')+check('tones','Radio beeps')+'<p class="voice-note">The game adds the radio beeps around some ground calls.</p>'+check('captions','Radio captions')+
     check('authentic','Authentic mission voices')+
     '<div id="game-voices" '+(prefs.authentic?'':'hidden')+'>'+check('generated','AI voices for game guidance')+check('jumpLaugh','Replay the hatch laugh on the first jump')+
