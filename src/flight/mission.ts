@@ -1,5 +1,5 @@
 import {headingOut} from './crater.ts'
-import {crewAlignment,crewCommand,dwell,routine,sequenced,stageWindow} from './checklist.ts'
+import {crewAlignment,crewCommand,dwell,hearOut,routine,sequenced,stageWindow} from './checklist.ts'
 export {sequenced,stageWindow} from './checklist.ts'
 import {rehearsal,type Rehearsal} from './rehearsal.ts'
 import {advanceSoil} from './regolith.ts'
@@ -360,12 +360,15 @@ export class Mission {
   get speedFactor() {
     const s=this.s,p=s.phase
     if(!s.running||s.hold||s.failure)return 0
+    // The ten seconds of the count are heard as recorded. Liftoff clears the
+    // radio, so a faster clock would cut the tape at "ignition sequence start".
+    if(p==='count')return 1
     if(this.travelling)return transit(s,0,this.fast).rate
     const coastSpeed=coastRate[p]
     const selected=this.rate
     const hurried=!selected&&this.fast
     const automatic=!selected&&(!this.hard||this.autoPlay||hurried)? entryPace(s,this.fast)||adaptive(s,this.fast,this.autoPlay):0
-    let rate=selected||automatic||coastSpeed||(p==='count'||p==='tli'||p==='arm'||isDock(p)||p==='eva'||p==='splash'||isMoon(p)?1:
+    let rate=selected||automatic||coastSpeed||(p==='tli'||p==='arm'||isDock(p)||p==='eva'||p==='splash'||isMoon(p)?1:
       p==='mains'?24:p==='drogue'?5:10)
     if(hurried){
       if(!automatic)rate*=hastenGain
@@ -410,6 +413,11 @@ export class Mission {
     if(aligning(s))crewAlignment(s,wall)
     // Let the crew take their seats before they report the cabin ready.
     if(this.boarding)return
+    // And hear the report and the radio check out, as at the player's pace.
+    const waits=hearOut.includes(s.phase)
+    this.settled=waits?this.settled+wall:0
+    if(waits&&this.settled<dwell(s))return
+    this.settled=0
     crewCommand(this)
     this.advanceClock(wall,neutral())
     // Complete any gate reached on this tick before exposing the frame.

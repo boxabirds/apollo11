@@ -226,7 +226,8 @@ export function stepAction(m:Mission):[string,string,boolean?]{
 export function allowSkip(m:Mission){
   const s=m.s,p=s.phase
   if(m.hard&&!['park','separate','extract','undock','outward','inward','orbit','rendezvous','low','link','tei','landed','return'].includes(p))return false
-  if(!s.running||s.hold||s.failure||p==='final')return false
+  // The count runs in real time (Mission.speedFactor): nothing to hurry.
+  if(!s.running||s.hold||s.failure||p==='final'||p==='count')return false
   if(p==='splash')return s.sea.pumpAt>=0&&s.sea.pitch>111*DEG&&s.sea.stableAt<0
   if(p==='eva')return s.astronaut.work===job.board&&!s.astronaut.staging
   if(isDock(p)&&!s.docking.auto&&!s.docking.roll)return false

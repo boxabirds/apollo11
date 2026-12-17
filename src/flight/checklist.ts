@@ -81,8 +81,14 @@ export function routine(m:Mission){
   // and the fuel cells have to be connected by hand.
   return m.guided||!['ready','sic','sii','sivb','final','entry','drogue','splash'].includes(p)
 }
+// Launch's "Apollo 11, Spacecraft Test Conductor. How do you read?" lasts
+// 3.9 s in the game voice and 4.3 s in the AI voice. The count that follows
+// clears the radio, so the crew waits for it, with room to load the recording.
+const radioCheck=5
 /** Seconds to take in the scene before the crew carries on. */
-export const dwell=(s:State)=>({hatch:4.5,landed:14,final:3,splash:4.5,eva:1.6} as Partial<Record<Phase,number>>)[s.phase]??.9
+export const dwell=(s:State)=>({hatch:4.5,ready:radioCheck,landed:14,final:3,splash:4.5,eva:1.6} as Partial<Record<Phase,number>>)[s.phase]??.9
+/** Steps where Auto play also waits: the next call would cut the report on the air. */
+export const hearOut:Phase[]=['hatch','ready']
 
 // The crew operates the live mission. No pre-recorded states, checkpoint
 // jumps, time skips or replacement of the player's chosen difficulty.
