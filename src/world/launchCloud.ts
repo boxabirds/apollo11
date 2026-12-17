@@ -1,22 +1,21 @@
-import {clamp,mix,smooth,random} from '../flight/math.ts'
+import {clamp,mix,smooth} from '../flight/math.ts'
 import {launchWind} from '../flight/launchWind.ts'
 import {ignition,RELEASE} from '../flight/launchPropulsion.ts'
 
-// Exhaust and steam leaving Pad 39A, as parcels in site axes: +X north,
-// +Y up from the launcher deck, +Z east, metres. Every parcel is a closed
-// function of mission time, so a pause, a scrub or a chapter start gives
-// the same cloud as playing through. Shapes are fitted to KSC-69PC-442
-// (about T+4 s), S69-39526 (about T+12 s) and KSC-69PC-399 (minutes later).
-// No flow is solved: reach, rise and growth are estimates.
+// Exhaust and steam leaving Pad 39A, in site axes: +X north, +Y up from
+// the launcher deck, +Z east, metres. The flow was solved once, offline
+// (scripts/launch-smoke.py), and is kept as a sequence of small volumes of
+// smoke, heat and velocity. The cloud at any mission time is read from the
+// two nearest, so a pause, a scrub or a chapter start gives the same cloud
+// as playing through. The inflow and the buoyancy are fitted to film
+// 255-S-4655 and to KSC-69PC-442, S69-39526 and KSC-69PC-399.
 export const padGround=-31.95        // grade under the mound, as in sky.wgsl
 export const padTop=-14.31           // hardstand surface, models/complex.mjs
 export const trenchMouth=68.6        // half of the 450 ft trench, press kit p.171
 export const trenchHalfWidth=8.84    // 58 ft wide
 const trenchDepth=12.8                // 42 ft
-const launcherEdge=25                 // half of the 160 ft launcher base
-const bankFan=2.1                     // radians across which a mouth spreads its ground bank
-const bermFoot=80                     // where the berm meets grade, east and west
-const bermToe=92,apronNorth=135,apronFoot=-32.5,apronEnd=-135,rampEnd=-420,rampGrade=.0494
+export const trenchNorth=92          // where the trench floor runs out at the foot of the berm
+const bermToe=trenchNorth,apronNorth=135,apronFoot=-32.5,apronEnd=-135,rampEnd=-420,rampGrade=.0494
 // Surface the trench exhaust runs along: the trench floor, level ground to
 // the north and the estimated apron and crawlerway ramp to the south.
 export function trenchFloor(x:number){
@@ -27,26 +26,17 @@ export function trenchFloor(x:number){
   return x>rampEnd?crest(x):padGround
 }
 export const cloudStart=-6.4         // gas generators and LOX prefill, AS-506 table 2-2
-export const cloudEnd=540            // last parcel has thinned out
-export const maxParcels=192
+export const cloudEnd=540            // the last of it has thinned out
 // The local ground view hands over to the orbital one at 20 km (world.ts).
 export const cloudCeiling=20000
 // Above this the default camera cannot reach the ground at any zoom.
 export const padCameraCeiling=2700
-const mainStart=-3.4                 // first F-1 leaves 1% thrust, AS-506 fig.5-2
 const feedEnd=10,padFeedEnd=14       // tower clear near T+9.5 s; plume leaves the pad by ~150 m
-const riseTime=30,ceiling=520        // S69-39526: tops past 250 m some 15 s after ignition
 const lingerFrom=150,lingerTo=cloudEnd-40
-// A parcel is at full strength before it has left the mouth, so the cloud
-// grows from its source and nothing fades in out in the open.
-const emerge=.1
-const earlyFan=.3                     // share of the bank's spread before liftoff
-const trenchOnset=2                   // s, when smoke starts to rise from the open trench beside the launcher
-const bermOnset=4                     // s, when the pad-top flow reaches the berm and its bank has company
-const padOnset=.6                     // share of the pad-top flow at which its parcels start
-const glowTime=.7                    // seconds a fresh parcel still glows of its own
-export const warpReach=34            // metres the solved field may be displaced, launchCloudBake.wgsl
-const prestart=.22                   // smoke before mainstage, relative to full flow
+// Film 255-S-4655 (US National Archives) shows a bright bank of smoke along
+// the ground within a second of the first flash, some three seconds before
+// the thrust of AS-506 fig.5-2 leaves 1%. Its volume is an estimate.
+const prestart=.8,prestartRise=.6    // share of the full flow, seconds to reach it
 
 // Height of the vehicle above the pad while the plume still feeds the
 // cloud. Power law through the simulated ascent: 22.8 m at 5 s, 63.9 m
@@ -60,154 +50,71 @@ export function thrustLevel(t:number){
   return clamp(sum/5)
 }
 // Trench exhaust while the jet enters the deflector, then the share that
-// spills across the deck and hardstand as the vehicle climbs.
-export const trenchFeed=(t:number)=>Math.max(thrustLevel(t),prestart*smooth(cloudStart,mainStart,t))*(1-smooth(4,feedEnd,t))
+// strikes the deck and hardstand as the vehicle climbs. The solver takes
+// both from here (scripts/launch-smoke-feeds.mts).
+export const trenchFeed=(t:number)=>Math.max(thrustLevel(t),prestart*smooth(cloudStart,cloudStart+prestartRise,t))*(1-smooth(4,feedEnd,t))
 export const padFeed=(t:number)=>smooth(RELEASE,4,t)*(1-smooth(9,padFeedEnd,t))
-// The low bank that spreads over the ground around the mound from both.
-const bankFeed=(t:number)=>Math.max(trenchFeed(t),.8*padFeed(t))
-// Seconds over which a parcel keeps its foot on the ground before it lifts clear.
-const rooted=[45,170]
 
-// kind: 0 trench head, 1 pad top, 2 ground bank. side: +1 north, -1 south, 0 all round.
-type Seed={kind:0|1|2,start:number,born:number,side:number,fan:number,lift:number,speed:number,size:number,steam:number,offset:number}
-const seeds:Seed[]=[]
-{
-  const rnd=random(390169)
-  // Stratified in lift, so each exit always has parcels on the ground
-  // and in the rising head. One per side in each interval.
-  let k=0
-  for(let born=cloudStart;born<feedEnd-.3;born+=born<mainStart?.6:.36,k++){
-    for(const side of [1,-1]){
-      const lift=((k*.618034+(side>0?0:.37))%1)
-      seeds.push({kind:0,start:rnd()*rnd(),born:born+rnd()*.36,side,fan:(rnd()-.5)*.95,lift,speed:.62+.7*rnd(),size:.8+.5*rnd(),
-        steam:born<-.4?.5+.45*rnd():.2*rnd(),offset:(rnd()-.5)*trenchHalfWidth})
-    }
-  }
-  for(let born=RELEASE+.4,j=0;born<padFeedEnd-.5;born+=.5,j++){
-    seeds.push({kind:1,start:0,born:born+rnd()*.3,side:1,fan:j*2.39996+rnd()*.5,lift:((j*.618034)%1),speed:.55+.6*rnd(),size:.75+.5*rnd(),
-      steam:.3+.5*rnd(),offset:0})
-  }
-  // The bank: small parcels that leave the mouths and the pad edge in
-  // every direction and stay on the ground. They join the rising heads
-  // into one mass, as in S69-40640, where no gap shows along the pad.
-  for(let born=mainStart,j=0;born<padFeedEnd-1.5;born+=.24,j++){
-    const side=j%3===0?0:j%3===1?1:-1
-    seeds.push({kind:2,start:rnd(),born:born+rnd()*.24,side,fan:side?(rnd()-.5)*bankFan:j*2.39996,lift:rnd()*rnd(),speed:.35+.65*rnd(),size:.75+.5*rnd(),
-      steam:born<.3?.35+.4*rnd():.25*rnd(),offset:(rnd()-.5)*2*trenchHalfWidth})
-  }
-  if(seeds.length>maxParcels)throw Error('Too many launch cloud parcels')
+/** One solved instant: when, the box it fills, the fastest flow in it and its image in the file.
+ * Measured when it was packed: how far the smoke reaches south and north, how high it stands,
+ * whether it stands on the ground and what share of it is not joined to the rest. */
+export type SmokeFrame={t:number,lo:[number,number,number],size:[number,number,number],speed:number,at:number,bytes:number,
+  south:number,north:number,top:number,grounded:boolean,loose:number}
+export type SmokeHeader={version:number,dims:[number,number,number],flow:[number,number,number],columns:[number,number],rows:[number,number],start:number,frames:SmokeFrame[],source:string}
+/** Split the packed file into its header and the offset of the first image. */
+export function smokeHeader(file:ArrayBuffer):{header:SmokeHeader,images:number}{
+  const length=new DataView(file).getUint32(0,true)
+  const header=JSON.parse(new TextDecoder().decode(new Uint8Array(file,4,length))) as SmokeHeader
+  if(header.version!==1||!header.frames.length)throw Error('Unknown launch smoke file')
+  return {header,images:4+length}
 }
-export const parcelCount=seeds.length
-
-export type CloudState={
-  /** Eight floats per parcel: x,y,z,radius, weight,steam,heat,rooted share. */
-  parcels:Float32Array
-  count:number
-  min:[number,number,number]
-  max:[number,number,number]
-  /** Site-frame drift of fine structure, metres, and its slow churn phase. */
-  drift:[number,number,number]
-  churn:number
+// After the last solved frame the cloud is carried by the wind aloft,
+// spreads at a walking pace and thins.
+const spread=1.1                     // m/s outward at the edge of the box, sideways
+const lift=.5                        // m/s the top keeps rising
+const settle=240                     // s over which that spreading runs down
+export type SmokeState={
+  /** Frames either side of the time and the share of the later one. */
+  a:number,b:number,mix:number
+  /** Seconds from the earlier frame and to the later one. */
+  since:number,until:number
+  /** Box the cloud fills now, site metres. */
+  lo:[number,number,number],size:[number,number,number]
+  /** Where the last frame's box has gone since it was solved, and how far its smoke has thinned. */
+  drift:[number,number,number],grown:[number,number,number],thin:number
   /** Overall optical strength, 0 when nothing is left to draw. */
   strength:number
 }
-const state:CloudState={parcels:new Float32Array(maxParcels*8),count:0,min:[0,0,0],max:[0,0,0],drift:[0,0,0],churn:0,strength:0}
-
-// Momentum front of a jet that entrains as it goes: speed falls as
-// scale/(scale+distance). The cap keeps old parcels near the pad.
-const front=(speed:number,scale:number,age:number,cap:number)=>{
-  const s=Math.sqrt(2*speed*scale*age+scale*scale)-scale
-  return cap*Math.tanh(s/cap)
-}
-/** The cloud at mission time t. Reuses one state object. */
-export function launchCloud(t:number):CloudState{
-  const out=state,p=out.parcels
-  let n=0
-  const lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity]
-  const linger=1-smooth(lingerFrom,lingerTo,t)
-  if(t>cloudStart&&linger>0)for(const s of seeds){
-    const age=t-s.born
-    if(age<=0)continue
-    const level=s.kind===0?trenchFeed(s.born):s.kind===1?padFeed(s.born):bankFeed(s.born)
-    // The first wisps over the hardstand would stand alone as small balls: wait for the flow.
-    if(level<(s.kind===1?padOnset:.05))continue
-    // So would the first of the bank at the foot of the berm, far from either mouth.
-    if(s.kind===2&&!s.side&&s.born<bermOnset)continue
-    let x:number,z:number,base:number,travel:number,r0:number
-    if(s.kind===0){
-      // Up out of the open trench beside the launcher, then out of its
-      // mouth along the ground, fanning to about 20 degrees.
-      travel=front(230*s.speed*Math.sqrt(level),30,age,470)
-      // The weak early flow shows only at the mouths, and so does all of it until the hardstand has smoke of
-      // its own. Along the open trench it would rise as lone puffs beside the launcher.
-      const start=mix(1,s.start,smooth(.15,.6,level)*smooth(trenchOnset,bermOnset,s.born))
-      x=s.side*(launcherEdge+start*(trenchMouth-launcherEdge)+travel*Math.cos(s.fan));z=s.offset+travel*Math.sin(s.fan)
-      base=trenchFloor(x);r0=9
-    }else if(s.kind===1){
-      // Radially over the hardstand from the jet striking the deck.
-      // It starts at the edge of the launcher, clear of the flame.
-      travel=launcherEdge+front(24*s.speed,14,age,125)
-      x=travel*Math.cos(s.fan);z=travel*Math.sin(s.fan)
-      base=travel<62?padTop:mix(padTop,padGround,smooth(62,96,travel));r0=12
-    }else if(s.side){
-      // Sideways and back from a mouth, along the foot of the mound.
-      travel=front(95*s.speed*Math.sqrt(level),22,age,300)
-      // Narrow at first, so the early bank stays with the head at its mouth.
-      const fan=s.fan*mix(earlyFan,1,smooth(0,bermOnset,s.born))
-      x=s.side*(trenchMouth+travel*Math.cos(fan));z=s.offset+travel*Math.sin(fan)
-      base=mix(trenchFloor(x),padGround,smooth(trenchHalfWidth,trenchHalfWidth+40,Math.abs(z)));r0=11
-    }else{
-      // Down the berm from the pad top, all round.
-      // It stays low and close: the cameras east and west of the pad keep their view.
-      travel=bermFoot+front(22*s.speed,12,age,34)
-      x=travel*Math.cos(s.fan);z=travel*Math.sin(s.fan)
-      base=padGround;r0=9
-    }
-    const buoyant=Math.max(0,age-.6)
-    // The mouths throw the jet upward as well as outward, then buoyancy takes over.
-    const thrown=s.kind===0?travel*(.05+.3*s.lift)*smooth(0,60,travel):0
-    const rise=thrown+(s.kind===2?(s.side?.1:.012):s.kind===1?.45:1)*ceiling*s.lift**1.5*(1-Math.exp(-buoyant/riseTime))+.35*s.lift*Math.min(buoyant,240)
-    // A weak source makes a small parcel, not a faint one: thin exhaust
-    // spread over a full-size volume would hang as fog.
-    const r=s.size*mix(.5,1,Math.sqrt(level))*(r0+(s.kind===2?(s.side?.11:.03):s.kind===1?.1:.17)*travel+.25*rise+(s.kind===2&&!s.side?.8:2.1)*Math.sqrt(age))
-    const y=base+.45*r+rise
-    // AS-506 wind profile. Height above the pad's 14.6 m elevation.
-    const air=launchWind(Math.max(0,y-padGround+2))
-    const k=n*8
-    const carried=age*.85
-    p[k]=x+air.north*carried;p[k+1]=y;p[k+2]=z+air.east*carried;p[k+3]=r
-    // Keep the optical depth across a parcel high while it spreads, then
-    // let the whole cloud thin over minutes.
-    const dilute=clamp(30/r,.3,.62)
-    p[k+4]=Math.min(1,2.5*Math.sqrt(level))*dilute*smooth(0,emerge,age)*linger
-    p[k+5]=s.steam*(1-.55*smooth(20,90,age))
-    p[k+6]=s.kind===1?0:Math.exp(-age/glowTime)*level*(s.kind===2?.6:1)
-    // How firmly it is rooted: the grid draws each parcel down to the
-    // ground under it, so a rising head keeps its stem until it is old
-    // enough to drift free.
-    p[k+7]=1-smooth(rooted[0],rooted[1],age)
-    if(p[k+4]<.004)continue
-    lo[0]=Math.min(lo[0],p[k]-r);hi[0]=Math.max(hi[0],p[k]+r)
-    lo[1]=Math.min(lo[1],p[k+7]>0?padGround:y-r);hi[1]=Math.max(hi[1],y+r)
-    lo[2]=Math.min(lo[2],p[k+2]-r);hi[2]=Math.max(hi[2],p[k+2]+r)
-    n++
+const state:SmokeState={a:0,b:0,mix:0,since:0,until:0,lo:[0,0,0],size:[0,0,0],drift:[0,0,0],grown:[1,1,1],thin:1,strength:0}
+/** The cloud at mission time t from the solved frames. Reuses one state object. */
+export function launchCloud(frames:readonly SmokeFrame[],t:number):SmokeState{
+  const out=state,last=frames.length-1
+  out.strength=0;out.drift[0]=out.drift[1]=out.drift[2]=0;out.grown[0]=out.grown[1]=out.grown[2]=1;out.thin=1
+  if(!(t>cloudStart)||t>=cloudEnd||last<0||t<frames[0].t)return out
+  let a=0,b=last
+  if(t>=frames[last].t)a=last
+  else{
+    // Frames are in order: halve the interval.
+    while(b-a>1){const m=(a+b)>>1;if(frames[m].t<=t)a=m;else b=m}
   }
-  out.count=n
-  out.strength=n?linger:0
-  if(n){
-    lo[1]=Math.max(lo[1],padGround-1)
-    for(let i=0;i<3;i++){
-      // Room for the grid to fold the outline outwards.
-      const pad=.04*(hi[i]-lo[i])+warpReach
-      out.min[i]=lo[i]-(i===1?0:pad);out.max[i]=hi[i]+pad
-    }
+  const A=frames[a],B=frames[b]
+  out.a=a;out.b=b
+  out.since=t-A.t;out.until=Math.max(0,B.t-t)
+  out.mix=b>a?out.since/(B.t-A.t):0
+  for(let i=0;i<3;i++){out.lo[i]=mix(A.lo[i],B.lo[i],out.mix);out.size[i]=mix(A.size[i],B.size[i],out.mix)}
+  if(a===last){
+    const late=out.since,aged=settle*(1-Math.exp(-late/settle))
+    const air=launchWind(Math.max(0,A.lo[1]+.5*A.size[1]-padGround))
+    out.drift[0]=air.north*late;out.drift[2]=air.east*late
+    out.grown[0]=1+2*spread*aged/A.size[0];out.grown[1]=1+lift*aged/A.size[1];out.grown[2]=1+2*spread*aged/A.size[2]
+    out.thin=1/(out.grown[0]*out.grown[1]*out.grown[2])
+    // The box keeps its foot on the ground and widens about its middle.
+    out.size[0]=A.size[0]*out.grown[0];out.size[1]=A.size[1]*out.grown[1];out.size[2]=A.size[2]*out.grown[2]
+    out.lo[0]=A.lo[0]+out.drift[0]-.5*(out.size[0]-A.size[0]);out.lo[2]=A.lo[2]+out.drift[2]-.5*(out.size[2]-A.size[2])
   }
-  const age=Math.max(0,t-cloudStart),aloft=launchWind(120)
-  out.drift=[aloft.north*age*.85,18*(1-Math.exp(-age/20))+.5*Math.min(age,240),aloft.east*age*.85]
-  out.churn=age
+  out.strength=1-smooth(lingerFrom,lingerTo,t)
   return out
 }
-
 // Photographs of the liftoff are exposed for the flame: the sky goes deep
 // blue and the cloud keeps its colour (KSC-69PC-442). The outside cameras
 // stop down the same way while the column is near and bright.
@@ -216,4 +123,4 @@ export const flameExposure=(t:number)=>1-stopDown*thrustLevel(t)*(1-smooth(22,55
 
 /** How far mission time may move before the site grid is solved again:
  * every frame while the cloud forms, then only as fast as it changes. */
-export const bakeInterval=(t:number)=>t<40?0:t<120?.1:.25
+export const bakeInterval=(t:number)=>t<70?0:t<150?.1:.25

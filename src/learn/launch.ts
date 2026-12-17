@@ -271,7 +271,7 @@ export const launch:Library={
       t`The trench measured about $58\times450\,\mathrm{ft}$, or $17.7\times137\,\mathrm{m}$. The deflector carried the change in momentum as the flow turned sideways.`,
       t`The planned initial deck spray was 50,000 US gallons per minute. For flow $Q$ and duration $t$, volume $V=Qt$. The first 30 s alone correspond to about 25,000 gallons or $94.6\,\mathrm{m^3}$. This is deck water only.`
     ],
-    model:'The cloud is built from parcels of exhaust and steam that leave both ends of the trench, rise and drift with the wind measured that morning. Their reach, rise and growth are fitted to photographs. No flow is calculated. Where the south end of the trench met the crawlerway is an estimate.',
+    model:'The cloud is a flow of hot gas worked out once, in advance, and played back with the launch. It leaves both ends of the trench, spreads from the deck after liftoff, rises, and drifts with the wind measured that morning. How much gas, how fast and how hot are fitted to film and photographs. The finest billows are invented. Where the south end of the trench met the crawlerway is an estimate.',
     photo:photo('KSC-69PC-442','Exhaust spreads out over the pad as the rocket leaves the launcher.'),
     sources:[kit('water system and flame trench',171),launchSite],related:['plume','f-1','mobile-launcher']
   },

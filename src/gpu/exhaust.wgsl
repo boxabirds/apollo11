@@ -172,6 +172,9 @@ fn shockLayer(point:vec3f,flow:vec4f,ds:f32)->vec4f{
 // and emission together along each ray. Rendering one cone over another
 // would make the draw order determine which gas absorbs the light.
 // Position, spacing, radius and element length are all metres.
+const raggedSkin=.34;     // how far the white heart draws in towards the foot of the column at the pad
+const raggedEdge=1.5;     // and how deep the eddies cut into its side there
+const raggedFrom=vec2f(.12,.42);   // share of the flame length over which it does
 const wakeSlope=.169;     // spread of the entrained smoke, which the hull must also hold
 const whiteTip=.62;       // white length over the nominal envelope length
 const columnShare=.66;    // radius of the merged column over the envelope
@@ -244,7 +247,12 @@ fn booster(p:vec3f)->vec4f{
   if(high>0.){lane=smoothstep(.3,.7,.7*noise(vec3f(q*4.2,z*.006-clock*1.3))+.3*(jet+.5));}
   let ragged=r+mix(.22,.4,high)*eddy+.3*high*(.5-lane);
   let rim=1.-smoothstep(.72,1.,ragged);
-  let column=mix(exp(-r2*(1.+eddy*(.5+.7*sat(dist)))/sqr((off+radius)*columnShare)),1.-smoothstep(.78,1.,ragged),high);
+  // Film 255-S-4655: below the nozzles the column is white from edge to
+  // edge and smooth. Further down its side is torn by eddies, and a dull
+  // orange skin closes in on the white heart.
+  let low=smoothstep(raggedFrom.x,raggedFrom.y,dist)*(1.-high);
+  let torn=max(.25,1.+eddy*(.5+.7*sat(dist))+low*raggedEdge*(1.4*curl+.6*jet+.15));
+  let column=mix(exp(-r2*torn/sqr((off+radius)*columnShare)),1.-smoothstep(.78,1.,ragged),high);
   let joined=smoothstep(1.5,8.,z/g.wake.x);
   let section=mix(cloud,column,joined)*turbulence*mix(edge,rim,high);
   // At the pad the rim burns out first and the flame ends in a point.
@@ -260,7 +268,9 @@ fn booster(p:vec3f)->vec4f{
   let cool3=mix(vec3f(4.4,.86,.07),vec3f(10.5,5.4,1.2),smoothstep(.04,.2,heat));
   let orange=mix(vec3f(4.4,1.75,.62),vec3f(12.,7.4,3.2),smoothstep(.09,.015,dist));
   let white=mix(vec3f(15.,13.6,11.),orange,high);
-  let source=mix(mix(cool3,vec3f(1.9,.62,.2),high),white,smoothstep(mix(.14,.2,high),mix(.4,.62,high),heat));
+  let lower=raggedSkin*low;
+  let skin3=mix(cool3,mix(vec3f(1.5,.3,.03),vec3f(4.,1.45,.2),smoothstep(.05,.4,heat)),low);
+  let source=mix(mix(skin3,vec3f(1.9,.62,.2),high),white,smoothstep(mix(.14,.2,high)+lower,mix(.4,.62,high)+1.6*lower,heat));
   let emission=source*collar*k;
   // In the lower air, entrainment also carries diffuse material past
   // the end of the flame. The wake thins as the ambient gas disappears.

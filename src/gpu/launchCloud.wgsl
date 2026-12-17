@@ -1,7 +1,10 @@
-// Launch cloud image. A coarse pass integrates the baked site grid along
-// each ray and records where the opacity builds up. The output pass then
-// cuts that result at the depth of every full-size pixel, so the tower
-// lattice in front of the cloud stays sharp without marching it again.
+// Launch cloud image. A coarse pass integrates the site grid along each
+// ray and records where the opacity builds up. The output pass then cuts
+// that result at the depth of every full-size pixel, so the tower lattice
+// in front of the cloud stays sharp without marching it again.
+// The grid holds the solved flow at this mission time (launchCloudBake.wgsl).
+// It is coarse, 5 to 9 m a cell, so the pass adds detail finer than that
+// and carries it along the same flow.
 @group(2) @binding(0) var opaqueDepth:texture_depth_multisampled_2d;
 struct CloudView {
   toSite:mat4x4f,
@@ -9,95 +12,122 @@ struct CloudView {
   size:vec4f,    // box size, extinction per metre at full density
   fireA:vec4f,   // top of the luminous column, its strength
   fireB:vec4f,   // lower end, radius that hides the cloud behind
-  drift:vec4f,   // displacement of fine structure, churn seconds
   sun:vec4f,     // unit vector to the Sun in site axes, coarse pixel size
   misc:vec4f,    // ground height, step budget, overall strength, detail level
-  mouth:vec4f,   // trench mouths at +-x, their height, strength of the fire there, its reach
 }
 @group(3) @binding(0) var<uniform> c:CloudView;
-@group(3) @binding(1) var solved:texture_3d<f32>;
-@group(3) @binding(2) var lit:texture_3d<f32>;
+@group(3) @binding(1) var solved:texture_3d<f32>;   // share of exhaust on a logarithmic scale, velocity
+@group(3) @binding(2) var lit:texture_3d<f32>;      // sunlight, firelight, skylight, heat
 @group(3) @binding(3) var trilinear:sampler;
 
 struct March {
   @location(0) light:vec4f,   // premultiplied radiance and opacity
   @location(1) span:vec4f,    // distances at 10% and 90% of that opacity
 }
-const sunlitSmoke=vec3f(.8,.63,.56);    // tan kerosene smoke, S69-39526
-const sunlitSteam=vec3f(.98,.95,.91);
-const flameLight=vec3f(2.7,1.38,.3);      // KSC-69PC-442, cloud beside the flame
-const flameRange=150.;                  // metres to half of that light
-const ember=vec3f(2.4,.95,.15);
-const jetClear=17.;
-const groundShadow=.6;                  // share of daylight that is the direct beam                     // radius the jet keeps free of cloud
+// Film 255-S-4655: cream near the fire, grey-white where it has risen and
+// cooled, and brown only in its own shade.
+const lowSmoke=vec3f(.80,.69,.54);
+const highSmoke=vec3f(.83,.81,.77);
+const greyAbove=vec2f(25.,130.);         // metres above grade over which the cream goes out of it
+const flameLight=vec3f(2.8,1.42,.3);     // KSC-69PC-442, cloud beside the flame
+const whiteHot=vec3f(2.6,2.2,1.5);       // the same light where it is strong enough to wash the colour out
+const jetClear=17.;                      // radius the jet keeps free of cloud
+const groundShadow=.6;                   // share of daylight that is the direct beam
 fn sceneDistance(pixel:vec2i,view:vec3f)->f32{
   let z=textureLoad(opaqueDepth,pixel,0);
   return g.effects.w/(max(z,.0000001)*max(.001,dot(view,g.forward.xyz)));
 }
-// Rounded lobes from folded noise. The domain rides with the wind and the
-// mean rise, so structure travels with the smoke instead of through it.
-fn folds(q:vec3f,slow:f32)->f32{
-  return abs(2.*noise(q*.019+vec3f(0.,-slow,slow*.6))-1.);
+// The method is that of Schneider, "Nubis Cubed" (SIGGRAPH Advances 2023):
+// the grid value is a soft profile, 0 at the edge of the cloud and 1 in its
+// heart, and detail is taken out of it by value, wispy where the profile is
+// low and billowy where it is high. Nothing is a hard surface.
+// Rounded lobes with creases between them, 1 in a crease.
+fn creases(q:vec3f)->f32{
+  return 1.-abs(2.*noise(q)-1.);
 }
-// x: lobes that decide where the surface is. y: the same, smoothed a
-// little, for shading. px is the footprint of a coarse pixel in metres:
-// an octave joins in only once a pixel can resolve it, so the surface
-// gains cauliflower detail towards the eye and never turns to specks.
-// spare is how far the shape stands above the least a surface needs. If
-// even the best the finer octaves could add would not bring the surface
-// here, they are not read: most steps are in that outer shell.
-fn billow(p:vec3f,px:f32,spare:f32)->vec2f{
-  let q=(p-c.drift.xyz)*vec3f(1.,1.2,1.);
-  let slow=c.drift.w*.011;
-  let mid=select(1.-smoothstep(.9,2.,px),0.,c.misc.w<.5);
-  let small=1.-smoothstep(.3,.75,px);
-  let broad=.56*folds(q,slow);
-  // With every finer octave at its best, could the surface be here?
-  let best=((broad+.44)*(1.-.3*mid)+.3*mid)*(1.-.15*small)+.15*small;
-  if(spare<relief*(1.-best)-.01){return vec2f(best,broad+.22);}
-  let b=abs(2.*noise(q*.053+vec3f(7.3,-slow*2.2,2.9))-1.);
-  let shape=broad+.44*b;
-  if(mid<=0.){return vec2f(shape,shape);}
-  let most=(shape*(1.-.3*mid)+.3*mid)*(1.-.15*small)+.15*small;
-  if(spare<relief*(1.-most)-.01){return vec2f(most,shape);}
-  let detail=abs(2.*noise(q*.149+vec3f(-3.1,-slow*4.,5.7))-1.);
-  var x=shape*(1.-.3*mid)+.3*mid*detail;
-  if(small>0.){x=x*(1.-.15*small)+.15*small*abs(2.*noise(q*.41+vec3f(9.4,-slow*7.,-2.2))-1.);}
-  return vec2f(x,mix(shape,x,.7));
+// x: what to erode by, 0 to 1. y: the same without its finest part.
+// z: grain 2 m and 0.8 m across, for shading only: as shape a step would hit or miss it.
+// px is the footprint of a coarse pixel in metres: an octave joins in only
+// once a pixel can resolve it, and none is finer than a march step can find.
+fn detail(q:vec3f,px:f32,profile:f32)->vec3f{
+  let mid=select(1.-smoothstep(.9,2.2,px),0.,c.misc.w<.5);
+  // Billows: round crowns, 40 m and 16 m across, then 6 m.
+  var billows=.58*creases(q*.024)+.42*creases(q*.061+vec3f(7.3,1.1,2.9));
+  let broad=billows;
+  if(mid>0.){billows=mix(billows,creases(q*.163+vec3f(-3.1,4.,5.7)),.34*mid);}
+  // Wisps: strands, where the smoke has thinned.
+  let fineness=1.-smoothstep(.25,.9,px);
+  var grain=.5;
+  if(fineness>0.){grain=mix(.5,.6*noise(q*.5+vec3f(9.4,-7.,-2.2))+.4*noise(q*1.27),fineness);}
+  let thin=1.-smoothstep(wispBelow.x,wispBelow.y,profile);
+  if(thin<=0.){return vec3f(billows,broad,grain);}
+  let strand=noise(q*vec3f(.05,.021,.05)+vec3f(2.1,9.7,5.3));
+  let wisps=.25+.75*abs(2.*noise(q*.043+1.7*strand)-1.);
+  return vec3f(mix(vec2f(billows,broad),vec2f(wisps),thin*.5),grain);
 }
-// The solved shape falls from 1 inside to 0 at the reach of the outermost
-// parcel. The lobes move the surface between about 0.4 and 0.96 of that
-// reach, so half the radius is cauliflower and the core stays solid.
-const relief=.75;
-const floorLevel=.07;   // shape below which there is never a surface
-const edge=.08;         // shape over which the surface goes from clear to full
-const edgeSteps=1.6;    // march steps the edge must span, or thin smoke is hit or missed ray by ray
-const edgeMost=.26;
-const shellStride=14.;  // metres the surface can be away per unit of shape
-// Half of what the edge is widened by, so that a step cannot straddle it.
-fn skirt(fine:f32)->f32{
-  return .5*(clamp(fine*edgeSteps/shellStride,edge,edgeMost)-edge);
+const wispBelow=vec2f(.3,.55);
+const flowPeriod=2.4;     // seconds the detail rides the flow before it is laid down afresh
+const flowReach=22.;      // metres it may be carried in that time, either way
+// Detail travels with the solved flow, as in gridless advection of cached
+// fields (Tessendorf): two copies, half a period apart, each ride for one
+// period and fade out as the other fades in. It rolls and does not swim.
+fn carried(p:vec3f,v:vec3f,px:f32,profile:f32)->vec3f{
+  let phase=c.lo.w/flowPeriod;
+  let speed=length(v);
+  let drift=v*min(1.,flowReach/max(.001,speed*.5*flowPeriod));
+  var sum=vec3f(0.);
+  var norm=0.;
+  for(var k=0;k<2;k++){
+    let at=phase+.5*f32(k);
+    let f=fract(at);
+    let w=1.-abs(2.*f-1.);
+    let turn=floor(at)*vec3f(17.31,5.77,11.13)+f32(k)*vec3f(41.7,23.1,67.9);
+    sum+=w*detail(p-drift*(f-.5)*flowPeriod+turn,px,profile);
+    norm+=w*w;
+  }
+  // The mean of two is flatter than either: restore its contrast.
+  return clamp((sum-vec3f(.55,.55,.5))/sqrt(norm)+vec3f(.55,.55,.5),vec3f(0.),vec3f(1.));
 }
-fn carve(base:f32,lobes:f32,skirt:f32)->f32{
-  return smoothstep(-skirt,edge+skirt,base-floorLevel-relief*(1.-lobes));
+const profileFloor=.2;    // grid value below which there is no cloud to see
+const erosion=.68;        // share of the profile the detail may take away
+const sharpen=.3;         // power that steepens what is left into a body with a soft fringe
+const shellStride=12.;    // metres the body can be away per unit of profile still to gain
+fn profileOf(grid:f32)->f32{
+  return clamp((grid-profileFloor)/(1.-profileFloor),0.,1.);
 }
-// How much cloud a neighbouring point puts in the way of a light. Wide,
-// so rays that meet the surface a little apart still agree.
-fn shadowed(base:f32,lobes:f32)->f32{
-  return smoothstep(-.12,.4,base-floorLevel-relief*(1.-lobes));
+// What is left of the profile once the detail has been taken out.
+fn eroded(profile:f32,cut:f32)->f32{
+  let least=erosion*cut;
+  return clamp((profile-least)/(1.-least),0.,1.);
 }
-const surfaceLevel=.05;
-const spendFreely=.45;     // share of the step budget spent before the rest of the ray is rationed
-const clearStride=16.;  // metres
-const spanSpread=1.5;   // standard deviations of depth taken as the cloud's near and far side
-const surfaces=3;   // surfaces along one ray that are found exactly
-const solid=.93;   // shape above which no lobe can open the cloud
-fn solidAt(p:vec3f,scale:vec3f,px:f32,skirt:f32)->f32{
-  let base=textureSampleLevel(solved,trilinear,(p-c.lo.xyz)*scale,0.);
-  if(base.r<floorLevel-skirt){return 0.;}
-  if(base.r>=solid){return base.a;}
-  return carve(base.r,billow(p,px,base.r-floorLevel+skirt).x,skirt)*base.a;
+// Black-body colour, linear and of unit red, for a temperature in kelvin
+// (a fit to the Planckian locus below 6600 K), and its radiance on a scale
+// where 3000 K is 1.
+fn glowing(kelvin:f32)->vec3f{
+  let k=kelvin*.01;
+  let green=clamp(.39008*log(k)-.63184,0.,1.);
+  let blue=clamp(.54321*log(max(k-10.,1.))-1.19625,0.,1.);
+  let power=pow(kelvin/3000.,4.);
+  return vec3f(1.,pow(green,2.2),pow(blue,2.2))*power;
 }
+// The solver's fire is 1 where the gas leaves the engines and dies away in
+// a second or two. As a temperature that is from white heat down to the
+// dull red at which soot stops showing in daylight.
+const fireKelvin=vec2f(1000.,3700.);
+const fireRadiance=36.;   // times the scene's white: the base of the cloud clips, as on the film
+const fireLeast=vec2f(.03,.12);
+fn shine(fire:f32)->vec3f{
+  return glowing(mix(fireKelvin.x,fireKelvin.y,pow(clamp(fire,0.,1.),.7)))*fireRadiance*smoothstep(fireLeast.x,fireLeast.y,fire);
+}
+const flameThin=.92;      // share of its opacity that gas loses where it is hot enough to shine
+// The cameras stand where no film camera survived. Smoke thins towards
+// the eye over these distances, so a view from inside the cloud is a veil
+// and not a wall.
+const eyeClear=vec2f(5.,48.);
+const groundLook=.4;      // metres above where a ray lands at which it looks a last time
+const spendFreely=.5;     // share of the step budget spent before the rest of the ray is rationed
+const clearStride=16.;    // metres
+const spanSpread=1.5;     // standard deviations of depth taken as the cloud's near and far side
 @fragment fn cloudMarch(@builtin(position) pos:vec4f)->March{
   let coarse=c.sun.w;
   let uv=pos.xy*coarse/g.screen.xy;
@@ -152,10 +182,10 @@ fn solidAt(p:vec3f,scale:vec3f,px:f32,skirt:f32)->f32{
   // Interleaved gradient noise: neighbours differ evenly, so the output
   // filter averages the offsets out.
   let jitter=fract(52.9829189*fract(dot(floor(pos.xy),vec2f(.06711056,.00583715))));
-  // Through clear air: no parcel is thinner than this, and a stride that
+  // Through clear air: no wisp is thinner than a cell, and a stride that
   // lands inside one goes back to its start.
   let stride=max((t1-t0)/f32(budget)*1.6,clearStride);
-  var t=t0+jitter*min(stride,6.+t0*pixel*2.);
+  var t=t0+jitter*min(stride,5.+t0*pixel*2.);
   var transmission=1.;
   var light=vec3f(0.);
   var weight=0.;
@@ -164,130 +194,89 @@ fn solidAt(p:vec3f,scale:vec3f,px:f32,skirt:f32)->f32{
   var back=0.;
   var clear=1.;
   var before=t0;
-  var thin=true;
-  var places=0;
-  var settled=false;
-  var lighted=false;
-  var held=vec3f(0.);
+  var closing=false;
   let sunDot=dot(normalize(dir),c.sun.xyz);
-  let forward=1.+.55*pow(max(0.,sunDot),6.);
-  let direct=g.beam.xyz*g.daylight.y*1.45*forward;
-  let sky=vec3f(.6,.64,.76)*g.daylight.x*g.daylight.y*1.+g.beam.xyz*g.daylight.y*.07;
+  // Smoke throws light forward: brighter towards the Sun, a little back at it.
+  let phase=1.+.6*pow(max(0.,sunDot),6.)+.12*max(0.,-sunDot);
+  let direct=g.beam.xyz*g.daylight.y*1.5*phase;
+  let sky=vec3f(.6,.64,.76)*g.daylight.x*g.daylight.y+g.beam.xyz*g.daylight.y*.07;
   for(var i=0;i<budget;i++){
-    if(t>=t1){break;}
+    if(t>=t1){
+      // Smoke lies on the ground. A ray that ends there looks once more
+      // just above it, or a low layer is caught by some rays and missed by
+      // their neighbours.
+      if(closing||!landed||t1-before<1.){break;}
+      closing=true;
+      t=t1-groundLook;
+    }
     let p=eye+dir*t;
     let q=(p-c.lo.xyz)*scale;
-    let base=textureSampleLevel(solved,trilinear,q,0.);
+    let base=textureSampleLevel(solved,trilinear,q.xzy,0.);
     // Fine steps inside, long strides through clear air.
-    let fine=max(2.6,t*pixel*1.7);
-    if(base.r<.012){
-      lighted=false;
+    let fine=max(2.4,t*pixel*1.7);
+    if(base.r<=profileFloor){
       let skip=max(fine,stride*clear);
       before=t;
-      thin=true;
       t+=skip;
       back=skip-fine;
       clear=min(1.,clear+.34);
       continue;
     }
     // A long stride can land well inside. Return to its start once and
-    // approach the surface in fine steps.
+    // approach in fine steps.
     if(back>0.){t-=back;back=0.;clear=0.;continue;}
     clear=0.;
-    var density=base.a;
-    var lobes=vec2f(1.);
-    let soft=skirt(fine);
-    if(base.r<floorLevel-soft){
-      // Too little shape for any lobe to reach: no noise is read here.
-      lobes=vec2f(1.);
-      density=0.;
-    }else if(base.r<solid){
-      lobes=billow(p,t*pixel,base.r-floorLevel+soft);
-      density*=carve(base.r,lobes.x,soft);
-    }
-    // Find where the first surface starts between this sample and the
-    // last, so neighbouring rays shade the same skin and not random depths.
-    if(places<surfaces&&!settled&&thin&&density>surfaceLevel){
-      var near=before;
-      var far2=t;
-      var low=0.;
-      var high=density;
-      for(var j=0;j<4;j++){
-        let mid=.5*(near+far2);
-        let m=solidAt(eye+dir*mid,scale,mid*pixel,soft);
-        if(m>surfaceLevel){far2=mid;high=m;}else{near=mid;low=m;}
-      }
-      // Finish on the chord, so the depth is not left on sixteen levels
-      // that would show as contour lines.
-      far2=mix(near,far2,clamp((surfaceLevel-low)/max(.0001,high-low),0.,1.));
-      places++;
-      settled=true;
-      t=far2;
+    let profile=profileOf(base.r);
+    let cut=carried(p,base.gba,t*pixel,profile);
+    let left=eroded(profile,cut.x);
+    let stepped=t-before;
+    before=t;
+    // Never run out of steps before the far side. Each step is a little
+    // longer or shorter than the last by its own dither, or the rays would
+    // gather at the same depths and draw them as bands.
+    let uneven=.72+.56*fract(jitter+f32(i)*.618034);
+    var ds=min(uneven*max(fine*(1.+3.*f32(i)/f32(budget)),(t1-t)/f32(budget-i)),t1-t);
+    if(left<=0.){
+      // Nothing here, and the profile says how far off the body can be.
+      // As the budget runs down the rest of the ray is rationed instead.
+      let reserve=(t1-t)/f32(budget-i)*smoothstep(spendFreely,1.,f32(i)/f32(budget));
+      t+=min(ds,uneven*max(max(.6*fine,reserve),(erosion*cut.x-profile)*shellStride));
       continue;
     }
-    settled=false;
-    thin=density<=surfaceLevel;
-    before=t;
-    // Never run out of steps before the far side.
-    var ds=min(max(fine*(1.+3.*f32(i)/f32(budget)),(t1-t)/f32(budget-i)),t1-t);
-    // Between the reach of the parcels and the folded surface the shape
-    // says how far off the surface can be. Step no further than that, or
-    // neighbouring rays would pick different lobes and the cloud would
-    // come out stippled. As the budget runs down the rest of the ray is
-    // rationed instead: it must still reach the far side.
-    if(density<=.002&&base.r<solid){
-      let reserve=(t1-t)/f32(budget-i)*smoothstep(spendFreely,1.,f32(i)/f32(budget));
-      ds=min(ds,max(max(fine,reserve),(floorLevel-soft+relief*(1.-lobes.x)-base.r)*shellStride));
-    }
-    if(density<=.002){lighted=false;}
-    if(density>.002){
-      var k=c.size.w*density*c.misc.z;
-      if(t>hide){k*=1.-core;}
-      // Nearest point of the column. The jet itself carries no cloud.
-      let along=clamp(dot(p-c.fireA.xyz,axis)/max(1.,dot(axis,axis)),0.,1.);
-      let gap=p-c.fireA.xyz-axis*along;
-      let off=dot(gap,gap);
-      if(c.fireA.w>0.){k*=smoothstep(.5*jetClear*jetClear,jetClear*jetClear,off);}
-      // Light each surface once, where the ray meets it, and keep that
-      // for the few steps it takes to become opaque. Shading every step
-      // would draw the steps themselves as contour lines on the lit side.
-      if(!lighted){
-        // Wisps in front of a surface are lit where they are and do not fix its colour.
-        lighted=density>=surfaceLevel*.9;
-        let shade=textureSampleLevel(lit,trilinear,q,0.);
-        // One more sample towards the Sun shades each lobe by its neighbour.
-        let ahead=p+c.sun.xyz*11.;
-        let beyond=textureSampleLevel(solved,trilinear,(ahead-c.lo.xyz)*scale,0.).r;
-        let slow=c.drift.w*.011;
-        let cover=shadowed(beyond,.56*folds((ahead-c.drift.xyz)*vec3f(1.,1.2,1.),slow)+.44*lobes.x);
-        let own=max(shade.r,.07)*(1.-.55*cover)*(.78+.22*smoothstep(.1,.7,lobes.y));
-        let albedo=mix(sunlitSmoke,sunlitSteam,base.g);
-        let reach=c.fireA.w*shade.g/(1.+off/(flameRange*flameRange));
-        // Lobes facing away from the column fall off as they do in sunlight.
-        // A sample towards the column shades each lobe on its far side, as
-        // the one towards the Sun does.
-        var facing=1.;
-        if(reach>.04){
-          let toward=p-normalize(gap)*10.;
-          facing=1.-.8*shadowed(textureSampleLevel(solved,trilinear,(toward-c.lo.xyz)*scale,0.).r,lobes.x);
-        }
-        let glow=reach*(.35+.65*smoothstep(.05,.75,lobes.y))*facing;
-        // Fire at the two trench mouths, which the solved grid does not shadow.
-        let toMouth=vec3f(abs(p.x)-c.mouth.x,p.y-c.mouth.y,p.z);
-        let blaze=c.mouth.z/(1.+dot(toMouth,toMouth)/(c.mouth.w*c.mouth.w))*(.35+.65*shade.b);
-        held=albedo*(direct*own+sky*(.28+.72*shade.b)*(.75+.25*lobes.y))+albedo*flameLight*(glow+blaze)+ember*base.b*base.b*(.3+.7*lobes.y)*facing;
-      }
-      let rgb=held;
-      let absorb=1.-exp(-k*ds);
-      light+=transmission*absorb*rgb;
-      transmission*=1.-absorb;
-      let seen=transmission*absorb;
-      let at=t+.5*ds-t0;
-      weight+=seen;
-      first+=seen*at;
-      second+=seen*at*at;
-      if(transmission<.015){transmission=0.;break;}
-    }
+    let shade=textureSampleLevel(lit,trilinear,q.xzy,0.);
+    // Fire is brightest in the crowns of the detail and thin to look through.
+    let fire=shade.a*(1.3-.6*cut.y);
+    var k=c.size.w*pow(left,sharpen)*c.misc.z*(1.-flameThin*smoothstep(.04,.22,fire))*smoothstep(eyeClear.x,eyeClear.y,t);
+    if(t>hide){k*=1.-core;}
+    // Nearest point of the column. The jet itself carries no cloud.
+    let along=clamp(dot(p-c.fireA.xyz,axis)/max(1.,dot(axis,axis)),0.,1.);
+    let gap=p-c.fireA.xyz-axis*along;
+    if(c.fireA.w>0.){k*=smoothstep(.5*jetClear*jetClear,jetClear*jetClear,dot(gap,gap));}
+    // Light = direct + ambient + secondary. The grid holds the summed
+    // density towards the Sun, the fire and the sky. The profile says how
+    // deep this point lies in its billow: a crown stands out in the open,
+    // a crease is shut in by its neighbours.
+    let deep=profile*(.45+.55*cut.y);
+    let open=sqrt(1.-deep);
+    let albedo=mix(lowSmoke,highSmoke,smoothstep(greyAbove.x,greyAbove.y,p.y-c.misc.x));
+    let beam=max(shade.r,.2)*exp(-creaseShade*deep);
+    // Light scattered many times inside a sunlit billow, browner for it.
+    let inner=multiple*profile*sqrt(shade.r);
+    let warm=mix(flameLight,whiteHot,smoothstep(5.,16.,shade.g))*shade.g*(.12+.88*open*open);
+    let rough=1.+grainShade*(cut.z-.5);
+    let rgb=albedo*direct*(beam*rough+inner*albedo)
+      +albedo*sky*(.3+.7*shade.b)*open
+      +albedo*warm*rough
+      +shine(fire);
+    let absorb=1.-exp(-k*select(ds,max(ds,.5*stepped),closing));
+    light+=transmission*absorb*rgb;
+    let seen=transmission*absorb;
+    transmission*=1.-absorb;
+    let at=t+.5*ds-t0;
+    weight+=seen;
+    first+=seen*at;
+    second+=seen*at*at;
+    if(transmission<.015){transmission=0.;break;}
     t+=ds;
   }
   // Shadow of the cloud on whatever the ray ends on, from the same
@@ -299,7 +288,7 @@ fn solidAt(p:vec3f,scale:vec3f,px:f32,skirt:f32)->f32{
   if(transmission>.02&&landed){
     let q=(eye+dir*t1-c.lo.xyz)*scale;
     if(all(q>vec3f(0.))&&all(q<vec3f(1.))){
-      shadow=(1.-textureSampleLevel(lit,trilinear,q,0.).r)*groundShadow*c.misc.z;
+      shadow=(1.-textureSampleLevel(lit,trilinear,q.xzy,0.).r)*groundShadow*c.misc.z;
     }
   }
   out.light=vec4f(light,1.-transmission);
@@ -313,6 +302,9 @@ fn solidAt(p:vec3f,scale:vec3f,px:f32,skirt:f32)->f32{
   }else{out.span=vec4f(0.,0.,shadow,t1);}
   return out;
 }
+const grainShade=.9;       // light and dark of the grain on the skin
+const creaseShade=2.1;    // how much of the beam a point deep in a crease loses to its neighbours
+const multiple=.5;       // light scattered many times, beside the beam
 
 @group(3) @binding(4) var coarseLight:texture_2d<f32>;
 @group(3) @binding(5) var coarseSpan:texture_2d<f32>;

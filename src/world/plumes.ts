@@ -5,7 +5,7 @@ import {SEP1,SEP2} from '../flight/saturn.ts'
 import {exhaust} from '../flight/launchExhaust.ts'
 import {f1Exit,RELEASE} from '../flight/launchPropulsion.ts'
 import {launchAir} from '../flight/launchAir.ts'
-import {earlyClimb,thrustLevel} from './launchCloud.ts'
+import {earlyClimb,thrustLevel,padFeed} from './launchCloud.ts'
 const endRadius=Math.sqrt(f1Exit/Math.PI)
 const flameLength=235
 // Envelope of the merged column. At the pad it is hardly wider than the
@@ -170,7 +170,8 @@ const sprayStart=RELEASE,sprayEnd=14
 export function deckSpray(f:Frame,site:Matrix4,t:number){
   if(t<=sprayStart||t>sprayEnd+6)return 0
   const before=f.particles
-  const flow=smooth(sprayStart,sprayStart+1.2,t)*(1-smooth(sprayEnd,sprayEnd+6,t))
+  // The plume sweeps the mist off the deck while it strikes there.
+  const flow=smooth(sprayStart,sprayStart+1.2,t)*(1-smooth(sprayEnd,sprayEnd+6,t))*(1-.95*padFeed(t))
   for(let i=0;i<46;i++){
     const [a,b,c,d,e]=seeds[i+320]
     const age=wrap(a+t*(.2+.12*e),1)

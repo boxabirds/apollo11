@@ -1,19 +1,60 @@
-// Launch cloud on a site-fixed grid. The first pass sums the parcels from
-// src/world/launchCloud.ts. The second marches that field towards the Sun
-// and the flame, so the image pass needs no shadow rays of its own.
+// Launch cloud on a site-fixed grid. The first pass reads the two solved
+// frames either side of this mission time (src/world/launchCloud.ts) and
+// carries each along its own flow to now, so a front moves between frames
+// and does not fade from one place to the next. The second marches that
+// field towards the Sun, the flame and the sky, so the image pass needs no
+// shadow rays of its own.
+// Volumes are stored north, east, up: a site point reads them as .xzy.
 struct Bake {
-  lo:vec4f,      // box corner in site metres, parcel count
+  lo:vec4f,      // box corner in site metres, share of the later frame
   size:vec4f,    // box size, extinction per metre at full density
-  sun:vec4f,     // unit vector to the Sun in site axes
-  fireA:vec4f,   // top of the luminous column, 1 when lit
+  sun:vec4f,     // unit vector to the Sun in site axes, thinning of the last frame
+  fireA:vec4f,   // top of the luminous column, its strength
   fireB:vec4f,   // its lower end, ground height
-  drift:vec4f,   // displacement of the folds with wind and rise, churn seconds
+  aLo:vec4f,     // earlier frame: box corner, seconds since it
+  aSize:vec4f,   // its box size, fastest flow in it, m/s
+  bLo:vec4f,     // later frame: box corner, seconds until it
+  bSize:vec4f,   // its box size, fastest flow in it
+  blaze:vec4f,   // fire in the trench: its south and north ends, its height, mission seconds
+  more:vec4f,    // strength of that fire
 }
-struct Parcel { c:vec4f, a:vec4f }
-const capacity=192;
 @group(0) @binding(0) var<uniform> u:Bake;
-@group(0) @binding(1) var<uniform> parcels:array<Parcel,capacity>;
-@group(0) @binding(2) var field:texture_storage_3d<rgba16float,write>;
+@group(0) @binding(1) var smokeA:texture_3d<f32>;
+@group(0) @binding(2) var smokeB:texture_3d<f32>;
+@group(0) @binding(3) var flowA:texture_3d<f32>;
+@group(0) @binding(4) var flowB:texture_3d<f32>;
+@group(0) @binding(5) var trilinear:sampler;
+@group(0) @binding(6) var field:texture_storage_3d<rgba16float,write>;
+@group(0) @binding(7) var warmth:texture_storage_3d<rgba16float,write>;
+// The grid holds the share of exhaust on a logarithmic scale, 0 at
+// leastShare and 1 at pure exhaust. Away from a front the share falls off
+// roughly exponentially, so this is close to a distance from the surface,
+// which the image pass needs in order to fold it.
+const leastShare=.001;
+// Optical density that the image pass will give this cell, on average:
+// about half of what is above the floor survives the detail.
+const profileFloor=.2;
+fn opacity(d:f32)->f32{
+  return .7*sqrt(clamp((d-profileFloor)/(1.-profileFloor),0.,1.));
+}
+const rim=.06;           // share of the box over which a frame fades at its sides and top
+// 1 inside a frame's box, 0 outside. The bottom is the ground and stays.
+fn inside(q:vec3f)->f32{
+  let side=min(min(q.x,1.-q.x),min(q.z,1.-q.z));
+  return smoothstep(0.,rim,min(side,1.-q.y))*step(-.02,q.y);
+}
+// Velocity is stored as a signed square root of its share of the fastest.
+fn velocity(tex:texture_3d<f32>,lo:vec3f,size:vec4f,p:vec3f)->vec3f{
+  let q=(p-lo)/size.xyz;
+  let e=textureSampleLevel(tex,trilinear,q.xzy,0.).xyz*2.-1.;
+  return sign(e)*e*e*size.w*inside(q);
+}
+// Share of exhaust and heat, both stored as square roots.
+fn smoke(tex:texture_3d<f32>,lo:vec3f,size:vec3f,p:vec3f)->vec2f{
+  let q=(p-lo)/size;
+  let s=textureSampleLevel(tex,trilinear,q.xzy,0.).rg;
+  return s*s*inside(q);
+}
 fn hash3(p:vec3f)->vec3f{
   var q=fract(p*vec3f(.1031,.1030,.0973));
   q+=dot(q,q.yxz+33.33);
@@ -28,81 +69,76 @@ fn swirl(p:vec3f)->vec3f{
     mix(mix(hash3(i+vec3f(0.,0.,1.)),hash3(i+vec3f(1.,0.,1.)),w.x),mix(hash3(i+vec3f(0.,1.,1.)),hash3(i+vec3f(1.,1.,1.)),w.x),w.y),w.z);
   return a*2.-1.;
 }
-// Parcels are round. Smoke is not: fold the space they are summed in, on
-// two scales that the grid can hold, so neighbours run together into one
-// ragged bank and no outline is a circle. Near the ground the fold only
-// moves sideways, which keeps the base of the cloud on the ground.
-const foldLong=vec2f(.0075,22.);   // per metre, metres of displacement
-const foldShort=vec2f(.021,12.);
-fn folded(p:vec3f)->vec3f{
-  let q=p-u.drift.xyz;
-  let slow=u.drift.w*.009;
-  let shift=swirl(q*foldLong.x+vec3f(0.,-slow,slow*.5))*foldLong.y+swirl(q*foldShort.x+vec3f(17.,-slow*2.,3.))*foldShort.y;
-  let free=smoothstep(0.,45.,p.y-u.fireB.w);
-  return p+shift*vec3f(1.,free,1.);
-}
-// Ground under the cloud in site metres: the mound with its trench and
-// the crawlerway ramp, as in src/world/padFloor.ts without the launcher.
+// Ground under the cloud in site metres: the mound with its trench, the
+// crawlerway ramp and the launcher base, as in src/world/padFloor.ts.
 fn earth(x:f32,z:f32)->f32{
   let wide=abs(z);
+  if(wide<21.4&&x>-15.&&x<37.1){return .2;}
   if(wide<8.84&&x>-68.6&&x<92.){return -27.11;}
   let mound=-14.31-17.64*max(max((abs(x)-59.5)/32.5,(wide-51.)/27.),0.);
   var ramp=u.fireB.w;
   if(x<-20.&&x>-420.){ramp=-14.427-17.783*clamp(max((-60.-x)/360.,(wide-26.)/45.),0.,1.);}
   return max(u.fireB.w,max(mound,ramp));
 }
-@compute @workgroup_size(4,4,4) fn gather(@builtin(global_invocation_id) id:vec3u){
+// The solver's cells are 4 m: its thermals come out as smooth caps where
+// the real ones are broken by eddies it cannot hold. Fold the space the
+// frames are read in, on two scales that this grid can hold, and carry the
+// folds along the solved flow so that they roll with it. Near the ground a
+// fold only moves sideways, which keeps the foot of the cloud on the ground.
+const foldLong=vec2f(.019,15.);    // per metre, metres of displacement
+const foldShort=vec2f(.045,7.);
+const foldPeriod=5.;               // seconds a fold rides the flow before it is laid down afresh
+const foldReach=30.;               // metres it may be carried in that time, either way
+fn folded(p:vec3f,v:vec3f,time:f32)->vec3f{
+  let phase=time/foldPeriod;
+  let drift=v*min(1.,foldReach/max(.001,length(v)*.5*foldPeriod));
+  var shift=vec3f(0.);
+  var norm=0.;
+  for(var k=0;k<2;k++){
+    let at=phase+.5*f32(k);
+    let f=fract(at);
+    let w=1.-abs(2.*f-1.);
+    let q=p-drift*(f-.5)*foldPeriod+floor(at)*vec3f(31.7,13.3,57.1)+f32(k)*vec3f(71.3,19.9,43.7);
+    shift+=w*(swirl(q*foldLong.x)*foldLong.y+swirl(q*foldShort.x+vec3f(17.,5.,3.))*foldShort.y);
+    norm+=w*w;
+  }
+  shift/=sqrt(norm);
+  let free=smoothstep(0.,30.,p.y-earth(p.x,p.z));
+  return p+shift*vec3f(1.,free,1.);
+}
+@compute @workgroup_size(4,4,4) fn blend(@builtin(global_invocation_id) id:vec3u){
   let n=textureDimensions(field);
   if(any(id>=n)){return;}
-  let at=u.lo.xyz+(vec3f(id)+.5)/vec3f(n)*u.size.xyz;
-  let p=folded(at);
-  let soil=earth(at.x,at.z);
-  // Shape and strength are kept apart. The shape is close to the largest
-  // single kernel, so where many parcels overlap the field still falls off
-  // over a good part of a radius and the image pass has room to fold the
-  // surface. The strength carries how thin the gas there has become.
-  var shape=0.;
-  var kernels=0.;
-  var sum=0.;
-  var steam=0.;
-  var heat=0.;
-  let count=u32(u.lo.w);
-  for(var i=0u;i<count;i++){
-    let q=parcels[i];
-    var d=p-q.c.xyz;
-    if(abs(d.x)>q.c.w||abs(d.z)>q.c.w||d.y>q.c.w){continue;}
-    // Below its centre a parcel is drawn out down to the ground under
-    // this cell: a stem, a little narrower than the head, that drapes
-    // over the berm and the ramp. An old parcel lets go (a.w falls to 0).
-    if(d.y<0.){
-      let reach=max(q.c.w,mix(q.c.w,q.c.y-soil,q.a.w));
-      let down=-d.y/reach;
-      d=vec3f(d.x*(1.+stemTaper*down),d.y*q.c.w/reach,d.z*(1.+stemTaper*down));
-    }
-    let k=1.-dot(d,d)/(q.c.w*q.c.w);
-    if(k<=0.){continue;}
-    let k2=k*k;
-    shape+=k2*k2;
-    kernels+=k;
-    let w=q.a.x*k;
-    sum+=w;
-    steam+=w*q.a.y;
-    heat+=w*q.a.z;
-  }
+  let p=u.lo.xyz+((vec3f(id)+.5)/vec3f(n)).xzy*u.size.xyz;
+  let s=u.lo.w;
+  // Where this air was at the earlier frame and will be at the later one:
+  // one midpoint step along each frame's own flow.
+  let va=velocity(flowA,u.aLo.xyz,u.aSize,p);
+  let vb=velocity(flowB,u.bLo.xyz,u.bSize,p);
+  let v=mix(va,vb,s);
+  let w=folded(p,v,u.blaze.w);
+  let back=w-u.aLo.w*velocity(flowA,u.aLo.xyz,u.aSize,p-.5*u.aLo.w*va);
+  let ahead=w+u.bLo.w*velocity(flowB,u.bLo.xyz,u.bSize,p+.5*u.bLo.w*vb);
+  let a=smoke(smokeA,u.aLo.xyz,u.aSize.xyz,back);
+  let b=smoke(smokeB,u.bLo.xyz,u.bSize.xyz,ahead);
+  let now=mix(a,b,s)*u.sun.w;
   // Keep the outermost cells empty so clamped filtering fades to nothing.
-  let rim=any(id==vec3u(0u))||id.x+1u==n.x||id.z+1u==n.z||id.y+1u==n.y;
-  if(sum<=0.||rim||at.y<soil-.5*u.size.y/f32(n.y)){textureStore(field,id,vec4f(0.));return;}
-  textureStore(field,id,vec4f(clamp(sqrt(sqrt(shape)),0.,1.),steam/sum,clamp(heat/sum,0.,1.),clamp(fill*sum/kernels,0.,1.)));
+  let edge=any(id==vec3u(0u))||id.x+1u==n.x||id.y+1u==n.y||id.z+1u==n.z;
+  let dense=select(clamp(1.-log(max(now.x,leastShare))/log(leastShare),0.,1.),0.,edge);
+  textureStore(field,id,vec4f(dense,v));
+  textureStore(warmth,id,vec4f(now.y,0.,0.,0.));
 }
 
-@group(0) @binding(3) var solved:texture_3d<f32>;
-@group(0) @binding(4) var trilinear:sampler;
-@group(0) @binding(5) var lit:texture_storage_3d<rgba16float,write>;
-const stemTaper=.35;
-// Parcel weights run to about 0.6 when fresh: this takes them to opaque.
-const fill=1.9;
+@group(0) @binding(8) var solved:texture_3d<f32>;
+@group(0) @binding(9) var heat:texture_3d<f32>;
+@group(0) @binding(10) var lit:texture_storage_3d<rgba16float,write>;
 const sunSteps=10;
 const fireSteps=7;
+const glowReach=46.;     // metres over which hot gas lights the smoke around it
+const glowPower=4.;       // strength of that light beside the main column's 1
+const flameRange=150.;   // metres to half of the column's light
+const blazeRange=75.;    // and of the light of the fire in the trench
+const blazeSteps=5;
 fn depthTo(p:vec3f,step:vec3f,count:i32)->f32{
   var tau=0.;
   let scale=1./u.size.xyz;
@@ -110,25 +146,45 @@ fn depthTo(p:vec3f,step:vec3f,count:i32)->f32{
   for(var i=0;i<count;i++){
     let q=(p+step*(f32(i)+.6)-u.lo.xyz)*scale;
     if(any(q<vec3f(0.))||any(q>vec3f(1.))){break;}
-    let cell=textureSampleLevel(solved,trilinear,q,0.);
-    tau+=cell.r*cell.a*ds;
+    tau+=opacity(textureSampleLevel(solved,trilinear,q.xzy,0.).r)*ds;
   }
   return tau*u.size.w;
+}
+fn heatAt(p:vec3f)->f32{
+  return textureSampleLevel(heat,trilinear,((p-u.lo.xyz)/u.size.xyz).xzy,0.).r;
 }
 @compute @workgroup_size(4,4,4) fn illuminate(@builtin(global_invocation_id) id:vec3u){
   let n=textureDimensions(lit);
   if(any(id>=n)){return;}
-  let p=u.lo.xyz+(vec3f(id)+.5)/vec3f(n)*u.size.xyz;
-  // Eroded edges pass more light than the smooth parcel sum suggests.
-  let sunward=exp(-.55*depthTo(p,u.sun.xyz*24.,sunSteps));
+  let p=u.lo.xyz+((vec3f(id)+.5)/vec3f(n)).xzy*u.size.xyz;
+  // Thin edges pass more light than a straight line through the mean suggests.
+  let sunward=exp(-.32*depthTo(p,u.sun.xyz*22.,sunSteps));
+  // Light of the engine column, less what the smoke between takes.
   var fire=0.;
   if(u.fireA.w>0.){
     let axis=u.fireB.xyz-u.fireA.xyz;
     let along=clamp(dot(p-u.fireA.xyz,axis)/max(1.,dot(axis,axis)),0.,1.);
     let to=u.fireA.xyz+axis*along-p;
-    fire=exp(-.4*depthTo(p,to/f32(fireSteps),fireSteps));
+    fire=u.fireA.w*exp(-.35*depthTo(p,to/f32(fireSteps),fireSteps))/(1.+dot(to,to)/(flameRange*flameRange));
+  }
+  // The trench burns along its length and lights the bank from below
+  // (film 255-S-4655: the whole bank glows yellow before the vehicle moves).
+  if(u.more.x>0.){
+    let to=vec3f(clamp(p.x,u.blaze.x,u.blaze.y),u.blaze.z,0.)-p;
+    fire+=u.more.x*exp(-.3*depthTo(p,to/f32(blazeSteps),blazeSteps))/(1.+dot(to,to)/(blazeRange*blazeRange));
+  }
+  // Light of the hot gas itself on the smoke around it: its heat, spread.
+  var glow=0.;
+  for(var k=0;k<14;k++){
+    let a=f32(k)*2.39996;
+    let h=(f32(k)+.5)/14.;
+    let r=sqrt(1.-h*h);
+    let d=vec3f(r*cos(a),h*select(-1.,1.,(k&1)==0),r*sin(a));
+    let near=heatAt(p+d*glowReach*.4);
+    let far=heatAt(p+d*glowReach);
+    glow+=near+.6*far;
   }
   // Sky light reaches a cell through whatever lies above it.
-  let open=exp(-.3*depthTo(p,vec3f(0.,30.,0.),5));
-  textureStore(lit,id,vec4f(sunward,fire,open,1.));
+  let open=exp(-.3*depthTo(p,vec3f(0.,26.,0.),5));
+  textureStore(lit,id,vec4f(sunward,fire+glow*(glowPower/14.),open,heatAt(p)));
 }

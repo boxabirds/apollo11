@@ -1,56 +1,61 @@
 import {Matrix4} from 'three'
-import {V,type Frame} from './geometry.ts'
-import {warpReach,launchCloud,maxParcels,padGround,padTop,trenchMouth,trenchFeed,bakeInterval} from '../world/launchCloud.ts'
+import {V,download,type Frame} from './geometry.ts'
+import {launchCloud,smokeHeader,padGround,padTop,trenchMouth,trenchNorth,trenchFeed,bakeInterval,cloudEnd,type SmokeHeader} from '../world/launchCloud.ts'
 import bake from './launchCloudBake.wgsl?raw'
 import image from './launchCloud.wgsl?raw'
 
 const hdr:GPUTextureFormat='rgba16float'
-// Extinction of the dense core per metre. A 25 m path hides what is behind.
-const extinction=.16
+// Extinction of the densest smoke per metre. A 9 m path hides what is behind.
+const extinction=.5
 // Flame radius that hides the cloud behind it, and the reach of its light.
 const flameCore=7,flameReach=150
 // Height of the nozzles above the deck over which the cloud loses the flame's
 // light: golden in KSC-69PC-442 at 20 m, brown in S69-39526 near 170 m.
 const flameFade=[30,330]
-// Fire at the trench mouths: metres below the pad surface, strength beside
-// the main column's 1, and metres to half of that light.
-const mouthDepth=8,mouthFire=.8,mouthReach=50
-// Output pixels above which the coarse pass drops from a half to a third.
-const besideEye=1.25       // times a parcel's reach: nearer than this its screen bounds are not worth having
+// Fire in the trench as a light on the smoke: metres below the pad surface, strength beside the main column's 1.
+const blazeDepth=6,blazePower=2.2
 const lowSun=.15           // sine of the Sun's height below which shadows are bounded as if it stood there
-const coarseAbove=2e6
+const coarseAbove=2e6      // output pixels above which the coarse pass drops from a half to a third
+const idleFrames=900       // renders without a cloud before its volumes are given back
 type Size={grid:[number,number,number],steps:number,detail:number}
+// Cells north, east and up. The solved frames are 128 x 64 x 48.
 const sizes:Size[]=[
-  {grid:[72,36,72],steps:52,detail:0},
-  {grid:[112,52,112],steps:56,detail:1}
+  {grid:[96,48,36],steps:52,detail:0},
+  {grid:[160,80,56],steps:56,detail:1}
 ]
 type Coarse={width:number,height:number,factor:number,views:GPUTextureView[],textures:GPUTexture[],group:GPUBindGroup}
+type Solved={header:SmokeHeader,textures:GPUTexture[],smoke:GPUTextureView[],flow:GPUTextureView[]}
 
 // Exhaust and steam around Pad 39A. See src/world/launchCloud.ts for the
-// parcels and docs/audit/launch.md for what is fitted and what is not.
+// solved frames and docs/audit/launch.md for what is fitted and what is not.
 export class LaunchCloud{
-  private gather!:GPUComputePipeline
+  private blend!:GPUComputePipeline
   private illuminate!:GPUComputePipeline
   private march!:GPURenderPipeline
   private output!:GPURenderPipeline
   private readonly sampler:GPUSampler
   private readonly bakeData:GPUBuffer
-  private readonly parcels:GPUBuffer
   private readonly view:GPUBuffer
-  private readonly state=new Float32Array(52)
-  private readonly baked=new Float32Array(24)
-  private volumes?:{size:Size,textures:GPUTexture[],gather:GPUBindGroup,illuminate:GPUBindGroup,image:GPUBindGroup}
+  private readonly state=new Float32Array(40)
+  private readonly baked=new Float32Array(44)
+  private volumes?:{size:Size,textures:GPUTexture[],views:GPUTextureView[],illuminate:GPUBindGroup,image:GPUBindGroup}
+  private pairs=new Map<number,GPUBindGroup>()
   private coarse?:Coarse
+  private solved?:Solved
+  private loading?:Promise<void>
+  private idle=0
+  private pair=0
   private lastTime=NaN
   private lastFlame=''
   private dirty=false
   active=false
+  /** Set when the solved frames could not be read. The launch goes on without its cloud. */
+  failure=''
   private scissor:[number,number,number,number]=[0,0,1,1]
   constructor(private readonly d:GPUDevice,private readonly mobile:boolean){
     this.sampler=d.createSampler({minFilter:'linear',magFilter:'linear'})
     const uniform=(size:number)=>d.createBuffer({size,usage:GPUBufferUsage.UNIFORM|GPUBufferUsage.COPY_DST})
     this.bakeData=uniform(this.baked.byteLength)
-    this.parcels=uniform(maxParcels*32)
     this.view=uniform(this.state.byteLength)
   }
   async compile(common:string,groups:GPUBindGroupLayout[],multisampled:boolean){
@@ -76,35 +81,118 @@ export class LaunchCloud{
       build('Launch cloud',common+(multisampled?image:image.replace('texture_depth_multisampled_2d','texture_depth_2d')))])
     const compute=(entryPoint:string)=>d.createComputePipelineAsync({label:'Launch cloud '+entryPoint,layout:'auto',compute:{module:solve,entryPoint}})
     const blend:GPUBlendComponent={srcFactor:'one',dstFactor:'one-minus-src-alpha'}
-    ;[this.gather,this.illuminate,this.march,this.output]=await Promise.all([compute('gather'),compute('illuminate'),
+    ;[this.blend,this.illuminate,this.march,this.output]=await Promise.all([compute('blend'),compute('illuminate'),
       d.createRenderPipelineAsync({label:'Launch cloud march',layout:d.createPipelineLayout({bindGroupLayouts:[...groups,volume]}),
         vertex:{module:scene,entryPoint:'fullscreen'},fragment:{module:scene,entryPoint:'cloudMarch',targets:[{format:hdr},{format:hdr}]}}),
       d.createRenderPipelineAsync({label:'Launch cloud output',layout:d.createPipelineLayout({bindGroupLayouts:[...groups,pair]}),
         vertex:{module:scene,entryPoint:'fullscreen'},
         fragment:{module:scene,entryPoint:'cloudOutput',targets:[{format:hdr,blend:{color:blend,alpha:{srcFactor:'zero',dstFactor:'one'}}}]}})])
+    // The title screen shows the launch, and a flight may start seconds before ignition: read the frames now.
+    this.loading??=this.load().catch(e=>this.fail(e))
+  }
+  /** Read the solved frames into volumes: smoke and heat in one, velocity in another. */
+  private async load(){
+    const d=this.d
+    const file=await (await download('world/launch-smoke.bin')).arrayBuffer()
+    const {header,images}=smokeHeader(file)
+    const [nx,ny,nz]=header.dims,[fx,fy,fz]=header.flow
+    const width=Math.max(header.columns[0]*nx,header.columns[1]*fx),height=2*header.rows[0]*nz+3*header.rows[1]*fz
+    const canvas=new OffscreenCanvas(width,height),ctx=canvas.getContext('2d',{willReadFrequently:true})
+    if(!ctx)throw Error('No canvas to decode the launch smoke')
+    // Phones keep every other cell: an eighth of the memory.
+    const k=this.mobile?2:1
+    const sx=nx/k,sy=ny/k,sz=nz/k,vx=fx/k,vy=fy/k,vz=fz/k
+    const usage=GPUTextureUsage.TEXTURE_BINDING|GPUTextureUsage.COPY_DST
+    const solved:Solved={header,textures:[],smoke:[],flow:[]}
+    const smoke=new Uint8Array(sx*sy*sz*2),flow=new Uint8Array(vx*vy*vz*4)
+    for(const [n,f] of header.frames.entries()){
+      const bitmap=await createImageBitmap(new Blob([new Uint8Array(file,images+f.at,f.bytes)],{type:'image/webp'}),{premultiplyAlpha:'none',colorSpaceConversion:'none'})
+      ctx.drawImage(bitmap,0,0)
+      bitmap.close()
+      const px=ctx.getImageData(0,0,width,height).data
+      // Sheet c of a part that starts at row y0: slices of w by h cells, lowest first.
+      const unpack=(to:Uint8Array,channels:number,channel:number,y0:number,w:number,h:number,slices:number,columns:number)=>{
+        const ow=w/k,oh=h/k
+        for(let s=0;s<slices/k;s++)for(let j=0;j<oh;j++)for(let i=0;i<ow;i++){
+          let sum=0
+          for(let c=0;c<k*k*k;c++){
+            const slice=s*k+(c>>2&1)*(k-1),row=j*k+(c>>1&1)*(k-1),col=i*k+(c&1)*(k-1)
+            sum+=px[4*((y0+Math.floor(slice/columns)*h+row)*width+slice%columns*w+col)]
+          }
+          to[((s*oh+j)*ow+i)*channels+channel]=sum/(k*k*k)
+        }
+      }
+      const tall=header.rows[0]*nz,low=header.rows[1]*fz
+      unpack(smoke,2,0,0,nx,nz,ny,header.columns[0])
+      unpack(smoke,2,1,tall,nx,nz,ny,header.columns[0])
+      for(let c=0;c<3;c++)unpack(flow,4,c,2*tall+c*low,fx,fz,fy,header.columns[1])
+      const a=d.createTexture({label:'Launch smoke '+n,size:[sx,sz,sy],dimension:'3d',format:'rg8unorm',usage})
+      const b=d.createTexture({label:'Launch flow '+n,size:[vx,vz,vy],dimension:'3d',format:'rgba8unorm',usage})
+      d.queue.writeTexture({texture:a},smoke,{bytesPerRow:2*sx,rowsPerImage:sz},[sx,sz,sy])
+      d.queue.writeTexture({texture:b},flow,{bytesPerRow:4*vx,rowsPerImage:vz},[vx,vz,vy])
+      solved.textures.push(a,b);solved.smoke.push(a.createView());solved.flow.push(b.createView())
+    }
+    this.solved=solved
+    this.lastTime=NaN
+  }
+  private fail(e:unknown){
+    this.failure=e instanceof Error?e.message:String(e)
+    console.warn('Launch smoke: '+this.failure)
+  }
+  private release(){
+    this.solved?.textures.forEach(t=>t.destroy())
+    this.volumes?.textures.forEach(t=>t.destroy())
+    this.solved=undefined;this.volumes=undefined;this.loading=undefined
+    this.pairs.clear()
+    this.idle=0
   }
   private allocate(size:Size){
     if(this.volumes?.size===size)return this.volumes
     this.volumes?.textures.forEach(t=>t.destroy())
     const d=this.d
-    const textures=['Launch cloud density','Launch cloud light'].map(label=>d.createTexture({label,size:size.grid,dimension:'3d',format:'rgba16float',
+    const textures=['Launch cloud density','Launch cloud heat','Launch cloud light'].map(label=>d.createTexture({label,size:size.grid,dimension:'3d',format:'rgba16float',
       usage:GPUTextureUsage.TEXTURE_BINDING|GPUTextureUsage.STORAGE_BINDING}))
-    const [density,light]=textures.map(t=>t.createView())
+    const views=textures.map(t=>t.createView())
+    const [density,heat,light]=views
     const group=(layout:GPUBindGroupLayout,entries:Record<number,GPUBindingResource>)=>d.createBindGroup({layout,
       entries:Object.entries(entries).map(([binding,resource])=>({binding:+binding,resource}))})
     this.lastTime=NaN
-    return this.volumes={size,textures,
-      gather:group(this.gather.getBindGroupLayout(0),{0:{buffer:this.bakeData},1:{buffer:this.parcels},2:density}),
-      illuminate:group(this.illuminate.getBindGroupLayout(0),{0:{buffer:this.bakeData},3:density,4:this.sampler,5:light}),
+    this.pairs.clear()
+    return this.volumes={size,textures,views,
+      illuminate:group(this.illuminate.getBindGroupLayout(0),{0:{buffer:this.bakeData},5:this.sampler,8:density,9:heat,10:light}),
       image:group(this.march.getBindGroupLayout(3),{0:{buffer:this.view},1:density,2:light,3:this.sampler})}
+  }
+  private frames(a:number,b:number){
+    const key=a*4096+b,s=this.solved!,v=this.volumes!
+    let group=this.pairs.get(key)
+    if(!group){
+      // Scrubbing visits many pairs. They are small, but there is no need to keep them all.
+      if(this.pairs.size>64)this.pairs.clear()
+      group=this.d.createBindGroup({layout:this.blend.getBindGroupLayout(0),entries:[
+        {binding:0,resource:{buffer:this.bakeData}},{binding:1,resource:s.smoke[a]},{binding:2,resource:s.smoke[b]},
+        {binding:3,resource:s.flow[a]},{binding:4,resource:s.flow[b]},{binding:5,resource:this.sampler},
+        {binding:6,resource:v.views[0]},{binding:7,resource:v.views[1]}]})
+      this.pairs.set(key,group)
+    }
+    return group
   }
   /** Describe this frame's cloud. Returns false when there is none in view. */
   update(f:Frame,width:number,height:number,quality:number){
     this.active=false
     const site=f.cloud
-    if(!site||!this.march)return false
-    const cloud=launchCloud(site.time)
-    if(!cloud.count)return false
+    if(!site||!this.march||site.time>=cloudEnd){
+      // The volumes are for the launch alone: give them back once it is behind.
+      if(this.solved&&++this.idle>idleFrames)this.release()
+      return false
+    }
+    this.idle=0
+    if(!this.solved){
+      this.loading??=this.load().catch(e=>this.fail(e))
+      return false
+    }
+    const frames=this.solved.header.frames
+    const cloud=launchCloud(frames,site.time)
+    if(!cloud.strength)return false
     const size=sizes[this.mobile||quality<.7?0:1]
     this.allocate(size)
     const toSite=site.matrix.clone().invert()
@@ -121,38 +209,36 @@ export class LaunchCloud{
     }
     const sun=f.sun.clone().transformDirection(toSite)
     const flame=power>0?[top.x,top.y,top.z,bottom.x,bottom.y,bottom.z].map(v=>v.toFixed(1)).join():''
-    const b=this.baked
+    const b=this.baked,lo=cloud.lo,box=cloud.size
     if(!(Math.abs(site.time-this.lastTime)<=bakeInterval(site.time))||flame!==this.lastFlame){
-      const lo=cloud.min
-      b.set([lo[0],lo[1],lo[2],cloud.count,cloud.max[0]-lo[0],cloud.max[1]-lo[1],cloud.max[2]-lo[2],extinction,sun.x,sun.y,sun.z,0,
-        top.x,top.y,top.z,power>0?1:0,bottom.x,bottom.y,bottom.z,padGround,
-        cloud.drift[0],cloud.drift[1],cloud.drift[2],cloud.churn])
+      const A=frames[cloud.a],B=frames[cloud.b],late=cloud.a===cloud.b
+      b.set([lo[0],lo[1],lo[2],cloud.mix,box[0],box[1],box[2],extinction,sun.x,sun.y,sun.z,cloud.thin,
+        top.x,top.y,top.z,power,bottom.x,bottom.y,bottom.z,padGround,
+        ...(late?lo:A.lo),cloud.since,...(late?box:A.size),late?0:A.speed,
+        ...(late?lo:B.lo),cloud.until,...(late?box:B.size),late?0:B.speed,
+        -trenchMouth,trenchNorth,padTop-blazeDepth,site.time,blazePower*trenchFeed(site.time),0,0,0])
       this.d.queue.writeBuffer(this.bakeData,0,b)
-      this.d.queue.writeBuffer(this.parcels,0,cloud.parcels,0,cloud.count*8)
+      this.pair=cloud.a*4096+cloud.b
+      this.frames(cloud.a,cloud.b)
       this.lastTime=site.time;this.lastFlame=flame
       this.dirty=true
     }
-    // Screen bounds of the parcels, each with its stem to the ground and its
-    // shadow there. The solved box is mostly air: marching all of it when
-    // the eye is inside costs as much as the cloud itself.
+    // Screen bounds of the box and of its shadow on the ground. Most of
+    // the view holds no cloud, and marching it costs as much as the cloud.
     const vp=new Matrix4().multiplyMatrices(f.cam.vp,site.matrix),e=vp.elements
-    const lens=1/Math.tan(f.cam.fov*Math.PI/360),lensX=lens*height/width
     let x0=1,x1=-1,y0=1,y1=-1,whole=false
-    const ball=(x:number,y:number,z:number,r:number)=>{
+    const toShadow=sun.y>lowSun?1/sun.y:1/lowSun
+    const corner=(x:number,y:number,z:number)=>{
       const w=e[3]*x+e[7]*y+e[11]*z+e[15]
-      // A ball around or beside the eye takes the whole view.
-      if(w<=r*besideEye){whole=true;return}
+      // A corner beside or behind the eye takes the whole view.
+      if(w<=1){whole=true;return}
       const cx=(e[0]*x+e[4]*y+e[8]*z+e[12])/w,cy=(e[1]*x+e[5]*y+e[9]*z+e[13])/w
-      const rx=r*lensX/(w-r),ry=r*lens/(w-r)
-      x0=Math.min(x0,cx-rx);x1=Math.max(x1,cx+rx);y0=Math.min(y0,cy-ry);y1=Math.max(y1,cy+ry)
+      x0=Math.min(x0,cx);x1=Math.max(x1,cx);y0=Math.min(y0,cy);y1=Math.max(y1,cy)
     }
-    const q=cloud.parcels,ground=b[1],toShadow=sun.y>lowSun?1/sun.y:1/lowSun
-    for(let i=0;i<cloud.count&&!whole;i++){
-      const x=q[i*8],y=q[i*8+1],z=q[i*8+2],r=q[i*8+3]+warpReach
-      ball(x,y,z,r)
-      if(q[i*8+7]>0)ball(x,ground,z,r)
-      const fall=Math.max(0,y-ground)*toShadow
-      ball(x-sun.x*fall,ground,z-sun.z*fall,r)
+    for(let i=0;i<8&&!whole;i++){
+      const x=lo[0]+(i&1)*box[0],y=lo[1]+(i>>1&1)*box[1],z=lo[2]+(i>>2)*box[2]
+      corner(x,y,z)
+      if(i>>1&1){const fall=box[1]*toShadow;corner(x-sun.x*fall,lo[1],z-sun.z*fall)}
     }
     if(whole){x0=y0=-1;x1=y1=1}
     x0=Math.max(-1,x0);x1=Math.min(1,x1);y0=Math.max(-1,y0);y1=Math.min(1,y1)
@@ -162,20 +248,21 @@ export class LaunchCloud{
     const factor=this.mobile||width*height>coarseAbove?3:2
     const s=this.state
     s.set(toSite.elements,0)
-    s.set([b[0],b[1],b[2],site.time,b[4],b[5],b[6],extinction,
+    s.set([lo[0],lo[1],lo[2],site.time,box[0],box[1],box[2],extinction,
       top.x,top.y,top.z,power,bottom.x,bottom.y,bottom.z,flameCore,
-      cloud.drift[0],cloud.drift[1],cloud.drift[2],cloud.churn,sun.x,sun.y,sun.z,factor,
-      padGround,Math.round(size.steps*(quality<.7?.8:1)),cloud.strength,size.detail,
-      trenchMouth,padTop-mouthDepth,mouthFire*trenchFeed(site.time),mouthReach],16)
+      sun.x,sun.y,sun.z,factor,
+      padGround,Math.round(size.steps*(quality<.7?.8:1)),cloud.strength,size.detail],16)
     this.d.queue.writeBuffer(this.view,0,s)
     return this.active=true
   }
-  /** Solve the site grid when mission time has moved. */
+  /** Bring the site grid to this mission time when it has moved. */
   solve(enc:GPUCommandEncoder){
     if(!this.active||!this.dirty||!this.volumes)return
     this.dirty=false
     const v=this.volumes,[x,y,z]=v.size.grid
-    for(const [pipe,bind] of [[this.gather,v.gather],[this.illuminate,v.illuminate]] as const){
+    const pair=this.pairs.get(this.pair)
+    if(!pair)return
+    for(const [pipe,bind] of [[this.blend,pair],[this.illuminate,v.illuminate]] as const){
       const pass=enc.beginComputePass({label:pipe.label})
       pass.setPipeline(pipe)
       pass.setBindGroup(0,bind)
@@ -202,7 +289,7 @@ export class LaunchCloud{
   /** Integrate the cloud at reduced size, before the pass that composes it. */
   integrate(enc:GPUCommandEncoder,width:number,height:number,commands:GPUBindGroup,noise:GPUBindGroup,depth:GPUBindGroup){
     if(!this.active||!this.volumes)return
-    const factor=this.state[39]
+    const factor=this.state[35]
     const c=this.target(width,height,factor)
     const march=enc.beginRenderPass({label:'Launch cloud',colorAttachments:c.views.map(view=>({view,loadOp:'clear' as const,storeOp:'store' as const}))})
     march.setPipeline(this.march)
