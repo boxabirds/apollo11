@@ -97,6 +97,8 @@ const jetReserve=60
 const plannedCorrection=1.5
 // How fast the clock runs while the computer finishes a turn, and when it takes over by itself.
 const crewTurnRate=4,lastHandover=15
+// How fast it runs while the crew finishes a burn that the player was offered.
+const crewFinish=1.5
 const seconds=(v:number)=>Math.abs(v).toFixed(1)+' s '
 const endAt:Partial<Record<Phase,number>>={
   count:0,sic:SEP1,sii:SEP2,sivb:SECO,park:TLI,tli:TLI_END,separate:GET.csm,extract:GET.extract,
@@ -377,6 +379,8 @@ export class Mission {
       const open=mine(this)||this.guided&&!s.hands&&!this.autoPlay
       const before=open?standby:p==='return'&&!hurried?armFrom+1:0
       if(before)rate=Math.min(rate,Math.max(1,(untilMoment(s)-before)*decisionPace))
+      // The crew has just taken it over. Do not rush past the moment that was on offer.
+      if(s.hands==='crew'&&isCutoff(p)&&!hurried&&untilMoment(s)<standby)rate=Math.min(rate,crewFinish)
     }
     if(p==='orient'&&s.turn)rate=Math.min(rate,!s.shield?1:Math.abs(s.turn.off)>1?crewTurnRate:Infinity)
     const h=s.orbit.r-EARTH.radius

@@ -115,7 +115,9 @@ function baseRate(s:State,fast:boolean,autoPlay:boolean){
     // the port accelerates time again without crossing a step threshold.
     const gap=s.docking.range
     const top=speed(p==='dock'?11.6:17)
-    return Math.min(top,ramp(top,gap*6,5.32,1.05),1.3+gap*1.55)
+    // Take up speed from real time too, whenever the crew starts to close.
+    const since=p==='dock'?age:age-turnEnd
+    return Math.min(top,ramp(top,since,wall),ramp(top,gap*6,5.32,1.05),1.3+gap*1.55)
   }
   if(p==='capture'||p==='depart'||p==='rise'){
     const top=speed(p==='rise'?22:24)
@@ -133,7 +135,7 @@ function baseRate(s:State,fast:boolean,autoPlay:boolean){
       const away=Math.max(pulse.begin-t,t-pulse.end)
       if(away>top*wall)continue
       const burn=Math.max(1,Math.min(15,(pulse.end-pulse.begin)/(fast?1.37:2.8)))
-      rate=Math.min(rate,ramp(top,away-.12,fast?.31:.49,burn),burn+8*Math.max(0,away-.1))
+      rate=Math.min(rate,ramp(top,away-.12,fast?.31:.8,burn),burn+8*Math.max(0,away-.1))
       if(t<pulse.begin&&leg<4)rate=Math.min(rate,ramp(top,pulse.begin-t-116,1,speed(78)))
     }
     if(leg===4)rate=Math.min(rate,ramp(top,Math.max(460096-t,t-460277),.84,speed(29)))

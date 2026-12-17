@@ -106,3 +106,29 @@ test('docking controls say which way they move the ship',()=>{
   assert(names.includes('Forward')&&names.includes('Back'))
   assert(!names.includes('Close'))
 })
+
+test('closing in to dock and coasting to Columbia never jump in speed',()=>{
+  const m=new Mission('easy');m.setAutoPlay(true)
+  const span=16,dt=1/60
+  let worst=0,where='',rates:number[]=[],phase=''
+  for(let i=0;i<60*60*60&&m.s.phase!=='link';i++){
+    const p=m.s.phase
+    if(p!==phase){rates=[];phase=p}
+    if(m.speedFactor&&['transpose','rendezvous','dock'].includes(p)){
+      rates.push(m.speedFactor)
+      if(rates.length>span){
+        const change=Math.abs(Math.log2(rates[rates.length-1]/rates[rates.length-1-span]))/(span*dt)
+        if(change>worst){worst=change;where=p+' at '+m.s.age.toFixed(0)}
+      }
+    }else rates=[]
+    m.advance(dt,neutral())
+  }
+  assert.equal(m.s.phase,'link')
+  assert(worst<5.2,worst.toFixed(1)+' doublings per second in '+where)
+})
+test('a burn that the crew takes over is not rushed',()=>{
+  const m=Mission.start('loi','easy');m.proceed()
+  while(m.s.phase!=='capture'||m.s.target-m.s.time>9)m.advance(1/30,neutral())
+  m.s.hands='crew'
+  assert(m.speedFactor<=1.5,String(m.speedFactor))
+})
