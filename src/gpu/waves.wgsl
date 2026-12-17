@@ -96,12 +96,21 @@ fn slopes(@builtin(global_invocation_id) cell:vec3u){
   history[index]=foam;
   textureStore(emitSlope,p,l,vec4f(slope,foam,dot(slope,slope)));
 }
+const foamWeight=array<f32,4>(1.,.573,.039,.039);
+fn whitecap(x:f32)->f32{return smoothstep(.057,.391,x);}
 @compute @workgroup_size(8,8)
 fn level(@builtin(global_invocation_id) cell:vec3u){
   if(any(cell.xy>=textureDimensions(emitSlope))){return;}
   let p=vec2i(cell.xy)*2;
   let l=cell.z;
-  let comb=textureLoad(field,p,l,0)+textureLoad(field,p+vec2i(0,1),l,0)+
-    textureLoad(field,p+vec2i(1,0),l,0)+textureLoad(field,p+vec2i(1,1),l,0);
-  textureStore(emitSlope,cell.xy,l,comb*.25);
+  var a=textureLoad(field,p,l,0);var b=textureLoad(field,p+vec2i(0,1),l,0);
+  var c=textureLoad(field,p+vec2i(1,0),l,0);var d=textureLoad(field,p+vec2i(1,1),l,0);
+  // The finest level keeps the foam left by breaking. Every coarser level holds
+  // the share of the sea that shows white, thresholded as water.wgsl does it,
+  // so that a far view averages whitecaps instead of thinning them away.
+  if(textureDimensions(emitSlope).x==N/2u){
+    let w=foamWeight[l];
+    a.z=whitecap(a.z*w);b.z=whitecap(b.z*w);c.z=whitecap(c.z*w);d.z=whitecap(d.z*w);
+  }
+  textureStore(emitSlope,cell.xy,l,(a+b+c+d)*.25);
 }

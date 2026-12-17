@@ -25,6 +25,72 @@ const crosswind=vec2f(.15126082,-.98849389);
 fn windFrame(xz:vec2f)->vec2f{
   return vec2f(dot(xz,downwind),dot(xz,crosswind));
 }
+// Weight of each layer's breaking in the whitecaps (also in waves.wgsl).
+const foamWeight=array<f32,4>(1.,.573,.039,.039);
+fn resolved(footprint:f32,texel:f32)->f32{return 1.-smoothstep(.5,2.,footprint/texel);}
+// Each wave layer is one repeating FFT patch. Seen from a parachute the
+// patch showed as a grid of identical whitecaps. Away from Columbia each cell
+// of a triangular grid reads the patch from its own offset, and neighbouring
+// cells blend. Near Columbia the patch is read as it is, because the hull
+// solver (sea.ts) floats on those same waves.
+const cellShare=array<f32,4>(.62,.62,.62,.62);  // Cell width over patch width
+const seam=.08;          // Corner weight over which two cells blend
+// Where a patch spans few enough pixels at this level, its repeat is finer
+// than the eye can follow. Read it once, as it is.
+const plainLod=array<f32,4>(5.,5.,4.,-1.);
+const calm=array<vec2f,4>(vec2f(150.,330.),vec2f(25.,60.),vec2f(25.,60.),vec2f(25.,60.));
+struct Pick{at:vec2f,a:vec2f,b:vec2f,share:f32,own:f32,}
+fn hash22(p:vec2f)->vec2f{
+  var q=fract(p.xyx*vec3f(.1031,.1030,.0973));
+  q+=dot(q,q.yzx+33.33);
+  return fract((q.xx+q.yz)*q.zy);
+}
+// Patch coordinates for two cells, the share of the first, and how much the
+// patch itself is used: near the capsule, and where it is too small to notice.
+fn pick(param:vec2f,l:i32,lod:f32)->Pick{
+  let L=sea.periods[l];
+  let at=param/L;
+  // The finest chop is under a metre long. Its repeat stays below notice.
+  let near=1.-smoothstep(calm[l].x,calm[l].y,length(param-sea.event.zw));
+  let own=select(max(near,smoothstep(plainLod[l]-1.,plainLod[l],lod)),1.,l==3);
+  var out=Pick(at,at,at,1.,own);
+  if(own>=1.){return out;}
+  let q=at/cellShare[l];
+  let skewed=q+(q.x+q.y)*.36602540;
+  let base=floor(skewed);
+  let f=skewed-base;
+  var w=vec3f(1.-max(f.x,f.y),abs(f.x-f.y),min(f.x,f.y));
+  var first=base;
+  var second=base+select(vec2f(0.,1.),vec2f(1.,0.),f.x>f.y);
+  var third=base+1.;
+  if(w.y>w.x){w=w.yxz;let t=first;first=second;second=t;}
+  if(w.z>w.x){w=w.zyx;let t=first;first=third;third=t;}
+  if(w.z>w.y){w=w.xzy;second=third;}
+  let salt=vec2f(f32(l)*17.3);
+  out.a=at+hash22(first+salt);
+  out.b=at+hash22(second+salt);
+  // The second cell has gone before the third takes its place.
+  out.share=.5+.5*smoothstep(0.,1.,(w.x-w.y)/max(.0001,min(seam,w.x-w.z)));
+  return out;
+}
+// Blend wave fields of zero mean without losing their spread.
+fn blend3(own:vec4f,a:vec4f,b:vec4f,k:Pick)->vec4f{
+  var cell=a;
+  if(k.share<1.){cell=mix(b,a,k.share)/sqrt(sqr(k.share)+sqr(1.-k.share));}
+  if(k.own<=0.){return cell;}
+  return mix(cell,own,k.own)/sqrt(sqr(k.own)+sqr(1.-k.own));
+}
+fn wavesAt(t:texture_2d_array<f32>,param:vec2f,l:i32,lod:f32)->vec4f{
+  let k=pick(param,l,lod);
+  let half=vec2f(.5/256.);
+  var own=vec4f(0.);
+  if(k.own>0.){own=textureSampleLevel(t,oceanFilter,k.at+half,l,lod);}
+  if(k.own>=1.){return own;}
+  let a=textureSampleLevel(t,oceanFilter,k.a+half,l,lod);
+  var b=a;
+  if(k.share<1.){b=textureSampleLevel(t,oceanFilter,k.b+half,l,lod);}
+  return blend3(own,a,b,k);
+}
 fn wakeAt(offset:vec2f)->vec4f{
   let uv=(offset-sea.patchUV.xy)*sea.patchUV.z+sea.patchUV.w;
   if(sea.patchUV.z==0.||any(abs(uv-.5)>vec2f(.491))){return vec4f(0.);}
@@ -56,7 +122,7 @@ fn hullGap(p:vec3f)->f32{
   for(var l=0;l<i32(sea.wake.z);l++){
     let L=sea.periods[l];
     let fade=1.-smoothstep(1.836,7.53,spacing*256./L);
-    if(fade>.001){delta+=textureSampleLevel(displacement,oceanFilter,param/L+vec2f(.5/256.),l,0.)*fade;}
+    if(fade>.001){delta+=wavesAt(displacement,param,l,0.)*fade;}
   }
   let xz=flat+delta.xz;
   let curve=dot(xz,xz)/12742000.;
@@ -145,16 +211,22 @@ fn reflectSea(in:Vertex,inspect:bool)->vec4f{
   let logStep=log2(footprint*216.);
   var slope=vec2f(0.);
   var white=0.;
+  var covered=0.;
   var rough2=.00036;
   for(var l=0;l<i32(sea.wake.z);l++){
     let L=sea.periods[l];
     let lod=logStep-log2(L);
-    let s=textureSampleLevel(facets,oceanFilter,in.param/L+vec2f(.5/256.),l,max(0.,lod));
+    let s=wavesAt(facets,in.param,l,max(0.,lod));
     let keep=1.-smoothstep(4.361,7.25,lod);
     slope+=s.xy*keep;
     rough2+=max(0.,s.w-dot(s.xy,s.xy)*keep);
-    let foam=select(select(.039,.573,l==1),1.,l==0);
-    white+=foam*s.z*keep;
+    // Below the finest level the foam is resolved. Above it the levels hold
+    // the share of the sea that is white (waves.wgsl), which averages cleanly.
+    // The two long layers switch a little early, where a whitecap spans a
+    // pixel or two, since single bright pixels flicker as the view moves.
+    let far=sat(lod+select(0.,.8,l<2));
+    white+=foamWeight[l]*s.z*(1.-far);
+    covered+=s.z*far;
   }
   let beaten=rotorWash(p.xz,sea.event.x);
   slope+=beaten.xy*(1.-smoothstep(.25,1.1,footprint));
@@ -175,9 +247,17 @@ fn reflectSea(in:Vertex,inspect:bool)->vec4f{
   let time=sea.event.x;
   let t=sea.event.y;
   let near=1.-smoothstep(50.,190.,range);
-  let ripple=grain(in.param*7.36+17.);
-  let detail=grain(in.param*28.37+vec2f(time*.716,0.));
-  let variation=.79+.457*grain(in.param*.521).x;
+  // Noise finer than a pixel would sparkle as the view moves. Fade it to its mean.
+  let ripple=mix(vec4f(.5),grain(in.param*7.36+17.),resolved(footprint,1./7.36));
+  let detail=mix(vec4f(.5),grain(in.param*28.37+vec2f(time*.716,0.)),resolved(footprint,1./28.37));
+  // Gusts make some stretches whiter than others, over kilometres. The old
+  // half-kilometre pattern repeated, so it stays only near Columbia.
+  let gust=grain(in.param*.0119);
+  let gusty=.62*(gust.x-.5)+.38*(gust.z-.5);
+  let calmed=1.-smoothstep(calm[0].x,calm[0].y,length(in.param-sea.event.zw));
+  var local=.5;
+  if(calmed>0.){local=mix(.5,grain(in.param*.521).x,resolved(footprint,1./.521));}
+  let variation=.79+.457*mix(.5+gusty*resolved(footprint,1./.0119),local,calmed);
   let foamBreak=(ripple.y*.461+detail.x*.354+ripple.z*.185);
   // In-scattering in deep blue water, strongest for a thin crest
   // viewed towards the eastern sky.
@@ -188,7 +268,7 @@ fn reflectSea(in:Vertex,inspect:bool)->vec4f{
   upwell+=vec3f(.002,.038,.045)*(rim+thru*.9);
   upwell*=.88+.25*smoothstep(-.062,.061,slope.y);
   let ridge=white*(.31+foamBreak*1.34)*variation;
-  var foam=max(smoothstep(.057,.391,ridge),.62*beaten.z);
+  var foam=max(smoothstep(.057,.391,ridge)+covered*variation,.62*beaten.z);
   if(g.geo.y<8.&&length(p.xz)<14.){
     skyLight=hullLight(position,(sea.inverse*vec4f(reflected,0.)).xyz,skyLight,false,scattered);
     if(sea.event.y>=0.&&length(position)<6.){
