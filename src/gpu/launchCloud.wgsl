@@ -14,23 +14,26 @@ struct CloudView {
   fireB:vec4f,   // lower end, radius that hides the cloud behind
   sun:vec4f,     // unit vector to the Sun in site axes, coarse pixel size
   misc:vec4f,    // ground height, step budget, overall strength, detail level
+  mouths:vec4f,  // fires at the trench ends: south and north, their height
+  show:vec4f,    // share of daylight and of firelight to draw, 1 and 1 in play
 }
 @group(3) @binding(0) var<uniform> c:CloudView;
 @group(3) @binding(1) var solved:texture_3d<f32>;   // share of exhaust on a logarithmic scale, velocity
-@group(3) @binding(2) var lit:texture_3d<f32>;      // sunlight, firelight, skylight, heat
+@group(3) @binding(2) var lit:texture_3d<f32>;      // sunlight, light of the engine column, of the trench fires, skylight
 @group(3) @binding(3) var trilinear:sampler;
+@group(3) @binding(6) var warmth:texture_3d<f32>;   // fire, share of steam
 
 struct March {
   @location(0) light:vec4f,   // premultiplied radiance and opacity
   @location(1) span:vec4f,    // distances at 10% and 90% of that opacity
 }
-// Film 255-S-4655: cream near the fire, grey-white where it has risen and
-// cooled, and brown only in its own shade.
-const lowSmoke=vec3f(.80,.69,.54);
-const highSmoke=vec3f(.83,.81,.77);
-const greyAbove=vec2f(25.,130.);         // metres above grade over which the cream goes out of it
-const flameLight=vec3f(2.8,1.42,.3);     // KSC-69PC-442, cloud beside the flame
-const whiteHot=vec3f(2.6,2.2,1.5);       // the same light where it is strong enough to wash the colour out
+// The smoke has no colour of its own (KSC-69PC-387 shows it plain grey from
+// afar). It is grey, a little browner where fuel-rich exhaust is fresh from
+// the fire, and white where it is steam from the deck water. All other
+// colour is light.
+const greySmoke=vec3f(.60,.60,.605);
+const freshSoot=vec3f(.50,.445,.39);
+const whiteSteam=vec3f(.88,.885,.89);
 const jetClear=17.;                      // radius the jet keeps free of cloud
 const groundShadow=.6;                   // share of daylight that is the direct beam
 fn sceneDistance(pixel:vec2i,view:vec3f)->f32{
@@ -52,9 +55,9 @@ fn creases(q:vec3f)->f32{
 fn detail(q:vec3f,px:f32,profile:f32)->vec3f{
   let mid=select(1.-smoothstep(.9,2.2,px),0.,c.misc.w<.5);
   // Billows: round crowns, 40 m and 16 m across, then 6 m.
-  var billows=.58*creases(q*.024)+.42*creases(q*.061+vec3f(7.3,1.1,2.9));
+  var billows=.4*creases(q*.024)+.6*creases(q*.061+vec3f(7.3,1.1,2.9));
   let broad=billows;
-  if(mid>0.){billows=mix(billows,creases(q*.163+vec3f(-3.1,4.,5.7)),.34*mid);}
+  if(mid>0.){billows=mix(billows,creases(q*.163+vec3f(-3.1,4.,5.7)),.42*mid);}
   // Wisps: strands, where the smoke has thinned.
   let fineness=1.-smoothstep(.25,.9,px);
   var grain=.5;
@@ -89,8 +92,8 @@ fn carried(p:vec3f,v:vec3f,px:f32,profile:f32)->vec3f{
   return clamp((sum-vec3f(.55,.55,.5))/sqrt(norm)+vec3f(.55,.55,.5),vec3f(0.),vec3f(1.));
 }
 const profileFloor=.2;    // grid value below which there is no cloud to see
-const erosion=.68;        // share of the profile the detail may take away
-const sharpen=.3;         // power that steepens what is left into a body with a soft fringe
+const erosion=.6;         // share of the profile the detail may take away
+const sharpen=.36;        // power that steepens what is left into a body with a soft fringe
 const shellStride=12.;    // metres the body can be away per unit of profile still to gain
 fn profileOf(grid:f32)->f32{
   return clamp((grid-profileFloor)/(1.-profileFloor),0.,1.);
@@ -113,11 +116,31 @@ fn glowing(kelvin:f32)->vec3f{
 // The solver's fire is 1 where the gas leaves the engines and dies away in
 // a second or two. As a temperature that is from white heat down to the
 // dull red at which soot stops showing in daylight.
-const fireKelvin=vec2f(1000.,3700.);
+const fireKelvin=vec2f(1550.,3800.);
 const fireRadiance=36.;   // times the scene's white: the base of the cloud clips, as on the film
-const fireLeast=vec2f(.03,.12);
+const fireLeast=vec2f(.05,.3);
 fn shine(fire:f32)->vec3f{
   return glowing(mix(fireKelvin.x,fireKelvin.y,pow(clamp(fire,0.,1.),.7)))*fireRadiance*smoothstep(fireLeast.x,fireLeast.y,fire);
+}
+const fireLeastSeen=.004;
+// Colour of firelight by its strength: what has crossed much smoke or come
+// far is redder, for soot takes the blue first.
+fn firelight(strength:f32)->vec3f{
+  return strength*mix(vec3f(1.,.37,.085),vec3f(1.,.63,.22),strength/(strength+6.));
+}
+// 1 in open smoke, more on the side of a billow towards the light, little
+// on the far side: whether the smoke thickens or thins that way.
+fn facing(p:vec3f,to:vec3f,here:f32,scale:vec3f)->f32{
+  let there=profileOf(textureSampleLevel(solved,trilinear,((p+to*facingReach-c.lo.xyz)*scale).xzy,0.).r);
+  return mix(1.7,.16,smoothstep(-facingSlope,facingSlope,there-here));
+}
+const facingUntil=.25;    // share of light still to be lost below which a billow's side is not looked at again
+const facingReach=9.;     // metres
+const facingSlope=.16;
+// Smoke throws most light onwards: thin smoke before a fire glows.
+fn thrown(dir:vec3f,to:vec3f)->f32{
+  let x=max(0.,dot(normalize(dir),to));
+  return .75+2.*x*x*x*x;
 }
 const flameThin=.92;      // share of its opacity that gas loses where it is hot enough to shine
 // The cameras stand where no film camera survived. Smoke thins towards
@@ -125,6 +148,7 @@ const flameThin=.92;      // share of its opacity that gas loses where it is hot
 // and not a wall.
 const eyeClear=vec2f(5.,48.);
 const groundLook=.4;      // metres above where a ray lands at which it looks a last time
+const raySeen=5.;
 const spendFreely=.5;     // share of the step budget spent before the rest of the ray is rationed
 const clearStride=16.;    // metres
 const spanSpread=1.5;     // standard deviations of depth taken as the cloud's near and far side
@@ -195,6 +219,7 @@ const spanSpread=1.5;     // standard deviations of depth taken as the cloud's n
   var clear=1.;
   var before=t0;
   var closing=false;
+  var side=1.;
   let sunDot=dot(normalize(dir),c.sun.xyz);
   // Smoke throws light forward: brighter towards the Sun, a little back at it.
   let phase=1.+.6*pow(max(0.,sunDot),6.)+.12*max(0.,-sunDot);
@@ -244,8 +269,9 @@ const spanSpread=1.5;     // standard deviations of depth taken as the cloud's n
       continue;
     }
     let shade=textureSampleLevel(lit,trilinear,q.xzy,0.);
+    let warm=textureSampleLevel(warmth,trilinear,q.xzy,0.);
     // Fire is brightest in the crowns of the detail and thin to look through.
-    let fire=shade.a*(1.3-.6*cut.y);
+    let fire=warm.r*(1.3-.6*cut.y);
     var k=c.size.w*pow(left,sharpen)*c.misc.z*(1.-flameThin*smoothstep(.04,.22,fire))*smoothstep(eyeClear.x,eyeClear.y,t);
     if(t>hide){k*=1.-core;}
     // Nearest point of the column. The jet itself carries no cloud.
@@ -258,16 +284,25 @@ const spanSpread=1.5;     // standard deviations of depth taken as the cloud's n
     // a crease is shut in by its neighbours.
     let deep=profile*(.45+.55*cut.y);
     let open=sqrt(1.-deep);
-    let albedo=mix(lowSmoke,highSmoke,smoothstep(greyAbove.x,greyAbove.y,p.y-c.misc.x));
-    let beam=max(shade.r,.2)*exp(-creaseShade*deep);
-    // Light scattered many times inside a sunlit billow, browner for it.
+    let albedo=mix(mix(greySmoke,freshSoot,smoothstep(.01,.12,warm.r)),whiteSteam,warm.g);
+    let beam=max(shade.r,.12)*exp(-creaseShade*deep);
+    // Light scattered many times inside a sunlit billow.
     let inner=multiple*profile*sqrt(shade.r);
-    let warm=mix(flameLight,whiteHot,smoothstep(5.,16.,shade.g))*shade.g*(.12+.88*open*open);
     let rough=1.+grainShade*(cut.z-.5);
-    let rgb=albedo*direct*(beam*rough+inner*albedo)
-      +albedo*sky*(.3+.7*shade.b)*open
-      +albedo*warm*rough
-      +shine(fire);
+    // Each fire lights the side of a billow that faces it. The look towards
+    // the light costs a sample, so it is taken for the stronger one, and not
+    // at all where little light is left to reach the eye.
+    var flames=vec3f(0.);
+    let warmest=max(shade.g,shade.b);
+    if(warmest>fireLeastSeen){
+      let toColumn=normalize(c.fireA.xyz+axis*along-p);
+      let toMouth=normalize(vec3f(select(c.mouths.x,c.mouths.y,p.x>.5*(c.mouths.x+c.mouths.y)),c.mouths.z,0.)-p);
+      let to=select(toMouth,toColumn,shade.g>shade.b);
+      if(transmission>facingUntil){side=facing(p,to,profile,scale);}
+      flames=firelight(shade.g*side*thrown(dir,toColumn))+firelight(shade.b*side*thrown(dir,toMouth));
+    }
+    let rgb=c.show.x*(albedo*direct*(beam*rough+inner*albedo)+albedo*sky*(.35+.65*shade.a)*open)
+      +c.show.y*(albedo*flames*rough*(.3+.7*open)+shine(fire));
     let absorb=1.-exp(-k*select(ds,max(ds,.5*stepped),closing));
     light+=transmission*absorb*rgb;
     let seen=transmission*absorb;
@@ -276,7 +311,7 @@ const spanSpread=1.5;     // standard deviations of depth taken as the cloud's n
     weight+=seen;
     first+=seen*at;
     second+=seen*at*at;
-    if(transmission<.015){transmission=0.;break;}
+    if(transmission<.03){transmission=0.;break;}
     t+=ds;
   }
   // Shadow of the cloud on whatever the ray ends on, from the same
@@ -291,7 +326,9 @@ const spanSpread=1.5;     // standard deviations of depth taken as the cloud's n
       shadow=(1.-textureSampleLevel(lit,trilinear,q.xzy,0.).r)*groundShadow*c.misc.z;
     }
   }
-  out.light=vec4f(light,1.-transmission);
+  // A ray that just catches the fire must not outshine its neighbours in the
+  // output filter: this is well past white, and stops them showing as sparks.
+  out.light=vec4f(light*min(1.,raySeen/max(.0001,max(light.r,max(light.g,light.b)))),1.-transmission);
   // Where the opacity lies along the ray: its mean distance and spread.
   // Unlike the first and last crossing of a threshold, both vary smoothly
   // from ray to ray through thin smoke, so they can be filtered.
@@ -303,8 +340,8 @@ const spanSpread=1.5;     // standard deviations of depth taken as the cloud's n
   return out;
 }
 const grainShade=.9;       // light and dark of the grain on the skin
-const creaseShade=2.1;    // how much of the beam a point deep in a crease loses to its neighbours
-const multiple=.5;       // light scattered many times, beside the beam
+const creaseShade=1.6;    // how much of the beam a point deep in a crease loses to its neighbours
+const multiple=.6;       // light scattered many times, beside the beam
 
 @group(3) @binding(4) var coarseLight:texture_2d<f32>;
 @group(3) @binding(5) var coarseSpan:texture_2d<f32>;

@@ -30,13 +30,21 @@ launcher=(-15.,37.1,21.4,.2)               # south, north, half width, top (worl
 # that of some 13,000 kg/s from five F-1s, hot and mixed with steam, less a
 # part: this solver has one density, and a jet of light gas at the true
 # flow and speed carries less momentum than it would here.
-trenchFlow=float(opt.get('flow',28000))
-plumeSpeed=float(opt.get('plume',90))      # m/s down the column below the nozzles once the vehicle has risen
-plumeSmoke=float(opt.get('psmoke',1));plumeHeat=float(opt.get('pheat',.25))
-plumeRadius=float(opt.get('pradius',9))
-footHeight=12.                             # metres above the deck in which the column becomes smoke
-buoyancy=float(opt.get('buoy',10))         # m/s2 at inlet temperature: gas far lighter than air rises at about 1 g
-weight=float(opt.get('weight',0))          # m/s2 downward at inlet smoke and droplet load
+trenchFlow=float(opt.get('flow',40000))
+# Once the vehicle is clear the plume is wider than the launcher's opening and
+# part of it strikes the deck: gas that leaves sideways all round, with the
+# steam of the deck water, and then rises. Nothing is driven downward.
+deckSpeed=float(opt.get('deck',42))        # m/s outward at the foot of the plume
+deckLift=float(opt.get('lift',6))          # m/s upward there
+deckSmoke=float(opt.get('psmoke',.3));deckHeat=float(opt.get('pheat',.7))
+deckHalf=8.                                # half width of the foot, metres
+# The gas is far hotter than the air and stays lighter than it however much
+# it is diluted: at inlet heat it is hotness+1 times as warm as the air, and
+# its lift is g*(1-1/(1+hotness*heat)). There is no weight on the smoke. The
+# true figure is several times higher: liftRate below adds lift of its own, and
+# the two together are fitted to the height of the cloud in the photographs.
+hotness=float(opt.get('hot',.6))
+gravity=9.81
 cooling=float(opt.get('cool',200))          # s, radiative and evaporative loss
 confine=float(opt.get('conf',.4))
 burning=float(opt.get('burn',1.5))       # s for which the gas stays bright enough to see as fire
@@ -62,9 +70,9 @@ solid|=(xs>launcher[0])&(xs<launcher[1])&(zs.abs()<launcher[2])&(ys>padTop)&(ys<
 # the air takes that velocity, so the projection must let the gas out.
 deflector=(xs.abs()<8)&(zs.abs()<trenchHalf)&(ys>trenchFloorY)&(ys<padTop)
 solid|=deflector
-radius2=xs*xs+zs*zs
-plumeSlope=float(opt.get('pslope',.12))    # the column widens as the vehicle climbs away from the deck
-plumeWidest=26.
+foot=(xs.abs()<deckHalf)&(zs.abs()<deckHalf)&(ys>launcher[3])&(ys<launcher[3]+2*H)
+solid|=foot
+outward=torch.stack([xs,torch.zeros_like(xs),zs])/torch.clamp(torch.sqrt(xs*xs+zs*zs),min=1)
 fluid=(~solid).float()
 # The umbilical tower is a lattice: it lets the gas through and slows it.
 tower=((xs>19)&(xs<35)&(zs.abs()<8)&(ys>launcher[3])&(ys<launcher[3]+116)).float()
@@ -74,6 +82,15 @@ mouthArea=float(((xs>0)&(xs<H)&deflector).sum())*H*H
 trenchSpeed=trenchFlow/mouthArea
 print('grid',NX,NY,NZ,'cell',H,'mouth area',mouthArea,'trench speed',round(trenchSpeed,1),flush=True)
 
+# Hot smoke does not sink. Eddies at this cell size would still carry the rim of
+# a billow down, so smoke outside the trench and the foot of the plume resists
+# downward motion and the return flow has to go through clear air.
+free=~(((zs.abs()<trenchHalf+H)&(ys<padTop)&(xs.abs()<135))|foot)
+liftRate=float(opt.get('nosink',10))       # 1/s
+def buoyed(u,rho):
+  hold=((rho-.0015)/.004).clamp(0,1)*free*(1-math.exp(-liftRate*DT))
+  u[1]=torch.where(u[1]<0,u[1]*(1-hold),u[1])
+  return u
 def lerp_table(t,key):
   return float(np.interp(t,feeds['t'],feeds[key]))
 wind=np.array(feeds['wind'])
@@ -174,11 +191,12 @@ u=wind3*fluid
 sponge=48.                              # metres from an open boundary
 edge=torch.minimum(torch.minimum(xs-X0,-X0-xs),torch.minimum(torch.minimum(zs-Z0,-Z0-zs),Y0+NY*H-ys))
 keep=1-.25*(1-(edge/sponge).clamp(0,1))**2
-limit=1.3*max(trenchSpeed,plumeSpeed)
+limit=1.3*max(trenchSpeed,deckSpeed)
 print('trench',trenchSpeed,'m/s',flush=True)
 rho=torch.zeros_like(fluid)
 temp=torch.zeros_like(fluid)
 fire=torch.zeros_like(fluid)
+wet=torch.zeros_like(fluid)             # the part of the smoke that is steam from the deck water
 p=torch.zeros_like(fluid)
 north=(xs>0).float()
 t=T0
@@ -196,7 +214,7 @@ def dump(t):
   y0=0
   k=2 if (y1-y0)*(z1-z0)*(x1-x0)>3.0e6 else 1
   cut=lambda a:a[...,y0:y0+(y1-y0)//k*k,z0:z0+(z1-z0)//k*k,x0:x0+(x1-x0)//k*k]
-  pack=torch.cat([cut(rho)[None],cut(fire)[None],cut(u)])
+  pack=torch.cat([cut(rho)[None],cut(fire)[None],cut(u),cut(wet)[None]])
   # Averages over air only, so the ground does not thin the smoke on it.
   air=cut(fluid)[None]
   if k>1:
@@ -214,16 +232,15 @@ while t<T1+1e-6:
   inlet=torch.zeros_like(u)
   inlet[0]=deflector*(north*vn-(1-north)*vs)
   inlet[2]=deflector*trenchSpeed*feed*.25*(north*wobble(t*1.3,3)+(1-north)*wobble(t*1.3,4))
-  # The column between the nozzles and the deck, once there is room for it.
-  climb=lerp_table(t,'climb')
-  wide=min(plumeWidest,plumeRadius+plumeSlope*climb)
-  column=((radius2<wide*wide)&(ys>launcher[3])&(ys<launcher[3]+climb+2)).float()*(deck>0)
-  down=plumeSpeed*deck*plumeRadius/wide
+  flutter=1+.35*(torch.sin(torch.atan2(zs,xs)*3+4*wobble(t,5))*wobble(t,6)+.5*torch.sin(torch.atan2(zs,xs)*2+1+t))
+  inlet+=foot*(outward*deckSpeed*flutter);inlet[1]+=foot*deckLift
+  inlet=torch.where(foot[None],inlet*deck,inlet)
   u=advect(u,u,DT)
-  scal=advect(torch.stack([rho,temp,fire]),u,DT)
+  scal=advect(torch.stack([rho,temp,fire,wet]),u,DT)
   rho,temp,fire=scal[0].clamp(min=0),scal[1].clamp(min=0),scal[2].clamp(min=0)*math.exp(-DT/burning)
+  wet=scal[3].clamp(min=0)
   temp=temp*math.exp(-DT/cooling)
-  u[1]+=DT*(buoyancy*temp-weight*rho)
+  u[1]+=DT*gravity*(1-1/(1+hotness*temp))
   if confine>0:
     wv=curl(u);mag=torch.sqrt((wv*wv).sum(0)+1e-12)
     d=lambda a,dim:(torch.roll(a,-1,dim)-torch.roll(a,1,dim))/(2*H)
@@ -234,15 +251,13 @@ while t<T1+1e-6:
   # Nothing in this flow is faster than what enters it.
   fast=torch.sqrt((u*u).sum(0))
   u=u*torch.clamp(limit/torch.clamp(fast,min=1e-6),max=1.)
-  # The column is clear flame. It turns to smoke where it strikes the deck.
-  foot=column*(ys<launcher[3]+footHeight)
   u=u*(1-tower*min(1.,towerDrag*DT))
-  u=u*fluid+inlet
-  u[1]=u[1]*(1-column)-column*down*(1+.25*wobble(t,5))
-  u[0]=u[0]*(1-column)+column*down*.3*wobble(t*1.7,6);u[2]=u[2]*(1-column)+column*down*.3*wobble(t*1.7,7)
-  rho=torch.maximum(rho*fluid,foot*plumeSmoke*min(1.,deck*4))+deflector*min(1.,feed*6)
-  temp=torch.maximum(temp*fluid,foot*plumeHeat)+deflector*min(1.,.35+.65*feed)*(feed>0)
-  fire=torch.maximum(fire*fluid,foot)+deflector*min(1.,.5+.5*feed)*(feed>0)
+  u=buoyed(u,rho)*fluid+inlet
+  struck=foot*min(1.,deck*8)
+  rho=rho*fluid+struck*deckSmoke+deflector*min(1.,feed*6)
+  wet=wet*fluid+struck*deckSmoke
+  temp=temp*fluid+struck*deckHeat+deflector*min(1.,.35+.65*feed)*(feed>0)
+  fire=fire*fluid+struck+deflector*min(1.,.5+.5*feed)*(feed>0)
   # Projection. Face velocities are means of the two cells, or the wall's own.
   def face(c,dim):
     a=u[c];b=torch.roll(a,-1,dim);ma=fluid;mb=torch.roll(fluid,-1,dim)
@@ -261,7 +276,7 @@ while t<T1+1e-6:
   gx=.5*(wxr*(sx[0]-p)+wxl*(p-sx[1]))
   gz=.5*(wzr*(sx[2]-p)+wzl*(p-sx[3]))
   gy=.5*(wyr*(sx[4]-p)+wyl*(p-sx[5]))
-  u=u-torch.stack([gx,gy,gz])*fluid
+  u=buoyed(u-torch.stack([gx,gy,gz])*fluid,rho)
   if step%int(opt.get("log",50))==0:
     r=(b-(apply(levels[0],p)-levels[0][3]*p))*fluid
     hot=int(torch.sqrt((u*u).sum(0)).argmax());where=(round(float(xs.flatten()[hot])),round(float(ys.flatten()[hot])),round(float(zs.flatten()[hot])))

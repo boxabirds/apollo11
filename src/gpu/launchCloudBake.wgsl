@@ -85,7 +85,7 @@ fn earth(x:f32,z:f32)->f32{
 // frames are read in, on two scales that this grid can hold, and carry the
 // folds along the solved flow so that they roll with it. Near the ground a
 // fold only moves sideways, which keeps the foot of the cloud on the ground.
-const foldLong=vec2f(.019,15.);    // per metre, metres of displacement
+const foldLong=vec2f(.019,12.);    // per metre, metres of displacement
 const foldShort=vec2f(.045,7.);
 const foldPeriod=5.;               // seconds a fold rides the flow before it is laid down afresh
 const foldReach=30.;               // metres it may be carried in that time, either way
@@ -119,26 +119,27 @@ fn folded(p:vec3f,v:vec3f,time:f32)->vec3f{
   let w=folded(p,v,u.blaze.w);
   let back=w-u.aLo.w*velocity(flowA,u.aLo.xyz,u.aSize,p-.5*u.aLo.w*va);
   let ahead=w+u.bLo.w*velocity(flowB,u.bLo.xyz,u.bSize,p+.5*u.bLo.w*vb);
-  let a=smoke(smokeA,u.aLo.xyz,u.aSize.xyz,back);
-  let b=smoke(smokeB,u.bLo.xyz,u.bSize.xyz,ahead);
-  let now=mix(a,b,s)*u.sun.w;
+  let now=mix(smoke(smokeA,u.aLo.xyz,u.aSize.xyz,back),smoke(smokeB,u.bLo.xyz,u.bSize.xyz,ahead),s)*u.sun.w;
   // Keep the outermost cells empty so clamped filtering fades to nothing.
   let edge=any(id==vec3u(0u))||id.x+1u==n.x||id.y+1u==n.y||id.z+1u==n.z;
   let dense=select(clamp(1.-log(max(now.x,leastShare))/log(leastShare),0.,1.),0.,edge);
   textureStore(field,id,vec4f(dense,v));
-  textureStore(warmth,id,vec4f(now.y,0.,0.,0.));
+  let steam=mix(textureSampleLevel(flowA,trilinear,((back-u.aLo.xyz)/u.aSize.xyz).xzy,0.).a,textureSampleLevel(flowB,trilinear,((ahead-u.bLo.xyz)/u.bSize.xyz).xzy,0.).a,s);
+  textureStore(warmth,id,vec4f(now.y,steam,0.,0.));
 }
 
 @group(0) @binding(8) var solved:texture_3d<f32>;
-@group(0) @binding(9) var heat:texture_3d<f32>;
 @group(0) @binding(10) var lit:texture_storage_3d<rgba16float,write>;
-const sunSteps=10;
-const fireSteps=7;
-const glowReach=46.;     // metres over which hot gas lights the smoke around it
-const glowPower=4.;       // strength of that light beside the main column's 1
-const flameRange=150.;   // metres to half of the column's light
-const blazeRange=75.;    // and of the light of the fire in the trench
-const blazeSteps=5;
+const sunSteps=8; 
+const fireSteps=5;
+// Two fires light the smoke: the engine column, which climbs with the
+// vehicle, and the burning gas at each end of the trench. Their light falls
+// off with the square of the distance outside fireSize, and with the smoke
+// in between: near billows blaze and put the ones behind them in shade.
+const fireSize=28.;      // metres
+const fireThick=.24;     // share of the extinction that counts: the rest is thrown forward
+const columnAt=array<f32,2>(.12,.6);   // shares of its length at which the column is sampled
+const mouthOut=22.;      // metres beyond the end of the trench at which the fire there is centred
 fn depthTo(p:vec3f,step:vec3f,count:i32)->f32{
   var tau=0.;
   let scale=1./u.size.xyz;
@@ -150,41 +151,38 @@ fn depthTo(p:vec3f,step:vec3f,count:i32)->f32{
   }
   return tau*u.size.w;
 }
-fn heatAt(p:vec3f)->f32{
-  return textureSampleLevel(heat,trilinear,((p-u.lo.xyz)/u.size.xyz).xzy,0.).r;
+// Light of a fire at s that reaches p. The steps grow with distance, so a
+// billow next to p still casts its shadow.
+fn fireAt(p:vec3f,s:vec3f)->f32{
+  let to=s-p;
+  let d=length(to);
+  var tau=0.;
+  for(var i=0;i<fireSteps;i++){
+    let a=f32(i)/f32(fireSteps);let b=f32(i+1)/f32(fireSteps);
+    let m=.5*(a*a+b*b);
+    let q=(p+to*m-u.lo.xyz)/u.size.xyz;
+    if(any(q<vec3f(0.))||any(q>vec3f(1.))){continue;}
+    tau+=opacity(textureSampleLevel(solved,trilinear,q.xzy,0.).r)*(b*b-a*a)*d;
+  }
+  return exp(-fireThick*tau*u.size.w)/(1.+d*d/(fireSize*fireSize));
 }
 @compute @workgroup_size(4,4,4) fn illuminate(@builtin(global_invocation_id) id:vec3u){
   let n=textureDimensions(lit);
   if(any(id>=n)){return;}
   let p=u.lo.xyz+((vec3f(id)+.5)/vec3f(n)).xzy*u.size.xyz;
   // Thin edges pass more light than a straight line through the mean suggests.
-  let sunward=exp(-.32*depthTo(p,u.sun.xyz*22.,sunSteps));
-  // Light of the engine column, less what the smoke between takes.
-  var fire=0.;
+  let sunward=exp(-.32*depthTo(p,u.sun.xyz*26.,sunSteps));
+  var column=0.;
   if(u.fireA.w>0.){
-    let axis=u.fireB.xyz-u.fireA.xyz;
-    let along=clamp(dot(p-u.fireA.xyz,axis)/max(1.,dot(axis,axis)),0.,1.);
-    let to=u.fireA.xyz+axis*along-p;
-    fire=u.fireA.w*exp(-.35*depthTo(p,to/f32(fireSteps),fireSteps))/(1.+dot(to,to)/(flameRange*flameRange));
+    for(var k=0;k<2;k++){column+=fireAt(p,mix(u.fireA.xyz,u.fireB.xyz,columnAt[k]));}
+    column*=u.fireA.w/2.;
   }
-  // The trench burns along its length and lights the bank from below
-  // (film 255-S-4655: the whole bank glows yellow before the vehicle moves).
+  var mouths=0.;
   if(u.more.x>0.){
-    let to=vec3f(clamp(p.x,u.blaze.x,u.blaze.y),u.blaze.z,0.)-p;
-    fire+=u.more.x*exp(-.3*depthTo(p,to/f32(blazeSteps),blazeSteps))/(1.+dot(to,to)/(blazeRange*blazeRange));
-  }
-  // Light of the hot gas itself on the smoke around it: its heat, spread.
-  var glow=0.;
-  for(var k=0;k<14;k++){
-    let a=f32(k)*2.39996;
-    let h=(f32(k)+.5)/14.;
-    let r=sqrt(1.-h*h);
-    let d=vec3f(r*cos(a),h*select(-1.,1.,(k&1)==0),r*sin(a));
-    let near=heatAt(p+d*glowReach*.4);
-    let far=heatAt(p+d*glowReach);
-    glow+=near+.6*far;
+    // The nearer of the two: the other is 200 m off and behind the launcher.
+    mouths=u.more.x*fireAt(p,vec3f(select(u.blaze.x-mouthOut,u.blaze.y+mouthOut,p.x>.5*(u.blaze.x+u.blaze.y)),u.blaze.z,0.));
   }
   // Sky light reaches a cell through whatever lies above it.
   let open=exp(-.3*depthTo(p,vec3f(0.,26.,0.),5));
-  textureStore(lit,id,vec4f(sunward,fire+glow*(glowPower/14.),open,heatAt(p)));
+  textureStore(lit,id,vec4f(sunward,column,mouths,open));
 }

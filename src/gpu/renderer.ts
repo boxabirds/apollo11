@@ -458,7 +458,7 @@ export class Renderer {
         vertex:{module:fg,entryPoint:'surface',buffers:[VERTEX_FORMAT]},
         fragment:{module:fg,entryPoint:'dome',targets:[{format:hdr,blend:{color:blend,alpha:{srcFactor:'zero',dstFactor:'one'}}}]},
         depthStencil:{...depthStencil,depthWriteEnabled:false}}),
-      d.createRenderPipelineAsync({label:'Vapour over volumes',layout:plumeLayout,
+      d.createRenderPipelineAsync({label:'Vapour over volumes',layout:d.createPipelineLayout({bindGroupLayouts:[...gasGroups,this.cloud.veilLayout]}),
         vertex:{module:fx,entryPoint:'sprite'},fragment:{module:fx,entryPoint:'fxAfter',targets:[{format:hdr,blend:{color:blend,alpha:{srcFactor:'zero',dstFactor:'one'}}}]}}),
       volume('Exhaust volumes','plume'),
       volume('Free plasma','plasmaField',plumeLayout,false),
@@ -671,7 +671,7 @@ export class Renderer {
       if(smoke)this.cloud.compose(pass,t.width,t.height,commands,this.turbulence,t.depthGroup)
       if(late){
         pass.setPipeline(this.lateParticles)
-        pass.setBindGroup(0,this.commands);pass.setBindGroup(1,this.turbulence);pass.setBindGroup(2,t.depthGroup)
+        pass.setBindGroup(0,this.commands);pass.setBindGroup(1,this.turbulence);pass.setBindGroup(2,t.depthGroup);pass.setBindGroup(3,this.cloud.veil())
         pass.draw(6,late,0,f.particles-late)
       }
       pass.end()

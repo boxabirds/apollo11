@@ -6,7 +6,7 @@ import g from '../data/spacecraft.json'
 import {swingArm} from "./access.ts"
 import {Frame, M, Y, V, child} from '../gpu/geometry.ts'
 import { DEG, TAU, mix, smooth } from '../flight/math.ts'
-import { stageVfx, iceShower, deckSpray } from './plumes.ts'
+import { stageVfx, iceShower,flameGlow, trenchLight, deckSpray } from './plumes.ts'
 import {earlyClimb,flameExposure} from './launchCloud.ts'
 import type { Matrix4 } from 'three'
 
@@ -104,5 +104,6 @@ export function showroom(f:Frame,aspect:number){
   f.site=site
   f.exposure=flameExposure(showTime)
   stageVfx(f,root,showTime,101325)
-  f.late=deckSpray(f,site,showTime)+iceShower(f,site,showTime)
+  trenchLight(f,site,showTime)
+  f.late=deckSpray(f,site,showTime)+iceShower(f,site,showTime)+flameGlow(f)
 }

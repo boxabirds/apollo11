@@ -1,6 +1,6 @@
 import {Matrix4} from 'three'
 import {V,download,type Frame} from './geometry.ts'
-import {launchCloud,smokeHeader,padGround,padTop,trenchMouth,trenchNorth,trenchFeed,bakeInterval,cloudEnd,type SmokeHeader} from '../world/launchCloud.ts'
+import {launchCloud,smokeHeader,padGround,padTop,trenchMouth,trenchNorth,trenchFeed,flameFlicker,bakeInterval,cloudEnd,type SmokeHeader} from '../world/launchCloud.ts'
 import bake from './launchCloudBake.wgsl?raw'
 import image from './launchCloud.wgsl?raw'
 
@@ -9,19 +9,19 @@ const hdr:GPUTextureFormat='rgba16float'
 const extinction=.5
 // Flame radius that hides the cloud behind it, and the reach of its light.
 const flameCore=7,flameReach=150
-// Height of the nozzles above the deck over which the cloud loses the flame's
-// light: golden in KSC-69PC-442 at 20 m, brown in S69-39526 near 170 m.
-const flameFade=[30,330]
-// Fire in the trench as a light on the smoke: metres below the pad surface, strength beside the main column's 1.
-const blazeDepth=6,blazePower=2.2
+// The fires as lights on the smoke, on the scale where full sunlight is about 1.5:
+// the engine column, and each end of the trench, metres below the pad surface.
+const columnPower=26,blazePower=260,blazeDepth=8,mouthOut=22
 const lowSun=.15           // sine of the Sun's height below which shadows are bounded as if it stood there
 const coarseAbove=2e6      // output pixels above which the coarse pass drops from a half to a third
 const idleFrames=900       // renders without a cloud before its volumes are given back
+// Light is smoother than smoke: its grid has half as many cells along each side.
+const lightShare=.5
 type Size={grid:[number,number,number],steps:number,detail:number}
 // Cells north, east and up. The solved frames are 128 x 64 x 48.
 const sizes:Size[]=[
   {grid:[96,48,36],steps:52,detail:0},
-  {grid:[160,80,56],steps:56,detail:1}
+  {grid:[160,80,56],steps:42,detail:1}
 ]
 type Coarse={width:number,height:number,factor:number,views:GPUTextureView[],textures:GPUTexture[],group:GPUBindGroup}
 type Solved={header:SmokeHeader,textures:GPUTexture[],smoke:GPUTextureView[],flow:GPUTextureView[]}
@@ -36,11 +36,14 @@ export class LaunchCloud{
   private readonly sampler:GPUSampler
   private readonly bakeData:GPUBuffer
   private readonly view:GPUBuffer
-  private readonly state=new Float32Array(40)
+  private readonly state=new Float32Array(48)
   private readonly baked=new Float32Array(44)
   private volumes?:{size:Size,textures:GPUTexture[],views:GPUTextureView[],illuminate:GPUBindGroup,image:GPUBindGroup}
   private pairs=new Map<number,GPUBindGroup>()
   private coarse?:Coarse
+  /** Layout of the coarse image, for passes that must be hidden by the cloud. */
+  readonly veilLayout:GPUBindGroupLayout
+  private readonly clearAir:GPUBindGroup
   private solved?:Solved
   private loading?:Promise<void>
   private idle=0
@@ -49,6 +52,8 @@ export class LaunchCloud{
   private lastFlame=''
   private dirty=false
   active=false
+  /** Share of daylight and of firelight drawn in the smoke, to look at each alone. */
+  readonly show=[1,1]
   /** Set when the solved frames could not be read. The launch goes on without its cloud. */
   failure=''
   private scissor:[number,number,number,number]=[0,0,1,1]
@@ -57,6 +62,9 @@ export class LaunchCloud{
     const uniform=(size:number)=>d.createBuffer({size,usage:GPUBufferUsage.UNIFORM|GPUBufferUsage.COPY_DST})
     this.bakeData=uniform(this.baked.byteLength)
     this.view=uniform(this.state.byteLength)
+    this.veilLayout=d.createBindGroupLayout({entries:[4,5].map(binding=>({binding,visibility:GPUShaderStage.FRAGMENT,texture:{}}))})
+    const empty=d.createTexture({label:'No launch cloud',size:[1,1],format:hdr,usage:GPUTextureUsage.TEXTURE_BINDING}).createView()
+    this.clearAir=d.createBindGroup({layout:this.veilLayout,entries:[4,5].map(binding=>({binding,resource:empty}))})
   }
   async compile(common:string,groups:GPUBindGroupLayout[],multisampled:boolean){
     const d=this.d
@@ -75,8 +83,8 @@ export class LaunchCloud{
       {binding:0,visibility:frag,buffer:{}},
       {binding:1,visibility:frag,texture:{viewDimension:'3d'}},
       {binding:2,visibility:frag,texture:{viewDimension:'3d'}},
-      {binding:3,visibility:frag,sampler:{}}]})
-    const pair=d.createBindGroupLayout({entries:[4,5].map(binding=>({binding,visibility:frag,texture:{}}))})
+      {binding:3,visibility:frag,sampler:{}},
+      {binding:6,visibility:frag,texture:{viewDimension:'3d'}}]})
     const [solve,scene]=await Promise.all([build('Launch cloud grid',bake),
       build('Launch cloud',common+(multisampled?image:image.replace('texture_depth_multisampled_2d','texture_depth_2d')))])
     const compute=(entryPoint:string)=>d.createComputePipelineAsync({label:'Launch cloud '+entryPoint,layout:'auto',compute:{module:solve,entryPoint}})
@@ -84,19 +92,19 @@ export class LaunchCloud{
     ;[this.blend,this.illuminate,this.march,this.output]=await Promise.all([compute('blend'),compute('illuminate'),
       d.createRenderPipelineAsync({label:'Launch cloud march',layout:d.createPipelineLayout({bindGroupLayouts:[...groups,volume]}),
         vertex:{module:scene,entryPoint:'fullscreen'},fragment:{module:scene,entryPoint:'cloudMarch',targets:[{format:hdr},{format:hdr}]}}),
-      d.createRenderPipelineAsync({label:'Launch cloud output',layout:d.createPipelineLayout({bindGroupLayouts:[...groups,pair]}),
+      d.createRenderPipelineAsync({label:'Launch cloud output',layout:d.createPipelineLayout({bindGroupLayouts:[...groups,this.veilLayout]}),
         vertex:{module:scene,entryPoint:'fullscreen'},
         fragment:{module:scene,entryPoint:'cloudOutput',targets:[{format:hdr,blend:{color:blend,alpha:{srcFactor:'zero',dstFactor:'one'}}}]}})])
     // The title screen shows the launch, and a flight may start seconds before ignition: read the frames now.
     this.loading??=this.load().catch(e=>this.fail(e))
   }
-  /** Read the solved frames into volumes: smoke and heat in one, velocity in another. */
+  /** Read the solved frames into volumes: smoke and fire in one, velocity and share of steam in another. */
   private async load(){
     const d=this.d
     const file=await (await download('world/launch-smoke.bin')).arrayBuffer()
     const {header,images}=smokeHeader(file)
     const [nx,ny,nz]=header.dims,[fx,fy,fz]=header.flow
-    const width=Math.max(header.columns[0]*nx,header.columns[1]*fx),height=2*header.rows[0]*nz+3*header.rows[1]*fz
+    const width=Math.max(header.columns[0]*nx,header.columns[1]*fx),height=2*header.rows[0]*nz+4*header.rows[1]*fz
     const canvas=new OffscreenCanvas(width,height),ctx=canvas.getContext('2d',{willReadFrequently:true})
     if(!ctx)throw Error('No canvas to decode the launch smoke')
     // Phones keep every other cell: an eighth of the memory.
@@ -125,7 +133,7 @@ export class LaunchCloud{
       const tall=header.rows[0]*nz,low=header.rows[1]*fz
       unpack(smoke,2,0,0,nx,nz,ny,header.columns[0])
       unpack(smoke,2,1,tall,nx,nz,ny,header.columns[0])
-      for(let c=0;c<3;c++)unpack(flow,4,c,2*tall+c*low,fx,fz,fy,header.columns[1])
+      for(let c=0;c<4;c++)unpack(flow,4,c,2*tall+c*low,fx,fz,fy,header.columns[1])
       const a=d.createTexture({label:'Launch smoke '+n,size:[sx,sz,sy],dimension:'3d',format:'rg8unorm',usage})
       const b=d.createTexture({label:'Launch flow '+n,size:[vx,vz,vy],dimension:'3d',format:'rgba8unorm',usage})
       d.queue.writeTexture({texture:a},smoke,{bytesPerRow:2*sx,rowsPerImage:sz},[sx,sz,sy])
@@ -150,7 +158,7 @@ export class LaunchCloud{
     if(this.volumes?.size===size)return this.volumes
     this.volumes?.textures.forEach(t=>t.destroy())
     const d=this.d
-    const textures=['Launch cloud density','Launch cloud heat','Launch cloud light'].map(label=>d.createTexture({label,size:size.grid,dimension:'3d',format:'rgba16float',
+    const textures=['Launch cloud density','Launch cloud heat','Launch cloud light'].map((label,i)=>d.createTexture({label,size:i<2?size.grid:size.grid.map(n=>n*lightShare),dimension:'3d',format:'rgba16float',
       usage:GPUTextureUsage.TEXTURE_BINDING|GPUTextureUsage.STORAGE_BINDING}))
     const views=textures.map(t=>t.createView())
     const [density,heat,light]=views
@@ -159,8 +167,8 @@ export class LaunchCloud{
     this.lastTime=NaN
     this.pairs.clear()
     return this.volumes={size,textures,views,
-      illuminate:group(this.illuminate.getBindGroupLayout(0),{0:{buffer:this.bakeData},5:this.sampler,8:density,9:heat,10:light}),
-      image:group(this.march.getBindGroupLayout(3),{0:{buffer:this.view},1:density,2:light,3:this.sampler})}
+      illuminate:group(this.illuminate.getBindGroupLayout(0),{0:{buffer:this.bakeData},5:this.sampler,8:density,10:light}),
+      image:group(this.march.getBindGroupLayout(3),{0:{buffer:this.view},1:density,2:light,3:this.sampler,6:heat})}
   }
   private frames(a:number,b:number){
     const key=a*4096+b,s=this.solved!,v=this.volumes!
@@ -205,7 +213,7 @@ export class LaunchCloud{
       top.set(u[140],u[141],u[142]).applyMatrix4(toSite)
       bottom.set(f.jets[k+4],f.jets[k+5],f.jets[k+6]).transformDirection(toSite).multiplyScalar(Math.min(u[158],flameReach)).add(top)
       const level=(u[147]+u[148]+u[149]+u[150]+u[151])/5
-      power=level*u[156]*u[156]*(1-Math.min(1,Math.max(0,(top.y-flameFade[0])/(flameFade[1]-flameFade[0]))))
+      power=columnPower*level*u[156]*u[156]*flameFlicker(site.time)
     }
     const sun=f.sun.clone().transformDirection(toSite)
     const flame=power>0?[top.x,top.y,top.z,bottom.x,bottom.y,bottom.z].map(v=>v.toFixed(1)).join():''
@@ -216,7 +224,7 @@ export class LaunchCloud{
         top.x,top.y,top.z,power,bottom.x,bottom.y,bottom.z,padGround,
         ...(late?lo:A.lo),cloud.since,...(late?box:A.size),late?0:A.speed,
         ...(late?lo:B.lo),cloud.until,...(late?box:B.size),late?0:B.speed,
-        -trenchMouth,trenchNorth,padTop-blazeDepth,site.time,blazePower*trenchFeed(site.time),0,0,0])
+        -trenchMouth,trenchNorth,padTop-blazeDepth,site.time,blazePower*trenchFeed(site.time)*flameFlicker(site.time+.37),0,0,0])
       this.d.queue.writeBuffer(this.bakeData,0,b)
       this.pair=cloud.a*4096+cloud.b
       this.frames(cloud.a,cloud.b)
@@ -251,7 +259,8 @@ export class LaunchCloud{
     s.set([lo[0],lo[1],lo[2],site.time,box[0],box[1],box[2],extinction,
       top.x,top.y,top.z,power,bottom.x,bottom.y,bottom.z,flameCore,
       sun.x,sun.y,sun.z,factor,
-      padGround,Math.round(size.steps*(quality<.7?.8:1)),cloud.strength,size.detail],16)
+      padGround,Math.round(size.steps*(quality<.7?.8:1)),cloud.strength,size.detail,
+      -trenchMouth-mouthOut,trenchNorth+mouthOut,padTop-blazeDepth,0,this.show[0],this.show[1],0,0],16)
     this.d.queue.writeBuffer(this.view,0,s)
     return this.active=true
   }
@@ -259,10 +268,11 @@ export class LaunchCloud{
   solve(enc:GPUCommandEncoder){
     if(!this.active||!this.dirty||!this.volumes)return
     this.dirty=false
-    const v=this.volumes,[x,y,z]=v.size.grid
+    const v=this.volumes
     const pair=this.pairs.get(this.pair)
     if(!pair)return
-    for(const [pipe,bind] of [[this.blend,pair],[this.illuminate,v.illuminate]] as const){
+    for(const [pipe,bind,share] of [[this.blend,pair,1],[this.illuminate,v.illuminate,lightShare]] as const){
+      const [x,y,z]=v.size.grid.map(n=>n*share)
       const pass=enc.beginComputePass({label:pipe.label})
       pass.setPipeline(pipe)
       pass.setBindGroup(0,bind)
@@ -278,9 +288,11 @@ export class LaunchCloud{
     const textures=['Launch cloud radiance','Launch cloud span'].map(label=>this.d.createTexture({label,size:[w,h],format:hdr,
       usage:GPUTextureUsage.RENDER_ATTACHMENT|GPUTextureUsage.TEXTURE_BINDING}))
     const views=textures.map(t=>t.createView())
-    return this.coarse={width:w,height:h,factor,textures,views,group:this.d.createBindGroup({layout:this.output.getBindGroupLayout(3),
+    return this.coarse={width:w,height:h,factor,textures,views,group:this.d.createBindGroup({layout:this.veilLayout,
       entries:views.map((resource,i)=>({binding:4+i,resource}))})}
   }
+  /** This frame's coarse image, or clear air: what hides a sprite drawn after the cloud. */
+  veil(){return this.active&&this.coarse?this.coarse.group:this.clearAir}
   private rect(w:number,h:number):[number,number,number,number]{
     const [u0,v0,u1,v1]=this.scissor
     const x=Math.max(0,Math.floor(u0*w)-1),y=Math.max(0,Math.floor(v0*h)-1)

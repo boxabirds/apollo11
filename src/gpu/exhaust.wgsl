@@ -146,7 +146,11 @@ fn shockLayer(point:vec3f,flow:vec4f,ds:f32)->vec4f{
   let cells=noise(adv)-.5;
   let radial=xy/max(.33,rad);
   let uv=radial*8.04+xy*1.94+cells*.49;
-  let streak=noise(vec3f(uv,z*.77-u*1.21));
+  // A ray step longer than a streak cannot place it: it would only scatter
+  // its brightness from pixel to pixel. Keep the mean there. Aldrin saw a
+  // smooth wake with little material in it (Flight Journal, day 9).
+  let resolved=1.-smoothstep(.3,1.1,ds);
+  let streak=mix(.5,noise(vec3f(uv,z*.77-u*1.21)),resolved);
   let eddy=cells+.44*(streak-.5);
   let w=sqrt(sqr(spread)+.139*ds*ds);
   let delta=dz+eddy*(.127+.51*spread)*smoothstep(0.,1.87,z);

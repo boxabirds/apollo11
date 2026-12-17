@@ -73,9 +73,22 @@ fn weathered(in:Billboard)->vec4f{
 // The same sprites after the volume passes, which have no depth buffer
 // bound. Compare against the stored scene depth by hand (reverse Z).
 @group(2) @binding(0) var opaqueDepth:texture_depth_multisampled_2d;
+// The launch cloud is already in the picture, so a sprite inside or beyond
+// it must lose what the smoke before it takes: the opacity of this ray and
+// the near and far side of it, from the coarse pass (launchCloud.wgsl).
+@group(3) @binding(4) var cloudLight:texture_2d<f32>;
+@group(3) @binding(5) var cloudSpan:texture_2d<f32>;
+fn smokeBefore(pos:vec4f)->f32{
+  let uv=pos.xy/g.screen.xy;
+  let a=textureSampleLevel(cloudLight,linearS,uv,0.).a;
+  if(a<.002){return 0.;}
+  let span=textureSampleLevel(cloudSpan,linearS,uv,0.).xy/a;
+  let d=g.effects.w/(max(pos.z,.0000001)*max(.001,dot(ray(uv),g.forward.xyz)));
+  return a*smoothstep(0.,1.,(d-span.x)/max(.5,span.y-span.x));
+}
 @fragment fn fxAfter(in:Billboard)->@location(0) vec4f{
   if(textureLoad(opaqueDepth,vec2i(in.pos.xy),0)>in.pos.z){discard;}
-  return weathered(in);
+  return weathered(in)*(1.-smokeBefore(in.pos));
 }
 @fragment fn fx(in:Billboard)->@location(0) vec4f{return weathered(in);}
 @fragment fn identifyParticle(in:Billboard)->@location(0) vec4f{

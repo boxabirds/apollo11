@@ -42,7 +42,7 @@ import {boostPose,discardPose,discarded} from './discard.ts'
 import {sunrise} from './sunrise.ts'
 import {frameLaunch} from './launchFrame.ts'
 import {launchAir} from '../flight/launchAir.ts'
-import {jet,stageVfx,vents,iceShower,deckSpray,machCollar,retroRockets,retroSmoke,baseGlow} from './plumes.ts'
+import {jet,stageVfx,vents,iceShower,flameGlow,trenchLight,deckSpray,machCollar,retroRockets,retroSmoke,baseGlow} from './plumes.ts'
 import {cloudCeiling,padCameraCeiling,flameExposure} from './launchCloud.ts'
 import {keepAbove} from './padFloor.ts'
 import {bedView} from '../flight/scour.ts'
@@ -422,7 +422,8 @@ export class World{
       baseGlow(f,base,launchAir(h).p,clamp(e.thrust/3e7))
     }
     if(t>=-6.4)stageVfx(f,base,t,launchAir(h).p)
-    if(h<padCameraCeiling)f.late=deckSpray(f,site,t)+iceShower(f,site,t)
+    if(h<padCameraCeiling)trenchLight(f,site,t)
+    if(h<padCameraCeiling)f.late=deckSpray(f,site,t)+iceShower(f,site,t)+flameGlow(f)
   }
   terrain(f:Frame,x=0,z=0){
     f.draw('terrain',M())

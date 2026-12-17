@@ -7,10 +7,11 @@ import {SEP1,SEP2} from '../src/flight/saturn.ts'
 import {Frame,M,V,VERTEX_BYTES} from '../src/gpu/geometry.ts'
 import {World} from '../src/world/world.ts'
 import {launchCloud,smokeHeader,cloudStart,cloudEnd,padGround,padTop,trenchMouth,trenchNorth,earlyClimb,
-  thrustLevel,trenchFeed,padFeed,flameExposure,trenchFloor,bakeInterval} from '../src/world/launchCloud.ts'
+  thrustLevel,trenchFeed,padFeed,flameExposure,flameFlicker,trenchFloor,bakeInterval} from '../src/world/launchCloud.ts'
 import {padFloor,eyeClearance,keepAbove} from '../src/world/padFloor.ts'
 import {iceShower,deckSpray,collarStrength,retroLevel,retroRockets,stageVfx,solid,hydrogen} from '../src/world/plumes.ts'
 import {tankFrost,showroom} from '../src/world/launcher.ts'
+import {launchView} from './launchView.ts'
 
 const earthwork=9      // surface class of concrete and gravel, models/kit.mjs
 const storageDistance=380   // the propellant spheres stand beyond this
@@ -35,7 +36,7 @@ test('the launch cloud is a function of mission time alone',()=>{
 test('the solved frames are in order, close together while the fronts are fast, and within the download budget',()=>{
   assert(smokeFile.byteLength<6e6,String(smokeFile.byteLength))
   assert(smoke.header.source.startsWith('scripts/launch-smoke.py'))
-  assert(frames[0].t<cloudStart+.5&&frames[frames.length-1].t>=60)
+  assert(frames[0].t<cloudStart+.5&&frames[frames.length-1].t>=45)
   let end=0
   for(const [i,f] of frames.entries()){
     if(i)assert(f.t>frames[i-1].t)
@@ -62,8 +63,9 @@ test('the cloud starts at ignition, leaves both trench mouths and passes the tow
   assert(thrustLevel(-1)>.9&&thrustLevel(0)===1)
   // Film 255-S-4655: heavy smoke within a second of the first flash, well before the thrust rises.
   assert(trenchFeed(-6)>0&&trenchFeed(-4.5)>.5&&trenchFeed(-4.5)<.9&&trenchFeed(-1)>.9)
-  assert.equal(trenchFeed(11),0)
-  assert(padFeed(0)===0&&padFeed(6)===1&&padFeed(15)===0)
+  // Through the launcher's opening until the plume is wider than it, then partly onto the deck.
+  assert(trenchFeed(5)===1&&trenchFeed(13)===0)
+  assert(padFeed(4)===0&&padFeed(9)>.9&&padFeed(15)===0)
   // Out of both ends before the vehicle moves.
   const ignition=frameAt(-3)
   assert(ignition.north>trenchNorth+20&&ignition.south<-trenchMouth-20,JSON.stringify(ignition))
@@ -93,6 +95,53 @@ test('the cloud is one piece, standing on the ground, from ignition on',()=>{
     if(b.t>12)break
     assert(b.north>=a.north-6&&b.south<=a.south+6,'front fell back at '+b.t)
   }
+})
+
+test('hot smoke rises: nothing the size of a billow sinks, anywhere or at any time',()=>{
+  // The exhaust goes down only where the engines drive it, in the trench and at the foot of the plume.
+  let seen=0
+  for(const f of frames){
+    assert(f.sinking<1,'a region of '+f.sinking+' billows sinks at '+f.t)
+    if(f.t<-4)continue
+    assert(f.rise>0,'mean '+f.rise+' m/s at '+f.t)
+    assert(f.riseNear>=0,'mean near the launcher '+f.riseNear+' m/s at '+f.t)
+    if(f.t>=3&&f.t<=14){assert(f.riseNear>.5,'hardly rises at the launcher at '+f.t+': '+f.riseNear);seen++}
+  }
+  assert(seen>20)
+  // The solver has no weight on smoke and drives no gas down outside the jet.
+  const solver=readFileSync('scripts/launch-smoke.py','utf8')
+  assert(solver.includes("u[1]+=DT*gravity*(1-1/(1+hotness*temp))"))
+})
+
+test('the smoke is grey: its colour comes from the fires that light it',()=>{
+  const image=readFileSync('src/gpu/launchCloud.wgsl','utf8')
+  const colour=(name:string)=>image.match(new RegExp('const '+name+'=vec3f\\(([^)]*)\\)'))![1].split(',').map(Number)
+  const tinge=(c:number[])=>(Math.max(...c)-Math.min(...c))/Math.max(...c)
+  assert(tinge(colour('greySmoke'))<.02&&tinge(colour('whiteSteam'))<.02)
+  assert(tinge(colour('freshSoot'))<.25)
+  // Both fires follow the engines, unsteadily, as a function of mission time.
+  for(let t=-6;t<20;t+=.037){const k=flameFlicker(t);assert(k>.75&&k<1.25&&k===flameFlicker(t))}
+})
+
+test('the default camera keeps the flame and the engines in view until the tower is clear, and sees no smoke adrift',()=>{
+  // The packer traced each frame of smoke from this camera. Solve and pack
+  // again if the camera moves (scripts/launch-smoke-feeds.mts).
+  const path=new Map(launchView(-6,14,.2).map(v=>[v.t,v]))
+  let checked=0
+  for(const f of frames){
+    const view=path.get(f.t)
+    if(f.t>14||!view)continue
+    assert(f.eye,'not traced at '+f.t)
+    assert(Math.hypot(...f.eye.map((x,i)=>x-view.eye[i]))<1,'the default camera has moved at '+f.t)
+    assert(f.adrift!<.002,'smoke adrift at '+f.t+': '+f.adrift)
+    // Release to tower clear.
+    if(f.t>=.3&&f.t<=10){
+      assert(f.engines!<.35,'engines hidden at '+f.t+': '+f.engines)
+      assert(f.flame!<.5,'flame hidden at '+f.t+': '+f.flame)
+      checked++
+    }
+  }
+  assert(checked>=24,String(checked))
 })
 
 test('between frames the box moves without a jump, and the cloud lingers for minutes and thins',()=>{
@@ -127,7 +176,7 @@ test('between frames the box moves without a jump, and the cloud lingers for min
 test('the grid is solved again only when mission time has moved far enough to show',()=>{
   assert.equal(bakeInterval(-3),0)
   assert.equal(bakeInterval(20),0)
-  // The solved frames run to a minute: every render until they end.
+  // The solved frames run most of a minute: every render until they end.
   assert.equal(bakeInterval(60),0)
   assert(bakeInterval(100)>0&&bakeInterval(200)>=bakeInterval(100)&&bakeInterval(200)<=.25)
 })

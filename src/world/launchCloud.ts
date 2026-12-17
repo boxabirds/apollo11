@@ -31,7 +31,12 @@ export const cloudEnd=540            // the last of it has thinned out
 export const cloudCeiling=20000
 // Above this the default camera cannot reach the ground at any zoom.
 export const padCameraCeiling=2700
-const feedEnd=10,padFeedEnd=14       // tower clear near T+9.5 s; plume leaves the pad by ~150 m
+// The plume falls through the launcher's 45 ft opening into the trench until
+// it has spread wider than that. Film 255-S-4655 shows bare flame and hardly
+// any smoke on the deck until some 5 s after release, and fire at both ends
+// of the trench until about 10 s. Then it reaches the pad no longer.
+const struckFrom=4.5,struckMost=9     // s, when part of it begins to strike the deck, and when half does
+const feedFade=[6,13],padFade=[10,15]
 const lingerFrom=150,lingerTo=cloudEnd-40
 // Film 255-S-4655 (US National Archives) shows a bright bank of smoke along
 // the ground within a second of the first flash, some three seconds before
@@ -52,26 +57,36 @@ export function thrustLevel(t:number){
 // Trench exhaust while the jet enters the deflector, then the share that
 // strikes the deck and hardstand as the vehicle climbs. The solver takes
 // both from here (scripts/launch-smoke-feeds.mts).
-export const trenchFeed=(t:number)=>Math.max(thrustLevel(t),prestart*smooth(cloudStart,cloudStart+prestartRise,t))*(1-smooth(4,feedEnd,t))
-export const padFeed=(t:number)=>smooth(RELEASE,4,t)*(1-smooth(9,padFeedEnd,t))
+export const trenchFeed=(t:number)=>Math.max(thrustLevel(t),prestart*smooth(cloudStart,cloudStart+prestartRise,t))*(1-smooth(feedFade[0],feedFade[1],t))
+export const padFeed=(t:number)=>smooth(struckFrom,struckMost,t)*(1-smooth(padFade[0],padFade[1],t))
 
+/** Unsteadiness of the flames' light, about 1, by mission time. Rates and depth are estimates. */
+export const flameFlicker=(t:number)=>1+.07*Math.sin(52.7*t)+.05*Math.sin(81.5*t)+.07*Math.sin(17.3*t+1)
 /** One solved instant: when, the box it fills, the fastest flow in it and its image in the file.
  * Measured when it was packed: how far the smoke reaches south and north, how high it stands,
  * whether it stands on the ground and what share of it is not joined to the rest. */
 export type SmokeFrame={t:number,lo:[number,number,number],size:[number,number,number],speed:number,at:number,bytes:number,
-  south:number,north:number,top:number,grounded:boolean,loose:number}
+  south:number,north:number,top:number,grounded:boolean,loose:number,
+  /** Outside the trench and the foot of the plume, where there has been smoke for a second: mean
+   * vertical speed, the same within 45 m of the launcher, m/s, and the largest joined region that
+   * sinks faster than 1 m/s as a mean over a billow, in billows of 16 m. */
+  rise:number,riseNear:number,sinking:number,
+  /** From the default outside camera, where one was given: its place, the share of the light of
+   * the engine section and of the open flame that smoke takes, and the share of the picture
+   * covered by smoke that reaches neither the ground nor the foot of the picture. */
+  eye?:[number,number,number],engines?:number,flame?:number,adrift?:number}
 export type SmokeHeader={version:number,dims:[number,number,number],flow:[number,number,number],columns:[number,number],rows:[number,number],start:number,frames:SmokeFrame[],source:string}
 /** Split the packed file into its header and the offset of the first image. */
 export function smokeHeader(file:ArrayBuffer):{header:SmokeHeader,images:number}{
   const length=new DataView(file).getUint32(0,true)
   const header=JSON.parse(new TextDecoder().decode(new Uint8Array(file,4,length))) as SmokeHeader
-  if(header.version!==1||!header.frames.length)throw Error('Unknown launch smoke file')
+  if(header.version!==2||!header.frames.length)throw Error('Unknown launch smoke file')
   return {header,images:4+length}
 }
 // After the last solved frame the cloud is carried by the wind aloft,
 // spreads at a walking pace and thins.
 const spread=1.1                     // m/s outward at the edge of the box, sideways
-const lift=.5                        // m/s the top keeps rising
+const lift=3.2,liftTime=60           // m/s the top goes on rising, as the solved cloud does, and s over which that runs out
 const settle=240                     // s over which that spreading runs down
 export type SmokeState={
   /** Frames either side of the time and the share of the later one. */
@@ -106,7 +121,7 @@ export function launchCloud(frames:readonly SmokeFrame[],t:number):SmokeState{
     const late=out.since,aged=settle*(1-Math.exp(-late/settle))
     const air=launchWind(Math.max(0,A.lo[1]+.5*A.size[1]-padGround))
     out.drift[0]=air.north*late;out.drift[2]=air.east*late
-    out.grown[0]=1+2*spread*aged/A.size[0];out.grown[1]=1+lift*aged/A.size[1];out.grown[2]=1+2*spread*aged/A.size[2]
+    out.grown[0]=1+2*spread*aged/A.size[0];out.grown[1]=1+lift*liftTime*(1-Math.exp(-late/liftTime))/A.size[1];out.grown[2]=1+2*spread*aged/A.size[2]
     out.thin=1/(out.grown[0]*out.grown[1]*out.grown[2])
     // The box keeps its foot on the ground and widens about its middle.
     out.size[0]=A.size[0]*out.grown[0];out.size[1]=A.size[1]*out.grown[1];out.size[2]=A.size[2]*out.grown[2]

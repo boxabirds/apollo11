@@ -5,7 +5,7 @@ import {SEP1,SEP2} from '../flight/saturn.ts'
 import {exhaust} from '../flight/launchExhaust.ts'
 import {f1Exit,RELEASE} from '../flight/launchPropulsion.ts'
 import {launchAir} from '../flight/launchAir.ts'
-import {earlyClimb,thrustLevel,padFeed} from './launchCloud.ts'
+import {earlyClimb,thrustLevel,padFeed,trenchFeed,flameFlicker,trenchMouth,trenchNorth,padTop} from './launchCloud.ts'
 const endRadius=Math.sqrt(f1Exit/Math.PI)
 const flameLength=235
 // Envelope of the merged column. At the pad it is hardly wider than the
@@ -61,7 +61,6 @@ export function stageVfx(f:Frame,base:Matrix4,t:number,pressure:number){
   const y=first?0:second?44.32:68.81
   const r=first?4.26:2.79
   const dir=V(0,-1,0).transformDirection(base)
-  const rnd=f.clock
   const {power}=exhaust(t,pressure)
   const throttle=power.reduce((sum,level)=>sum+level,0)/n
   const thin=clamp(1-Math.pow(pressure/101325,.36))
@@ -77,7 +76,7 @@ export function stageVfx(f:Frame,base:Matrix4,t:number,pressure:number){
   if(first&&f.jetCount>initial){
     f.source.set(0,-4.7,0).applyMatrix4(base)
     const visible=plumeLight(pressure)
-    f.fire=(.006+.994*visible*visible)*throttle*(.966+.052*Math.sin(rnd*52.7)+.048*Math.sin(rnd*81.5))*364
+    f.fire=(.006+.994*visible*visible)*throttle*flameFlicker(t)*352
     // The same five source strengths feed the bright near field and
     // the cooler entrained wake. Local +X points at engine 1, local -Y
     // at engine 2. Neither the source positions nor the wake face the eye.
@@ -162,6 +161,37 @@ export function iceShower(f:Frame,site:Matrix4,t:number){
       puff(f,at,w,w*1.45,1,rgb,(.8+.2*p.seed)*shed*clear*(1-smooth(3.2,6.5,age)),p.seed*31+p.angle)
     }
   }
+  return f.particles-before
+}
+// The fires at the two ends of the trench as lights on the launcher, the
+// tower, the hardstand and the vehicle (exhaustGlow in surface.wgsl). Four
+// numbers: the middle between them, and in the fourth their strength in
+// steps of 1/250 times 8, plus the bearing of the trench.
+const fireAbovePad=6,fireOut=22      // metres: the middle of the burning gas
+export const trenchReach=(trenchNorth+trenchMouth)/2+fireOut
+export function trenchLight(f:Frame,site:Matrix4,t:number){
+  const level=clamp(trenchFeed(t)*flameFlicker(t+.37)*.8)
+  const middle=V((trenchNorth-trenchMouth)/2,padTop+fireAbovePad,0).applyMatrix4(site)
+  const north=V(1,0,0).transformDirection(site)
+  f.params.set([middle.x,middle.y,middle.z,Math.round(level*250)*8+wrap(Math.atan2(north.z,north.x),TAU)],136)
+}
+// Glow of the column on the hazy air around it and in the lens. Film
+// 255-S-4655 shows it several vehicle widths across from the moment the
+// flame clears the deck. Widths and strengths are fitted to that film.
+const glowKind=4                     // a soft additive disc, effects.wgsl
+const halos=[[30,46,1.1],[80,92,.42]] // half width and height in metres, strength
+const haloColour=[1.5,.84,.4],haloBelow=16,haloBehind=9
+/** Number of sprites added. They belong after the launch cloud, which hides them. */
+export function flameGlow(f:Frame){
+  const p=f.params,level=(p[147]+p[148]+p[149]+p[150]+p[151])/5*p[156]
+  // It grows with the length of flame in the open and is gone before the local view ends.
+  const open=smooth(8,34,p[158])*(1-smooth(1500,2600,f.altitude))
+  if(!(p[143]>0)||level*open<=0)return 0
+  const before=f.particles
+  const at=V(p[140],p[141]-haloBelow,p[142])
+  // Behind the stack, so that the vehicle stands dark against it.
+  at.addScaledVector(at.clone().sub(f.cam.eye).normalize(),haloBehind)
+  for(const [w,h,strength] of halos)puff(f,at,w,h,glowKind,haloColour,strength*level*open,0)
   return f.particles-before
 }
 // Deck water: 50,000 gal/min over the launcher deck from liftoff (press kit

@@ -844,8 +844,22 @@ fn exhaustGlow(pos:vec3f,n:vec3f,diffuse:vec3f,albedo:vec3f)->vec3f{
     plumeColor=vec3f(1.,.56,.2);
   }
   let cosine=max(0.,dot(n,normalize(delta)));
-  return (diffuse+.21*albedo)*plumeColor*(.26+.74*cosine)*glow;
+  let column=(diffuse+.21*albedo)*plumeColor*(.26+.74*cosine)*glow;
+  if(!launchSite||g.geo.x!=0.||g.regolith.w<8.){return column;}
+  // The gas burning at both ends of the flame trench (trenchLight in plumes.ts).
+  let level=floor(g.regolith.w/8.);
+  let bearing=g.regolith.w-8.*level;
+  let north=vec3f(cos(bearing),0.,sin(bearing))*trenchReach;
+  var ends=0.;
+  for(var k=0;k<2;k++){
+    let to=g.regolith.xyz+north*select(-1.,1.,k==1)-pos;
+    ends+=(.2+.8*max(0.,dot(n,normalize(to))))/(trenchFireReach*trenchFireReach+dot(to,to));
+  }
+  return column+(diffuse+.21*albedo)*vec3f(1.,.56,.2)*ends*level*trenchFire;
 }
+const trenchReach=102.3;      // metres from the middle to each, as in plumes.ts
+const trenchFireReach=24.;
+const trenchFire=26.;
 
 // Close-range lunar soil. A separate entry point avoids reserving the
 // entire vehicle material register set for each terrain fragment.
