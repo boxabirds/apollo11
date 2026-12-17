@@ -248,8 +248,16 @@ function cabinHull(d){
     d.cyl('glass',[k*.124,1.056,-.817],.043,.017,24,normal)
     for(let i=0;i<8;i++)d.box('dark',[.201*k,.494+i*.041,-.979],[.343,.017,.013])
   }
-  d.cyl('interior',[0,2.306,0],.736,.211,32)
+  // The forward bulkhead and the tunnel to Eagle, 0.82 m across. The tunnel's far end
+  // is left dark: the men who go up it are out of sight from the couches by then.
+  d.pipe('interior',[0,2.306,0],.736,.43,.211,32)
   d.pipe('steel',[0,2.182,0],.543,.398,.062,40)
+  d.pipe('interior',[0,2.81,0],.47,.41,.8,32)
+  d.cyl('dark',[0,3.22,0],.47,.02,32)
+}
+// The forward hatch, drawn apart from the hull because it is taken out for the visits
+// to Eagle and stowed (cabin.ts).
+function cabinHatch(d){
   d.cyl('porcelain',[0,2.182,0],.392,.048,40)
   d.ring('dark',[0,2.154,0],.355,.012,32,6)
   d.circle(8,()=>d.cyl('iron',[0,2.147,.321],.018,.026,8))
@@ -274,4 +282,4 @@ function coverLiner(d) {
   d.add('interior','box(1.12,.359,1.055) | cut(box(.852,.51,.758))',[0,1.05,1.412],[-28.8,0,0])
   d.pipe('interior',[0,.282,0],1.832,1.661,.055,64)
 }
-export const cabin={...lmCabin,portFrames,commandPanes,hatchDoor,boostMasks,toggle,guard,selector,flightBall,meterNeedle,instrumentPanel,cmToggle,cmCentre,cmCover,cmStripedCover,cmKnob,cmNeedle,cmPointer,lens,dskyDigit,warningLight,couch,armrests,harness,cabinHull,coverLiner}
+export const cabin={...lmCabin,portFrames,commandPanes,hatchDoor,boostMasks,toggle,guard,selector,flightBall,meterNeedle,instrumentPanel,cmToggle,cmCentre,cmCover,cmStripedCover,cmKnob,cmNeedle,cmPointer,lens,dskyDigit,warningLight,couch,armrests,harness,cabinHull,cabinHatch,coverLiner}

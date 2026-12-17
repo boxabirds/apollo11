@@ -20,8 +20,11 @@ export function columbiaClothes(t:number,seat:Seat):Clothing{
   // Helmets and gloves came off once Eagle was extracted.
   if(t<met(5,9))return 'sealed'
   if(t<suitOff[seat])return 'open'
-  if(t<[met(96,18),met(97,35),met(95,46)][seat])return 'coveralls'
-  if(t<(seat===2?met(97,40):met(98,1)))return 'open'
+  // Aldrin came back from Eagle to put on his suit (PAO after 096:58) and was in Eagle
+  // again by 097:24:48. Collins closed the forward hatch from 097:41:21 to 097:47:14,
+  // so his helmet goes on in his couch after that (the journal does not time it).
+  if(t<[met(96,18),met(97,0),met(95,46)][seat])return 'coveralls'
+  if(t<(seat===2?met(97,50):met(98,1)))return 'open'
   if(t<met(98,14))return 'sealed'
   if(t<met(99,15))return 'open'
   if(t<met(100,25))return 'sealed'
@@ -31,10 +34,12 @@ export function columbiaClothes(t:number,seat:Seat):Clothing{
   return 'coveralls'
 }
 export function cabinSeats(s:State){
-  // During the LM transfer and the solo orbit, the CM pilot is the only
-  // operator still at the panel. He also has the left couch for both
+  // Alone in Columbia, the CM pilot takes the left couch once the forward hatch is
+  // closed (097:47:14, Flight Journal) and keeps it until all three are strapped in
+  // for the burn home (TEI 135:23:42 less the 30 min the belts are fastened; when he
+  // actually moved is not in the journal). He also has the left couch for both
   // dockings and on entry.
-  const solo=s.time>=met(97,42)&&s.time<met(128,34)
+  const solo=s.time>=met(97,47)+14&&s.time<met(134,55)
   return {solo,pilot:solo||s.time>=entrySeatChange||s.time>=firstDocking[0]&&s.time<firstDocking[1]}
 }
 export function cabinLook(s:State){

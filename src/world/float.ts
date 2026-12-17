@@ -15,8 +15,13 @@ export interface Drift{
   look:readonly [number,number]
   /** Handholds in the cabin for the man's right and left hand. */
   hands?:readonly [Vector3?,Vector3?]
+  /** How firmly each hand takes its hold, 0 (relaxed in front) to 1 (default). */
+  grip?:readonly [number,number]
   /** Forward lean of the trunk, radians. */
   lean?:number
+  /** Hip and knee bend, radians, where the relaxed posture will not fit: legs
+   * hang nearly straight in the forward tunnel. */
+  legs?:readonly [number,number]
   /** How far the hips wander, metres. */
   wander:number
 }
@@ -55,7 +60,7 @@ export function adrift(rest:Seated,base:Matrix4,d:Drift,time:number):Seated{
   const seat=rest.chest.clone().invert()
   const limbs=rest.limbs.map(old=>{
     const {k}=old,hip=V(k*B.hip,0,0).applyMatrix4(pelvis)
-    const bend=hipBend+.07*wave(1,k),shin=bend-kneeBend-.06*wave(2,k)
+    const bend=(d.legs?.[0]??hipBend)+.07*wave(1,k),shin=bend-(d.legs?.[1]??kneeBend)-.06*wave(2,k)
     const free=V(k*(B.hip+.05),-B.thigh*Math.cos(bend)-B.shin*Math.cos(shin),B.thigh*Math.sin(bend)+B.shin*Math.sin(shin)).applyMatrix4(pelvis)
     const knee=V(-k*.082,1,.186).transformDirection(base).lerp(V(k*.12,.1,1).transformDirection(pelvis),u)
     const leg=chain(hip,old.ankle.clone().lerp(free,u),knee,B.thigh,B.shin,true)
@@ -64,7 +69,8 @@ export function adrift(rest:Seated,base:Matrix4,d:Drift,time:number):Seated{
     const shoulder=old.shoulder.clone().applyMatrix4(seat).lerp(V(k*B.shoulder,B.shoulderY-protraction,B.shoulderZ+protraction),u).applyMatrix4(chest)
     const held=d.hands?.[k<0?0:1]
     const relaxed=V(k*wrists.x,wrists.y+.02*wave(1,2*k),wrists.z+.015*wave(0,k)).applyMatrix4(chest)
-    if(held)relaxed.copy(held.clone().add(V(wave(0,k),wave(1,2*k),wave(2,k)).multiplyScalar(d.wander)).applyMatrix4(base))
+    const hold=d.grip?.[k<0?0:1]??1
+    if(held&&hold>0)relaxed.lerp(held.clone().add(V(wave(0,k),wave(1,2*k),wave(2,k)).multiplyScalar(d.wander)).applyMatrix4(base),hold)
     const reach=old.arm.end.clone().lerp(relaxed,u)
     const arm=chain(shoulder,reach,V(-k*.23,-1,-.93).transformDirection(base).lerp(V(k*.36,-1,-.05).transformDirection(chest),u),B.humerus,B.forearm,false)
     const wrist=child(arm.lower,0,-B.forearm,0)

@@ -8,14 +8,14 @@ import {entryPropellant} from '../flight/entry.ts'
 import {recoveryAir} from '../flight/entryMotion.ts'
 import {between, isMoon, type State} from '../flight/state.ts'
 import {smRcs,turnEnd} from '../flight/docking.ts'
-import {cabinSeats,columbiaClothes} from '../flight/clothing.ts'
+import {columbiaClothes} from '../flight/clothing.ts'
 import {ESCAPE,PERFORMANCE,pitchProgram,stack,towerYaw} from '../flight/saturn.ts'
 import {OECO1,RELEASE,RING,SEP1,SEP2,ignition,launchPropulsion} from '../flight/launchPropulsion.ts'
 import {boostPose} from './discard.ts'
 import {coastOrientation,portAxes} from './coastAttitude.ts'
 import geometry from '../data/spacecraft.json'
 import type {CrewMember} from './astronaut.ts'
-import {CoastCrew} from './coastCrew.ts'
+import {CoastCrew,couchX as seats} from './coastCrew.ts'
 import {chestLine,drawHose} from './oxygenUnit.ts'
 import {ports} from '../data/umbilicals.ts'
 import {climbIn,seated} from './ingressOrder.ts'
@@ -172,7 +172,6 @@ const errorSpan=5,rateSpan=5
 const needleDepth=.03,indexDepth=.029,needleStretch=6.7,needleThin=.27,needleMid=33 // m, m, -, -, mm
 const cmBall=3 // marks Columbia's ball for the shader, plus yaw
 const scaleSpan=.9 // printed part of a vertical scale
-const seats=[-.61,0,.61]
 const coastCrew=new CoastCrew()
 const couchTop=.545,looseStrap=.08 // metres above the couch datum, and the height left in a loose strap
 // Where each man's hoses and cable leave the couch, from the seat centre, metres: off the
@@ -279,24 +278,31 @@ export function drawCabin(f:Frame,s:State,m:Matrix4,crew?:CrewMember[],boarding?
   const open=boarding&&s.time<hatchClose
   f.draw('hatchDoor',open?child(door,-.445,0,.061,0,hatchSwing).multiply(M(.445,0,-.061)):door,1,0,false)
   boarding?.crew.inside(f,s,m,V(0,1,1.2).applyMatrix4(m))
-  const {solo}=cabinSeats(s)
   coastCrew.update(s,f.clock)
+  // The forward hatch, in its ring or stowed while the tunnel is open.
+  f.draw('cabinHatch',child(m,...coastCrew.hatchOffset().toArray()),1,0,false)
   for(const i of [0,1,2]){
     const role=coastCrew.roles[i]
-    if(solo&&role!==2)continue
+    // Through the tunnel in Eagle (cabinActivity.ts): he left by moving there, and
+    // his straps lie slack on the empty couch.
+    if(coastCrew.away(i)){
+      const empty=child(m,seats[i],0,0)
+      f.draw('harness',empty.clone().premultiply(child(empty,0,couchTop,0).scale(V(1,looseStrap,1)).multiply(empty.clone().invert())),1,0,false)
+      continue
+    }
     const clothing=columbiaClothes(s.time,role)
     const entry=boarding?seated(role,s.phase,s.time,boarding.waited):1
     if(!entry)continue
     const seat=climbIn(child(m,seats[i],0,0),seats[i],entry)
     const light=clothing==='coveralls'
     // Take up the slack over the much thinner flight clothing.
-    const belt=light?child(seat,0,.086,0).scale(V(.871,.861,1)):seat
-    const held=coastCrew.belts(),drift=coastCrew.drift(i)
+    const belt=light?child(seat,0,.086,0).scale(V(.871,.861,1)):seat.clone() // a copy: the slack straps must not move the man
+    const held=coastCrew.belts(i),drift=coastCrew.drift(i)
     // Undone straps settle on the couch.
     if(held<1)belt.premultiply(child(seat,0,couchTop*(1-held),0).scale(V(1,mix(looseStrap,1,held),1)).multiply(seat.clone().invert()))
     if(entry===1)f.draw('harness',belt,1,0,false)
     crew[role].render(f,seat,{
-      direct:i===0,seated:true,drift,centerSeat:i===1,clothing,clipMic:role===2,
+      direct:coastCrew.direct(i),seated:true,drift,centerSeat:i===1,clothing,clipMic:role===2,
       variant:coastCrew.variant(i),step:0,move:0,eva:false,phase:role*2.3
     })
     // A suited man in his couch is on the cabin's suit circuit: supply and return hoses

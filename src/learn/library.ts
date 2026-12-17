@@ -27,7 +27,7 @@ export const opening:Record<Phase,string>={
 
 const areas:Record<string,string>={
   'command-windows':'commandPanes portFrames boostMasks',
-  hatch:'unifiedHatch hatchFrame hatchDoor', 'docking-ring':'forwardHatch ringAssembly releaseRing',
+  hatch:'unifiedHatch hatchFrame hatchDoor', 'docking-ring':'forwardHatch cabinHatch ringAssembly releaseRing',
   probe:'probe pitchArms drogue stowed', alignment:'coas coasReticle', 's-band':'antenna', 'escape-tower':'cover',
   'lunar-hatch':'lunarHatch lunarLatch', 'lm-console':'lunarPanels', 'landing-gear':'strut piston truss strutPair',
   footpad:'shoe', ladder:'stair', 'lunar-contact':'probes feeler', 'plaque-call':'plaqueCover',
