@@ -66,6 +66,14 @@ export function loadedClearance(a:Pick<State['astronaut'],'carryTime'|'partnerX'
 }
 export const deploySeconds=34.42
 export const levelAt=18.271
+// The reflector stands on end with its base towards the Earth (EASEP Crew
+// Handbook: "Place LR3 with base toward Earth"), so the cover and the tilt
+// handle face the Sun side, where the commander works them. The long
+// handle lies on the Earth side in AS11-40-5952, so here he goes round and
+// pulls the pallet down towards himself by it. Where he stood, the walk and
+// these times are ours: the record gives only the order of the steps.
+export const reflectorWalk={from:13.65,to:16}
+export const reflectorTip={from:16.75,to:17.95}
 // Where the field clock reaches 111:02:08, when Aldrin reported the seismometer flipped over (ALSJ).
 export const seismicFlipAt=11.804
 export const unloadStops=[2.835,7.934,unloadTime(16.68),23.302,unloadTime(25.925)]
@@ -102,7 +110,8 @@ export function alignTimeStep(t:number,dt:number){
 }
 export function aimError(s:State,t:number){
   const a=s.astronaut
-  const k=smooth(15.13,17.61,t)
+  // The error shows as the pallet settles on its feet.
+  const k=smooth(reflectorTip.from+.25,reflectorTip.to+.25,t)
   return {yaw:a.reflectorYaw*k,slope:a.laserSlope*k}
 }
 export function unloadGuide(s:State):[string,string]{
@@ -134,7 +143,7 @@ export function deployGuide(s:State):[string,string,boolean?]{
     if(t<5)return ['Detach boom','Hold the boom and pull the pin inside the carrying handle.']
     if(t<8)return ['Lift dust cover','Pull the red ring and throw the cover clear of the optics.']
     if(t<11)return ['Set tilt angle','Push, turn 45° and extend the aiming handle to its stop.']
-    if(t<14)return ['Lower array','Extend the handle and tip the pallet onto its feet.']
+    if(t<14)return ['Lower array','Go round to the Earth side, extend the handle and pull the pallet down onto its feet.']
     if(t===levelAt){
       const a=s.astronaut,done=leveled(a)
       const say='Its mirrors must face Earth. Turn it with A and D until the pin’s thin shadow lies on the red line. Tip it with W and S until the bubble is in the ring.'
@@ -147,7 +156,8 @@ export function deployGuide(s:State):[string,string,boolean?]{
     return ['Free left wing','The panel is hung up. Check its support and release the latch.']
   }
   return ['',t<3?'The pilot is setting down the reflector.':t<6?'Removing the retaining pin and boom.':t<8?'Extending the deployment handle.':
-    t<10.77?'Removing the dust cover.':t<14?'Tilting the array to the landing site setting.':t<17?'Lowering the pallet.':t>levelAt&&t<levelAt+settleWork?'Lined up. The reflector now points at Earth.':
+    t<10.77?'Removing the dust cover.':t<reflectorWalk.from+.3?'Tilting the array to the landing site setting.':
+    t<reflectorWalk.to?'Going round to the Earth side.':t<reflectorTip.from?'Taking the long handle.':t<levelAt?'Lowering the pallet.':t>levelAt&&t<levelAt+settleWork?'Lined up. The reflector now points at Earth.':
     t<20?'Checking the level and Sun compass.':t<23?'Checking the passive seismic station.':
     t<25?'The cup appears bowed. The ball runs to the rim.':t<26.4?'Raising the antenna.':t<27.14?'The west wing is opening.':
     t<28.45?'Only one wing opened.':

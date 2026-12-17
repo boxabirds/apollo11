@@ -310,6 +310,6 @@ export function showStation(s:State,f:Frame,actor?:Actor,buddy?:Actor){
   const a=s.astronaut
   const activeBox=liftAt(a.workAt,a.legacyTransfer)===pilotInside?bulkBox:box
   conveyor(f,s,activeBox,actor,buddy)
-  const film=filmTransfer(s,f,table,bulkBox,box,actor)
+  const film=filmTransfer(s,f,table,bulkBox,box,actor,buddy)
   return {table,box,lid,bulkBox,activeBox,film}
 }

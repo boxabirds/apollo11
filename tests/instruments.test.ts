@@ -215,4 +215,8 @@ test('E55: once let go, the reflector aiming handle lies low, as in AS11-40-5952
   assert(elevation>6&&elevation<18,'handle elevation '+elevation)
   const height=tip.y-ground(tip.x,tip.z)
   assert(height>.15&&height<.45,'tip height '+height)
+  // In AS11-40-5952 it leads away from the array on the Earth side, the
+  // side the mirrors are tilted towards (the pallet's +z), not the Sun's.
+  const earth=V(0,0,1).transformDirection(only('reflector')),run2=V(tip.x-pivot.x,0,tip.z-pivot.z).normalize()
+  assert(run2.dot(earth)>Math.cos(20*DEG),'the handle leads '+(Math.acos(run2.dot(earth))/DEG).toFixed(0)+'° off the Earth side')
 })

@@ -7,14 +7,14 @@ import glove from '../src/data/glove.json' with {type:'json'}
 import {Mission} from '../src/flight/mission.ts'
 import {setTerrain,ground} from '../src/flight/terrain.ts'
 import {job} from '../src/flight/fieldwork.ts'
-import {dataCamera} from '../src/flight/dataCamera.ts'
+import {dataCamera,handOver} from '../src/flight/dataCamera.ts'
 import {posing,onTrip} from '../src/flight/crater.ts'
 import {bothAt,freeAt,offAt,rightAt} from '../src/flight/firstStep.ts'
 import {neutral,type Input} from '../src/flight/state.ts'
 import {Frame,V} from '../src/gpu/geometry.ts'
 import {assistant,lead,equipment,firstDescent,seismicStation} from '../src/world/moonwalk.ts'
 import {solvePose,type Skeleton} from '../src/world/body.ts'
-import {cameraFrame,chestMount,cameraGrip} from '../src/world/dataCamera.ts'
+import {cameraFrame,chestMount,cameraGrip,leftGrip} from '../src/world/dataCamera.ts'
 import {tiedownHook} from '../src/world/tether.ts'
 import {bagAt,jettisonBag} from '../src/world/jettison.ts'
 import {origin,pos,type Actor} from '../src/world/fieldKit.ts'
@@ -185,7 +185,7 @@ test('the sample box follows the shoulders whatever the commander was doing when
   assert.deepEqual(faults,[])
 })
 
-test('the data camera is worn on the chest, set on the table for the bulk sample and taken up again',()=>{
+test('the data camera is worn on the chest, set on the table for the bulk sample and taken back from the pilot',()=>{
   const m=Mission.start('eva','easy'),s=m.s,a=s.astronaut,f=frame()
   const seen=new Set<string>()
   let last:Skeleton|undefined,worn=0,carried=0,free=0
@@ -198,11 +198,14 @@ test('the data camera is worn on the chest, set on the table for the bulk sample
     const running=onTrip(s)&&a.tripTime>0
     if(!moving&&!running){last=undefined;continue}
     f.reset();f.clock=s.age
-    const cdr=lead(s)
-    equipment(s,f,cdr,assistant(s))
+    const cdr=lead(s),lmp=assistant(s)
+    equipment(s,f,cdr,lmp)
     const rig=last=solvePose(cdr.frame,cdr.pose,s.age,last,dt) as Skeleton
     const camera=cdr.pose.camera
+    // From the pilot: his until the commander's glove is on it (pilot-camera.test.ts).
+    if(!camera&&plan.from==='pilot'&&plan.u<handOver.commander[0]){assert(lmp?.pose.camera,'nobody has the camera at '+stage);last=undefined;continue}
     assert(camera,'no camera on the commander at '+stage)
+    assert(!lmp?.pose.camera,'the pilot has it too at '+stage)
     const body=cameraFrame(camera,rig.chest,rig.limbs)
     assert.equal(drawn(f,'filmBody').length,0,'a second camera is drawn at '+stage)
     if(running){
@@ -211,8 +214,9 @@ test('the data camera is worn on the chest, set on the table for the bulk sample
       if(!posing(s)){assert(!cdr.pose.right&&!cdr.pose.left);free++}
       worn++
     }else if(camera.held===1&&camera.mount===0){
-      const grip=pos(body,...cameraGrip)
-      assert(grip.distanceTo(anchor(rig.limbs[0]))<.001,'the camera leaves the glove at '+stage+' by '+grip.distanceTo(anchor(rig.limbs[0])))
+      // The left glove takes it from the pilot by its other side.
+      const left=camera.hand>0,grip=pos(body,...left?leftGrip:cameraGrip),hand=anchor(rig.limbs[left?1:0])
+      assert(grip.distanceTo(hand)<.001,'the camera leaves the glove at '+stage+' by '+grip.distanceTo(hand))
       carried++
     }
   }

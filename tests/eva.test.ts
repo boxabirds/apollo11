@@ -166,9 +166,10 @@ test('glove contact, anvil impact, gear retention, both boarding climbs',()=>{
     for(const key of ['extension','tongs','tongSlide','bagRim','bagBase','sample10072','hammer','bulkPan','bulkRim','bulkBase']){
       assert.equal(parts.get(key)?.length,1,key+' at '+[a.work,a.workAt])
     }
-    // The camera is one object: lying on the table, or worn and drawn with the suit.
-    const place=dataCamera(s),lying=place.to==='table'&&place.u>=1
-    assert.equal(!!actor.pose.camera,!lying,'camera worn at '+[a.work,a.workAt])
+    // The camera is one object: lying on the table, or worn and drawn with
+    // one suit. In the bulk sample the pilot has it for a while (pilot-camera.test.ts).
+    const place=dataCamera(s),withPilot=!!pilot?.pose.camera,lying=place.to==='table'&&place.u>=1&&!withPilot
+    assert.equal(!!actor.pose.camera,!lying&&!withPilot,'camera worn at '+[a.work,a.workAt])
     for(const key of ['filmBack','filmBody','filmSnap','filmLock'])assert.equal(parts.get(key)?.length,lying?1:undefined,key+' at '+[a.work,a.workAt])
     for(const key of ['rockBox','rockLid','tongJaw','coreTube','coreBit','coreCoupling','corePlug'])assert.equal(parts.get(key)?.length,2,key)
     const {rock,holder,base}=field.sample

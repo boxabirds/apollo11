@@ -16,7 +16,10 @@ export const returnAt=startBulk+cycle*bulkCount
 // Keep the extension until it is completely seated. Only then move
 // along the bench. Clear both lid loops before reaching for the bag.
 export const openDelay=1.604,packDelay=2.17
-export const bulkSeconds=returnAt+packDelay+12.84
+// Once both seals are home the commander takes the data camera back from
+// the pilot (dataCamera.ts), which the record has at 110:52:16.
+export const handBack=2.6
+export const bulkSeconds=returnAt+packDelay+12.84+handBack
 export const firstCut=startBulk+7.138
 export const firstTip=startBulk+17.41
 export const finalCut=firstCut+(bulkCount-1)*cycle

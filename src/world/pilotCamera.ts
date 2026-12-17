@@ -1,0 +1,123 @@
+import type {Matrix4,Vector3} from 'three'
+import {M,V,child} from '../gpu/geometry.ts'
+import {smooth} from '../flight/math.ts'
+import {job} from '../flight/jobs.ts'
+import {dataCamera,handOver,pilotMount,pilotOffer,pilotPrint,pilotShoot,pilotTake} from '../flight/dataCamera.ts'
+import {bulkLegs,giveSpot,printPatch} from '../flight/errands.ts'
+import {boxStation} from '../flight/mesa.ts'
+import type {State} from '../flight/state.ts'
+import {cameraGrip,chestMount} from './dataCamera.ts'
+import {chestOf} from './carried.ts'
+import {between,grasp,place,pos,type Actor} from './fieldKit.ts'
+import {solvePose} from './body.ts'
+
+// The pilot's turn with the data camera in the bulk sample (errands.ts,
+// flight/dataCamera.ts): in his right glove, as the 16 mm film shows him
+// from 110:25:17, then on his chest, then held out to the commander.
+const hold=(t:number,a:number,b:number,c:number,d:number)=>smooth(a,b,t)*(1-smooth(c,d,t))
+const chestHigh=1.08 // m above the soil where the camera changes hands
+// Where the camera is held, in his own frame (x to his left, z ahead),
+// for the soil ahead and for his own boot beside him. Ours.
+const soilEye=[-.12,1.14,.3] as const,bootEye=[-.32,1,.12] as const
+// In the hand at his side, lens ahead and a little down.
+const carriedAt=[-.26,.98,.28] as const,carriedPitch=.35
+// His boot set beyond the first print (errands.ts): aim between them.
+const bootAim=.22
+// The arc of the boot over the soil, and the bend of the standing knee.
+const stepLift=.1,bend=.18
+/** Camera frame at `eye` with the lens (+z) on `target` and its top up. */
+function aimed(eye:Vector3,target:Vector3){
+  const z=target.clone().sub(eye).normalize()
+  const x=V(0,1,0).cross(z).normalize()
+  return M().makeBasis(x,z.clone().cross(x),z).setPosition(eye)
+}
+/** Between the two men as the commander closes the box, chest high, lens
+ * towards the table: its right side to the pilot, its left to the commander. */
+export function handoverFrame(s:State){
+  const p=place(s.descent,giveSpot),c=place(s.descent,boxStation)
+  const x=c.clone().sub(p).setY(0).normalize(),y=V(0,1,0)
+  const mid=p.clone().lerp(c,.5)
+  mid.y=Math.max(p.y,c.y)+chestHigh
+  return M().makeBasis(x,y,x.clone().cross(y)).setPosition(mid)
+}
+/** Poses the pilot for his camera work. True while he has the camera, so
+ * that it is drawn with him and not on the table. */
+export function pilotCamera(s:State,holder:Matrix4,pilot?:Actor){
+  const a=s.astronaut
+  if(!pilot||a.work!==job.bulk||a.staging)return false
+  const e=a.errand,spot=e&&!e.spot?bulkLegs[e.leg]:undefined,t=e?.t??0,task=t>0?spot?.camera:undefined
+  const {pose}=pilot
+  const carried=child(pilot.frame,...carriedAt,carriedPitch)
+  const grip=(path:Matrix4,w:number)=>grasp(pilot,true,path,[...cameraGrip],V(0,1,0),w,.03)
+  if(task==='take'){
+    // Reach over the table, close the glove on it, lift it out to his side.
+    const reach=hold(t,...pilotTake.reach,...pilotTake.release)
+    const lift=smooth(...pilotTake.lift,t)
+    const path=between(holder,carried,lift)
+    grip(path,reach)
+    pose.gripRight=1-.9*(smooth(pilotTake.reach[0],pilotTake.reach[1],t)-smooth(...pilotTake.close,t))
+    pose.reach=.55*reach*(1-lift)
+    pose.crouch=.18*reach*(1-lift)
+    pose.neckPitch=.28*reach
+    const held=a.pilotCamera?1:smooth(...pilotTake.close,t)
+    if(held<=0)return false
+    pose.camera={mount:0,held,turn:0,hand:-1,other:path,magazine:true}
+    return true
+  }
+  if(!a.pilotCamera)return false
+  // Should he be late to the commander, it is never drawn twice.
+  const plan=dataCamera(s)
+  if(task!=='give'&&plan.from==='pilot'&&plan.u>=handOver.commander[0])return true
+  const worn=chestMount(chestOf(pilot))
+  if(task==='give'){
+    // Off his chest, or up from his side, and held out between them.
+    const q=smooth(...pilotOffer,a.workAt)*smooth(0,1,t),from=a.pilotCamera===2?worn:carried
+    const cq=plan.from==='pilot'?plan.u:0
+    const path=between(from,handoverFrame(s),smooth(.26,.74,q))
+    grip(path,smooth(0,.2,q)*(1-smooth(...handOver.pilot,cq)))
+    pose.neckPitch=.12*q
+    if(cq>=handOver.pilot[0])pose.gripRight=1-.9*smooth(...handOver.pilot,cq)
+    // From the moment the commander's glove is on it, it is his to draw.
+    if(cq>=handOver.commander[0])return true
+    pose.camera={mount:a.pilotCamera===2?1-smooth(.16,.32,q):0,held:1,turn:0,hand:-1,other:path,magazine:true}
+    return true
+  }
+  if(a.pilotCamera===2){
+    pose.camera={mount:1,held:0,turn:1,hand:-1,magazine:true}
+    return true
+  }
+  let other=carried
+  if(task==='shoot'||task==='boot'){
+    // Raised in the right glove, aimed at the soil or at his boot. The
+    // pictures are taken while it is up (errands.ts gives their numbers).
+    const boot=task==='boot',stay=spot!.stay
+    const raise=boot?hold(t,...pilotShoot.raise,pilotMount[0]-.8,pilotMount[0]-.1):hold(t,...pilotShoot.raise,stay-pilotShoot.lower,stay-.3)
+    const at=place(s.descent,{x:printPatch.x+(boot?bootAim:0),z:printPatch.z})
+    const [ex,ey,ez]=boot?bootEye:soilEye,aim=aimed(pos(pilot.frame,ex,ey,ez),at)
+    other=between(carried,aim,raise)
+    grip(aim,raise)
+    pose.neckPitch=.42*raise
+    if(boot&&t>pilotMount[0]){
+      // Then onto the bracket on his chest, as the commander wore it.
+      const q=smooth(...pilotMount,t),turn=smooth(.26,.74,q)
+      const path=between(carried,worn,turn)
+      grip(path,hold(q,0,.2,.84,1))
+      pose.camera={mount:smooth(.68,.84,q),held:1,turn:0,hand:-1,other:path,magazine:true}
+      return true
+    }
+  }else if(task==='print'){
+    // The right boot forward onto the undisturbed patch, pressed in and
+    // back again: "his right leg comes into view as he plants his right
+    // boot deliberately" (110:26:05). The left boot stays where it was.
+    const w=smooth(...pilotPrint.out,t)*(1-smooth(...pilotPrint.back,t))
+    if(w>0){
+      const planted=solvePose(pilot.frame,pose,0).limbs
+      const rest=planted[0].sole,on=rest.clone().setPosition(place(s.descent,printPatch))
+      pose.treads=[between(rest,on,w,stepLift),planted[1].sole]
+      pose.crouch=bend*w
+    }
+    pose.neckPitch=.45*smooth(0,.6,t)
+  }
+  pose.camera={mount:0,held:1,turn:0,hand:-1,other,magazine:true}
+  return true
+}

@@ -10,7 +10,7 @@ import {setTerrain,ground} from '../src/flight/terrain.ts'
 import {job,nextStop,tasks} from '../src/flight/fieldwork.ts'
 import {migrateUnload} from '../src/flight/eva.ts'
 import {fieldClock} from '../src/flight/operations.ts'
-import {unloadTime,unloadClock,unloadSeconds,unloadStops} from '../src/flight/science.ts'
+import {unloadTime,unloadClock,unloadSeconds,unloadStops,reflectorTip} from '../src/flight/science.ts'
 import {bayMotion,palletMotion} from '../src/world/seq.ts'
 import {origin,pos} from '../src/world/fieldKit.ts'
 import {lead,assistant} from '../src/world/moonwalk.ts'
@@ -234,8 +234,10 @@ test('the reflector lever bottoms at its detents and the seismic grip locks at w
     if(pse)assert(!parts.has('laserTrigger'))
     else{
       const trigger=origin(get('laserTrigger')).applyMatrix4(grip.clone().invert())
-      if(t<13.4||t>17.34)near(trigger.y,-.031)
-      if(t>=13.964&&t<=16.872)near(trigger.y,-.023)
+      // Pressed from the Earth side as he takes the handle, through the stroke
+      // and the tip (science.ts reflectorTip).
+      if(t<16.15||t>reflectorTip.to+.35)near(trigger.y,-.031)
+      if(t>=16.4&&t<=reflectorTip.to)near(trigger.y,-.023)
     }
     const stem=b.clone().sub(a).normalize()
     const cross=V(1).transformDirection(pivot).projectOnPlane(stem).normalize()
@@ -247,9 +249,10 @@ test('the reflector lever bottoms at its detents and the seismic grip locks at w
     return {length:a.distanceTo(b),roll:cross.dot(bar),height:b.y-base.y}
   }
   const inch=.0254
-  const stowed=handle(6.23),first=handle(7.36),extended=handle(17.24)
+  const stowed=handle(6.23),first=handle(7.36),extended=handle(reflectorTip.to+.05)
   near(first.length-stowed.length,6*inch)
   near(handle(13.51).length,first.length)
+  near(handle(16.15).length,first.length)
   near(extended.length-first.length,27*inch)
   near(handle(17.41,true).roll,0)
   const upright=handle(21.45,true)
@@ -258,7 +261,7 @@ test('the reflector lever bottoms at its detents and the seismic grip locks at w
   for(const pse of [false,true]){
     let previous=0
     for(let i=0;i<=120*6;i++){
-      const length=handle((pse?16.48:11.57)+i/120,pse).length
+      const length=handle((pse?16.48:12.57)+i/120,pse).length
       assert(length>previous-1e-8)
       previous=length
     }

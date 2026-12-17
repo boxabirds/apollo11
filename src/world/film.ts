@@ -5,8 +5,9 @@ import {M,V,X,Y,Z,child,type Frame} from '../gpu/geometry.ts'
 import {clamp,mix,smooth} from '../flight/math.ts'
 import {cameraUp,posing} from '../flight/crater.ts'
 import {leadPhoto} from '../flight/ceremony.ts'
-import {dataCamera} from '../flight/dataCamera.ts'
-import {chestMount,cameraGrip,magazineBehind} from './dataCamera.ts'
+import {dataCamera,handOver} from '../flight/dataCamera.ts'
+import {chestMount,cameraGrip,leftGrip,magazineBehind} from './dataCamera.ts'
+import {handoverFrame,pilotCamera} from './pilotCamera.ts'
 import {cameraOnLine} from './tether.ts'
 import {chestOf} from './carried.ts'
 import {MOON_G} from '../flight/dynamics.ts'
@@ -49,14 +50,19 @@ function wearCamera(s:State,table:Matrix4,actor?:Actor){
   if(plan.to==='table'&&plan.u>=1)return false
   if(!actor||plan.to==='cabin'||plan.to==='line')return true
   const {x,z,floor}=s.descent
-  const other=plan.from==='line'?cameraOnLine(s,surfaceFrame(x,floor,z),actor):plan.from===plan.to?undefined:table
+  // From the pilot he takes it with his left glove on its other side.
+  const given=plan.from==='pilot'
+  const other=plan.from==='line'?cameraOnLine(s,surfaceFrame(x,floor,z),actor):plan.from===plan.to?undefined:given?handoverFrame(s):table
   const q=plan.to==='chest'?plan.u:1-plan.u
   const {pose}=actor
   if(other){
     const reach=at(q,0,.2,.84,1),turn=smooth(.26,.74,q)
     const path=between(other,chestMount(chestOf(actor)),turn)
-    grasp(actor,true,path,[...cameraGrip],V(0,1,0),reach,.03)
-    pose.camera={mount:smooth(.68,.84,q),held:smooth(.2,.28,q),turn,hand:-1,other,magazine:true}
+    grasp(actor,!given,path,[...given?leftGrip:cameraGrip],V(0,1,0),reach,.03)
+    const held=smooth(...handOver.commander,q)
+    // Until his glove is on it, the camera is the pilot's to draw.
+    if(given&&held<=0)return true
+    pose.camera={mount:smooth(.68,.84,q),held,turn,hand:given?1:-1,other,magazine:true}
     return true
   }
   pose.camera={mount:1,held:0,turn:1,hand:-1,magazine:true}
@@ -70,13 +76,15 @@ function wearCamera(s:State,table:Matrix4,actor?:Actor){
   }
   return true
 }
-export function filmTransfer(s:State,f:Frame,table:Matrix4,bulk:Matrix4,documented:Matrix4,actor?:Actor){
+export function filmTransfer(s:State,f:Frame,table:Matrix4,bulk:Matrix4,documented:Matrix4,actor?:Actor,buddy?:Actor){
   if(s.astronaut.legacyTransfer)return
   const travel=phase(s,job.board),prep=phase(s,job.seal)
   const holder=child(table,cameraX,.087,-.081)
   const away=wearCamera(s,holder,actor)
   const magazine=child(holder,0,0,-magazineBehind)
-  if(!away)f.draw('filmBody',holder)
+  // One camera: on the table, or with whichever of them has it.
+  const pilotHas=pilotCamera(s,holder,buddy)
+  if(!away&&!pilotHas)f.draw('filmBody',holder)
   const transfer=smooth(10.611,11.617,prep)
   let back=between(magazine,attached(bulk),transfer,.184)
   // The exposed back must first clear the catch and front rim.
@@ -146,7 +154,7 @@ export function filmTransfer(s:State,f:Frame,table:Matrix4,bulk:Matrix4,document
   const slip=at(travel,magazineOff-.196,magazineOff,magazineOff+.243,magazineOff+.499)
   const fasten=at(travel,lockFilm-.128,lockFilm+.235,lockFilm+.587,lockFilm+.722)
   const lock=smooth(lockFilm+.726,lockFilm+.94,travel)
-  if(away)return {back,holder,hit}
+  if(away||pilotHas)return {back,holder,hit}
   f.draw('filmSnap',child(back,0,.061,.018,1.014*(unseat+slip+fasten)))
   f.draw('filmLock',child(back,0,.064+.008*lock,.018,0,0,1.57*lock))
   f.draw('filmBack',back,travel>magazineOff+.9?.723:1)

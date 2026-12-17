@@ -9,6 +9,8 @@ export const chestMount=(chest:Matrix4)=>child(chest,0,.479,.356,.07)
 export const magazineBehind=.085
 /** Where the right glove closes on the body, in the camera's own frame. */
 export const cameraGrip=[-.052,-.03,0] as const
+/** The left glove closes on the other side. */
+export const leftGrip=[-cameraGrip[0],cameraGrip[1],cameraGrip[2]] as const
 
 /** `other` is where the camera rests when it is not worn. It leaves that
  * place pinned to the glove (held) and ends locked on the bracket (mount). */
@@ -29,7 +31,7 @@ export function cameraFrame(c:WornCamera,chest:Matrix4,gloves:{k:number,glove:Ma
   const palm=gloves.find(g=>g.k===c.hand)
   if(palm){
     const anchor=V(...glove.anchor).applyMatrix4(palm.glove)
-    const grip=V(...cameraGrip).transformDirection(turned).multiplyScalar(Math.hypot(...cameraGrip))
+    const grip=V(...c.hand>0?leftGrip:cameraGrip).transformDirection(turned).multiplyScalar(Math.hypot(...cameraGrip))
     turned.setPosition(anchor.sub(grip))
   }
   return blend(blend(c.other,turned,c.held),worn,c.mount)

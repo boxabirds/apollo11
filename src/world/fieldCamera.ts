@@ -113,6 +113,9 @@ function sweep(t:number,start:number,end:number,ramp=.188){
   const edge=ramp*v*v*v*(1-.5*v)/(1-ramp)
   return u<.5?edge:1-edge
 }
+// Metres the eye stands ahead of the pilot as he carries the seismometer
+// out of the bay: 3 cm clear of his helmet at every phase of his stride.
+const barLead=.3
 const now=(t:number,on:number,high:number,until:number,end:number)=>smooth(on,high,t)*(1-smooth(until,end,t))
 export function fieldCamera(f:Frame,s:State,view:Tracking,aspect:number,actor:Actor,field:Field,lens:SurveyLens,manual=false,rate=1){
   const {work:id,staging,workAt:t}=s.astronaut
@@ -606,6 +609,10 @@ export function fieldCamera(f:Frame,s:State,view:Tracking,aspect:number,actor:Ac
       const leave=stowed?smooth(3.466,5.763,age):smooth(3.837,4.819,age)
       spot.lerp(handle,leave)
       if(stowed)stage(spot,bay,.521+.523*withdraw,.174+.173*withdraw,.326+.103*withdraw,39+5*withdraw,work)
+      // Out of the bay the bar is just ahead of the pilot's visor. From
+      // beside him the sight line grazed the helmet by millimetres, so
+      // his stride decided whether it was hidden. Stand a little ahead.
+      if(stowed&&!manual)view.eye.addScaledVector(V(0,0,1).transformDirection(buddy.frame),barLead*withdraw*work)
       else {
         const across=smooth(3.528,4.763,age)
         // The left forearm supports the load continuously. Look
@@ -644,8 +651,10 @@ export function fieldCamera(f:Frame,s:State,view:Tracking,aspect:number,actor:Ac
     const detach=now(t,2.115,4.375,5.01,6.438)
     const uncover=now(t,5.821,7.761,8.831,10.776)
     const stop=now(t,9.647,10.721,12.872,14.167)
-    const lower=now(t,12.98,14.637,16.611,18.19)
-    const check=now(t,15.961,18.18,19.581,20.638)
+    // The commander goes round to the Earth side and pulls the pallet down
+    // towards himself (science.ts reflectorWalk, reflectorTip).
+    const lower=now(t,12.98,14.637,17.6,18.19)
+    const check=now(t,17.1,18.18,19.581,20.638)
     const across=smooth(20.523,22.947,t)
     const bead=now(t,21.934,23.266,23.491,24.711)
     const wide=smooth(24.228,26.523,t)
@@ -660,7 +669,7 @@ export function fieldCamera(f:Frame,s:State,view:Tracking,aspect:number,actor:Ac
     stage(pos(pallet,0,.19,.368),facing,-.612,.513,.252,39,detach)
     stage(origin(cover).lerp(origin(panel),.491),facing,-.837,.712,.623,43,uncover)
     stage(origin(crank).lerp(origin(panel),.35),facing,-.865,.447,.358,42,stop)
-    stage(origin(panel).lerp(origin(grip),.25),facing,-1.316,.91,.389,44,lower)
+    stage(origin(panel).lerp(origin(grip),.25),facing,-2.05,1.12,.62,46,lower)
     // Sight down onto both the illuminated gnomon and the actual level,
     // with both above the instruction card.
     if(check&&!manual){

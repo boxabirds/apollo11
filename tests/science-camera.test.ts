@@ -1,7 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
-import type {Matrix4} from 'three'
+import type {Matrix4,Vector3} from 'three'
 import {Mission} from '../src/flight/mission.ts'
 import {job} from '../src/flight/fieldwork.ts'
 import {setTerrain} from '../src/flight/terrain.ts'
@@ -116,4 +116,68 @@ test('both pallet rings, releases, the pip pin and loaded bars stay visible past
     }
   }
   assert(checks.every(n=>n>=117),checks.join(', '))
+})
+
+// The pilot's trunk and head sway with the mission clock and his stride
+// (moonwalk.ts look, body.ts rhythm, legPhase), so the age at which the
+// bay job is reached must not decide whether his helmet hides the bar.
+test('the seismometer bar stays clear of the pilot at every phase of his sway and stride',()=>{
+  const m=Mission.field('science','easy'),s=m.s,a=s.astronaut
+  const f=new Frame(new Map()),scratch=new Frame(new Map()),lens=new SurveyLens()
+  const w:World=Object.assign(Object.create(World.prototype),{lens,mode:0,yaw:0,pitch:0,zoom:1,panX:0,panY:0})
+  const body=['helmet','torso','lifeSupport','rcu'],clear=new Map(body.map(name=>[name,sightLine(name)]))
+  let seismic:Matrix4|undefined
+  f.draw=(name,pose)=>{if(name==='seismic')seismic=pose}
+  scratch.draw=()=>{}
+  // Two periods of the slowest sway (moonwalk.ts look, .61 rad/s) and
+  // one full stride (legPhase: 2π of step).
+  const [start,end]=[12.08,15.62],swayRate=.61,periods=2,ageSteps=15,strideSteps=6
+  const span=periods*2*Math.PI/swayRate
+  const ages=Array.from({length:ageSteps},(_,i)=>i*span/(ageSteps-1))
+  const strides=Array.from({length:strideSteps},(_,i)=>i*2*Math.PI/strideSteps)
+  let frames=0
+  for(let i=0;i<12000;i++){
+    if(s.hold||i%30===0&&a.ladder>=1&&!a.move&&!a.work)m.act()
+    m.step(1/60)
+    if(a.work!==job.fetch||a.staging)continue
+    const t=a.workAt
+    if(t>end)break
+    if(t<start)continue
+    f.reset();f.clock=s.age;seismic=undefined
+    const actor=lead(s),pilot=assistant(s)
+    assert(pilot)
+    const field=equipment(s,f,actor,pilot)
+    seismicStation(s,f,pilot)
+    assert(seismic)
+    const target=pos(seismic,-.083,.146,.415),eyes:{aspect:number,eye:Vector3}[]=[]
+    for(const aspect of [390/844,844/390]){
+      const view={at:origin(actor.frame),eye:origin(actor.frame).add(V(-2,1,4)),fov:55}
+      lens.work.track(s,0)
+      fieldCamera(f,s,view,aspect,actor,field,lens)
+      w.aspect=aspect;w.look(f,view.at,view.eye,view.fov);w.frameCamera(f,s)
+      const point=f.cam.ndc(target)
+      assert(Math.abs(point.x)<.88&&Math.abs(point.y)<.7&&point.z>0&&point.z<1,'t '+t.toFixed(3)+' outside')
+      eyes.push({aspect,eye:f.cam.eye.clone()})
+    }
+    const age=s.age
+    for(const late of ages){
+      // The same work, reached `late` seconds later in the mission.
+      s.age=age+late
+      const other=assistant(s)
+      assert(other)
+      scratch.reset();scratch.clock=s.age
+      equipment(s,scratch,lead(s),other)
+      seismicStation(s,scratch,other)
+      s.age=age
+      for(const stride of strides){
+        const rig=solvePose(other.frame,{...other.pose,step:other.pose.step+stride},age+late)
+        for(const {aspect,eye} of eyes)for(const name of body){
+          const hidden=clear.get(name)!(name==='helmet'?rig.helmet:rig.chest,eye,target)
+          assert(!hidden,'t '+t.toFixed(3)+' aspect '+aspect.toFixed(2)+' later '+late.toFixed(2)+' stride '+stride.toFixed(2)+' '+hidden)
+        }
+      }
+    }
+    frames++
+  }
+  assert(frames>=200,'frames '+frames)
 })

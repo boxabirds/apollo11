@@ -6,7 +6,7 @@ import {retroWeight,seismicWeight} from '../flight/bootSoil.ts'
 import {MOON_G} from '../flight/dynamics.ts'
 import {bayCrew,scienceCrew} from '../flight/operations.ts'
 import {job} from '../flight/fieldwork.ts'
-import {seismicDeployment,aimError,laserElevation,reflectorSite,seismicSite,unloadSeconds,unloadTime,deployTurn,turned} from '../flight/science.ts'
+import {seismicDeployment,aimError,laserElevation,reflectorSite,seismicSite,unloadSeconds,unloadTime,deployTurn,turned,reflectorTip,reflectorWalk,levelAt} from '../flight/science.ts'
 import {clamp,mix,smooth} from '../flight/math.ts'
 import type {State} from '../flight/state.ts'
 import {ground,hasTerrain} from '../flight/terrain.ts'
@@ -405,7 +405,7 @@ const facing=(pse:boolean)=>(pse?Math.PI:half)+deployTurn
 function groundPallet(s:State,pse:boolean,t:number){
   const q=place(s.descent,pse?seismicSite:reflectorSite)
   const r=fore(pse),turn=facing(pse)
-  const tip=pse?smooth(18.68,20.774,t):smooth(14.414,16.912,t)
+  const tip=pse?smooth(18.68,20.774,t):smooth(reflectorTip.from,reflectorTip.to,t)
   const aligned=poseAt(q).multiply(Y(turn))
   const {yaw,slope}=pse?{yaw:0,slope:0}:aimError(s,t)
   // A positive error turns it clockwise seen from above, as D suggests.
@@ -602,8 +602,8 @@ function thrown(released:Matrix4,t:number,dx:number,dz:number,raise:number,kind:
 const handleFree=20.46,handleFall=1.1,restElevation=12*Math.PI/180
 function lever(f:Frame,pallet:Matrix4,pse:boolean,t:number){
   const start=pse?17.463:6.378
-  const tip=pse?18.68:14.414
-  const laid=pse?20.774:16.912
+  const tip=pse?18.68:reflectorTip.from
+  const laid=pse?20.774:reflectorTip.to
   const full=smooth(tip-.45,laid-.04,t)
   const first=smooth(start,start+.911,t)
   const socket=child(pallet,pse?-.18:.283,pse?.148:.091,.122)
@@ -621,9 +621,10 @@ function lever(f:Frame,pallet:Matrix4,pse:boolean,t:number){
   const local=V(0,pse?.196:.034,.255+.1524*first).transformDirection(pallet)
   // Once let go, the reflector's long handle settles about its socket
   // until it lies low, its tip about level with the array (AS11-40-5952).
+  // It leads to the Earth side (+z), where the commander pulled it down.
   const settled=pse?0:smooth(handleFree,handleFree+handleFall,t)
   const guide=V(0,mix(mix(.985,pse?rise:.837,full),Math.sin(restElevation),settled),
-    -mix(mix(.348,pse?run:.641,full),Math.cos(restElevation),settled))
+    (pse?-1:1)*mix(mix(.348,pse?run:.641,full),Math.cos(restElevation),settled))
     .transformDirection(Y(facing(pse)))
   // Slide on the axis and turn at the socket. Mixing hand positions
   // directly would collapse the telescope during the turn.
@@ -725,16 +726,19 @@ function deployLaser(s:State,f:Frame,pallet:Matrix4,t:number,actor?:Actor){
   const grip=lever(f,pallet,false,t)
   // Keep the outboard trigger depressed through the second stroke
   // of the alignment handle. The tilt handle is independent.
-  const press=hold(t,13.418,13.882,16.912,17.336)
+  const press=hold(t,16.15,16.4,reflectorTip.to,reflectorTip.to+.35)
   const trigger=child(grip,.083,-.031+.008*press,0)
   f.draw('laserTrigger',trigger)
   const crank=child(optics,-.206,.051,.144+.2413*crankOut-.027*spin,0,0,spin*Math.PI/4)
   span(f,'scienceTube',pos(optics,-.206,.051,.004),origin(crank),.66)
-  const release=releasePoint(s,false,9.634,-.446,.94,.59).multiply(X(-1.472))
+  // An underarm toss to his side, the glove a little below and in front of
+  // the shoulder: thrown from out at shoulder height, the elbow rose behind.
+  const release=releasePoint(s,false,9.634,-.4,.86,.64).multiply(X(-1.472))
   const lift=releasePoint(s,false,9.013,-.291,.928,.401)
   const tip=between(cap,lift,smooth(7.925,9.013,t),.061)
-  const cover=t<9.634?between(tip,release,smooth(9.013,9.634,t),.03):
-    fling(release,t-9.634,.448,3.058,.731,'cover',-.847,0)
+  const cast=9.634
+  const cover=t<cast?between(tip,release,smooth(9.013,cast,t),.03):
+    fling(release,t-cast,.448,3.058,.731,'cover',-.847,0)
   f.draw('reflector',pallet)
   f.draw('laserPanel',optics)
   f.draw('laserBubble',child(pallet,-.305,.197,.073+clamp(slope*-.09,-.021,.021)))
@@ -746,6 +750,7 @@ function deployLaser(s:State,f:Frame,pallet:Matrix4,t:number,actor?:Actor){
   const raised=smooth(6.693,7.673,t)*(1-smooth(9.823,10.847,t))
   const hinge=child(cover,-.088,.026,.21,-half*(1-raised))
   const ring=child(hinge,0,loopOffset,0,0,-.624*hold(t,6.95,7.711,8.131,8.641))
+  const casting=child(release,-.088,.026+loopOffset,.21)
   f.draw('laserRing',ring)
   span(f,'seqTape',origin(hinge),pos(ring,0,-loopRadius,0),.63)
   f.draw('laserCrank',crank)
@@ -758,34 +763,47 @@ function deployLaser(s:State,f:Frame,pallet:Matrix4,t:number,actor?:Actor){
   releaseBoom(s,f,pallet,false,t,actor)
   if(actor&&t>2.746&&t<20.461){
     const {pose}=actor
-    const work=hold(t,2.746,4.26,18.764,20.461)
+    // On the Sun side (east) the left glove steadies the package by its
+    // handle while the right takes the cover off and sets the tilt. On the
+    // Earth side (west) the right glove takes the handle, pulls it out and
+    // lowers the pallet, and holds it for the alignment: the same work in
+    // mirror image, so the sideways terms change sign.
+    const {from:walk,to:arrive}=reflectorWalk,{from:tipping,to:down}=reflectorTip
+    const east=hold(t,2.746,4.26,walk-.1,walk+.4)
+    const west=hold(t,arrive-.4,arrive+.2,18.764,20.461)
     const low=hold(t,3.26,4.38,4.86,5.361)+hold(t,6.814,7.764,7.96,8.792)
-    const held=hold(t,5.591,6.378,19.286,20.136)
-    const lifting=hold(t,10.137,10.684,13.243,14.451)
-    const brace=hold(t,15.41,16.646,19.251,20.268)
-    pose.reach=.39*work+.411*low+.245*held-.109*brace+.307*lifting+.344*hold(t,5.56,6.249,6.785,7.08)+.127*hold(t,13.567,14.108,14.373,14.814)
-    pose.crouch=.347*work+.371*low+.061*brace
-    pose.neckPitch=.299*work+.079*low+.175*brace
-    pose.look=.126*low-.083*held
-    if(t<5.61||t>7.08&&t<10.12)pose.handArc={x:.011,y:.164,z:.024}
-    const step=hold(t,12.995,14.06,19.32,20.416)
-    pose.trunkYaw=-.078*step
-    pose.shift=-.074*step
-    pose.reach-=.338*step
-    pose.crouch+=.143*step
+    const steady=hold(t,5.591,6.378,walk-.2,walk+.35)
+    const held=hold(t,arrive-.2,16.15,19.286,20.136)
+    const lifting=hold(t,10.137,10.684,13.243,walk+.1)
+    const pull=hold(t,16.15,tipping+.3,down-.1,down+.35)
+    const brace=hold(t,down-.6,levelAt-.1,19.251,20.268)
+    const step=hold(t,down-.6,levelAt-.1,19.32,20.416)
+    pose.reach=.39*(east+west)+.411*low+.245*(steady+held)-.109*brace+.307*lifting+.344*hold(t,5.56,6.249,6.785,7.08)+.18*pull-.338*step
+    pose.crouch=.347*(east+west)+.371*low+.061*brace+.143*step-.12*pull
+    pose.neckPitch=.299*(east+west)+.079*low+.175*brace
+    pose.look=.126*low-.083*steady+.083*held
+    pose.trunkYaw=.078*step
+    pose.shift=.074*step
     pose.axisWeight=10+160*step
+    if(t<5.61||t>7.08&&t<10.12)pose.handArc={x:.011,y:.164,z:.024}
+    if(steady){
+      pose.shaftLeft={a:pos(grip,-.112,-.0084,0),b:pos(grip,.112,-.0084,0),r:.0264}
+    }
     if(held){
       // Fit the digit tangents around both the T and its moving trigger.
       const bias=-.0084+.0043*press
-      pose.shaftLeft={a:pos(grip,-.112,bias,0),b:pos(grip,.112,bias,0),r:.018-bias}
+      pose.shaftRight={a:pos(grip,-.112,bias,0),b:pos(grip,.112,bias,0),r:.018-bias}
     }
     if(t>10.08&&t<13.518)pose.shaftRight={a:pos(crank,-.072,0,0),b:pos(crank,.072,0,0),r:.017}
     if(t>6&&t<6.494)pose.gripLeft=.09+.91*smooth(6.268,6.461,t)
-    if(t>19.024&&t<19.907)pose.gripLeft=1-.929*smooth(19.024,19.286,t)+.522*smooth(19.602,19.907,t)
+    if(t>walk-.3&&t<walk+.4)pose.gripLeft=1-.929*smooth(walk-.3,walk-.1,t)+.522*smooth(walk+.1,walk+.4,t)
+    if(t>arrive-.1&&t<16.3)pose.gripRight=.09+.91*smooth(15.95,16.15,t)
+    if(t>19.024&&t<19.907)pose.gripRight=1-.929*smooth(19.024,19.286,t)+.522*smooth(19.602,19.907,t)
     if(t>10.244&&t<10.916)pose.gripRight=.069+.931*smooth(10.64,10.88,t)
     if(t>12.55&&t<13.6)pose.gripRight=1-.94*smooth(12.891,13.024,t)+.533*smooth(13.289,13.6,t)
     if((t>19.286&&t<20.136)||(t>10.154&&t<10.688)||(t>12.957&&t<13.562))
       pose.handArc={x:.103,y:.112,z:-.132}
+    if(t>walk-.2&&t<walk+.35)pose.handArc={x:.103,y:.112,z:-.132}
     if(t>3.422&&t<5.106){
       const u=1-smooth(4.574,5.105,t)
       pose.handArc={x:.011-.033*u,y:.164+.062*u,z:.024-.141*u}
@@ -801,16 +819,20 @@ function deployLaser(s:State,f:Frame,pallet:Matrix4,t:number,actor?:Actor){
       pose.gripRight=.589-.49*smooth(7.514,7.787,t)+.901*smooth(7.897,7.938,t)
     }
     if(t>9.2&&t<10.12){
-      pose.handArc={x:.139,y:.188,z:-.242}
+      // After the toss the free glove drops straight back to the side.
+      // Lifting it on a high backward arc swung the elbow up behind the
+      // shoulder, 19 cm above it.
+      pose.handArc=undefined
       pose.gripRight=1-.94*smooth(9.373,9.574,t)+.533*smooth(9.877,10.113,t)
     }
-    if(t>5.23&&t<20.42){
+    const onHandle=t>5.23&&t<walk+.5?(pose.panels??=[]):t>arrive-.6&&t<20.42?(pose.rightPanels??=[]):undefined
+    if(onHandle){
       const T=rodPanel(child(grip,0,0,0,0,0,half),.016,.112)
       const wrap=rodPanel(child(grip,0,0,0,0,0,half),.018,.089)
       const shank=rodPanel(child(grip,0,-.132,0),.013,.132)
       const collar=rodPanel(child(grip,0,-.022,0),.018,.021)
       const release=rodPanel(child(trigger,0,0,0,0,0,half),.0038,.021)
-      ;(pose.panels??=[]).push(T,wrap,shank,collar,release)
+      onHandle.push(T,wrap,shank,collar,release)
     }
     if(t>7.192&&t<13.526){
       const T=rodPanel(child(crank,0,0,0,0,0,half),.017,.072)
@@ -818,15 +840,18 @@ function deployLaser(s:State,f:Frame,pallet:Matrix4,t:number,actor?:Actor){
       const slider=panel(child(crank,0,0,-.035),.0105,.0145,.0115)
       const edge=panel(child(optics,0,0,-.216),.24,.042,.24)
       ;(pose.rightPanels??=[]).push(T,stem,slider,edge)
-      if(t<10.019){
+      // Once thrown, the cover and its ring fly on without the glove: it
+      // opens about the ring as it was at the release, not the tumbling one.
+      if(t<cast){
         const pull=ringPanel(child(ring,0,0,0,half,0,half),loopRadius,.005,.051)
         pose.rightPanels.push(pull,panel(cover,.2415,.0095,.239))
-        pose.shaftRight={a:pos(ring,-.051,loopRadius,0),b:pos(ring,.051,loopRadius,0),r:.005}
       }
+      const inHand=t<cast?ring:casting
+      if(t<10.019)pose.shaftRight={a:pos(inHand,-.051,loopRadius,0),b:pos(inHand,.051,loopRadius,0),r:.005}
     }
-    grasp(actor,false,grip,[.083,0,0],handle(),held,.018)
-    const casting=child(release,-.088,.026+loopOffset,.21)
-    grasp(actor,true,t<9.634?ring:casting,[0,loopRadius,0],handle(),hold(t,7.521,7.934,9.54,10.092),.005)
+    grasp(actor,false,grip,[.083,0,0],handle(),steady,.018)
+    grasp(actor,true,grip,[.083,0,0],handle(),held,.018)
+    grasp(actor,true,t<cast?ring:casting,[0,loopRadius,0],handle(),hold(t,7.521,7.934,9.54,10.092),.005)
     grasp(actor,true,crank,[-.072,0,0],handle(),hold(t,10.154,10.688,12.957,13.562),.017)
   }
   return {panel:optics,grip,cover,crank}
@@ -835,7 +860,10 @@ function restraint(s:State,f:Frame,pallet:Matrix4,k:number,t:number,pilot?:Actor
   const u=t-(k<0?14.212:15.473)
   const originFrame=child(pallet,k*.248,.494,.015)
   const anchor=u<.706?pallet:groundPallet(s,true,t-u+.706)
-  const release=child(anchor,k*.558,.566,.287,
+  // Lifted clear and out to the side, but kept low and in front of the
+  // glove's own shoulder: pulled out at shoulder height and close to
+  // the body (k*.558,.566,.287) it raised the elbow 20 cm above it.
+  const release=child(anchor,k*.4,.5,.15,
     .766,k*.073,-k*.135)
   const pull=smooth(.097,.706,u)
   const band=u<.706?between(originFrame,release,pull,.053):

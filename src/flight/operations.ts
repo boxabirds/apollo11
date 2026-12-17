@@ -11,7 +11,7 @@ import {fieldPath} from './tableRoute.ts'
 import {angle,clamp,mix,smooth} from './math.ts'
 import {job,buddyReturn,cdrStation,lmpStation,tableYaw,windSite,pilotPorch,pilotInside,secondExit,secondPorch,sealedAt} from './fieldwork.ts'
 import type {State} from './state.ts'
-import {unloadClock,scienceBearing,bayObserver,bayPilot,seqSpot,carryEnd,traverseSeconds,unloadSeconds,seismicSite,reflectorSite,built,aboutSite,deployTurn} from './science.ts'
+import {unloadClock,scienceBearing,bayObserver,bayPilot,seqSpot,carryEnd,traverseSeconds,unloadSeconds,seismicSite,reflectorSite,built,aboutSite,deployTurn,reflectorWalk,reflectorTip} from './science.ts'
 
 export type Spot={x:number,z:number}
 export type Station=Spot&{heading:number}
@@ -261,21 +261,21 @@ export function scienceCrew(pilot:boolean,t:number):Station{
 }
 function builtCrew(pilot:boolean,t:number):Station{
   if(!pilot){
-    const {x,z,heading}=built.observer
-    const stance=walkPath(t,built.observer,heading)
-      .move({x:x+.066,z:z-.212},12.962,14.185)
-      .move({x:x+.212,z:z-.653},15.223,17.938)
-      .turn(.996,15.312,17.947)
-      .move({x:x-.27,z:z-.501},19.87,21.257)
-      .turn(2.989,20.493,21.85)
-      .move({x:seismicSite.x-2.741,z:seismicSite.z+2.06},21.39,26.616,{x:x-.698,z:z-3.23})
-      .turn(3.37,21.96,24.294).turn(2.234,24.932,26.651)
+    // Cover and tilt from the Sun side, facing the array as it stands on
+    // end. Then round its south end to the Earth side, take the long
+    // handle and step back as the pallet comes down towards him.
+    const {x:rx,z:rz}=reflectorSite,at=(x:number,z:number)=>({x:rx+x,z:rz+z})
+    return walkPath(t,built.observer,built.observer.heading)
+      .move(at(.2,.057),reflectorWalk.from,reflectorWalk.to,at(-.47,-2))
+      .turn(2.83,reflectorWalk.from,14.35).turn(Math.PI/2,14.3,14.95)
+      .turn(.31,14.8,15.5).turn(-Math.PI/2,15.4,reflectorWalk.to)
+      .move(at(1.295,-.261),reflectorTip.from-.2,reflectorTip.to+.15)
+      .turn(-.996,reflectorTip.from,reflectorTip.to+.15)
+      .move(at(1.45,-.62),19.87,21.257)
+      .turn(-1.97,20.493,21.85)
+      .move({x:seismicSite.x-2.741,z:seismicSite.z+2.06},21.39,26.616,at(-2.8,-2.4))
+      .turn(Math.PI,23,24.6).turn(2.234,24.932,26.651)
       .turn(.122,32.81,34.419).result()
-    const step=smooth(12.995,14.06,t)*(1-smooth(19.32,20.416,t))
-    const c=Math.cos(stance.heading),h=Math.sin(stance.heading)
-    stance.x+=step*(-.35*c+.076*h)
-    stance.z+=step*(.35*h+.076*c)
-    return stance
   }
   const {x,z}=seismicSite
   const stance=walkPath(t,built.carryEnd,built.carryEnd.heading)

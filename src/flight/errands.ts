@@ -1,5 +1,6 @@
 import {job} from './jobs.ts'
 import {boardSite} from './mesa.ts'
+import {footWidth} from './locomotion.ts'
 
 // Where the pilot walks with his own time. During the bulk sample he tries
 // the gaits, as Aldrin did from 110:13:15 (Lunar Surface Journal,
@@ -24,7 +25,13 @@ export interface Spot{
   /** Top speed in m/s, at most 1.04 (eva.ts). Over about 0.98 he lopes. */
   pace:number
   hop?:boolean
+  /** Work with the data camera there (dataCamera.ts). */
+  camera?:CameraTask
 }
+/** take: from the table. shoot: pictures of the soil ahead. print: a boot
+ * pressed into it. boot: pictures of his own boot, then onto his chest.
+ * give: held out to the commander. */
+export type CameraTask='take'|'shoot'|'print'|'boot'|'give'
 /** Seconds of the job: not before, and not worth setting off after. */
 interface Leg extends Spot{from?:number,until:number}
 export interface Errand{leg:number,t:number,stuck:number,spot?:Spot}
@@ -39,6 +46,27 @@ const look=(x:number,z:number,tx:number,tz:number,stay:number,pace=walk):Spot=>
   ({x,z,face:Math.atan2(tx-x,tz-z),stay,pace})
 const strut=look(1.3,-6.1,0,-4.2,9).face
 const kick=look(6.9,6.4,0,0,0).face
+// The data camera. From 110:24:35 the pilot takes it from the table, where
+// the commander left it, carries it in his right hand down-Sun (west) and
+// photographs the undisturbed soil (AS11-40-5876), his print in it (5877,
+// 5878), and his boot set just beyond the print (5879, 5880), done by
+// 110:27:02 (Lunar Surface Journal, "Mobility and Photography"). The
+// patch was in view of the 16 mm camera in his window, in sunlight. Its
+// place here, the stances and the seconds are ours. At 110:52:16 he hands
+// the camera back to the commander, who takes the next pictures.
+// North-west of Eagle, in sunlight (the shadow covers the nearer ground),
+// on ground nobody has trodden by then (checked against the game's prints).
+export const printPatch={x:10,z:5.5}
+// His centre stands a boot's offset to the left of the line of the print,
+// so that his right boot comes down on it.
+const sideStep=footWidth
+/** How far ahead of where he stands he sets his right boot in the soil. */
+export const lunge=.62
+// Beside the table, clear of the commander's to and fro, looking at the
+// camera where the commander set it down (closeout.ts cameraX).
+const fetchSpot=look(4.05,2.6,3.41,2.53,3.2)
+// At the end he stands at the commander's right as he closes the box.
+export const giveSpot=look(4.34,2.62,3.67,3.29,15)
 export const bulkLegs:readonly Leg[]=[
   // Round the solar wind foil and the commander's patch, then west.
   leg(.3,8.6,0,0,walk,30),
@@ -53,30 +81,44 @@ export const bulkLegs:readonly Leg[]=[
   leg(9.9,18.2,south,1,walk,92),
   leg(9,10,south,0,run,98),
   leg(7.6,4.9,-2.3,.8,run,104),
-  // Where he kicked the soil.
-  leg(6.9,6.4,kick,7,walk,120),
-  leg(6.9,6.4,dueWest,6,walk,130),
-  leg(10.6,10.2,dueNorth,7,walk,150),
+  // The camera, while the commander is out with the scoop for the sixth
+  // time (bulk.ts: he leaves the table 4 s into each 19.62 s stroke).
+  leg(fetchSpot.x,fetchSpot.z,fetchSpot.face,fetchSpot.stay,walk,103,{from:100,camera:'take'}),
+  leg(printPatch.x-lunge,printPatch.z-sideStep,west,5,walk,140,{camera:'shoot'}),
+  leg(printPatch.x-lunge,printPatch.z-sideStep,west,2.6,.5,150,{camera:'print'}),
+  leg(printPatch.x-.85,printPatch.z-sideStep,west,7,.5,160,{camera:'shoot'}),
+  // Round the print, not over it, to set his right boot just beyond.
+  leg(printPatch.x+.25,printPatch.z-.8,west,0,.5,165),
+  leg(printPatch.x+.48,printPatch.z-sideStep,west,8,.5,175,{camera:'boot'}),
+  leg(printPatch.x+1,printPatch.z-1,west,0,.5,180),
+  // Where he kicked the soil, before the camera in fact (110:18:31).
+  leg(6.9,6.4,kick,6,walk,195),
+  leg(6.9,6.4,dueWest,5,walk,205),
+  leg(10.6,10.2,dueNorth,6,walk,220),
   // In and out of Eagle's shadow, looking across and down Sun.
-  leg(11.6,3.9,.6,10,walk,175),
-  leg(10.8,.4,west,12,walk,200),
-  leg(9.5,-4.4,-.6,11,walk,225),
-  leg(12.1,-1.2,south,10,walk,245),
-  leg(15.8,-3.6,-west,11,walk,265),
-  leg(11.3,-6.8,-.9,12,walk,285),
+  leg(11.6,3.9,.6,6,walk,232),
+  leg(10.8,.4,west,7,walk,248),
+  leg(9.5,-4.4,-.6,6,walk,265),
+  leg(12.1,-1.2,south,6,walk,280),
+  leg(15.8,-3.6,-west,6,walk,296),
+  leg(11.3,-6.8,-.9,6,walk,312),
   // Deadlines set for runs at Apollo 11's 1.04 m/s, not 1.35.
-  leg(7.9,-2.9,-west,11,walk,282),
-  leg(13.4,-.4,-.9,12,walk,296),
-  leg(11.9,5.8,south,9,walk,312),
+  leg(7.9,-2.9,-west,6,walk,322),
+  leg(13.4,-.4,-.9,6,walk,334),
+  leg(11.9,5.8,south,5,walk,346),
   // The panorama, 30 to 40 feet out.
-  leg(14.6,1.6,-.9,7,walk,320,{from:290}),
-  leg(14.6,1.6,.5,7,walk,330),
-  leg(14.6,1.6,1.9,7,walk,340),
+  leg(14.6,1.6,-.9,5,walk,356),
+  leg(14.6,1.6,.5,5,walk,364),
+  leg(14.6,1.6,1.9,5,walk,372),
   // The south strut, then the front pad, then his mark.
-  leg(1.3,-6.1,strut,9,run,385,{from:352}),
-  leg(6.5,.9,-1.95,8,run,408),
-  leg(6.8,2.6,west,3,walk,420)
+  leg(1.3,-6.1,strut,7,run,400),
+  leg(6.5,.9,-1.95,6,run,418),
+  leg(6.8,2.6,west,2,walk,428),
+  // Back to the commander with the camera as he closes the box.
+  leg(giveSpot.x,giveSpot.z,giveSpot.face,15,walk,446,{from:437,camera:'give'})
 ]
+/** The legs with the camera: taking it, the last pictures, giving it back. */
+export const cameraLegs={take:bulkLegs.findIndex(l=>l.camera==='take'),boot:bulkLegs.findIndex(l=>l.camera==='boot'),give:bulkLegs.findIndex(l=>l.camera==='give')}
 /** The legs of the gait trial, up to the run back to Eagle. */
 export const gaitTrial=11
 /** The next leg there is still time for. */

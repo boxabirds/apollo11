@@ -7,7 +7,8 @@ import access from '../data/egress.json' with {type:'json'}
 import {avoidOverlap,clearTime,keepDistance,navigate,tableSpace,walkingSpace} from './crewClearance.ts'
 import {oxygenFraction} from './lifeSupport.ts'
 import {leap,preload,launchSpeed} from './leap.ts'
-import {bulkLegs,nearby,nextLeg,outings,pick,spotOf,type Errand,type Spot} from './errands.ts'
+import {bulkLegs,nearby,nextLeg,outings,pick,printPatch,spotOf,type Errand,type Spot} from './errands.ts'
+import {cameraStep,pilotOffer,pilotPrint} from './dataCamera.ts'
 import {advanceTools} from './toolMotion.ts'
 import {holdClock} from './holding.ts'
 import {leadSpot,pilotSpot,planted} from './ceremony.ts'
@@ -30,6 +31,8 @@ import type {Callout} from './pilot.ts'
 
 import {job,tasks,aligning,isCore,isMesa,coreMass,earlyMass,rockMass,ladderTime,secondExit,seismicSite,buddyReturn,
   boardSite,nextStop,samplerPath,scoopTime,pilotRoute,tableYaw,lmpStation,pullAt,coreTimeStep,samplerTimeStep,windSite,coreSites,cdrStation} from './fieldwork.ts'
+// A boot's toe-out (recordFoot) and how firmly he pressed it in: ours.
+const bootToe=.075,printImpact=.7
 export {tasks,ladderTime,secondExit,secondLanding,boardTime,buddyReturn,seismicSite} from './fieldwork.ts'
 
 // Re-time old porch, footpad and ingress checkpoints by event. Exact
@@ -556,6 +559,10 @@ function errands(s:State,dt:number):Spot|undefined{
   // A stone or the other man can keep him from the very spot.
   e.stuck=stopped&&!there&&(a.pilotRest??0)<=0?e.stuck+dt:0
   if(there||e.t>0||e.stuck>3)e.t+=dt
+  cameraStep(a,here,e)
+  // The deliberate print: one right boot, set down on the patch.
+  if(here.camera==='print'&&e.t>=pilotPrint.out[1]&&e.t-dt<pilotPrint.out[1])
+    a.prints.push({...printPatch,yaw:a.partnerAngle-bootToe,foot:-1,crew:1,time:s.age,impact:printImpact,contact:touchdown(printPatch,s.age,undefined,printImpact)})
   if(here.stay?e.t<here.stay:gap>=.7&&!e.t)return here
   if(e.spot){
     // Often on to somewhere else, sometimes back to his mark first.
@@ -671,7 +678,9 @@ function partner(s:State,dt:number){
   const mark=go?{...go,heading:go.face}:waitingPlace(s)
   const wanted=!!mark&&(Math.hypot(mark.x-a.partnerX,mark.z-a.partnerZ)>(go?.17:.02)||Math.abs(angle(mark.heading-a.partnerAngle))>.12)
   // At the foot of the ladder too: the climb waits for it to end.
-  const unasked=!reel&&!wanted&&!a.staging&&!a.partnerJump&&(!a.work||a.work===job.bulk||a.work===job.seal)
+  // His stops with the camera are work of his own: no other business
+  // there, except while he waits for the commander to take it back.
+  const unasked=!reel&&!wanted&&!a.staging&&!a.partnerJump&&(!go?.camera||go.camera==='give'&&a.workAt<pilotOffer[0])&&(!a.work||a.work===job.bulk||a.work===job.seal)
   a.pilotRest=unasked&&a.partnerSpeed<pilotStill?Math.min(pilotEase,(a.pilotRest??0)+dt):Math.max(0,(a.pilotRest??0)-(a.staging?jobCalled:1.5)*dt)
   holdClock(a,dt)
   if(a.done===job.fetch||a.work===job.fetch&&!a.staging){

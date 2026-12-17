@@ -86,6 +86,9 @@ export function surfaceCrew(){
     crewAligns:false,
     // Seconds the pilot has stood waiting with something in his hand (flight/holding.ts).
     holdRest:0,
+    // The pilot's turn with the data camera in the bulk sample: 0 not
+    // taken, 1 in his right glove, 2 on his chest (flight/dataCamera.ts).
+    pilotCamera:0,
     // Seconds into the unveiling of the plaque (flight/plaque.ts).
     plaqueAt:0,
     // The run to Little West crater: its stage, time spent on the pictures

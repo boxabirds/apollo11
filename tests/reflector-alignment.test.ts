@@ -68,6 +68,16 @@ function shadowIn(pallet:Matrix4,sun:Vector3){
 }
 const between=(a:Vector3,b:Vector3)=>Math.acos(Math.min(1,a.dot(b)))/DEG
 
+test('the commander lines it up from the Earth side, his right glove on the long handle (AS11-40-5952)',()=>{
+  // The array faces the Earth (+z on the pallet). The handle lies on that
+  // side in the photograph, so that is where he held it.
+  const {only,actor}=scene(hard.s),pallet=only('reflector'),grip=only('scienceLever')
+  const body=origin(actor.frame).applyMatrix4(pallet.clone().invert())
+  assert(body.z>.5,'he stands '+body.z.toFixed(2)+' m along the Earth axis from the pallet centre')
+  assert(actor.pose.right&&(actor.pose.reachRight??1)>.9999,'his right glove is not on anything')
+  const d=actor.pose.right.distanceTo(pos(grip,.083,0,0))
+  assert(d<.01,'right glove '+(d*1000).toFixed(0)+' mm from the T')
+})
 test('at zero error the gnomon shadows lie on the red index lines of both packages',()=>{
   const s=zero(hard.s),{only}=scene(s),f=new Frame(new Map())
   lunarView(f,s)

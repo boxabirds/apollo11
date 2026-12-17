@@ -19,10 +19,10 @@ import glove from '../src/data/glove.json' with {type:'json'}
 setTerrain(Uint8Array.from(readFileSync('public/assets/world/tranquility.bin')).buffer)
 const meshes=new Proxy(new Map(),{get:(t,k)=>k==='get'?(id:string)=>({id}):Reflect.get(t,k)})
 const allowance=.08 // m
-// Two moments at the instruments, both bent well forward over them with a
-// glove on a handle near the soil, still reach above this (19 and 26 cm on
-// 17 December). They are not lifts. Held here so that they cannot grow.
-const instruments=.27 // m
+// The instruments once had two exceptions (19 and 26 cm on 17 December):
+// the commander tossing the reflector's cover, and the pilot pulling the
+// seismometer's straps out sideways at shoulder height. Both releases are
+// now low and in front, so the instruments keep the same allowance.
 test('no elbow rises above its shoulder in a lift, a carry or a reach, through the whole moonwalk',()=>{
   const m=Mission.field('contingency','easy'),s=m.s,a=s.astronaut,f=new Frame(meshes as never)
   m.setAutoPlay(true)
@@ -54,7 +54,7 @@ test('no elbow rises above its shoulder in a lift, a carry or a reach, through t
       }
     }
   }
-  const over=[...hits].filter(([k,h])=>h.max>(/ job 6 /.test(k)?instruments:allowance))
+  const over=[...hits].filter(([,h])=>h.max>allowance)
   assert.deepEqual(over.map(([k,h])=>k+': '+(h.max*100).toFixed(1)+' cm at '+h.at.toFixed(2)),[])
   assert(a.done>=11,'the walk did not reach the boxes')
 })
