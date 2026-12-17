@@ -233,7 +233,7 @@ export const orbits:Library={
       'Sunlight can disappear from the hull while the engine continues firing. The planet has moved between the spacecraft and the Sun. The last sliver of the solar disk takes a few seconds to vanish in low orbit.',
       'Watch the far side of the Moon before Eagle starts its descent. A ridge can hide the Sun for several seconds after a smooth globe would show the first ray.',
       'A radio blackout behind the Moon is a separate event. It depends on the direction to Earth, which can be far from the direction to the Sun.',
-      'Apollo 11 had an eclipse of its own on the way in. At 071 h 34 min Aldrin said the Sun was “right behind the edge of the Moon now” and called the corona “quite an eerie sight.” The timeline marks the moment. The game does not draw the corona.'
+      'Apollo 11 had an eclipse of its own on the way in. At 071 h 34 min Aldrin said the Sun was “right behind the edge of the Moon now” and called the corona “quite an eerie sight.” The timeline marks the moment. The game shows the Moon’s shadow a little later, at about 073 h 17 min, when Armstrong called the view “worth the price of the trip”. It draws the corona as a smooth glow without the streamers in the photograph, and lights the Moon with Earthshine.'
     ],
     technical:[
       t`A body of radius $R$ at centre distance $r$ has angular radius $\beta=\arcsin(R/r)$. Let $d$ be the angle between its centre and the Sun, whose apparent radius is $\rho\approx0.00465$ rad.`,
@@ -580,7 +580,8 @@ export const orbits:Library={
     plain:[
       'Bring the orange marker to the middle of the docking sight, then check that it stays there. Passing through the centre with sideways motion can still carry the probe past the cone.',
       'Watch the range and closing speed together. Leave room to brake and let the capture mechanism do the final pull. The two spacecraft are still moving quickly around a world, but their motion relative to each other should be gentle.',
-      'Michael Collins flew both dockings from the left seat of Columbia. In lunar orbit Eagle turned its docking port toward him and then held still. Neil Armstrong told him: “I’m not going to do a thing, Mike.”'
+      'Michael Collins flew both dockings from the left seat of Columbia. In lunar orbit Eagle turned its docking port toward him and then held still. Neil Armstrong told him: “I’m not going to do a thing, Mike.”',
+      'At 127 h 53 min 21 s Armstrong turned Eagle a little too far, and its guidance platform reached “gimbal lock”. The platform’s three rings lined up, so it could no longer tell which way Eagle pointed. He said, “Oh, it’s going to go gimbal lock!” and switched to the backup guidance system. The crew finished the docking on it. Armstrong later called it “a goof on our part”. The game turns Eagle through the same attitude at the same time. It shows no lock and no warning light.'
     ],
     technical:[
       t`For relative position $\mathbf d$ and relative velocity $\mathbf u$, the range is $r=|\mathbf d|$. Closing speed is positive during approach.`,
@@ -590,7 +591,7 @@ export const orbits:Library={
     model:'For game contact, lateral offset must be at most 0.18 m, sideways speed at most 0.12 m/s and closing speed at most 0.25 m/s. These are gameplay tolerances. The first approach and the lunar rendezvous use different initial conditions. Columbia’s jets and propellant do the work in both. Eagle’s small attitude pulses follow an estimated pattern within half a degree.',
     ...two(labelled(target,'Target'),kit('transposition',36,'Manoeuvre',
       'The planned turn, return to the lunar module and extraction after injection. The times on this preflight sketch are estimates.')),
-    sources:[docking,extract,flight],related:['probe','alignment','rcs','rendezvous']
+    sources:[docking,extract,flight,journal('rendezvous and docking','19day6-rendezvs-dock')],related:['probe','alignment','rcs','rendezvous']
   },
   probe:{
     title:'The probe and the cone',category:'Docking',

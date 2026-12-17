@@ -63,6 +63,8 @@ export const landmarks:Landmark[]=[
   at('005:37:47.6','S-IVB slingshot burn'),
   // SP-4029 lists the transmissions to the minute. Flight Journal 010:32:24 shows Earth.
   at('010:32:00','Live TV of the Earth'),
+  // Flight Journal 010:58:19, Collins: "PTC is started now". The slow roll that evens out the Sun's heating.
+  at('010:58:19','Slow thermal roll begins'),
   at('026:44:58.64','Outbound correction'),
   at('033:59:00','Live TV on the way to the Moon'),
   // Flight Journal 055:09:00 to 056:44:10 (SP-4029 ends it at 055:30), and 055:36:20 to 055:38:42 for the hatch.
@@ -88,11 +90,13 @@ export const landmarks:Landmark[]=[
   at('109:24:23','One small step'),
   at('109:33:58','Contingency sample'),
   at('109:43:16','Second crew member on surface'),
-  // SP-4029 times the plaque unveiling and the start of the President's call.
-  at('109:51:35','Plaque unveiled'),
+  // SP-4029: plaque unveiled 109:52:19, read 109:52:40. The 109:51:35 row beside them is the television focus.
+  at('109:52:19','Plaque unveiled'),
+  at('109:52:40','Plaque read aloud'),
   at('110:03:20','Solar wind experiment'),
   at('110:09:43','Flag deployment'),
-  at('110:16:02','Call from the President'),
+  // SP-4029: 110:16:02 is the end of the pilot's mobility test. The message from the White House began at 110:16:30.
+  at('110:16:30','Call from the President'),
   at('110:20:06','Bulk sampling'),
   at('110:55:42','Seismometer deployment'),
   at('111:03:57','Laser reflector'),

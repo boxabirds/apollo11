@@ -58,7 +58,7 @@ test('the timeline carries the coast, broadcast and moonwalk events of SP-4029 a
   for(const e of landmarks)times.get(e.name)!.push(e.time)
   for(const [name,get] of [['Evasive burn','004:40:01.72'],['S-IVB oxygen dump','005:03:07.6'],['S-IVB slingshot burn','005:37:47.6'],
     ['Live TV from inside both ships','055:09:00'],['Entering Eagle','055:38:42'],['Corona photographs','071:34:00'],
-    ['Hatch open','109:07:33'],['Plaque unveiled','109:51:35'],['Call from the President','110:16:02'],['Live TV: how to eat and drink in space','155:36:16']])
+    ['Hatch open','109:07:33'],['Plaque unveiled','109:52:19'],['Plaque read aloud','109:52:40'],['Call from the President','110:16:30'],['Slow thermal roll begins','010:58:19'],['Live TV: how to eat and drink in space','155:36:16']])
     assert(times.get(name)?.includes(readGET(get)!),name)
   assert.deepEqual([...times.get('Live TV of the Earth')!,...times.get('Live TV on the way to the Moon')!],[readGET('010:32:00'),readGET('033:59:00')])
 })

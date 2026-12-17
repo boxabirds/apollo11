@@ -271,7 +271,7 @@ export const launch:Library={
       t`The trench measured about $58\times450\,\mathrm{ft}$, or $17.7\times137\,\mathrm{m}$. The deflector carried the change in momentum as the flow turned sideways.`,
       t`The planned initial deck spray was 50,000 US gallons per minute. For flow $Q$ and duration $t$, volume $V=Qt$. The first 30 s alone correspond to about 25,000 gallons or $94.6\,\mathrm{m^3}$. This is deck water only.`
     ],
-    model:'The cloud is a flow of hot gas worked out once, in advance, and played back with the launch. It leaves both ends of the trench, spreads from the deck after liftoff, rises, and drifts with the wind measured that morning. How much gas, how fast and how hot are fitted to film and photographs. The finest billows are invented. Where the south end of the trench met the crawlerway is an estimate.',
+    model:'The cloud is a flow of hot gas worked out once, in advance, and played back with the launch. It leaves both ends of the trench, spreads from the deck after liftoff, rises, and drifts with the wind measured that morning. The smoke itself is grey: its colours are the light of the flames on it. How much gas, how fast and how hot are fitted to film and photographs. The finest billows are invented. Where the south end of the trench met the crawlerway is an estimate.',
     photo:photo('KSC-69PC-442','Exhaust spreads out over the pad as the rocket leaves the launcher.'),
     sources:[kit('water system and flame trench',171),launchSite],related:['plume','f-1','mobile-launcher']
   },
@@ -714,7 +714,7 @@ export const launch:Library={
       t`Mach number $M=V/a$ uses speed $V$ relative to the air. For a dry ideal gas, $a=\sqrt{\gamma R T}$, where $\gamma\approx1.4$, $R\approx287\,\mathrm{J/(kg\,K)}$ and $T$ is absolute temperature in kelvin.`,
       t`At 7.8 km, $T\approx254\,\mathrm K$ gives $a\approx320\,\mathrm{m/s}$. Apollo 11 passed Mach 1 at about 66.3 s. Motion of Earth itself contributes to the inertial velocity but largely cancels against the rotating atmosphere.`
     ],
-    model:'The launch profile includes wind and a moisture correction. Drag varies with Mach number. The collar of mist is drawn from the Mach number and the height alone. Individual shocks and the sonic boom propagating to the ground are outside this model.',
+    model:'The launch profile includes wind and a moisture correction. Drag varies with Mach number. The collar of mist is drawn from the Mach number and the height alone. In the game it is only a few faint wisps, much weaker than the white collar in the photograph. Individual shocks and the sonic boom propagating to the ground are outside this model.',
     photo:{file:'launch-ksc-69pc-397.jpg',credit:'NASA Kennedy · KSC-69PC-397 · scan by Kipp Teague',
       url:'https://apollojournals.org/alsj/a11/ap11-KSC-69PC-397HR.jpg',
       caption:'A white collar of droplets forms as air expands near the stage joint. Its appearance alone cannot tell us the instant Apollo 11 reached Mach 1.'},

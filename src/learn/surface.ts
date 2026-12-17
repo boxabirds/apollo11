@@ -944,7 +944,7 @@ export const surface:Library={
     technical:[
       'The Flight Journal gives the third broadcast as 055 h 09 min 00 s to 056 h 44 min 10 s, which is 1 h 35 min 10 s or 5,710 seconds. The timeline lists the same transmission to the minute and ends it earlier, at 055 h 30 min.',
       'The last broadcast ran from 155 h 36 min 16 s to 155 h 53 min 55 s, or 1,059 seconds. The lunar module pilot showed bite-size food and bread with ham spread. The command module pilot tried to drink from a spoon, but the water floated off in globules.',
-      'The timeline records the surface camera as redeployed at 109 h 52 min 40 s, when the panoramic view started.'
+      'The timeline records the surface camera as redeployed at 109 h 59 min 28 s, when the panoramic view started.'
     ],
     model:'The timeline marks the broadcast start times from the record. The simulation does not render a television picture or a ground station link.',
     photo:{file:'controls/AS11-36-5385.jpg',caption:'On the way out the commander holds the television camera in the passage to Eagle.',
@@ -956,12 +956,12 @@ export const surface:Library={
   'plaque-call':{
     title:'The plaque and the call from the President',category:walking,
     plain:[
-      'About 27 minutes after the first step the commander unveiled a plaque on a leg of Eagle. The timeline lists it as unveiled at 109 h 51 min 35 s and read aloud at 109 h 52 min 19 s.',
-      'About 24 minutes later the White House message began, at 110 h 16 min 02 s. The commander answered it from the surface. The game marks both events on the timeline. It does not show the plaque. It plays two short cuts of the call, the President’s opening words and the commander’s answer, once the flag is up, with no scene on screen.'
+      'About 28 minutes after the first step the commander unveiled a plaque on a leg of Eagle. The timeline lists it as unveiled at 109 h 52 min 19 s and read aloud at 109 h 52 min 40 s.',
+      'About 24 minutes later the White House message began, at 110 h 16 min 30 s. The commander answered it from the surface. The game marks both events on the timeline. It does not show the plaque. It plays two short cuts of the call, the President’s opening words and the commander’s answer, once the flag is up, with no scene on screen.'
     ],
     technical:[
       'The plaque carried the words “Here men from the planet Earth first set foot upon the Moon, July 1969 A.D. We came in peace for all mankind.” It bore the signatures of the three crew members and the President.',
-      'The unveiling at 109 h 51 min 35 s came 27 min 20 s, or 1,640 seconds, after the first step at 109 h 24 min 15 s. The message began 24 min 27 s after the unveiling.'
+      'The unveiling at 109 h 52 min 19 s came 28 min 4 s, or 1,684 seconds, after the first step at 109 h 24 min 15 s. The message began 24 min 11 s after the unveiling.'
     ],
     model:'The route does not include these two tasks. The timeline markers use the published times, and the game does not draw the plaque on the descent stage.',
     photo:{file:'surface-tv-1095224.jpg',caption:'A television frame from about 109 h 52 min 24 s, as the plaque was being unveiled.',

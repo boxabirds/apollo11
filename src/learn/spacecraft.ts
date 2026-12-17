@@ -196,7 +196,8 @@ export const spacecraft:Library={
     plain:[
       'Eagle began the landing burn racing nearly sideways. Pointing the engine bell forwards let it throw exhaust in the direction of travel, taking speed away. At first, very little of the burn was for going down.',
       'As the horizontal speed fell, the crew needed more upward thrust to keep the fall under control. The cabin tipped up so the commander could see the landing site and steer around obstacles.',
-      'Apollo 11 did exactly that. Armstrong took manual control, flew past a boulder field near West Crater and landed with little propellant left, about 770 lb.'
+      'Apollo 11 did exactly that. Armstrong took manual control, flew past a boulder field near West Crater and landed about 1,100 feet (340 m) farther along than planned. Little propellant was left: about 770 lb.',
+      'That 770 lb is everything left in the tanks and pipes after the engine stopped. The engine could not burn all of it, because it would stop as soon as one of its oxidizer tanks ran dry. Oxidizer is the liquid that lets the fuel burn. The calculation after the flight gave about 50 seconds of burning left. The game’s gauge is marked “usable” and counts only an estimate of what could be burned, so it reads well below 770 lb at touchdown.'
     ],
     technical:[
       'Let $v_r$ be radial speed, positive outwards, $v_t$ the transverse speed and $a_T=F/m$. In the flight plane, with thrust tilted by $\\theta$ from vertical towards retrograde,',
