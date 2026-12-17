@@ -1,0 +1,88 @@
+import type {Matrix4} from 'three'
+import type {State} from '../flight/state.ts'
+import type {LooseWorld} from './looseWorld.ts'
+
+/** Collision shape and material of a loose object, in the frame it is
+ * drawn in. Masses are the game's estimates unless a comment says
+ * otherwise. Damping makes soft things slump instead of bounce. */
+export type LooseSpec={
+  mass:number
+  /** A hull taken from the drawn mesh (scripts/loose-colliders.mjs). */
+  mesh?:'jettBag'
+  /** Flat x,y,z corners of a convex hull, metres. */
+  hull?:readonly number[]
+  /** Half length along y and radius of a capsule, then its centre. */
+  capsule?:readonly [number,number,number,number,number]
+  /** A disk about the local z axis: half thickness, radius, rounding. */
+  disk?:readonly [number,number,number]
+  /** Rounding added around the hull, metres. */
+  round?:number
+  friction:number
+  restitution:number
+  damping?:number
+  spin?:number
+  /** Soft: the most speed a blow gives it, m/s (looseWorld.ts). */
+  soft?:number
+  /** Thin or fast: sweep it between steps so a boot cannot pass through. */
+  ccd?:boolean
+}
+/** One loose object as the script has it. `age` is the script's own clock
+ * for its free motion and `frame` gives the drawn frame at any age. It
+ * stays the script's, in flight or set down, until a boot or a live
+ * object touches it. */
+export type Scripted={key:string,spec:LooseSpec,age:number,frame:(age:number)=>Matrix4,
+  /** Before this age the script holds it fast (in the soil, in a hand). */
+  from?:number}
+
+/** Owner of the live loose-object world for one view of the mission.
+ * Rapier is fetched with a dynamic import only once a moonwalk starts,
+ * so the title screen and every other phase never load it. */
+export class LooseScene{
+  world?:LooseWorld
+  /** The Rapier module, or its pending import. */
+  private module?:typeof import('./looseWorld.ts')
+  loading?:Promise<unknown>
+  private state?:State
+  private time=0
+  private age=0
+  /** Wall-clock cost of the last frame's physics, milliseconds. */
+  get cost(){return this.world?.cost??0}
+  constructor(private load=()=>import('./looseWorld.ts')){}
+  /** Before the frame's equipment is drawn. A load or a seek replaces the
+   * state object. Either, or the mission clock going back, sets every
+   * object down again where its script has it at the new time. The
+   * physics runs on the crew's clock, s.age: on the Moon the mission clock
+   * also counts the time the reconstruction leaves out. */
+  begin(s:State){
+    current=this
+    // Offline without the chunk, the objects simply stay scripted.
+    if(s.phase==='eva'&&!this.loading)this.loading=this.load().then(async m=>{await m.ready();this.module=m})
+      .catch(e=>console.warn('Loose-object physics unavailable',e))
+    const jump=s!==this.state||s.time<this.time
+    if(jump&&this.world){
+      // Keep the ground and Eagle: rebuilding them costs a frame.
+      if(this.world.sameSite(s.descent))this.world.reset()
+      else{this.world.free();this.world=undefined}
+    }
+    // A new phase starts its age at zero: no time has passed for the crew.
+    const dt=jump||s.age<this.age?0:s.age-this.age
+    this.state=s;this.time=s.time;this.age=s.age
+    if(!this.world&&this.module)this.world=new this.module.LooseWorld(s.descent)
+    this.world?.begin(dt)
+  }
+  /** After the crew are posed: boots are the soles actually drawn. */
+  end(soles:readonly (Matrix4|undefined)[]){
+    current=undefined
+    this.world?.end(soles)
+  }
+  place(item:Scripted){
+    return this.world?this.world.place(item):item.frame(item.age)
+  }
+}
+let current:LooseScene|undefined
+/** The frame to draw a loose object at. Without a live world, as in
+ * tests, scripts, previews and every phase before the moonwalk, it is
+ * the script's own frame. */
+export function loose(item:Scripted):Matrix4{
+  return current?current.place(item):item.frame(item.age)
+}

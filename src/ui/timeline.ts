@@ -103,6 +103,7 @@ export class Timeline{
     const s=this.preview!
     const camera=this.camera??=new World(device)
     camera.shake=false
+    camera.livePhysics=false
     camera.zoom=['ready','count','undock'].includes(s.phase)?1.14:s.phase==='drogue'||s.phase==='mains'?1.08:1
     camera.draw(f,s,aspect,10,1)
     camera.frameCamera(f,s)

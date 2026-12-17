@@ -56,6 +56,7 @@ import {television,televisionView} from './television.ts'
 import {nextView,tvAvailable,tvInverted} from '../flight/television.ts'
 import {approachView,DustTrail} from './approach.ts'
 import {dust,lead,surfaceMission,equipment,storedPayload} from './moonwalk.ts'
+import {LooseScene} from './loose.ts'
 import {solvePose} from './body.ts'
 import {tasks,boardTime} from '../flight/eva.ts'
 import {CrewMember} from './astronaut.ts'
@@ -110,6 +111,9 @@ export class World{
   crew:CrewMember[]
   readonly padCrew:WhiteRoomCrew
   private seating?:{state:State,since:number}
+  /** Loose objects a boot can kick (loose.ts). Previews leave them scripted. */
+  readonly loose=new LooseScene()
+  livePhysics=true
   constructor(readonly device:GPUDevice){
     this.recovery=new Recovery(device)
     this.crew=[emblem.commander,emblem.aldrin,emblem.collins].map(name=>new CrewMember(device,name))
@@ -529,6 +533,8 @@ export class World{
     }
     if(!inMacro(s))this.lens.reset()
     f.inspectionLamp=this.lens.light
+    const live=this.livePhysics&&h<240&&(onFloor||ascent)
+    if(live)this.loose.begin(s)
     const field=h<240&&(onFloor||ascent)?equipment(s,f,actor,undefined,this.bag?.shape,this.pouch?.shape,this.bulkBag?.shape,ascent?undefined:craft):undefined
     if(a.work===job.bulk&&!a.staging&&field?.bulk&&f.tracks){
       // Reuse the core renderer’s small detail patch for the active
@@ -682,6 +688,8 @@ export class World{
       if(eva)dust(f,s)
       this.trail.draw(f,s,craft,this.elapsed)
     }
+    // Step the loose objects with the boots as drawn this frame.
+    if(live)this.loose.end([actor&&this.crew[0].skeleton,field?.buddy&&this.crew[1].skeleton].flatMap(k=>k?k.limbs.map(l=>l.sole):[undefined,undefined]))
     descentJets(f,s,craft,this.playback)
     if(s.telemetry.thrust>0)jet(f,V(0,ascent?2.545:.383,0).applyMatrix4(craft),V(0,-1,0).transformDirection(craft),ascent?.478:.764,ascent?6.1:8.4,4,ascent?1:d.throttle,1,1)
   }

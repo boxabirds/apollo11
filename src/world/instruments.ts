@@ -12,6 +12,7 @@ import type {State} from '../flight/state.ts'
 import {ground,hasTerrain} from '../flight/terrain.ts'
 import {V,M,X,Y,Z,child,type Frame} from '../gpu/geometry.ts'
 import {surfaceFrame} from './lander.ts'
+import {loose,type LooseSpec} from './loose.ts'
 import {panel,rodPanel,ringPanel} from './gloveContact.ts'
 import {scienceBay,seqDoors,bayMotion,palletMotion} from './seq.ts'
 import {between,grasp,origin,phase,place,pos,poseAt,type Actor} from './fieldKit.ts'
@@ -569,7 +570,24 @@ function fling(released:Matrix4,t:number,dx:number,dz:number,raise:number,kind:k
   const v=turned(dx,dz)
   return cast(released,t,v.x,v.z,raise,kind,turn+deployTurn,spin)
 }
+// Once thrown, a boot can kick a part (loose.ts). Its solid is the hull
+// of its contact spheres above. The masses are the game's guesses.
+const partMass:Partial<Record<keyof typeof parts,number>>={insulation:.1,boom:.4,pin:.02,band:.05,cover:.4},spareMass=.1
+const partSpecs=new Map<keyof typeof parts,LooseSpec>()
+const axes=[[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]]
+function partSpec(kind:keyof typeof parts){
+  let spec=partSpecs.get(kind)
+  if(!spec){
+    const hull=parts[kind].contacts.flatMap(([x,y,z,r])=>axes.flatMap(([a,b,c])=>[x+a*r,y+b*r,z+c*r]))
+    spec={mass:partMass[kind]??spareMass,hull,friction:.6,restitution:.1,ccd:true}
+    partSpecs.set(kind,spec)
+  }
+  return spec
+}
 function cast(released:Matrix4,t:number,dx:number,dz:number,raise:number,kind:keyof typeof parts,turn:number,spin=1){
+  return loose({key:kind+':'+turn,spec:partSpec(kind),age:t,frame:u=>thrown(released,u,dx,dz,raise,kind,turn,spin)})
+}
+function thrown(released:Matrix4,t:number,dx:number,dz:number,raise:number,kind:keyof typeof parts,turn:number,spin=1){
   const start=origin(released),x=start.x+dx,z=start.z+dz
   const rest=restPose(kind,x,z,turn),end=origin(rest)
   const flight=airTime(raise,start.y-end.y)

@@ -11,6 +11,7 @@ import {between,grasp,phase,place,pos,poseAt,type Actor} from './fieldKit.ts'
 import {toolGrip} from './toolGrip.ts'
 import {panel,ringPanel} from './gloveContact.ts'
 import {RigidDrop} from './rigidDrop.ts'
+import {loose,type LooseSpec} from './loose.ts'
 
 // The lower portion of the closed crossbar nestles alongside the mast.
 // Hold both as one, through their common midpoint, until lifting the hinge.
@@ -84,6 +85,8 @@ const dropOrigin=V(0,c.height/2,.039)
 const hull=[V(c.pinX,c.pinY,.25),V(c.pinX,c.secondY,.25),V(c.handleX,c.handleY,.165)]
 for(const k of [-1,1])for(const z of [-.044,.079])for(let i=0;i<=8;i++)hull.push(V(k*.091,c.height*i/8,z))
 let drop:RigidDrop|undefined
+// Once let go, a boot can kick the empty case (loose.ts). Mass: a guess.
+const coverSpec:LooseSpec={mass:.5,hull:hull.flatMap(p=>[p.x,p.y,p.z]),friction:.6,restitution:.1}
 function released(at:Matrix4,base:Matrix4,t:number){
   if(!drop?.matches(at)){
     drop=new RigidDrop(at,{
@@ -105,7 +108,7 @@ export function thermalCover(bed:Matrix4,base:Matrix4,t:number,pull:number){
   const move=between(limited,centered(.197,1.114,.482,.51),smooth(2.363,3.536,t))
   const u=clamp((t-3.536)/(detach-3.536)),ease=u*u
   const free=between(move,centered(.4315,1.117,.484,.6765),ease)
-  return t>detach?released(free,base,t):free
+  return t>detach?loose({key:'flagCase',spec:coverSpec,age:t-detach,frame:u=>released(free,base,u+detach)}):free
 }
 function guideHands(t:number,actor:Actor,cover:Matrix4,pin:Matrix4,second:Matrix4){
   const now=t-Math.min(secondPin,Math.max(0,t-1.139))

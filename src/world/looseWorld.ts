@@ -1,0 +1,500 @@
+import R from '@dimforge/rapier3d-compat'
+import {Matrix4,Quaternion,Vector3} from 'three'
+import pieces from '../data/looseColliders.json' with {type:'json'}
+import {MOON_G} from '../flight/dynamics.ts'
+import {ground} from '../flight/terrain.ts'
+import {lunarSurface} from '../flight/rocks.ts'
+import {facets} from '../flight/staticSurface.ts'
+import {Frame} from '../gpu/geometry.ts'
+import {lowerStage,surfaceFrame} from './lander.ts'
+import type {State} from '../flight/state.ts'
+import type {LooseSpec,Scripted} from './loose.ts'
+
+let started:Promise<void>|undefined
+/** The WebAssembly is inlined in the compat build. Instantiate it once,
+ * then run each kind of contact once in a scratch world: the browser
+ * compiles WebAssembly functions on first call, which otherwise costs a
+ * few milliseconds the first time a boot meets an object. */
+export const ready=()=>started??=R.init().then(warmUp)
+function warmUp(){
+  const w=new R.World({x:0,y:-MOON_G,z:0}),n=9
+  w.timestep=step
+  w.createCollider(R.ColliderDesc.heightfield(n-1,n-1,new Float32Array(n*n).map((_,i)=>.01*Math.sin(i)),{x:1,y:1,z:1},R.HeightFieldFlags.FIX_INTERNAL_EDGES))
+  w.createCollider(R.ColliderDesc.convexHull(new Float32Array([0,0,0,.1,0,0,0,.1,0,0,0,.1]))!.setTranslation(.3,0,.3))
+  const shapes=[R.ColliderDesc.roundCylinder(.002,.05,.003),R.ColliderDesc.capsule(.2,.01),
+    R.ColliderDesc.convexHull(new Float32Array([-.1,0,-.1,.1,0,-.1,0,.1,.1,0,0,.1,-.1,.2,0]))!,R.ColliderDesc.roundConvexHull(new Float32Array([0,0,0,.05,0,0,0,.05,0,0,0,.05]),.005)!]
+  const bodies=shapes.map((desc,i)=>{
+    const b=w.createRigidBody(R.RigidBodyDesc.kinematicPositionBased().setTranslation(-.3+.2*i,.05,0).setCcdEnabled(true).setSoftCcdPrediction(prediction))
+    w.createCollider(desc,b)
+    return b
+  })
+  const boot=w.createRigidBody(R.RigidBodyDesc.kinematicPositionBased().setTranslation(-.6,.02,0))
+  w.createCollider(R.ColliderDesc.roundCuboid(...bootHalf,bootRound),boot)
+  for(let i=0;i<warmSteps;i++){
+    if(i===warmSteps/4)for(const b of bodies)b.setBodyType(R.RigidBodyType.Dynamic,true)
+    boot.setNextKinematicTranslation({x:-.6+i*.02,y:.02,z:0})
+    w.step()
+    for(const b of bodies)if(b.isDynamic())w.contactPairsWith(b.collider(0),()=>{})
+  }
+  w.free()
+}
+
+// Fixed step, independent of the frame rate. A boot moves 2 cm a step at
+// a brisk 2.5 m/s, less than a boot is high but more than the ring's
+// tube is thick: thin objects predict their contacts (below).
+export const step=1/120
+// At most this many steps a frame. At high playback the loose objects
+// fall behind the mission clock rather than stall the frame.
+const maxSteps=4
+// Ground patches: square heightfields of the game's own terrain function,
+// built around each object a few rows a frame while the script still
+// carries it. 5 cm spacing follows the finest relief term in ground()
+// (10 cm waves of 1 cm) to within a few millimetres.
+export const patchSize=3,patchSpacing=.05
+const patchSamples=Math.round(patchSize/patchSpacing)+1
+const patchMargin=.6 // m: an object nearer the edge than this gets a new patch
+const rowsPerFrame=4 // about 0.2 ms of ground() calls a frame
+const patchLimit=8
+// Boot: the drawn mesh spans x ±0.108, y 0 to 0.227, z -0.120 to 0.215
+// in the sole's frame. A rounded box over the lower part of it.
+const bootRound=.012
+const bootHalf=[.108-bootRound,.07-bootRound,.1675-bootRound] as const
+const bootCentre=[0,.07,.0475] as const
+const bootCount=4
+// Regolith on metal and cloth. Estimates: no measured values found.
+const groundFriction=.9,partFriction=.6
+// Finite-difference interval for the script's velocity at a handover.
+const sample=1/120
+// Where the script will set an object down: its frame this far ahead.
+const settleAhead=4 // s
+// A soft object rises at most this share of its yield speed, and turns
+// no faster than a point this far out would move at that speed (m).
+const rise=.4,softRadius=.4
+// A centre of mass this far below the soil has gone through it, metres.
+const sinkLimit=.02
+// A thin object's contacts are predicted this far ahead, metres: more than
+// a boot moves in one step at a brisk 2.5 m/s, so a boot cannot pass
+// through a thin rim. Only for those objects: it multiplies contacts.
+const prediction=.03
+// A boot nearer than this to an object, metres, wakes the solver. More
+// than a stride plus the largest object's reach.
+const nearBoot=1.5
+// A body slower than these for this long is at rest (m/s, rad/s, s).
+const restSpeed=.01,restTurn=.05,restTime=.25
+// Steps of the scratch world that exercises every contact once.
+const warmSteps=80
+// A boot slower than this along the ground nudges rather than kicks, m/s.
+const kickSpeed=.2
+// A boot this close hands an object over, metres: more than a boot moves
+// in a step, so the solver has the object before the boot is inside it.
+const touch=.04
+// Only boots whose sole is this near an object are tested against it.
+const bootReach=.6
+
+type Pose={p:Vector3,q:Quaternion}
+type Item={key:string,spec:LooseSpec,body:R.RigidBody,colliders:R.Collider[],live:boolean,seen:boolean,
+  before:Pose,after:Pose,target:Pose,start:Pose,forced:boolean,
+  /** This frame's script, while it still carries the object. */
+  script?:Scripted,
+  /** Height of its centre of mass above the soil when it lies flat. */
+  lift:number,still:number,
+  /** A boot touched it in the last step. */
+  kicked:boolean}
+type Patch={x:number,z:number,heights:Float32Array,filled:number,body?:R.RigidBody,used:number}
+
+const pose=():Pose=>({p:new Vector3(),q:new Quaternion()})
+const read=(m:Matrix4,to:Pose)=>{to.p.setFromMatrixPosition(m);to.q.setFromRotationMatrix(m);return to}
+const copyPose=(to:Pose,from:Pose)=>{to.p.copy(from.p);to.q.copy(from.q);return to}
+const hullDesc=(points:readonly number[],scale:number,round=0)=>{
+  const flat=new Float32Array(points.length)
+  for(let i=0;i<points.length;i++)flat[i]=points[i]*scale
+  return round>0?R.ColliderDesc.roundConvexHull(flat,round):R.ColliderDesc.convexHull(flat)
+}
+const millimetres=.001
+/** Half its thinnest extent: the height of its middle when it lies flat. */
+function flatHeight(spec:LooseSpec){
+  if(spec.capsule)return spec.capsule[1]
+  if(spec.disk)return spec.disk[0]
+  const points=spec.mesh?pieces[spec.mesh].map(v=>v*millimetres):spec.hull??[]
+  let least=Infinity
+  for(let k=0;k<3;k++){
+    let lo=Infinity,hi=-Infinity
+    for(let i=k;i<points.length;i+=3){lo=Math.min(lo,points[i]);hi=Math.max(hi,points[i])}
+    least=Math.min(least,(hi-lo)/2)
+  }
+  return least+(spec.round??0)
+}
+
+/** Eagle's lower stage, the ground and its rocks near each loose object,
+ * the four boots and the loose objects themselves, under lunar gravity. */
+export class LooseWorld{
+  readonly world=new R.World({x:0,y:-MOON_G,z:0})
+  readonly items=new Map<string,Item>()
+  readonly patches:Patch[]=[]
+  private boots:R.RigidBody[]=[]
+  /** Boot collider handle to boot index. */
+  private bootColliders=new Map<number,number>()
+  private bootShapes:R.Collider[]=[]
+  /** Each boot's velocity over this frame, m/s. */
+  private bootSpeed=Array.from({length:bootCount},()=>new Vector3())
+  private bootFrom:(Pose|undefined)[]=[]
+  private bootTo:(Pose|undefined)[]=[]
+  private carry=0
+  private steps=0
+  private frame=0
+  /** Wall-clock milliseconds spent here in the last frame. */
+  cost=0
+  /** Parts of the last frame's cost: ground patches and the solver, ms. */
+  readonly timing={ground:0,solver:0,steps:0}
+  private spent=0
+  private site:{x:number,z:number,floor:number}
+  constructor(d:State['descent']){
+    this.site={x:d.x,z:d.z,floor:d.floor}
+    this.world.timestep=step
+    this.eagle(d)
+    for(let i=0;i<bootCount;i++){
+      const body=this.world.createRigidBody(R.RigidBodyDesc.kinematicPositionBased().setEnabled(false))
+      const c=this.world.createCollider(R.ColliderDesc.roundCuboid(...bootHalf,bootRound)
+        .setTranslation(...bootCentre).setFriction(groundFriction),body)
+      this.bootColliders.set(c.handle,this.boots.length);this.boots.push(body);this.bootShapes.push(c)
+    }
+    // The first step builds the solver's structures and costs some 30 ms.
+    // Take it now, while the moonwalk loads, not when a boot first nears.
+    this.world.step()
+  }
+  // Record the legs exactly as lowerStage() draws them for the landed
+  // stage, then place each convex piece in the frame of its mesh.
+  private eagle(d:State['descent']){
+    const recorder=new Frame(new Map())
+    const drawn:{id:string,m:Matrix4}[]=[]
+    recorder.draw=((id:string,m:Matrix4)=>{drawn.push({id,m:m.clone()})}) as Frame['draw']
+    recorder.mode=3
+    lowerStage(recorder,surfaceFrame(d.x,d.floor,d.z),2,0,true,d.impact)
+    const parts:Record<string,(keyof typeof pieces)[]>={descent:['bell','body'],strut:['strut'],piston:['piston'],
+      shoe:['shoe'],stair:['stair'],truss:['trussLeft','trussRight'],strutPair:['pairLeft','pairRight']}
+    const body=this.world.createRigidBody(R.RigidBodyDesc.fixed())
+    for(const {id,m} of drawn)for(const name of parts[id]??[]){
+      const p=read(m,pose()),points=pieces[name]
+      const desc=hullDesc(points,millimetres)
+      if(desc)this.world.createCollider(desc.setTranslation(p.p.x,p.p.y,p.p.z).setRotation(p.q).setFriction(partFriction),body)
+    }
+  }
+  free(){this.world.free()}
+  /** Does this world stand on the same landing site? */
+  sameSite(d:State['descent']){
+    return d.x===this.site.x&&d.z===this.site.z&&d.floor===this.site.floor
+  }
+  /** After a seek or a load: every object goes back to its script. The
+   * ground, the rocks and Eagle stay. */
+  reset(){
+    for(const item of this.items.values())this.world.removeRigidBody(item.body)
+    this.items.clear()
+    this.carry=0
+    this.bootFrom.fill(undefined);this.bootTo.fill(undefined)
+  }
+  begin(dt:number){
+    this.frame++
+    this.spent=0
+    this.carry=Math.min(this.carry+Math.max(0,dt),maxSteps*step)
+    for(const item of this.items.values())item.seen=false
+  }
+  /** Where to draw an object this frame. */
+  place(s:Scripted):Matrix4{
+    // The script's own frame was the game's cost before this world existed.
+    const scripted=s.frame(s.age)
+    const t0=performance.now()
+    let item=this.items.get(s.key)
+    if(!item)item=this.add(s,scripted)
+    item.seen=true
+    let out:Matrix4
+    // Until something touches it, the object is the script's: in flight
+    // or, once the script has set it down, lying exactly where it put it.
+    // A kinematic body that does not move costs the solver nothing.
+    if(item.live)out=this.drawn(item)
+    else{
+      read(scripted,item.target)
+      item.script=s
+      out=scripted
+    }
+    this.spent+=performance.now()-t0
+    return out
+  }
+  private add(s:Scripted,m:Matrix4){
+    const p=read(m,pose())
+    const body=this.world.createRigidBody(R.RigidBodyDesc.kinematicPositionBased()
+      .setTranslation(p.p.x,p.p.y,p.p.z).setRotation(p.q)
+      .setLinearDamping(s.spec.damping??0).setAngularDamping(s.spec.spin??0).setCcdEnabled(!!s.spec.ccd)
+      .setSoftCcdPrediction(s.spec.ccd?prediction:0))
+    const {spec}=s
+    const descs=spec.disk?[R.ColliderDesc.roundCylinder(spec.disk[0]-spec.disk[2],spec.disk[1]-spec.disk[2],spec.disk[2])
+        .setRotation(new Quaternion().setFromAxisAngle(new Vector3(1,0,0),Math.PI/2))]
+      :[spec.capsule?R.ColliderDesc.capsule(spec.capsule[0],spec.capsule[1]).setTranslation(spec.capsule[2],spec.capsule[3],spec.capsule[4])
+      :spec.mesh?hullDesc(pieces[spec.mesh],millimetres,spec.round)!:hullDesc(spec.hull??[],1,spec.round)!]
+    const colliders=descs.map(desc=>this.world.createCollider(desc.setMass(spec.mass/descs.length).setFriction(spec.friction)
+      .setRestitution(spec.restitution),body))
+    const item:Item={key:s.key,spec,body,colliders,live:false,seen:true,before:copyPose(pose(),p),after:copyPose(pose(),p),
+      target:copyPose(pose(),p),start:copyPose(pose(),p),forced:false,lift:flatHeight(spec),still:0,kicked:false}
+    this.items.set(s.key,item)
+    // Start the ground under where the script will set it down.
+    this.need(new Vector3().setFromMatrixPosition(s.frame(s.age+settleAhead)))
+    return item
+  }
+  /** Hand over to the solver where the kinematic body is now, with the
+   * script's own velocity at this moment. */
+  private wake(item:Item){
+    const s=item.script!,t=item.body.translation(),r=item.body.rotation()
+    const p:Pose={p:new Vector3(t.x,t.y,t.z),q:new Quaternion(r.x,r.y,r.z,r.w)}
+    const now=read(s.frame(s.age),pose()),back=read(s.frame(s.age-sample),pose())
+    const com=item.body.localCom()
+    const centre=new Vector3(com.x,com.y,com.z)
+    const a=centre.clone().applyQuaternion(now.q).add(now.p),b=centre.clone().applyQuaternion(back.q).add(back.p)
+    const velocity=a.sub(b).divideScalar(sample)
+    const turn=now.q.clone().multiply(back.q.clone().invert())
+    if(turn.w<0)turn.set(-turn.x,-turn.y,-turn.z,-turn.w)
+    const angle=2*Math.acos(Math.min(1,turn.w)),k=Math.sqrt(Math.max(0,1-turn.w*turn.w))
+    const spin=k>1e-9?new Vector3(turn.x,turn.y,turn.z).multiplyScalar(angle/k/sample):new Vector3()
+    this.ground(p.p.x,p.p.z,true)
+    const {body}=item
+    body.setBodyType(R.RigidBodyType.Dynamic,true)
+    body.setTranslation(p.p,true);body.setRotation(p.q,true)
+    body.setLinvel(velocity,true);body.setAngvel(spin,true)
+    copyPose(item.before,p);copyPose(item.after,p)
+    item.live=true
+  }
+  private drawn(item:Item){
+    const alpha=this.carry/step
+    const p=item.before.p.clone().lerp(item.after.p,alpha)
+    const q=item.before.q.clone().slerp(item.after.q,alpha)
+    return new Matrix4().makeRotationFromQuaternion(q).setPosition(p)
+  }
+  /** Make sure the ground under this point exists, now if `now`. */
+  private need(p:Vector3){
+    for(const patch of this.patches)if(Math.abs(p.x-patch.x)<patchSize/2-patchMargin&&Math.abs(p.z-patch.z)<patchSize/2-patchMargin){
+      patch.used=this.frame
+      return patch
+    }
+    if(this.patches.length>=patchLimit){
+      const oldest=this.patches.reduce((a,b)=>b.used<a.used?b:a)
+      if(oldest.body)this.world.removeRigidBody(oldest.body)
+      this.patches.splice(this.patches.indexOf(oldest),1)
+    }
+    const patch:Patch={x:Math.round(p.x),z:Math.round(p.z),heights:new Float32Array(patchSamples*patchSamples),filled:0,used:this.frame}
+    this.patches.push(patch)
+    return patch
+  }
+  private ground(x:number,z:number,now:boolean){
+    const patch=this.need(new Vector3(x,0,z))
+    if(now)this.fill(patch,patchSamples)
+  }
+  private fill(patch:Patch,rows:number){
+    if(patch.filled>=patchSamples)return
+    const n=patchSamples,x0=patch.x-patchSize/2,z0=patch.z-patchSize/2
+    // Rapier stores the heights column-major: index = x sample · n + z sample.
+    for(const end=Math.min(n,patch.filled+rows);patch.filled<end;patch.filled++){
+      const i=patch.filled
+      for(let j=0;j<n;j++)patch.heights[i*n+j]=ground(x0+i*patchSpacing,z0+j*patchSpacing)
+    }
+    if(patch.filled<n)return
+    const body=patch.body=this.world.createRigidBody(R.RigidBodyDesc.fixed())
+    // Without the internal-edge fix a sliding object catches on the
+    // edges between triangles and stops dead.
+    this.world.createCollider(R.ColliderDesc.heightfield(n-1,n-1,patch.heights,{x:patchSize,y:1,z:patchSize},R.HeightFieldFlags.FIX_INTERNAL_EDGES)
+      .setTranslation(patch.x,0,patch.z).setFriction(groundFriction),body)
+    // The rocks on it, as the convex hulls of their drawn triangles.
+    const reach=patchSize/2
+    for(const stone of lunarSurface().nearby(patch.x,patch.z,reach*Math.SQRT2)){
+      if(Math.abs(stone.x-patch.x)>reach+stone.radius||Math.abs(stone.z-patch.z)>reach+stone.radius)continue
+      const flat=facets(stone).vertices.flatMap(v=>[v.x,v.y,v.z])
+      const desc=R.ColliderDesc.convexHull(new Float32Array(flat))
+      if(desc)this.world.createCollider(desc.setFriction(groundFriction),body)
+    }
+  }
+  /** Step the world with the boots as drawn this frame. */
+  end(soles:readonly (Matrix4|undefined)[]){
+    const t0=performance.now()
+    for(const [key,item] of this.items)if(!item.seen){
+      this.world.removeRigidBody(item.body)
+      this.items.delete(key)
+    }
+    for(const item of this.items.values())if(item.live){
+      const p=item.body.translation()
+      this.need(new Vector3(p.x,p.y,p.z))
+    }
+    const t1=performance.now()
+    const building=this.patches.find(p=>p.filled<patchSamples)
+    if(building)this.fill(building,rowsPerFrame)
+    this.timing.ground=performance.now()-t1
+    for(let i=0;i<bootCount;i++){
+      const sole=soles[i],body=this.boots[i]
+      this.bootFrom[i]=this.bootTo[i]
+      if(!sole){
+        if(body.isEnabled())body.setEnabled(false)
+        this.bootTo[i]=undefined
+        continue
+      }
+      const to=read(sole,pose())
+      this.bootTo[i]=to
+      if(!body.isEnabled()||!this.bootFrom[i]){
+        body.setEnabled(true)
+        body.setTranslation(to.p,true);body.setRotation(to.q,true)
+        this.bootFrom[i]=to
+      }
+    }
+    let count=Math.floor(this.carry/step+1e-9)
+    this.timing.solver=0
+    // Nothing to solve: no body awake and no boot near any object. Keep
+    // the clock and the poses, skip the solver. This is most frames.
+    if(count&&!this.busy()){
+      for(let i=0;i<bootCount;i++){
+        const to=this.bootTo[i]
+        if(to){this.boots[i].setTranslation(to.p,false);this.boots[i].setRotation(to.q,false)}
+      }
+      for(const item of this.items.values())if(!item.live){
+        item.body.setTranslation(item.target.p,false);item.body.setRotation(item.target.q,false)
+        copyPose(item.start,item.target)
+      }
+      this.carry-=count*step
+      count=0
+    }
+    for(let i=0;i<bootCount;i++){
+      const from=this.bootFrom[i],to=this.bootTo[i]
+      if(from&&to&&count)this.bootSpeed[i].copy(to.p).sub(from.p).divideScalar(count*step)
+      else this.bootSpeed[i].set(0,0,0)
+    }
+    const p=new Vector3(),q=new Quaternion()
+    for(let n=0;n<count;n++){
+      const u=(n+1)/count
+      for(let i=0;i<bootCount;i++){
+        const from=this.bootFrom[i],to=this.bootTo[i]
+        if(!from||!to)continue
+        this.boots[i].setNextKinematicTranslation(p.copy(from.p).lerp(to.p,u))
+        this.boots[i].setNextKinematicRotation(q.copy(from.q).slerp(to.q,u))
+      }
+      for(const item of this.items.values())if(!item.live&&!(item.start.p.equals(item.target.p)&&item.start.q.equals(item.target.q))){
+        item.body.setNextKinematicTranslation(p.copy(item.start.p).lerp(item.target.p,u))
+        item.body.setNextKinematicRotation(q.copy(item.start.q).slerp(item.target.q,u))
+      }
+      for(const item of this.items.values())if(item.live)copyPose(item.before,item.after)
+      const t2=performance.now()
+      this.world.step()
+      this.timing.solver+=performance.now()-t2
+      this.steps++
+      // Hand over within the step a boot or a live object first meets it.
+      for(const item of this.items.values()){
+        if(!item.live&&!this.unheld(item))continue
+        const met=this.touching(item)
+        if(!item.live&&(item.forced||met.boot>=0||met.body))this.wake(item)
+        if(item.live&&met.boot>=0&&!item.kicked)this.kick(item,this.bootSpeed[met.boot])
+        item.kicked=met.boot>=0
+      }
+      for(const item of this.items.values())if(item.live&&!item.body.isSleeping()){
+        if(item.spec.soft)this.yieldTo(item.body,item.spec.soft)
+        this.surface(item)
+        this.settle(item)
+      }
+      for(const item of this.items.values())if(item.live){
+        const t=item.body.translation(),r=item.body.rotation()
+        // Never let a solver failure carry a broken pose into the scene.
+        if(!(Number.isFinite(t.x+t.y+t.z+r.x+r.y+r.z+r.w))){
+          item.body.setTranslation(item.before.p,false);item.body.setRotation(item.before.q,false)
+          item.body.setLinvel({x:0,y:0,z:0},false);item.body.setAngvel({x:0,y:0,z:0},false)
+          continue
+        }
+        item.after.p.set(t.x,t.y,t.z);item.after.q.set(r.x,r.y,r.z,r.w)
+      }
+    }
+    this.carry-=count*step
+    this.timing.steps=count
+    for(const item of this.items.values())if(!item.live)copyPose(item.start,item.target)
+    this.cost=this.spent+performance.now()-t0
+  }
+  /** A scripted object hands over when a boot comes within `touch` of it
+   * or a live object runs into it. Live ones report the boot for a kick. */
+  private touching(item:Item){
+    const met={boot:-1,body:false}
+    // A boot about to touch: the solver must have the object before the
+    // boot is inside it. Boots near enough are tested shape against shape.
+    const at=item.body.translation()
+    for(let i=0;i<bootCount;i++){
+      const to=this.bootTo[i]
+      if(!to||(to.p.x-at.x)**2+(to.p.z-at.z)**2>bootReach*bootReach)continue
+      for(const c of item.colliders)if(c.contactCollider(this.bootShapes[i],touch)){
+        if(met.boot<0||this.bootSpeed[i].lengthSq()>this.bootSpeed[met.boot].lengthSq())met.boot=i
+      }
+    }
+    // A live object running into it: pairs the broad phase already holds.
+    for(const c of item.colliders)this.world.contactPairsWith(c,other=>{
+      if(met.body||this.bootColliders.has(other.handle)||!other.parent()?.isDynamic())return
+      this.world.contactPair(c,other,manifold=>{
+        for(let i=0;i<manifold.numContacts();i++)if(manifold.contactDist(i)<=touch)met.body=true
+      })
+    })
+    return met
+  }
+  /** A boot is far heavier than any loose object: whatever the solver
+   * makes of a glancing contact with a thin or rounded edge, the object
+   * leaves the blow at least at the boot's own speed along the ground,
+   * more by its restitution. The solver carries it on from there. */
+  private kick(item:Item,boot:Vector3){
+    const along=Math.hypot(boot.x,boot.z)
+    if(along<kickSpeed)return
+    const v=item.body.linvel(),k=1+item.spec.restitution
+    const now=(v.x*boot.x+v.z*boot.z)/along
+    if(now>=k*along)return
+    const add=k*along-now
+    item.body.setLinvel({x:v.x+add*boot.x/along,y:v.y,z:v.z+add*boot.z/along},true)
+  }
+  /** A soft object gives under a blow: it takes up the boot's speed only
+   * to the point where its contents stop it, and it is not thrown up.
+   * Falling is left alone. */
+  private yieldTo(body:R.RigidBody,soft:number){
+    const v=body.linvel(),w=body.angvel()
+    const across=Math.hypot(v.x,v.z),k=across>soft?soft/across:1
+    if(k<1||v.y>soft*rise)body.setLinvel({x:v.x*k,y:Math.min(v.y,soft*rise),z:v.z*k},false)
+    const turn=Math.hypot(w.x,w.y,w.z),limit=soft/softRadius
+    if(turn>limit)body.setAngvel({x:w.x*limit/turn,y:w.y*limit/turn,z:w.z*limit/turn},false)
+  }
+  /** Is there anything for the solver to do this frame? */
+  private busy(){
+    for(const item of this.items.values()){
+      if(item.live?!item.body.isSleeping():item.forced)return true
+      const p=item.live?item.body.translation():item.target.p
+      for(const to of this.bootTo)if(to&&(to.p.x-p.x)**2+(to.p.y-p.y)**2+(to.p.z-p.z)**2<nearBoot*nearBoot)return true
+    }
+    return false
+  }
+  /** Put a body to sleep once it has been still a short while, sooner
+   * than the solver would: an awake body on a heightfield is most of the
+   * cost of a frame. */
+  private settle(item:Item){
+    const v=item.body.linvel(),w=item.body.angvel()
+    const still=Math.hypot(v.x,v.y,v.z)<restSpeed&&Math.hypot(w.x,w.y,w.z)<restTurn
+    item.still=still?item.still+step:0
+    if(item.still>=restTime){item.body.sleep();item.still=0}
+  }
+  /** A boot can press a small part through the heightfield. Bring it
+   * back up to the soil rather than let it fall out of the world. */
+  private surface(item:Item){
+    const c=item.body.worldCom(),floor=ground(c.x,c.z)
+    if(c.y>floor-sinkLimit)return
+    const t=item.body.translation()
+    item.body.setTranslation({x:t.x,y:t.y+floor+item.lift-c.y,z:t.z},true)
+    const v=item.body.linvel()
+    item.body.setLinvel({x:v.x,y:Math.max(0,v.y),z:v.z},true)
+  }
+  /** The script no longer holds it fast (in the soil, in a hand). */
+  private unheld(item:Item){
+    return !!item.script&&item.script.age>=(item.script.from??-Infinity)
+  }
+  /** Hand an object over at the next step, as if touched. */
+  release(key:string){
+    const item=this.items.get(key)
+    if(item)item.forced=true
+  }
+  /** For tests and diagnostics. */
+  stats(){
+    let live=0,asleep=0
+    for(const item of this.items.values())if(item.live){live++;if(item.body.isSleeping())asleep++}
+    return {items:this.items.size,live,asleep,patches:this.patches.length,steps:this.steps,cost:this.cost}
+  }
+}

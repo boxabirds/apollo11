@@ -7,6 +7,7 @@ import {ground} from '../flight/terrain.ts'
 import {MOON_G} from '../flight/dynamics.ts'
 import {earlySoil} from './soilSamples.ts'
 import {RigidDrop} from './rigidDrop.ts'
+import {loose,type LooseSpec} from './loose.ts'
 import type {State} from '../flight/state.ts'
 import {between,grasp,origin,phase,place,poseAt,pos,type Actor} from './fieldKit.ts'
 import {solvePose} from './body.ts'
@@ -52,6 +53,13 @@ function stick(f:Frame,grip:Matrix4,unfold:number,first:number){
 // leg's secondary strut, 1.0 m above the pad's ground, on the way in.
 export const flick=[-1.44,-.1,2.52] as const // m/s in the thrower's frame: to his right, up, ahead
 let hoop:RigidDrop|undefined
+// After the throw a boot can kick the ring (loose.ts). For contact it
+// is a flat disk the size of the hoop: 108 mm across and as thick as the
+// 7 mm tube. A boot's toe pushes it rather than reaching into the hole;
+// a torus of tubes cost ten times as much per step. Its mass is the
+// game's estimate for an aluminium hoop of the drawn size, about 30 g.
+const ringOuter=.054,ringTube=.0035
+export const ringSpec:LooseSpec={mass:.03,disk:[ringTube,ringOuter,ringTube],friction:.6,restitution:.1,ccd:true}
 function toss(home:Matrix4,from:Matrix4,release:Matrix4,t:number){
   const pull=child(home,-.344,.93,.297,-1.017,.266,-.232)
   const wind=21.207,end=21.47,span=end-wind
@@ -82,21 +90,29 @@ function toss(home:Matrix4,from:Matrix4,release:Matrix4,t:number){
     hoop=new RigidDrop(release,{center:V(),dimensions:V(),hull,velocity,
       inertia:V(d,d,radius*radius+.75*r*r),angular:V()})
   }
-  return hoop.at(t-end)
+  const flight=hoop
+  return loose({key:'samplerRing',spec:ringSpec,age:t-end,frame:u=>flight.at(u)})
 }
 // The 16 mm camera loses the shaft just after the pilot kicks it.
 // Approximate a pivot in soft soil, then a short frictional slide.
 // The planted depth (6–8 inches) comes from the 109:35:43 call.
 const buried=.171
+// The fallen handle: a tube along -y from the grip, 9 mm in radius
+// (fieldStem). Its mass is the game's guess. The script plants and
+// slides it first; only then is it loose (loose.ts).
+const handleRadius=.012
+export const handleSpec:LooseSpec={mass:.4,capsule:[shaftTip/2-handleRadius,handleRadius,0,-shaftTip/2,0],friction:.7,restitution:.05,ccd:true}
+const omega=Math.sqrt(1.5*MOON_G/(shaftTip-buried)),start=1.58
+const impact=Math.asinh(.5*Math.PI*omega/start)/omega,slide=.93
+/** Seconds after the kick at which the handle has stopped. */
+export const fallen=impact+slide
 function loosen(stake:Matrix4,age:number){
   const out=2.53
-  const omega=Math.sqrt(1.5*MOON_G/(shaftTip-buried)),start=1.58
-  const impact=Math.asinh(.5*Math.PI*omega/start)/omega
   const dt=Math.min(age,impact)
   const swing=start*Math.sinh(dt*omega)/omega
   const release=smooth(0,impact,age)
-  const slip=clamp(age-impact,0,.93)
-  const drift=.394*release+.92*slip*(1-.5*slip/.93)
+  const slip=clamp(age-impact,0,slide)
+  const drift=.394*release+.92*slip*(1-.5*slip/slide)
   const along=V(Math.sin(out),0,Math.cos(out))
   const p=origin(stake).addScaledVector(along,drift)
   const tip=p.clone().addScaledVector(along,shaftTip)
@@ -204,7 +220,7 @@ export function contingency(s:State,f:Frame,actor?:Actor,pouch?:Pouch){
   grip=motion.grip
   if(a.knockedAt>=0){
     const elapsed=a.done>=job.board?2:s.age-a.knockedAt
-    if(elapsed>=0)grip=loosen(stake,elapsed)
+    if(elapsed>=0)grip=loose({key:'samplerHandle',spec:handleSpec,age:elapsed,frame:u=>loosen(stake,u),from:fallen})
   }
   const handle=actor||t>0?stick(f,grip,unfold,first):grip
   let {ring,bag}=receivingPouch(frame,t,handle,present)
