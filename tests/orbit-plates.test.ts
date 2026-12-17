@@ -59,10 +59,10 @@ test('nominal sunrise ray and velocity triangle refer to two different injection
   const h=s.orbit.r-EARTH.radius
   const alpha=Math.asin(sunlight(earthAxes(groundTrack(s)),s.time)[1])/DEG
   const dip=Math.acos(EARTH.radius/s.orbit.r)/DEG
-  near(h/1000,248.70,.02)
+  near(h/1000,251.29,.02)
   near(alpha,-13.60,.01)
-  near(dip+alpha,2.16,.01)
-  assert.match(diagram('sunrise'),/2.16° of clearance/)
+  near(dip+alpha,2.23,.01)
+  assert.match(diagram('sunrise'),/2.23° of clearance/)
   fly(TLI_SHUTDOWN)
   near(Math.hypot(s.orbit.u,s.orbit.v),10842,.6)
   near(s.orbit.u,1305,.6)

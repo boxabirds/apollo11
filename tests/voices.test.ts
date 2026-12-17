@@ -128,11 +128,11 @@ test('the log retains only delivered calls across voice changes, retries and mid
   noteDelivery(row,calls[2],3)
   assert.deepEqual(logMessages(saved).map(c=>c.tape),['landed','base'])
   assert.deepEqual(logMessages(row).map(c=>c.tape),['landed','base','copyBase'])
-  const old:RadioEntry={time:0,line:'cross'}
-  noteDelivery(old,selectCall('cross','us',extra),3)
+  const old:RadioEntry={time:0,line:'dockSpeed'}
+  noteDelivery(old,selectCall('dockSpeed','us',extra),3)
   assert.equal(logMessages(old)[0].mode,'guidance')
-  const silent:RadioEntry={time:2,line:'cross'}
-  noteDelivery(silent,selectCall('cross','us',extra),0)
+  const silent:RadioEntry={time:2,line:'dockSpeed'}
+  noteDelivery(silent,selectCall('dockSpeed','us',extra),0)
   assert.equal(logMessages(silent)[0].mode,'caption')
 })
 
@@ -155,7 +155,7 @@ test('the two ground tones fit the audio buffer, including 44.1 and 48 kHz playb
 })
 
 // Tapes added from the audit of invented and missing calls. Each has its own reel, times, speaker and words.
-const tapeOnly=['abortStage','alarm1201','aria','arrays','clock','desolation','dsky','dust','feet1500','goStaging','honor','hornet','president','seco','separated','skirt','staging','towerClear','visual','wings'] as Line[]
+const tapeOnly=['abortStage','airBoss','alarm1201','alarm1202','aria','arrays','clock','desolation','dsky','dust','feet1500','goStaging','honor','hornet','plaque','president','seco','separated','skirt','staging','towerClear','visual','wings'] as Line[]
 // These replace a scripted line that was heard at the wrong moment or never. The scripted line remains for flights without tapes.
 const replaced=['inverted','maxq','rejoin','rise','water'] as Line[]
 const fromGround=['Houston','McCandless','Duke','Evans','Hornet','Nixon','Public affairs','Launch','Recovery']
@@ -215,5 +215,6 @@ test('the added tapes stay short and the download stays small',()=>{
     assert.ok(size<130_000,id+' is '+size+' bytes')
     bytes+=size
   }
-  assert.ok(bytes<1_300_000,'the added tapes total '+bytes+' bytes')
+  // 1.3 MB for the first 25, plus room for alarm1202, plaque and airBoss.
+  assert.ok(bytes<1_450_000,'the added tapes total '+bytes+' bytes')
 })

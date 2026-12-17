@@ -26,8 +26,8 @@ export const coastWindowHalf=4*coastWindowRate/2
 // Geometric half-disk crossings from scripts/audit-lighting.mjs.
 // Slant extinction shifts the brightest colour changes several
 // seconds toward the day side. Keep those inside the slower pass.
-export const lastSunset=7924.98
-export const firstLight=10109.45
+export const lastSunset=7925.08
+export const firstLight=10108.32
 export const firstEarthrise=274533
 export const descentSunrise=365913.5 // Mean-radius horizon.
 // Fixed presentation cue at nominal half illumination over the LOLA
@@ -96,7 +96,7 @@ function baseRate(s:State,fast:boolean,autoPlay:boolean){
   if(p==='park'){
     if(!s.order&&!fast)return 1
     const elapsed=s.approvedAt>0?t-s.approvedAt:age
-    const solarEdge=Math.min(Math.abs(t-2620.02),Math.abs(t-4869.2),Math.abs(t-lastSunset+6))
+    const solarEdge=Math.min(Math.abs(t-2619.73),Math.abs(t-4863.35),Math.abs(t-lastSunset+6))
     return Math.min(pass(speed(785),elapsed-1,left-1,wall),
       ramp(speed(785),solarEdge-10.5,1.05,fast?16:8),
       (easy||autoPlay)&&!fast?ramp(speed(785),Math.abs(t-coastCrossing)-coastWindowHalf,1.04,coastWindowRate):Infinity)

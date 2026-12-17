@@ -435,5 +435,16 @@ fn applyCloud(v:Volume,uv:vec2f,rgba:vec4f)->vec4f{
     // the actual pixel to its own depth, including the surrounding rim.
     return applyCloud(v,uv,integrateJet(v,ray(uv),0));
   }
-  return applyCloud(v,uv,textureSampleLevel(freePlasma,linearS,sampleUV,0.));
+  // Each texel marched from its own jittered start. Average the neighbours,
+  // as the eye would over the moving glow, so the jitter does not read as
+  // grain. A tap that touched the hull carries a negative mark: use the centre.
+  let centre=textureSampleLevel(freePlasma,linearS,sampleUV,0.);
+  let d=.75/vec2f(textureDimensions(freePlasma));
+  var sum=vec4f(0.);
+  for(var i=0;i<4;i++){
+    let o=vec2f(select(-d.x,d.x,(i&1)==0),select(-d.y,d.y,i<2));
+    let tap=textureSampleLevel(freePlasma,linearS,clamp(sampleUV+o,margin,1.-margin),0.);
+    sum+=select(centre,tap,tap.w>=0.);
+  }
+  return applyCloud(v,uv,.25*sum);
 }

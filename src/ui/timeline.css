@@ -6,7 +6,7 @@ body.clock-open{--time-panel:clamp(390px,34vw,505px)}
 .clock-open #overlay{padding:0;place-items:stretch}
 .time-sheet{display:grid;grid-template-columns:minmax(0,1fr) var(--time-panel);min-width:0;min-height:0}
 .time-scene{position:relative;display:flex;flex-direction:column;justify-content:space-between;min-width:0;min-height:0;padding:calc(3.6vh + var(--safeT)) 3vw calc(3.6vh + var(--safeB)) calc(3vw + var(--safeL));background:linear-gradient(#000a,transparent 28%,transparent 74%,#020613ad);text-shadow:0 1px 4px #000b}
-.time-caption .overline,.time-body .overline,.time-arrival span{color:#ff9c65}
+.time-caption .overline,.time-body .overline,.time-arrival span{color:#9fcdf0}
 .time-caption h3{font-size:clamp(25px,3.1vw,48px);line-height:1.08;margin-top:9px;letter-spacing:-.027em}
 #time-readings{display:flex;gap:clamp(12px,3vw,42px);font:500 clamp(13px,1.3vw,19px) var(--mono)}
 #time-readings span,.time-arrival span{display:block;font:500 11px var(--mono);text-transform:uppercase;letter-spacing:.115em;margin-bottom:5px}
@@ -20,9 +20,9 @@ body.clock-open{--time-panel:clamp(390px,34vw,505px)}
 .time-body h2{font-size:clamp(26px,2.2vw,32px);line-height:1.05;margin-top:7px;letter-spacing:-.025em}
 .time-content{padding:14px var(--inset) 18px;min-height:0;overflow:auto;scrollbar-width:thin;overscroll-behavior:contain}
 .time-line{font-size:14px;font-weight:650;min-height:33px}
-#time-now{color:#ff9d61;font-size:13px;height:36px}
+#time-now{color:#9fcdf0;font-size:13px;height:36px}
 .time-edit,.time-select{display:flex;align-items:center;background:#07111e;border:1px solid #55677a;border-radius:7px;position:relative;min-width:0}
-.time-edit:focus-within,.time-select:focus-within{outline:2px solid #ffae76;outline-offset:1px}
+.time-edit:focus-within,.time-select:focus-within{outline:2px solid #e3f1ff;outline-offset:1px}
 .time-edit:has([aria-invalid=true]){border-color:#ff9984}
 #time-get{padding:10px 0 10px 13px;min-width:0;flex:1;outline:none;font:500 clamp(24px,2.08vw,31px)/1.14 var(--mono);cursor:text;letter-spacing:-.035em;user-select:text;-webkit-user-select:text}
 #time-type{width:42px;height:46px;color:#9bafc7}
@@ -32,7 +32,7 @@ body.clock-open{--time-panel:clamp(390px,34vw,505px)}
 .time-strip{padding:18px 0;margin:19px 0 10px;border-block:1px solid var(--rule)}
 .time-spans,.time-nudge,.time-picker{display:flex;gap:6px}
 .time-spans button,.time-nudge button{font-size:13px;border-radius:6px;padding:0 11px;min-height:34px;background:#809ec212;border:1px solid #809ec228}
-.time-spans button[aria-pressed=true]{color:#ffa36c;background:#ff853018;border-color:#ff8f4cb3}
+.time-spans button[aria-pressed=true]{color:#cfe5f8;background:#9fcdf018;border-color:#9fcdf0b3}
 .time-nudge button{flex:1;padding:0;min-height:38px;font:500 13px var(--mono)}
 .time-nudge{margin-top:15px}
 .time-scale{position:relative;height:40px;display:flex;align-items:center;margin-top:6px}

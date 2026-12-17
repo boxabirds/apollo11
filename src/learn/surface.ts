@@ -82,7 +82,7 @@ const crossed={
 }
 const soilView=frame(5879,'A small rock and clumps of lunar soil. The rock is about 5 cm across.')
 const print=frame(5877,'A print made deliberately by the pilot for a soil study, about an hour after first contact.')
-const reflector=frame(5952,'The deployed reflector. The stereo camera rests on a rock in the background.')
+const reflector=frame(5952,'The deployed reflector. The close-up stereo camera stands on a rock in the background.')
 const seismic=frame(5948,'The seismometer connected to its two banks of solar panels. Eagle stands behind it.')
 const gloves=photo('S69-38937','The pilot’s left glove before flight, with its sewn-on checklist.',
   'ap11-S69-38937','NASA · scan courtesy of J. L. Pickering')
@@ -720,7 +720,7 @@ export const surface:Library={
       'At 109 h 21 min 09 s the commander announced the pull. Nine seconds later he confirmed that the carrier was down. The flight timeline records a clear television picture at 109 h 22 min 00 s.',
       tex`A hinged carrier of loaded mass $m$ and horizontal centre-of-mass offset $x$ exerts a gravity moment $\tau=mgx$ about the hinge. For each 10 kg at 0.4 m the moment is about $6.5\,\mathrm{N\,m}$. The moving lever arm changes as the carrier rotates.`
     ],
-    model:'The hinged carrier turns the clipped tools outward. The simulated hinge angle, adjustable stays, top cover, side clips for the folded sleeve, slides and return stops for the empty bag and collector racks are reconstructions. The crew unfolds the smaller table later. Television setup and some intermediate tasks are omitted.',
+    model:'The hinged carrier turns the clipped tools outward. The simulated hinge angle, adjustable stays, top cover, side clips for the folded sleeve, slides and return stops for the empty bag and collector racks are reconstructions. The crew unfolds the smaller table later. The television camera rides in the bay until it appears on its tripod; carrying it out and some intermediate tasks are omitted.',
     photo:frame(5886,'At right, the commander at the workbench. The solar wind experiment and flag stand beyond.'),
     sources:[timeline,steps,archive,ref('Crew handbook, table 4.2-1, solar wind deployment',journal+'a11EASEPHandbkCrew.pdf#page=29'),ref('MESA stowage drawing','https://apollojournals.org/alsj/ap_g-h_mesa.gif')],related:['seq','contingency','sample-box','solar-wind']
   },
@@ -938,15 +938,15 @@ export const surface:Library={
     title:'The television pictures',category:walking,
     plain:[
       'Apollo 11 sent television several times. The crew showed Earth from the window at about 10 h 32 min and the cabins on the way out. At 155 h 36 min they showed food and the water gun on the way home.',
-      'On the Moon the first picture came from the camera folded inside the equipment bay. It looked at the foot of the ladder, and a clear picture came at 109 h 22 min. The game marks these events on the timeline. It does not show the television pictures.',
-      'Later the camera was moved away from Eagle for a wider view. By the end of the moonwalk it stood about 20 m from the pilot.'
+      'On the Moon the first picture came from the camera folded inside the equipment bay. It looked at the foot of the ladder, and a clear picture came at 109 h 22 min, upside down at first on Houston’s monitor. On the Moon the camera button (C) offers a television view: black and white, ten pictures a second, from the camera’s own place and lens.',
+      'Later the commander carried the camera out on its cable and set it on a tripod north-west of Eagle, 14.3 m from the flag. By the end of the moonwalk it stood about 20 m from the pilot. The game shows the camera on the bay and then on its tripod, but not the carrying.'
     ],
     technical:[
       'The Flight Journal gives the third broadcast as 055 h 09 min 00 s to 056 h 44 min 10 s, which is 1 h 35 min 10 s or 5,710 seconds. The timeline lists the same transmission to the minute and ends it earlier, at 055 h 30 min.',
       'The last broadcast ran from 155 h 36 min 16 s to 155 h 53 min 55 s, or 1,059 seconds. The lunar module pilot showed bite-size food and bread with ham spread. The command module pilot tried to drink from a spoon, but the water floated off in globules.',
       'The timeline records the surface camera as redeployed at 109 h 59 min 28 s, when the panoramic view started.'
     ],
-    model:'The timeline marks the broadcast start times from the record. The simulation does not render a television picture or a ground station link.',
+    model:'The timeline marks the broadcast start times from the record. The television view is drawn by the game from the camera’s recorded place, aim and lens: 80° at the ladder, then 35°. It imitates the slow-scan picture of 320 lines at 10 frames a second in black and white. It does not reproduce the real frames, the ground stations’ conversion or the panning while the commander carried the camera.',
     photo:{file:'controls/AS11-36-5385.jpg',caption:'On the way out the commander holds the television camera in the passage to Eagle.',
       credit:'NASA · AS11-36-5385 · Michael Collins',url:'https://www.apollojournals.org/afj/ap11fj/09day3-entering-eagle.html'},
     sources:[timeline,ref('Apollo 11 Flight Journal, entering Eagle on day 3','https://www.apollojournals.org/afj/ap11fj/09day3-entering-eagle.html'),

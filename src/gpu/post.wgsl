@@ -2,7 +2,7 @@
 @group(0) @binding(1) var glow:texture_2d<f32>;
 @group(0) @binding(2) var clampS:sampler;
 @group(0) @binding(3) var<uniform> params:vec4f;
-@group(0) @binding(4) var<uniform> optic:array<vec4f,2>;
+@group(0) @binding(4) var<uniform> optic:array<vec4f,3>;
 @vertex fn vs(@builtin(vertex_index) i:u32)->@builtin(position) vec4f{
   return vec4f(select(-1.,3.,i==1u),select(-1.,3.,i==2u),0.,1.);
 }
@@ -87,11 +87,45 @@ fn antialias(st:vec2f,pixel:vec2f)->vec3f{
   let x=luma(q);
   return mix(core,select(q,p,x<low||x>high),.825);
 }
+// The 1969 broadcast: a 4:3 slow-scan picture of 320 lines, black and
+// white, re-photographed off a monitor for television. optic[2] holds
+// the share of this look, upside down (1), line count and picture aspect.
+fn fill()->vec2f{
+  let aspect=params.x/params.y;
+  return vec2f(min(1.,optic[2].w/aspect),min(1.,aspect/optic[2].w));
+}
+fn scan(screen:vec2f)->vec3f{
+  let tv=optic[2];
+  let area=fill();
+  var q=(screen-.5)/area+.5;
+  if(any(q<vec2f(0.))||any(q>vec2f(1.))){return vec3f(-1.);}
+  if(tv.y>.5){q=1.-q;}
+  let row=(floor(q.y*tv.z)+.5)/tv.z;
+  return vec3f((vec2f(q.x,row)-.5)*area+.5,fract(q.y*tv.z));
+}
 @fragment fn present(@builtin(position) pos:vec4f)->@location(0) vec4f{
-  let st=pos.xy/params.xy;
+  var st=pos.xy/params.xy;
   let e=1./vec2f(textureDimensions(image));
+  let tv=optic[2].x;
+  var line=.5;
+  if(tv>0.){
+    let s=scan(st);
+    if(s.z<0.){return vec4f(vec3f(0.),1.);}
+    st=s.xy;line=s.z;
+  }
   var c=img(st);
-  if(params.z>.5){c=antialias(st,e);}
+  if(tv>0.){
+    // The camera's narrow bandwidth and the soft monitor spot of the
+    // scan converter: picture elements span about two lines across and
+    // half a line down. Bright parts trail to the right, the lag seen in
+    // the frames at ALSJ 109:25:30.
+    let size=fill()/optic[2].z;
+    let w=vec2f(size.x,0.);
+    let h=vec2f(0.,.5*size.y);
+    c=.22*c+.16*(img(st-w)+img(st+w))+.1*(img(st-2.*w)+img(st+2.*w))+.13*(img(st-h)+img(st+h));
+    let lag=max(img(st-3.*w),img(st-5.*w));
+    c+=.25*max(vec3f(0.),lag-c);
+  }else if(params.z>.5){c=antialias(st,e);}
   // Aperture sampling is restricted to close work. Reject samples from
   // nearer surfaces so the tool silhouette and the rock remain distinct.
   if(optic[1].x>.001){
@@ -118,8 +152,15 @@ fn antialias(st:vec2f,pixel:vec2f)->vec3f{
   c*=mix(combined.w,1.,smoothstep(.73,1.81,luma(c)));
   let rad=dot(st-.5,st-.5);
   let exposure=params.w*mix(1.052,.708,smoothstep(.006,.52,rad));
-  let mapped=film((c+.254*bloom)*exposure);
+  var mapped=film((c+.254*bloom)*exposure);
   let noise=fract(52.982*fract(dot(pos.xy,vec2f(.06711056,.00583715))))-.5;
+  if(tv>0.){
+    // Hard whites, a faint gap between scan lines and grain.
+    // The converted picture never reaches black: shadow reads dark grey.
+    let y=smoothstep(.04,.9,luma(mapped));
+    let grey=(.13+.8*y)*(.88+.12*sin(3.14159*line))+noise*.06;
+    mapped=mix(mapped,vec3f(grey),tv);
+  }
   return vec4f(mapped+noise*.0086,1.);
 }
 

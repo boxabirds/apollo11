@@ -2,7 +2,7 @@ import {Quaternion,type Matrix4,type Vector3} from 'three'
 import {V,M,X,Y,Z,child,type Frame} from '../gpu/geometry.ts'
 import {DEG,TAU,smooth,mix,angle} from '../flight/math.ts'
 import type {State} from '../flight/state.ts'
-import {inspection,jetThrust,turnover,turnEnd,drift,push,retractStart} from '../flight/docking.ts'
+import {inspection,inspectionTurns,undockMass,jetThrust,turnover,turnEnd,push,retractStart} from '../flight/docking.ts'
 import {attitude,activePulse,dockPitch,dockingTurn,holdError,turning,turnStart} from '../flight/rendezvous.ts'
 import {burnBank,burnPitch,leveling} from '../flight/guidance.ts'
 import {ascentYaw,descentYaw,faceUp,landingYaw} from '../flight/eagle.ts'
@@ -111,6 +111,13 @@ function quads(f:Frame,frame:Matrix4,lm:boolean,rate:number){
       for(let i=0;i<outlets.length;i++)if(outlets[i].force.getComponent(j)*direction>jetThrust*.75)light(i,value)
     }
   }
+  // Two aft-firing jets on opposite quads settle the propellant.
+  function settle(){
+    for(let i=0;i<outlets.length;i++){
+      const {axis}=outlets[i]
+      if(axis.y<-.99&&ullage.quads.includes(i>>2))light(i,1)
+    }
+  }
   function axialPair(){
     for(let i=0;i<outlets.length;i++){
       const {point,axis}=outlets[i]
@@ -125,7 +132,7 @@ function quads(f:Frame,frame:Matrix4,lm:boolean,rate:number){
       jet(f,point.clone().applyMatrix4(frame),axis.clone().transformDirection(frame),r,2.68,hypergolic,k,(lm?70:50)+i,1)
     }
   }
-  return {steer,translate,axialPair,fire}
+  return {steer,translate,axialPair,settle,fire}
 }
 
 export function rendezvousTurn(s:State){
@@ -173,6 +180,10 @@ export function contactYaw(t:number){
   const u=t-swing.start
   return 15*DEG*smooth(0,peak,u)*Math.cos((u-peak)*1.8)*Math.exp(-.55*Math.max(0,u-peak))*(1-smooth(5,settled,u))
 }
+
+// "16 seconds, 2 jets" (Collins, 135:22:30). Ullage called at 135:23:25,
+// ignition at 135:23:42.3 (Flight Journal; mission report).
+export const ullage={span:16,quads:[0,2]}
 
 export function returnPitch(time:number,angle:number){
   const coast=mix(dockPitch,0,smooth(GET.finalSep-803,GET.finalSep-90,time))
@@ -262,9 +273,19 @@ export function orbitalJets(f:Frame,s:State,cm:Matrix4,lm:Matrix4,rate:number){
     const b=quads(f,lm,true,rate)
     if(s.leg===1)b.steer(t,GET.doi-1132,GET.doi-132,8,full,u=>departureOrientation(u,s.descent.doiPitch))
     else{
-      const push=drift(s.age-3,104,4,40*.3048)
-      b.translate(V(0,-push.a*33683.5*.45359237,0),s.age)
-      b.steer(s.age,111,216,22,full,u=>Y(inspection(u).angle))
+      // The release fires no jets. Eagle then nulls its own rate and
+      // Columbia, still drifting, stops itself at 40 ft (report §4.9).
+      const q=inspection(s.age),{yaw,pitch}=inspectionTurns
+      if(q.eagle.a<0)b.translate(V(0,-q.eagle.a*undockMass.eagle,0),s.age)
+      const pose=(u:number)=>{const r=inspection(u);return Y(r.angle).multiply(X(r.pitch))}
+      b.steer(s.age,yaw.start,yaw.start+yaw.span,14,full,pose)
+      b.steer(s.age,pitch.start,pitch.start+pitch.span,6,full,pose)
+      b.steer(s.age,pitch.end-pitch.span,pitch.end,6,full,pose)
+      if(q.columbia.a<0){
+        const c=quads(f,cm,false,rate)
+        c.translate(V(0,0,q.columbia.a).applyMatrix4(X(TAU/4)).multiplyScalar(undockMass.columbia),s.age)
+        c.fire()
+      }
     }
     b.fire()
   }else if(p==='tei'){
@@ -275,6 +296,7 @@ export function orbitalJets(f:Frame,s:State,cm:Matrix4,lm:Matrix4,rate:number){
       .multiply(Z(-(s.leg===3?s.burn?.yaw??0:0)*DEG*smooth(GET.tei-450,GET.tei-27,u)))
     b.steer(t,GET.finalSep-803,GET.finalSep-90,6,returning,pose)
     if(s.leg===3)b.steer(t,GET.tei-450,GET.tei-27,2,returning,pose)
+    if(s.leg===3&&t>=GET.tei-ullage.span&&t<GET.tei)b.settle()
     b.fire()
   }else if(p==='inward'&&t>GET.sm-238){
     const b=quads(f,cm,false,rate)

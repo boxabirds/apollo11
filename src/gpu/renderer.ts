@@ -37,6 +37,8 @@ import exhaust from './exhaust.wgsl?raw'
 import regolith from './regolith.wgsl?raw'
 import effects from './effects.wgsl?raw'
 import post from './post.wgsl?raw'
+import {tvFrame,tvLines,tvAspect} from '../flight/television.ts'
+import {starBuffer} from './stars.ts'
 
 const hdr:GPUTextureFormat='rgba16float'
 const zformat:GPUTextureFormat='depth24plus'
@@ -66,7 +68,7 @@ class Target {
     this.depth=attachment(zformat)
     if(samples>1)this.msaa=attachment(hdr)
     this.hdr=texture(d,width,height,hdr,'Flight scene')
-    this.optics=uniform(d,32)
+    this.optics=uniform(d,48)
     let view=this.hdr.createView()
     const w=Math.ceil(width/4),h=Math.ceil(height/4)
     for(const [x,y] of [[0,0],[1,0],[0,1]]) {
@@ -208,11 +210,15 @@ export class Renderer {
   quality=1
   internalScale=1
   exposure=1
+  // The last slow-scan frame drawn, and the target it was drawn into.
+  private shownFrame=-1
+  private shownTarget?:Target
   flag=''
   requested=''
   ready=false
   fault?:(message:string)=>void
   tracks:Tracks
+  skyStars:GPUBuffer
   scour:ScourPass
   detail:EarthDetail
   land:Land
@@ -261,8 +267,10 @@ export class Renderer {
       {binding:12,visibility:frag,texture:{viewDimension:'cube-array'}},
       {binding:13,visibility:frag,texture:{}},
       {binding:16,visibility:frag,texture:{viewDimension:"2d-array"}},
-      ...[14,15].map(binding=>({binding,visibility:frag,buffer:{type:'read-only-storage' as const}}))
+      ...[14,15,21].map(binding=>({binding,visibility:frag,buffer:{type:'read-only-storage' as const}}))
     ]})
+    // The bright stars and planets (stars.ts), empty until they load.
+    this.skyStars=d.createBuffer({size:16,usage:GPUBufferUsage.STORAGE|GPUBufferUsage.COPY_DST})
     this.postLayout=d.createBindGroupLayout({entries:[
       {binding:0,visibility:frag,texture:{}},
       {binding:1,visibility:frag,texture:{}},
@@ -306,6 +314,11 @@ export class Renderer {
       this.tex.grayscale('clouds',this.samples===1?'world/clouds.webp':'world/clouds8.webp'),
       download('models/nylon.gv').then(res=>new Response(res.body!.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())
         .then(loadFlagVideo).catch(()=>{ /* Use the fixed-step membrane when the clip is unavailable. */ }),
+      download('world/stars.bin').then(res=>res.arrayBuffer()).then(data=>{
+        const words=starBuffer(new Int16Array(data))
+        this.skyStars=this.device.createBuffer({size:words.byteLength,usage:GPUBufferUsage.STORAGE|GPUBufferUsage.COPY_DST})
+        this.device.queue.writeBuffer(this.skyStars,0,words)
+      }).catch(e=>console.warn('Star catalogue unavailable',e)),
       download('world/samples.bin').then(res=>new Response(res.body!.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()).then(installSamples),
       download('world/tranquility.bin').then(res=>res.arrayBuffer()).then(data=>{setTerrain(data);this.erosion.centre(0,0);return startSurvey('lunar terrain',()=>this.land.build(data))})])
     this.refresh()
@@ -358,7 +371,7 @@ export class Renderer {
     const t=this.tex
     this.water?.attach(this.shadow.createView(),this.sampler,t.get('noise'),this.repeat,this.weather.view,t.sampler)
     const inputs:GPUBindingResource[]=[t.sampler,this.weather.view,...['earth','clouds','moon','relief','paint','flag-'+this.flag].map(s=>t.get(s)),this.shadow.createView(),this.sampler,t.get('noise'),this.repeat]
-    const materials=[t.get('regolith'),{buffer:this.tracks.index},{buffer:this.tracks.records},this.detail.view,t.get('panel'),t.get('pad'),t.get('coast'),t.get('selenography')]
+    const materials=[t.get('regolith'),{buffer:this.tracks.index},{buffer:this.tracks.records},this.detail.view,t.get('panel'),t.get('pad'),t.get('coast'),t.get('selenography'),{buffer:this.skyStars}]
     this.surfaces=group(this.device,this.renderLayout,[...inputs,this.probeCube.createView({dimension:'cube-array'}),...materials])
     // Reuse the pad and coast texture slots. Neither is needed in deep space.
     const photos=materials.slice()
@@ -561,6 +574,20 @@ export class Renderer {
   render(){
     const f=this.frame,d=this.device,q=d.queue,t=this.target!
     if(this.tracks.update(f.tracks))this.refresh()
+    // The television picture changes ten times a second. In between,
+    // present the last scan again without drawing the scene.
+    const scan=f.television>=1?tvFrame(f.clock):-1
+    const optic=[0,Math.tan(f.cam.fov*Math.PI/360),0,this.quality,f.macroFocus,f.cam.eye.distanceTo(f.cam.target),f.examine,0,
+      f.television,Number(f.televisionInverted),tvLines,tvAspect]
+    if(scan>=0&&scan===this.shownFrame&&t===this.shownTarget){
+      q.writeBuffer(t.optics,32,new Float32Array(optic.slice(8)))
+      const enc=d.createCommandEncoder()
+      const pass=enc.beginRenderPass({colorAttachments:[{view:this.context.getCurrentTexture().createView(),loadOp:'clear',storeOp:'store'}]})
+      pass.setPipeline(this.toScreen);pass.setBindGroup(0,t.present);pass.draw(3);pass.end()
+      q.submit([enc.finish()])
+      return
+    }
+    this.shownFrame=scan;this.shownTarget=t
     // Strafe can move the eye after the world has submitted the scene.
     // Pack the exact same rays into the cloud prepass and the sky pass.
     const world=f.outside??f,commands=f.outside?this.exteriorCommands:this.commands
@@ -589,7 +616,8 @@ export class Renderer {
     if(this.recoveryClouds.advance(enc))this.weather.recover(this.recoveryClouds)
     this.weather.run(enc,world,commands)
     const contact=f.macroFocus>.65?.012:(f.mode===5||f.mode===6)?.41:f.mode===3?.66:3.5
-    q.writeBuffer(t.optics,0,new Float32Array([0,Math.tan(f.cam.fov*Math.PI/360),contact,this.quality,f.macroFocus,f.cam.eye.distanceTo(f.cam.target),f.examine,0]))
+    optic[2]=contact
+    q.writeBuffer(t.optics,0,new Float32Array(optic))
     if(world.mode===4&&world.altitude<42150)this.water?.initialise()
     if(world.water)this.water.run(enc,world)
     const shadow=enc.beginRenderPass({label:'Sunlight',colorAttachments:[],depthStencilAttachment:{view:this.shadow.createView(),depthLoadOp:'clear',depthClearValue:1,depthStoreOp:'store'}})

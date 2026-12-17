@@ -1,7 +1,7 @@
 import g from '../data/spacecraft.json'
 import {clamp, DEG, G0, smooth} from './math.ts'
 import type {Input,Line,Phase,State} from './state.ts'
-import {LB} from './transfer.ts'
+import {GET,LB} from './transfer.ts'
 
 export const reach=g.commandRing+g.landerRing
 export const soft=reach+g.extension
@@ -14,7 +14,6 @@ export const turnEnd=156
 export const retractTime=6.5
 export const retractStart=(p:Phase)=>p==='dock'?3:.62
 export const captureTime=(p:Phase)=>retractStart(p)+retractTime+.35
-export const inspectTime=222
 export const smRcs=1340*LB
 export const lmRcs=634*LB
 export const jetThrust=444.82
@@ -49,10 +48,36 @@ export function pullback(t:number){
   // Spring ejection then slow drift away from the aft adapter.
   return t<.6?.5*.32*t*t/.6:.32*(t-.3)
 }
+// Undocking and inspection, mission report §4.9 and the Flight Journal.
+// The phase clock starts 3 s before the release at 100:12:00.
+const ft=.3048,since=(h:number,m:number,s:number)=>h*3600+m*60+s-GET.undock+undockAge
+export const undockAge=3
+// The release gave Eagle 0.4 ft/s, which Eagle nulled. Columbia kept its
+// own share out to 40 ft and stopped there by eye. That share follows from
+// the masses at release (serviceLedger.ts). How soon Eagle nulled and how
+// long each push took are estimates.
+const station=40*ft,shove=4,eagleRate=.4*ft,eagleSpan=10
+const eagleTravel=eagleRate*(eagleSpan-shove)
+export const undockMass={eagle:33683.5*LB,columbia:(70760.3-33683.5)*LB}
+const columbiaRate=eagleRate*undockMass.eagle/undockMass.columbia
+export const columbiaSpan=(station-eagleTravel)/columbiaRate+shove
+export const stationAge=undockAge+columbiaSpan
+// "Starting my yaw" at 100:13:13. Armstrong asks to pitch at 100:14:22 and
+// Collins is ready at 100:15:26. Three legs seen at 100:17:06, "looking
+// good" at 100:17:49. The report calls the yaw 360°. AS11-44-6574 shows
+// Eagle's front and legs to Columbia, about a quarter turn of pitch. The
+// rates, and the pitch back, are estimates.
+const yaw={start:since(100,13,13),span:66,ramp:8}
+const pitch={start:since(100,15,26),end:since(100,17,49),span:30,ramp:8,angle:-Math.PI/2}
+export const inspectTime=pitch.end+6
 export function inspection(t:number){
-  const gap=drift(t-3,104,4,40*.3048).x
-  return {gap,angle:drift(t-111,105,8,2*Math.PI).x}
+  const u=t-undockAge
+  const eagle=drift(u,eagleSpan,shove,eagleTravel),columbia=drift(u,columbiaSpan,shove,station-eagleTravel)
+  const over=drift(t-pitch.start,pitch.span,pitch.ramp,1),back=drift(t-pitch.end+pitch.span,pitch.span,pitch.ramp,1)
+  return {gap:eagle.x+columbia.x,eagle,columbia,
+    angle:drift(t-yaw.start,yaw.span,yaw.ramp,2*Math.PI).x,pitch:pitch.angle*(over.x-back.x)}
 }
+export const inspectionTurns={yaw,pitch}
 export const retract=(capture:number,p:Phase)=>smooth(retractStart(p),retractStart(p)+retractTime,capture)
 
 // Report §5.7. Armstrong fired +X on feeling contact and, with no sign of

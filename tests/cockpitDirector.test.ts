@@ -13,7 +13,10 @@ const create=(phase:Phase,age:number=0)=>{
   return {m,w:camera(),director:new CockpitDirector()}
 }
 
-test('cockpit switch restores a manual exterior lens and is absent where the camera has no seat',()=>{
+// Changed on 17 December: the switch back restores the exterior camera the
+// player chose, not the offsets. Offsets belong to the picture they were
+// made in and are elastic (leash.ts).
+test('cockpit switch restores the chosen exterior camera and is absent where the camera has no seat',()=>{
   const {m,w,director}=create('park')
   Object.assign(w,{mode:1,yaw:1.3,pitch:.73,panX:.4,panY:.24,zoom:.65})
   const outside={...w}
@@ -32,8 +35,9 @@ test('cockpit switch restores a manual exterior lens and is absent where the cam
     if(phase==='final')assert(w.pitch<-.15)
     w.panX=.31
     assert(director.toggle(w,m.s))
-    assert.deepEqual(w,outside)
+    assert.deepEqual(w,{...outside,...neutral,mode:1})
     assert.equal(director.update(w,m),false)
+    Object.assign(w,outside)
   }
 })
 test('three window passes ease continuously and leave the flight state untouched',()=>{
@@ -56,20 +60,23 @@ test('three window passes ease continuously and leave the flight state untouched
     assert.deepEqual(m.s,state)
   }
 })
-test('the operator can decline a pass, adjust it or pin it by dragging',()=>{
+// Changed on 17 December: the director stays on duty. Looking around
+// during a pass rides on its sightline and no longer ends the pass.
+test('a held view puts a pass off, and looking around during it rides on the director',()=>{
   const {m,w,director}=create('approach',57)
   w.yaw=.5
   assert(!director.update(w,m))
   w.reset()
   assert(director.update(w,m))
-  w.zoom=.74
-  const custom={...w}
+  w.zoom*=.74;w.yaw+=.2
+  m.s.age=70
   assert(!director.update(w,m))
+  assert.equal(w.mode,2)
+  const sight=director.sight!
+  assert(Math.abs(w.yaw-sight.yaw-.2)<1e-12&&Math.abs(w.zoom/sight.zoom-.74)<1e-12)
   m.s.age=100
-  assert(!director.update(w,m))
-  director.changePhase(w)
-  assert.deepEqual(w,custom)
-  w.reset()
+  assert(director.update(w,m))
+  assert.deepEqual(w,{...neutral,reset:w.reset})
   m.s.age=38
   assert(director.update(w,m))
   director.toggle(w,m.s)
@@ -93,20 +100,21 @@ test('automatic passages respect hard mode, manual rates and fast forward',()=>{
   assert.equal(w.mode,0)
 })
 
-test('a manual parking-orbit glance widens to the panel on Medium, and dragging pins it',()=>{
+// Changed on 17 December: a drag no longer pins the glance. It rides on it.
+test('a manual parking-orbit glance widens to the panel on Medium, with or without a look around',()=>{
   for(const hz of [24,60,120])for(const dragged of [true,false]){
     const {m,w,director}=create('park')
     m.s.level='medium';m.s.order=false
     assert(director.toggle(w,m.s))
     const start={...w}
     for(let i=1;i<=8*hz;i++){
-      if(i===hz&&dragged)w.pitch=.2
+      if(i===hz&&dragged)w.pitch+=.2
       assert(!director.update(w,m,1/hz))
       assert.equal(w.mode,2)
       if(!dragged&&i<=3*hz)assert.deepEqual(w,start)
     }
-    if(dragged)assert.deepEqual(w,{...start,pitch:.2})
-    else assert(w.yaw<1&&w.zoom>1)
+    assert(w.yaw<1&&w.zoom>1)
+    assert(Math.abs(w.pitch-director.sight!.pitch-(dragged?.2:0))<1e-12)
     director.toggle(w,m.s)
     assert.deepEqual(w,{...neutral,reset:w.reset})
   }

@@ -25,6 +25,10 @@ export function sightTarget(s:State){
   const d=s.descent,auto=between(s.phase,'pdi','approach')
   return {x:d.aimX+(auto?computerAim.x:0),z:d.aimZ+(auto?computerAim.z:0)}
 }
+// Mission Report table 5-I, seconds after ignition at 102:33:05, and the code of each.
+// Five seconds of lamp dwell is a reading aid.
+const programAlarms=[[317,1202],[357,1202],[553,1201],[578,1202],[593,1202]] as const,alarmDwell=5
+const lowLevel=683 // 102:44:28, red-line low-level sensor light (table 5-I)
 // V06 N63, N64 and N60 as in the April 1969 users' guide to Luminary 1A.
 // The boresight is the LM +Z axis. LPD is the angle *below that axis*,
 // not the elevation angle to the landing site from a level horizon.
@@ -38,7 +42,7 @@ export function lmReadings(s:State){
   const thrust=e.thrust/Math.max(1,e.mass*MOON_G)
   // Attitude hold came nine seconds before program 66 (report table 5-I).
   const program=p==='brake'||p==='pdi'?63:p==='approach'?64:p==='final'?d.manual?67:s.time<GET.pdi+P66?64:66:p==='landed'?68:p==='rise'||p==='return'?12:p==='doi'?40:0
-  const noun=program===64?64:program===66||program===67?60:program===63?63:62
+  const display=program===64?64:program===66||program===67?60:program===63?63:62
   // The aim point and the cabin are in the site frame. Before the final
   // turn to the left the windows still face along the track.
   // Until takeover the sight is on the computer's target, short of the
@@ -56,25 +60,30 @@ export function lmReadings(s:State){
   const lpd=Math.atan2(below,fwd)/DEG
   const crossAngle=Math.atan2(cross+eyeX,Math.hypot(below,fwd))/DEG
   const available=clamp(Math.ceil(GET.pdi+P66-s.time-1e-5),0,99)
-  const top=noun===64?available*1000+clamp(Math.round(lpd),0,99):
-    noun===60?Math.hypot(d.vx,d.dz)/.3048:speed(o)/.3048
+  const top=display===64?available*1000+clamp(Math.round(lpd),0,99):
+    display===60?Math.hypot(d.vx,d.dz)/.3048:speed(o)/.3048
   const registers=[top,rate*10,height]
   const contact=landed||p==='final'&&!!d.probe
   const electric=Number(s.power.batteryBus>22)
-  // Mission Report table 5-I (p. 5-13), relative to the 102:33:05 ignition.
-  // Five seconds of lamp dwell is a reading aid. The radar validity windows
-  // replay the observed dropouts but do not replace the flight solution.
+  // The radar validity windows replay the observed dropouts of table 5-I
+  // but do not replace the flight solution.
   const t=s.time-GET.pdi
-  const alarm=(p==='brake'||p==='approach')&&[317,357,553,578,593].some(at=>t>=at&&t<at+5)
+  const shown=p==='brake'||p==='approach'?programAlarms.find(([at])=>t>=at&&t<at+alarmDwell):undefined
+  const alarm=!!shown,alarmCode=shown?shown[1]:0
+  // Aldrin keyed Verb 05 Noun 09 to read each code (D. Eyles, "Tales from the
+  // Lunar Module Guidance Computer", 2004). Register 1 holds the code.
+  const verb=alarm?5:6,noun=alarm?9:display
   const lost=t<286||(t>=666&&t<676)||(t>=714&&t<718)
   const warning=new Set<string>()
   if(contact)warning.add('LUNAR')
   if(alarm){warning.add('MASTER');warning.add('PROG')}
+  // The low-level sensor latched early on slosh and the lamp stayed lit to touchdown.
+  if(between(p,'brake','final')&&t>=lowLevel)warning.add('DES QTY')
   if(descent&&!landed&&lost){warning.add('ALT');warning.add('VEL')}
   if(!electric)warning.add('DC BUS')
   if(s.rcs<31.5)warning.add('RCS A')
   if(s.power.descent<210&&p!=='rise'&&p!=='rendezvous')warning.add('BATTERY')
-  return {program,noun,registers,lpd,crossAngle,height,rate,pitch,thrust,warning,electric,contact,alarm}
+  return {program,verb,noun,registers:alarm?[alarmCode]:registers,lpd,crossAngle,height,rate,pitch,thrust,warning,electric,contact,alarm,alarmCode}
 }
 
 // TN D-7884, fig. 12. Register the physical soft stop to the upper
@@ -201,12 +210,13 @@ export function lmView(f:Frame,s:State,lm:Matrix4,crew:CrewMember[],aspect:numbe
   function digit(x:number,y:number,code:number){
     f.draw('dskyDigit',child(dsky,x/1e3,y/1e3,0),r.electric,code,false)
   }
-  for(const [x,y,n] of [[59,85,r.program],[5,54,6],[59,54,r.noun]]){
+  for(const [x,y,n] of [[59,85,r.program],[5,54,r.verb],[59,54,r.noun]]){
     digit(x-7,y,Math.floor(n/10)%10);digit(x+7,y,n%10)
   }
   for(const [j,value] of r.registers.entries()){
     const y=34-j*22,n=clamp(Math.round(Math.abs(value)),0,99999)
-    digit(-7,y,value<0?10:11)
+    // Noun 09 is octal and unsigned, the other two registers blank.
+    if(!r.alarm)digit(-7,y,value<0?10:11)
     for(let i=0;i<5;i++){
       if(r.noun===64&&j===0&&i===2)continue
       digit(7+14*i,y,Math.floor(n/10**(4-i))%10)

@@ -12,7 +12,7 @@ import {MOON,elements,type Orbit} from './dynamics.ts'
 export type Cutoff='capture'|'depart'
 export const isCutoff=(p:Phase):p is Cutoff=>p==='capture'||p==='depart'
 /** The clock runs at 1× for this long before the moment, in seconds. Long
- * enough to read the task, let the offer run out and still work the count. */
+ * enough to read the offer, take it and still work the count. */
 export const standby=20
 /** How early and how late a cut may be. Easy and Medium stay inside what the
  * next burn can repair. In Hard only the resulting orbit sets a limit. */

@@ -1,6 +1,6 @@
 # Tapes to hear
 
-Twenty-five recordings were added for the audit rows L56, L93, L94, L97, L98, C42, M18, M33, M54, M81, M95, E25, E37, E61, R17, R49 and R50. Nobody has listened to them yet. They total 1.2 MB, from the same reels and with the same cut, level and encoding as the first 48 ([how](voices.md#tapes-added-after-the-audit)). The mission times are the Flight Journal and Lunar Surface Journal times of the line. Where the journal gives none (`towerClear`, `maxq`, `inverted`, `water`) the time is measured on the reel against the dated calls around it, to within a few seconds.
+Twenty-five recordings were added for the audit rows L56, L93, L94, L97, L98, C42, M18, M33, M54, M81, M95, E25, E37, E61, R17, R49 and R50. Nobody has listened to them yet. On 17 December three more were added for M33, R49 and E23 (`alarm1202`, `airBoss`, `plaque`), and the existing `hundred` was extended for M49. Nobody has listened to those four either. The 28 total 1.4 MB, from the same reels and with the same cut, level and encoding as the first 48 ([how](voices.md#tapes-added-after-the-audit)). The mission times are the Flight Journal and Lunar Surface Journal times of the line. Where the journal gives none (`towerClear`, `maxq`, `inverted`, `water`) the time is measured on the reel against the dated calls around it, to within a few seconds.
 
 Open each file, or play the whole set in the game with authentic voices on (`flight.call(id, id + ':tape')` from the console of a `?diagnostics` page). Confidence is for the words only: **high** means Whisper large-v3 heard the transcript on the finished cut and on a cut widened by 1.2 s each way, **medium** means a word or two differ in a way that radio noise explains, and **medium-low** means only the widened cut was recognised. A tape is not a claim about the voice: nobody has checked who is speaking beyond the journal's attribution.
 
@@ -24,15 +24,19 @@ Open each file, or play the whole set in the game with authentic voices on (`fli
 | `president` | [president.mp3](../../public/assets/radio/archive/president.mp3) | a11a1101216-1105300 252.0–263.0 s | Nixon | Moon walk, 110:16:30, only after the flag is planted | high |
 | `honor` | [honor.mp3](../../public/assets/radio/archive/honor.mp3) | a11a1101216-1105300 326.45–341.1 s | Armstrong | 110:17:44, same condition | high |
 | `arrays` | [arrays.mp3](../../public/assets/radio/archive/arrays.mp3) | a11a1105253-1113910 823.6–832.7 s | Aldrin | Seismometer set-up, when the panels open | high |
-| `rise` | [rise.mp3](../../public/assets/radio/archive/rise.mp3) | a11a1234747-1243113 1017.8–1031.0 less 1024.2–1027.6 s | Evans & Aldrin | When the ascent checks begin | high |
+| `rise` | [rise.mp3](../../public/assets/radio/archive/rise.mp3) | a11a1234747-1243113 1017.8–1031.0 less 1024.2–1027.6 s | Evans & Aldrin | 124:04:51, while the player waits for liftoff (and owed, logged at that time, if the player lifts off first) | high |
 | `abortStage` | [abortStage.mp3](../../public/assets/radio/archive/abortStage.mp3) | a11a1234747-1243113 2041.85–2046.3 s | Aldrin | At 5 seconds in the count for liftoff | medium |
 | `rejoin` | [rejoin.mp3](../../public/assets/radio/archive/rejoin.mp3) | a11_1280050 221.85–231.8 s | Collins | Hard dock of the second docking | medium |
 | `aria` | [aria.mp3](../../public/assets/radio/archive/aria.mp3) | a11_1950336 221.5–224.5 s | Evans | Entry, 195:07:15 | medium |
 | `dsky` | [dsky.mp3](../../public/assets/radio/archive/dsky.mp3) | a11_1950336 528.0–531.7 s | Evans | Entry, 195:12:22 | high |
 | `hornet` | [hornet.mp3](../../public/assets/radio/archive/hornet.mp3) | a11_1951503 3.0–6.5 s | Hornet | Parachutes, 195:15:03 | high |
-| `feet1500` | [feet1500.mp3](../../public/assets/radio/archive/feet1500.mp3) | a11_1951503 142.6–145.5 s | Armstrong | Parachutes, 195:17:24 | high |
+| `feet1500` | [feet1500.mp3](../../public/assets/radio/archive/feet1500.mp3) | a11_1951503 142.6–145.5 s | Armstrong | Parachutes, as the capsule falls through 1,500 ft (457.2 m), not at a clock time | high |
 | `inverted` | [inverted.mp3](../../public/assets/radio/archive/inverted.mp3) | a11_1951503 226.3–232.8 s | Swim 1 | Splashdown, when the capsule is upside down | high |
 | `water` | [water.mp3](../../public/assets/radio/archive/water.mp3) | a11_1951503 609.45–612.7 s | Public affairs | Splashdown, when the capsule rights itself | medium |
+| `alarm1202` | [alarm1202.mp3](../../public/assets/radio/archive/alarm1202.mp3) | a11a1023114-4746 701.3–703.3 s | Duke | Powered descent, at the second 1202 alarm, 102:42:58 | high |
+| `plaque` | [plaque.mp3](../../public/assets/radio/archive/plaque.mp3) | a11a1091545-1101226 2231.9–2245.75 s | Armstrong | Moon walk, 109:52:57, once the commander is outside (the journal times the whole reading 109:52:40; the cut is its plaque sentence) | medium |
+| `airBoss` | [airBoss.mp3](../../public/assets/radio/archive/airBoss.mp3) | a11_1951503 238.4–243.06 s | Air Boss | Splashdown, about 25 s after the capsule is in the water (195:19:00, measured on the reel 13 s after the `inverted` report) | medium |
+| `hundred` (longer) | [hundred.mp3](../../public/assets/radio/archive/hundred.mp3) | a11a1023114-4746 808.25–815.0 s | Aldrin | Final descent, at 100 feet; now runs on to "Five percent. Quantity light." | medium-low (the last two words) |
 
 ## Words against recognition
 
@@ -63,6 +67,10 @@ Open each file, or play the whole set in the game with authentic voices on (`fli
 | `feet1500` | Apollo 11 at 1,500 feet. | "Apollo 11 at 1500 feet." |
 | `inverted` | This is Swim 1. The Command Module is at stable 2, stable 2. Over. | "This is Swim 1, the command module is at stable 2, stable 2, over." |
 | `water` | Apollo 11 is stable 1 now, stable 1. | "Apollo 11 [heard as Follow 11], stable 1 now, stable 1." |
+| `alarm1202` | Roger. 1202. We copy it. | "Roger, 1202, we copy it." on the cut and on the widened cut |
+| `plaque` | Underneath it says, "Here men from the planet Earth first set foot upon the Moon, July 1969 A.D. We came in peace for all mankind." | "Underneath it says, Airmen from the planet Earth, first set foot upon the moon, July 1969, became in peace with all mankind." ("Here men" and "We came" heard as one word each) |
+| `airBoss` | Okay, Hornet. This is Air Boss. Presently orbiting the CM at 1,000 feet. | "Okay, Hornet, this is Air Boss. I'm presently orbiting the scene at 1,000 feet." ("CM" heard as "scene"; an "I'm" the journal does not print) |
+| `hundred` | 100 feet, three and a half down, 9 forward. Five percent. Quantity light. | "100 feet, 3 1/2 down, 9 forward. 5 percent." on the cut; "...5%. On any fight?" on the widened cut, so "Quantity light" is not confirmed |
 
 ## Left out
 
@@ -71,11 +79,11 @@ These were tried and could not be confirmed by recognition on the cut or on the 
 | call | reel | why |
 | --- | --- | --- |
 | Armstrong "Sep complete" (003:17:06) | a11_0031627 | nothing recognised at that second in the public affairs reel or the onboard reel; the journal marks the line as very weak |
-| Armstrong "P64" (102:41:35) | a11a1023114-4746, a11a1023540HSK | under the public affairs commentary in one reel and absent in the other |
+| Armstrong "P64" (102:41:35) | a11a1023114-4746, a11a1023540HSK | under the public affairs commentary in one reel and absent in the other. Tried again on 17 December on the first reel: only the commentary ("Descent rate 129 feet per second") and Duke's "We copy" are recognised |
 | Aldrin "24, 25, 26, Throttle up. Looks good!" (102:33:25) | a11a1023114-4746 | onboard speech not recognised |
-| Swim 1 "Splashdown! Apollo has splashdown." (195:18:18) | a11_1951503 | static at that second |
+| Swim 1 "Splashdown! Apollo has splashdown." (195:18:18) | a11_1951503 | static at that second. Tried again on 17 December on both channels: only Hornet's "Hornet, copy." (199.7 s) is recognised |
 | Armstrong's reading of the splashdown point (195:12:31) | a11_1950336 | recognition gave "wait a minute, right on 13-30 169-17", not the journal's "we were aiming right on 13, 32 and 169, 17" |
 | Armstrong's reply to Hornet (195:15:07) | a11_1951503 | the digits matched ("13, 30; 169, 15"), the middle words did not ("reading you loud and clear") |
 | Aldrin "...20 feet, down a half." (102:45:25) | a11a1023114-4746 | recognised as "ready, down a half" by both models |
 | "Burn! A good one." (135:23:44) and the crater talk (076:05) | none | the journal prints them as onboard speech and has no audio |
-| Boarding lines on the pad (L90) | none | the journal's pad dialogue is garbled and has no matching words or audio |
+| Boarding lines on the pad (L90) | none | the journal's pad dialogue is garbled and has no matching words or audio. The scripted line is now the test conductor's "Good morning, Neil. Welcome aboard." and has no voice yet (see [lines that need a voice](voices.md#lines-that-need-a-voice)) |

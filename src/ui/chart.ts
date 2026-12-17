@@ -56,7 +56,6 @@ export class FlightChart {
   private el?:HTMLElement
   private route:Point[]=[]
   private active=''
-  private input?:Controls
   private leaving?:number
   private handover=new Handover()
   private clock=0
@@ -87,7 +86,7 @@ export class FlightChart {
     this.exit()
     this.route=[]
     this.prediction=undefined
-    this.input=this.leaving=undefined
+    this.leaving=undefined
   }
   after(f:Frame){
     if(this.leaving!=null)leavePort(f,this.leaving)
@@ -158,7 +157,6 @@ export class FlightChart {
       app.classList.add('charting')
       if(kind!=='departure'){
         w.windows.reset()
-        this.input??={yaw:w.yaw,pitch:w.pitch,panX:w.panX,panY:w.panY,zoom:w.zoom}
         if(travel&&!this.route.length)this.route=m.trajectory()
       }
     }
@@ -171,8 +169,10 @@ export class FlightChart {
         w.frameCamera(f,s)
       })
     }finally{w.windows.bypass=false}
-    const share=this.share,base=this.input!,view=this.outside
-    const controls={yaw:view.yaw-base.yaw,pitch:view.pitch-base.pitch,panX:view.panX-base.panX,panY:view.panY-base.panY,zoom:view.zoom/base.zoom}
+    // The player's offsets are elastic (leash.ts) and start from the ship's
+    // own picture, so the map takes them as they are.
+    const share=this.share,view=this.outside
+    const controls={yaw:view.yaw,pitch:view.pitch,panX:view.panX,panY:view.panY,zoom:view.zoom}
     const transfer=travel?transferCamera(f,s,travel,controls,share,this.handover):undefined
     const lunar=orbit!=null?lunarCamera(f,s,orbit*share,controls):undefined
     if(kind==='portrait')return true

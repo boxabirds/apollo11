@@ -1,0 +1,115 @@
+{
+  "kind": "Synthetic game dialogue made with scripts/guidance.py on 17 December 2026. Not historical recordings. See README.md.",
+  "tools": "mlx-audio 0.6.12, mlx 0.32.5 (requirements-lock.txt)",
+  "settings": {
+    "temperature": 0.65,
+    "topP": 0.91,
+    "repetitionPenalty": 1.075,
+    "maxTokens": 145
+  },
+  "launchReference": {
+    "reel": "a11_0000000",
+    "start": 84.1,
+    "end": 94.8,
+    "transcript": "Downrange one mile, altitude three, four miles now. Velocity 2,195 feet per second.",
+    "source": "NASA public affairs commentary, https://www.apollojournals.org/afj/ap11fj/audio/a11_0000000.mp3"
+  },
+  "takes": {
+    "welcome": {
+      "line": "welcome",
+      "role": "Launch",
+      "salt": "0",
+      "seed": 3619997545,
+      "text": "Good morning, Neil. Welcome aboard.",
+      "output": "public/assets/radio/guidance/welcome.mp3"
+    },
+    "check": {
+      "line": "check",
+      "role": "Launch",
+      "salt": "0",
+      "seed": 2047560021,
+      "text": "Apollo 11, Spacecraft Test Conductor. How do you read?",
+      "output": "public/assets/radio/guidance/check.mp3"
+    },
+    "fix": {
+      "line": "fix",
+      "role": "Houston",
+      "salt": "0",
+      "seed": 2902822282,
+      "text": "Apollo 11, Houston. Everything's looking good from our standpoint for your burn.",
+      "output": "public/assets/radio/guidance/fix.mp3"
+    },
+    "home": {
+      "line": "home",
+      "role": "Houston",
+      "salt": "0",
+      "seed": 3156269862,
+      "text": "Apollo 11, Houston. We see you getting ready for Sep. Everything looks mighty fine down here.",
+      "output": "public/assets/radio/guidance/home.mp3"
+    },
+    "loi": {
+      "line": "loi",
+      "role": "CDR",
+      "salt": "0",
+      "seed": 3969682665,
+      "text": "Burning. We're looking good.",
+      "output": "public/assets/radio/guidance/loi.mp3"
+    },
+    "capture": {
+      "line": "capture",
+      "role": "CDR",
+      "salt": "0",
+      "seed": 3173188842,
+      "text": "Shutdown.",
+      "output": "public/assets/radio/guidance/capture.mp3"
+    },
+    "loi2": {
+      "line": "loi2",
+      "role": "CDR",
+      "salt": "0",
+      "seed": 1004813904,
+      "text": "Shutdown.",
+      "output": "public/assets/radio/guidance/loi2.mp3"
+    },
+    "gear": {
+      "line": "gear",
+      "role": "CDR",
+      "salt": "0",
+      "seed": 1985914732,
+      "text": "The gear went down okay, Mike.",
+      "output": "public/assets/radio/guidance/gear.mp3"
+    },
+    "ignition": {
+      "line": "ignition",
+      "role": "LMP",
+      "salt": "0",
+      "seed": 1415145056,
+      "text": "Ignition. Ten percent.",
+      "output": "public/assets/radio/guidance/ignition.mp3"
+    },
+    "full": {
+      "line": "full",
+      "role": "LMP",
+      "salt": "0",
+      "seed": 3688908890,
+      "text": "Throttle up. Looks good!",
+      "output": "public/assets/radio/guidance/full.mp3"
+    },
+    "low": {
+      "line": "low",
+      "role": "LMP",
+      "salt": "0",
+      "seed": 1456008273,
+      "text": "Twenty feet, down a half.",
+      "output": "public/assets/radio/guidance/low.mp3"
+    },
+    "insert": {
+      "line": "insert",
+      "role": "CMP",
+      "salt": "0",
+      "seed": 2259781302,
+      "text": "Eagle, Columbia. I have VHF ranging on you.",
+      "output": "public/assets/radio/guidance/insert.mp3"
+    }
+  }
+}

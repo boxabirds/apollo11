@@ -6,7 +6,7 @@ import {retroWeight,seismicWeight} from '../flight/bootSoil.ts'
 import {MOON_G} from '../flight/dynamics.ts'
 import {bayCrew,scienceCrew} from '../flight/operations.ts'
 import {job} from '../flight/fieldwork.ts'
-import {seismicDeployment,aimError,laserElevation,reflectorSite,seismicSite,unloadSeconds,unloadTime} from '../flight/science.ts'
+import {seismicDeployment,aimError,laserElevation,reflectorSite,seismicSite,unloadSeconds,unloadTime,deployTurn,turned} from '../flight/science.ts'
 import {clamp,mix,smooth} from '../flight/math.ts'
 import type {State} from '../flight/state.ts'
 import {ground,hasTerrain} from '../flight/terrain.ts'
@@ -399,15 +399,20 @@ function unpack(pse:boolean,bay:Matrix4,time:number,pilot?:Actor){
   }
   return pallet
 }
+// The red index line of each Sun compass, turned onto the Sun and Earth.
+const facing=(pse:boolean)=>(pse?Math.PI:half)+deployTurn
 function groundPallet(s:State,pse:boolean,t:number){
   const q=place(s.descent,pse?seismicSite:reflectorSite)
-  const r=fore(pse),turn=pse?Math.PI:half
+  const r=fore(pse),turn=facing(pse)
   const tip=pse?smooth(18.68,20.774,t):smooth(14.414,16.912,t)
   const aligned=poseAt(q).multiply(Y(turn))
   const {yaw,slope}=pse?{yaw:0,slope:0}:aimError(s,t)
-  const base=aligned.multiply(Y(yaw)).multiply(X(slope))
+  // A positive error turns it clockwise seen from above, as D suggests.
+  const base=aligned.multiply(Y(-yaw)).multiply(X(slope))
   if(pse){
     // Fit a local plane under the array and stay inside the ±5° level limit.
+    // Sampled along the axes the deployment was built on, so that the turned
+    // package keeps its tilt and the pilot's hands their grips.
     const dx=(ground(q.x+.802,q.z)-ground(q.x-.802,q.z))/1.604
     const dz=(ground(q.x,q.z+.512)-ground(q.x,q.z-.512))/1.024
     const scale=Math.min(1,.084/Math.max(.0001,Math.hypot(dx,dz)))
@@ -559,6 +564,11 @@ function restPose(kind:keyof typeof parts,x:number,z:number,turn:number){
 function airTime(speed:number,drop:number){
   return (speed+Math.sqrt(speed*speed+2*MOON_G*Math.max(0,drop)))/MOON_G
 }
+// Parts thrown during a deployment fly in its turned frame.
+function fling(released:Matrix4,t:number,dx:number,dz:number,raise:number,kind:keyof typeof parts,turn:number,spin=1){
+  const v=turned(dx,dz)
+  return cast(released,t,v.x,v.z,raise,kind,turn+deployTurn,spin)
+}
 function cast(released:Matrix4,t:number,dx:number,dz:number,raise:number,kind:keyof typeof parts,turn:number,spin=1){
   const start=origin(released),x=start.x+dx,z=start.z+dz
   const rest=restPose(kind,x,z,turn),end=origin(rest)
@@ -569,6 +579,9 @@ function cast(released:Matrix4,t:number,dx:number,dz:number,raise:number,kind:ke
   p.y+=.5*MOON_G*flight*flight*u*(1-u)
   return between(released,rest,u).multiply(X(spin*2*Math.PI*u)).setPosition(p)
 }
+// The glove lets go of the alignment handle by 20.14 s and is clear of it by 20.46 s.
+// The fall time in lunar gravity and the resting angle are estimates.
+const handleFree=20.46,handleFall=1.1,restElevation=12*Math.PI/180
 function lever(f:Frame,pallet:Matrix4,pse:boolean,t:number){
   const start=pse?17.463:6.378
   const tip=pse?18.68:14.414
@@ -588,8 +601,12 @@ function lever(f:Frame,pallet:Matrix4,pse:boolean,t:number){
   const extended=pse?Math.hypot(rise,run):detent+27*.0254
   const length=mix(mix(originLength,detent,first),extended,full)
   const local=V(0,pse?.196:.034,.255+.1524*first).transformDirection(pallet)
-  const guide=V(0,mix(.985,pse?rise:.837,full),-mix(.348,pse?run:.641,full))
-    .transformDirection(Y(pse?Math.PI:half))
+  // Once let go, the reflector's long handle settles about its socket
+  // until it lies low, its tip about level with the array (AS11-40-5952).
+  const settled=pse?0:smooth(handleFree,handleFree+handleFall,t)
+  const guide=V(0,mix(mix(.985,pse?rise:.837,full),Math.sin(restElevation),settled),
+    -mix(mix(.348,pse?run:.641,full),Math.cos(restElevation),settled))
+    .transformDirection(Y(facing(pse)))
   // Slide on the axis and turn at the socket. Mixing hand positions
   // directly would collapse the telescope during the turn.
   const up=local.lerp(guide,smooth(tip-.49,tip+.238,t)).normalize()
@@ -630,10 +647,10 @@ function releaseBoom(s:State,f:Frame,pallet:Matrix4,pse:boolean,t:number,actor?:
   const pulled=base.clone().multiply(Z(.833)).multiply(X(.319)).setPosition(origin(releasePoint(s,pse,start+.54,-.183,1.042,.591)))
   const grip=between(base,pulled,smooth(.119,.798,u),.054)
   const boom=u<1.46?between(grip,castAt,smooth(.799,1.46,u),.129):
-    cast(castAt,u-1.46,pse?2.194:-.34,pse?1.222:2.096,.555,'boom',pse?-.513:.513,pse?0:1)
+    fling(castAt,u-1.46,pse?2.194:-.34,pse?1.222:2.096,.555,'boom',pse?-.513:.513,pse?0:1)
   const pinOut=releasePoint(s,pse,start+.682,.409,1.022,.442)
   const pin=u<.682?between(finger,pinOut,smooth(.014,.682,u)):
-    cast(pinOut,u-.682,pse?-1.68:.913,pse?-.053:-2.054,.201,'pin',pse?-.735:.735,pse?0:1)
+    fling(pinOut,u-.682,pse?-1.68:.913,pse?-.053:-2.054,.201,'pin',pse?-.735:.735,pse?0:1)
   f.draw('scienceBoom',boom)
   f.draw('sciencePin',pin)
   if(pse&&actor&&u>-3.41&&u<1.853){
@@ -699,7 +716,7 @@ function deployLaser(s:State,f:Frame,pallet:Matrix4,t:number,actor?:Actor){
   const lift=releasePoint(s,false,9.013,-.291,.928,.401)
   const tip=between(cap,lift,smooth(7.925,9.013,t),.061)
   const cover=t<9.634?between(tip,release,smooth(9.013,9.634,t),.03):
-    cast(release,t-9.634,.448,3.058,.731,'cover',-.847,0)
+    fling(release,t-9.634,.448,3.058,.731,'cover',-.847,0)
   f.draw('reflector',pallet)
   f.draw('laserPanel',optics)
   f.draw('laserBubble',child(pallet,-.305,.197,.073+clamp(slope*-.09,-.021,.021)))
@@ -804,7 +821,7 @@ function restraint(s:State,f:Frame,pallet:Matrix4,k:number,t:number,pilot?:Actor
     .766,k*.073,-k*.135)
   const pull=smooth(.097,.706,u)
   const band=u<.706?between(originFrame,release,pull,.053):
-    cast(release,u-.706,k<0?.742:-1.518,k<0?.816:.106,.335,'band',1.252*k,0)
+    fling(release,u-.706,k<0?.742:-1.518,k<0?.816:.106,.335,'band',1.252*k,0)
   // Clear the folded array before lifting and rolling the bracket.
   // The package stands on its end, so local +Z is vertical.
   if(u<.706){

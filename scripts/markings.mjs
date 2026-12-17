@@ -28,26 +28,25 @@ for(const letter of 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'){
 // Cloth name tape on a pressure suit (KSC-69PC-399, NASA 69-H-1131). The
 // commander is the player's own character, so his tape carries his post.
 const tape=name=>'<rect y="128" width="512" height="256" fill="#f1efe8"/><rect x="8" y="136" width="496" height="240" fill="none" stroke="#c9c5b8" stroke-width="6"/>'+type(name,190,Math.min(.82,3.4/name.length),322,'#1d1c20')
-// Safety placards on the access arm. Keep stencils vector-authored so
-// unrelated decals can share one filtered texture on mobile.
+// Tiles 42 to 54 once held invented arm signs and PSIG dial legends that no
+// photograph shows (realism audit L25, L32). They stay blank so that the
+// later tiles keep their places. Tile 47 is a name tape, 49 an Eagle placard,
+// 53 the White Room clock face.
 function sign(title,detail,bottom,warning='#b22b20'){
   return '<rect width="512" height="512" fill="#e6e2d7"/><path d="M18 18H494V494H18Z" fill="none" stroke="#16191c" stroke-width="10"/><rect x="28" y="28" width="456" height="174" fill="'+warning+'"/>'+type(title,146,Math.min(.98,5/title.length),168,'white')+type(detail,121,Math.min(.98,5.8/detail.length),335,'#18202b')+type(bottom,108,Math.min(1.03,6.41/bottom.length),453,'#18202b')
 }
-items.push(sign('CAUTION','MIND THE','STEP','#c99119'),sign('WHITE ROOM','AUTHORIZED','PERSONNEL','#233a51'),sign('OXYGEN','NO OIL','OR GREASE'),
-  sign('LEVEL 320','ARM 9','LC 39A','#223647'),sign('CAUTION','HIGH','VOLTAGE','#c99119'),tape('COMMANDER'),
-  sign('INTERCOM','CREW','ACCESS','#223647'),sign('LM 5','EAGLE','AS 506','#101b25'),
-  sign('PAD 39A','APOLLO','11','#253e57'),sign('CSM 107','COLUMBIA','AS 506','#273544'))
-function dial(clock){
+items.push('','','','','',tape('COMMANDER'),'',sign('LM 5','EAGLE','AS 506','#101b25'),'','')
+function clock(){
   let panel=''
-  const count=clock?12:9
-  for(let i=0;i<count;i++){
-    const a=clock?i*Math.PI/6:(i-4)*Math.PI/8
+  for(let i=0;i<12;i++){
+    const a=i*Math.PI/6
     const x=256+138*Math.sin(a),y=256-138*Math.cos(a)
-    panel+='<text x="'+x+'" y="'+(y+10)+'" text-anchor="middle" fill="#1e2428" font-family="Arial" font-size="'+(clock?41:28)+'" font-weight="bold">'+(clock?(i||12):i*20)+'</text>'
+    panel+='<text x="'+x+'" y="'+(y+10)+'" text-anchor="middle" fill="#1e2428" font-family="Arial" font-size="41" font-weight="bold">'+(i||12)+'</text>'
   }
-  return panel+type(clock?'KENNEDY':'PSIG',clock?17:24,1,clock?205:328,'#16171a')
+  return panel+type('KENNEDY',17,1,205,'#16171a')
 }
-items.push(dial(false),dial(true),sign('LC 39A','LEVEL','320','#182533'))
+// The White Room gauges in KSC-69PC-338 have no legible scale, so their faces are plain.
+items.push('',clock(),'')
 // Face legends follow the actual surface dimensions in the RCU model.
 // Top view looks straight down, with the collar nearest the observer.
 if(items.length!==55)throw Error('Check RCU tile offsets')

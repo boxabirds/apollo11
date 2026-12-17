@@ -23,21 +23,13 @@ export function swingArm(f:Frame,origin:Matrix4,t:number){
   for(let j=0;j<4;j++)f.draw('fixture',child(m,-j*4.4,2.265,j%2?.397:-.397))
   f.draw('serviceBox',child(m,-2.18,1.492,.926,0,Math.PI*.5))
   f.draw('serviceBox',child(m,-11,1.53,-.928,0,-Math.PI*.5))
-  const placard=(tile:number,x:number,y:number,z:number,w:number,h:number,yaw=0)=>{
-    f.draw('placard',child(m,x,y,z,0,DEG*yaw).scale(V(1,h,w)),1,tile,false)
-  }
-  // Pressure instruments and the White Room clock.
+  // Pressure instruments and the White Room clock. The gauge faces are plain:
+  // KSC-69PC-338 shows the instruments but no legible scale.
   f.draw('dialFace',child(m,-16.3712,2.165,-1.578).scale(V(1,.454,.454)),1,53,false)
   for(const k of [-1,1]){
     f.draw('dialFace',child(m,-15.577+.195*k,1.95,1.4182,0,Math.PI*.5).scale(V(1,.27,.27)),1,52,false)
     f.draw('dialFace',child(m,-14.28+.195*k,1.947,-1.4452,0,-Math.PI*.5).scale(V(1,.27,.27)),1,52,false)
   }
-  // The MIND THE STEP, EXIT TO TOWER, INTERCOM and PAD 39A APOLLO 11 signs are left out: no photograph shows them.
-  placard(54,3.623,2.302,0,.35,.371,180)
-  placard(45,-2.167,1.993,.956,.36,.361,74)
-  placard(46,-4.399,1.45,-.965,.315,.281,-74)
-  placard(44,-11,1.99,-.958,.33,.314,-76)
-  placard(43,-13.084,1.66,.918,.39,.341)
-  placard(51,-16.049,2.695,0,.526,.25)
-  placard(44,-15.086,1.717,-1.882,.242,.233,-90)
+  // No placards: none of the arm or White Room signs once drawn here appears in a
+  // photograph (KSC-69PC-338, KSC-69PC-399, 69-HC-717).
 }

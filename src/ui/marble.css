@@ -5,7 +5,7 @@
 .marble header{top:calc(var(--safeT) + var(--pad));align-items:flex-start}
 .marble header>div:first-child{margin-right:auto}
 .marble h2{font-size:clamp(25px,2.6vw,49px);letter-spacing:-.044em;line-height:1.06}
-.marble .earth-date{color:#ff955d;text-transform:uppercase;margin-bottom:10px;letter-spacing:.14em;font:500 clamp(10px,.95vw,13px)/1 var(--mono)}
+.marble .earth-date{color:#9fcdf0;text-transform:uppercase;margin-bottom:10px;letter-spacing:.14em;font:500 clamp(10px,.95vw,13px)/1 var(--mono)}
 .marble header{margin-top:min(1.4vh,16px)}
 .marble footer{bottom:calc(var(--safeB) + var(--pad));justify-content:space-between}
 .marble .tool{background:#09111bdf;width:44px;height:44px}

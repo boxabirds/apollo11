@@ -44,12 +44,14 @@ function exposure(age:number,duration:number,rate:number){
 }
 export function commandJets(f:Frame,s:State,cm:Matrix4,rate:number,pose:(t:number)=>Matrix4){
   const h=s.heat
-  function exhaust(j:Port,power:number,depleting=false){
+  function exhaust(j:Port,power:number){
     if(power<.002)return
     const p=V(...j.exit).applyMatrix4(cm),axis=V(...j.axis).transformDirection(cm)
-    // The dump is close to sea level. Expansion in thin air is larger.
+    // The dump is close to sea level. Expansion in thin air is larger. The
+    // burn-off runs the same engines at their full flow until the tanks are
+    // empty (Mission Report 8.11.2): only the denser air makes them differ.
     const thin=s.phase==='orient'?1:smooth(3000,30000,h.nav.h)
-    jet(f,p,axis,.037,depleting?.99:1.96,hypergolic,power*(depleting?.21:1),j.id,thin)
+    jet(f,p,axis,.037,1.96,hypergolic,power,j.id,thin)
   }
   if(s.phase==='orient'){
     const t=s.age
@@ -74,6 +76,6 @@ export function commandJets(f:Frame,s:State,cm:Matrix4,rate:number,pose:(t:numbe
       exhaust(cmPorts[i],power)
     }
   }else if(s.phase==='mains'&&h.dumped>0&&h.dumped<entryPropellant-h.rollFuel-h.damperFuel){
-    for(const j of dumps)exhaust(j,clamp((h.mains-13)*24),true)
+    for(const j of dumps)exhaust(j,clamp((h.mains-13)*24))
   }
 }

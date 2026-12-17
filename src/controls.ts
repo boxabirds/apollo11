@@ -4,10 +4,13 @@ import {clamp} from './flight/math.ts'
 import {suitControls} from './flight/suitControls.ts'
 import {aligning} from './flight/fieldwork.ts'
 import {computerSteers} from './ui/axes.ts'
-import {nearest,farthest} from './world/lensLimits.ts'
+import {closest,widest} from './world/lensLimits.ts'
 import {canvas,prefs} from './ui/kit.ts'
 
 const keys:Record<string,string>={ArrowUp:'w',ArrowDown:'s',ArrowLeft:'a',ArrowRight:'d'}
+// A wheel or a key has no release. Count the camera as held this long
+// after the last one, which also covers a trackpad's coasting scroll.
+const touchGrace=350 // ms
 export class Controls{
   held=new Set<string>()
   points=new Map<number,{x:number,y:number}>()
@@ -16,6 +19,10 @@ export class Controls{
   // Keys pressed since the last step. A tap can be shorter than a slow frame.
   private taps=new Set<string>()
   stick={id:-1,x:0,z:0}
+  private touchedAt=-Infinity
+  /** The player is dragging, pinching or scrolling the camera now. */
+  get holding(){return this.points.size>0||performance.now()-this.touchedAt<touchGrace}
+  touch(){this.touchedAt=performance.now()}
   consume(){this.jumpPulse=false;this.taps.clear()}
   get steering(){return this.held.size>0||this.touches.size>0||this.stick.id!==-1}
   constructor(world:()=>World|undefined,playing:()=>boolean,act:(name:string)=>void,eva:()=>boolean,canFrame=playing){
@@ -47,7 +54,7 @@ export class Controls{
         const cmd=({'+':'lens-in','=':'lens-in','-':'lens-out',l:'lens-light','0':'lens-reset'} as Record<string,string>)[k]
         if(cmd){e.preventDefault();if(!e.repeat)act(cmd);return}
         if(['a','s','d','w'].includes(k)){
-          e.preventDefault()
+          e.preventDefault();this.touch()
           lens.yaw+=k==='a'?.123:k==='d'?-.123:0
           lens.tilt(k==='w'?.093:k==='s'?-.093:0)
           return
@@ -114,7 +121,7 @@ export class Controls{
       const dx=e.clientX-p.x,dy=e.clientY-p.y
       if(this.points.size>1){
         const b=[...this.points.values()].find(x=>x!==p)!
-        w.orbitInput.zoom=clamp(w.orbitInput.zoom*Math.hypot(p.x-b.x,p.y-b.y)/Math.max(4,Math.hypot(e.clientX-b.x,e.clientY-b.y)),nearest,farthest)
+        w.orbitInput.zoom=clamp(w.orbitInput.zoom*Math.hypot(p.x-b.x,p.y-b.y)/Math.max(4,Math.hypot(e.clientX-b.x,e.clientY-b.y)),closest,widest)
         w.strafe(dx*.5,dy*.5,canvas.clientHeight)
       }else if(e.buttons===2||e.buttons===4||e.shiftKey&&!eva()){
         w.strafe(dx,dy,canvas.clientHeight)
@@ -130,7 +137,7 @@ export class Controls{
     canvas.addEventListener('contextmenu',e=>e.preventDefault())
     canvas.addEventListener('wheel',e=>{
       const w=world()
-      if(w&&canFrame()){e.preventDefault();w.orbitInput.zoom=clamp(w.orbitInput.zoom*Math.exp(e.deltaY*.001),nearest,farthest)}
+      if(w&&canFrame()){e.preventDefault();this.touch();w.orbitInput.zoom=clamp(w.orbitInput.zoom*Math.exp(e.deltaY*.001),closest,widest)}
     },{passive:false})
     canvas.addEventListener('dblclick',()=>{const w=world();if(w?.studyOrbit)w.studyOrbit.reset();else if(w?.lens.active)w.lens.reset();else w?.reset(false)})
   }
@@ -138,7 +145,12 @@ export class Controls{
     this.stick={id:-1,x:0,z:0}
     document.getElementById('steer')?.removeAttribute('style')
   }
-  clear(){this.consume();this.center();this.held.clear();this.touches.clear();this.points.clear();document.querySelectorAll('.held').forEach(x=>x.classList.remove('held'))}
+  /** Let go of every key. A drag of the camera survives a change of scene. */
+  clear(camera=true){
+    this.consume();this.center();this.held.clear();this.touches.clear()
+    if(camera)this.points.clear()
+    document.querySelectorAll('.held').forEach(x=>x.classList.remove('held'))
+  }
   input(s:State,_w:World):Input{
     // The launch switches count presses. Everything else is held.
     const k=(name:string)=>Number(this.held.has(name)||s.phase==='return'&&this.taps.has(name))

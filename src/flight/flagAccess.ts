@@ -4,6 +4,7 @@ import {coreSeconds,pilotRoute} from './fieldwork.ts'
 import {bayCrew,carryIn,collectFoilTime,returnFoil,scienceCrew,type Spot} from './operations.ts'
 import {deploySeconds,reflectorSite,seismicSite,traverseSeconds,unloadSeconds} from './science.ts'
 import {angle,clamp} from './math.ts'
+import {fromCompass} from './terrain.ts'
 
 export const bulkObserver={x:1.177,z:6.56,heading:1.544}
 export const staffOffset=.581
@@ -66,8 +67,14 @@ function occupiesPath(x:number,z:number){
 // A flag location may be safe for the commander while the pilot's
 // two-metre retreat would go through a landing leg or the collector.
 // Keep the selected spot, rotating the two-person stance as a unit.
+// The fly runs along the crossbar, +x of the flag frame. It pointed
+// 24° south of east, azimuth 114°, towards Eagle (ALSJ photogrammetry
+// 4.4.2, AS11-40-5874). In the site frame that is this yaw.
+const flyAzimuth=114*Math.PI/180
+const fly=fromCompass(Math.sin(-flyAzimuth),Math.cos(flyAzimuth))
+export const preferredYaw=Math.atan2(-fly.z,fly.x)
 export function flagBearing(a:Spot&{heading:number}){
-  const preferred=.713+clamp(angle(a.heading)*.166,-.29,.29)
+  const preferred=preferredYaw+clamp(angle(a.heading)*.166,-.29,.29)
   function clear(yaw:number){
     const c=Math.cos(yaw),h=Math.sin(yaw)
     const x=a.x+c*staffOffset,z=a.z-h*staffOffset

@@ -44,18 +44,6 @@ const explanation:Partial<Record<Phase,string>>={
   drogue:'Arm the three main parachutes. The pressure switch triggers pilot chutes that pull out the mains.'
 }
 
-// In Easy the crew takes over a job that the player has left alone this long.
-export const patience=10
-/** Seconds left before the crew acts on a prompt in Easy. Elsewhere it waits
- * for as long as the player likes. A player who has taken the stick keeps it:
- * coasting toward a docking or a landing needs long spells with no input. */
-export const timeLeft=(task:Brief|undefined,guided:boolean,waited:number,flown=false)=>
-  guided&&dismissible(task)&&!(task!.kind==='pilot'&&flown)?Math.max(0,patience-waited):undefined
-
-/** A prompt the player can wave away. The crew then flies on by itself.
- * An optional one is only an offer, so there is nothing to dismiss. */
-export const dismissible=(task?:Brief)=>!!task&&task.kind!=='optional'
-
 // The short wording stays next to the actual control. The expanded
 // explanation is available without losing mission time or moving the camera.
 export function brief(m:Mission,[button,hint,off]:[string,string,boolean?]):Brief|undefined{
@@ -71,7 +59,7 @@ export function brief(m:Mission,[button,hint,off]:[string,string,boolean?]):Brie
     const lunar=p==='dock'
     title=lunar?'Fly Columbia to Eagle':'Dock with Eagle'
     goal=d.auto?(lunar?'Assisted approach. Use any translation control to fly Columbia yourself.':'The crew is flying the approach. Use any translation control to take over.'):
-      d.closing>.25||d.az<-.001?hint+' Aim below 0.25 m/s at contact.':
+      d.closing>.25||d.az<-.001?hint+(hint.includes('0.25')?'':' Aim below 0.25 m/s at contact.'):
       ringGoal+' Use Forward to move in and Back to slow below 0.25 m/s.'
     detail='Use Left and Right for the horizontal offset, Up and Down for the vertical offset. Keep the moving orange ring inside the crosshairs. Tap Forward and Back. At contact stay within 0.18 m of center with less than 0.12 m/s of sideways motion.'
     detail+=' The Cockpit view has the real sight: fly toward Eagle’s target until it fills the middle of the mark.'
@@ -115,7 +103,7 @@ export function brief(m:Mission,[button,hint,off]:[string,string,boolean?]):Brie
       detail='W walks in the direction you face. S backs up. A and D turn. Q and E or Shift+A and Shift+D sidestep. Shift+W starts a lope. Space jumps. On a touchscreen use the stick and side arrows. Enter handles equipment.'
     }else if(kind==='align'){
       title='Align the reflector'
-      detail='Use Az − and Az + to center the shadow. Use Tilt − and Tilt + to level the bubble. Get both angular errors inside 5° before confirming.'
+      detail='Turn − and Turn + (A and D) swing the pallet until the pin’s thin shadow lies on the red line. Tip − and Tip + (W and S) bring the bubble into the ring. Confirm once both errors are inside 5°, or let the crew line it up.'
     }else{
       detail='Select the action once to carry out this step. The crew will stop at the next decision.'+
         (s.astronaut.ladder>=1?' Space is for jumping while walking. Use Enter to handle equipment.':' Use Enter to confirm a step on the ladder.')

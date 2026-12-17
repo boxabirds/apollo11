@@ -322,10 +322,10 @@ export const launch:Library={
     related:['access-arm','ground-pressure','intercom','cabin-pressure']
   },
   'ground-pressure':{
-    title:'What the PSIG dials measure',category:site,
+    title:'Gauges in the White Room',category:site,
     plain:[
-      'These are representative pressure gauges for ground gas services in the White Room. The G means gauge. A needle at zero means the line is at the same pressure as the air around the dial.',
-      'The ground crew could use a gauge like this to check the pressure in a service line. The oxygen sign nearby does not establish which gas ran through each line.',
+      'These are representative gauges for ground gas services in the White Room. A photograph from July 1969 shows a white panel with a large round gauge and a column of valves, but its scale cannot be read, so the faces here are plain.',
+      'The ground crew could use a gauge like this to check the pressure in a service line. Which gas ran through each line is not known.',
       'The red and green circles represent indicator lights. Below them are metal toggle switches and hose sockets. None operates a game system. You can go straight to the hatch.',
       'The astronauts carried portable oxygen until they could connect to Columbia’s suit circuit. These four needles tell you nothing about the pressure inside a suit or the cabin.'
     ],
@@ -333,7 +333,7 @@ export const launch:Library={
       t`PSI is pounds-force per square inch. One psi is about 6,895 Pa. Gauge pressure $p_g$ is the excess over the local atmospheric pressure $p_a$. Absolute pressure, measured from vacuum, is $p_{\rm abs}=p_g+p_a$.`,
       t`At the launch weather station, $p_a=102{,}030\,\mathrm{Pa}\approx14.80\,\mathrm{psia}$. In that air, an illustrative 20 psig line would be at 34.80 psia. The actual pressure at the elevated White Room would be a little lower.`
     ],
-    model:'Both panels have fixed needles and a 0–160 psig scale. The switches have no assigned circuit. A verified White Room piping or wiring diagram would be needed to identify the real functions. The table on this page records launch weather at ground level.',
+    model:'Both panels have fixed needles and unmarked faces. The switches have no assigned circuit. A verified White Room piping or wiring diagram would be needed to identify the real functions. The table on this page records launch weather at ground level.',
     photo:plot('ground-pressure','table A-1',256,
       'The first row gives the outside pressure at Kennedy, 14.80 psia. A gauge open to that same air would read zero psig.'),
     sources:[cite('NIST, pressure and gas flow unit conversions','https://www.nist.gov/pml/owm/metric-si/unit-conversion/pressure-and-gas-flow-unit-conversions'),airData,closeout,cite('Apollo 11 Flight Journal, portable oxygen and suit connection','https://www.apollojournals.org/afj/ap11fj/01launch.html')],

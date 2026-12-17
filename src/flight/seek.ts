@@ -142,7 +142,8 @@ export class FlightArchive{
       const full=prev+dt<=time+eps
       tick(m,full?dt:time-prev)
       if(s.failure)throw Error(s.failure)
-      if(s.time<prev||n>550000||(stall=s.time===prev?stall+1:0)>5)throw Error('No progress in '+s.phase)
+      // The crew lining up the reflector works while the clock waits (evaAction).
+      if(s.time<prev||n>550000||(stall=s.time===prev&&!s.astronaut.crewAligns?stall+1:0)>5)throw Error('No progress in '+s.phase)
       if(s.time>time+eps){
         if(phase!=='eva')throw Error('Missed the target in '+phase)
         // Rewind from the nearest knot just once instead of cloning every

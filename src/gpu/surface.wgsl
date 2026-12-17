@@ -119,6 +119,7 @@ fn bendPart(pos:vec3f,properties:vec4f,normal:bool)->vec3f{
   let light=(g.lightVP*vec4f(world.xyz+normal*g.env.z*.00048,1.)).xyz;
   return Varyings(g.vp*world,world.xyz,select(pos,in.pos,hand),normal,in.base,in.uv,prop,light,in.id);
 }
+const leeHeating=.06; // share of the windward heating that reaches the cone's lee
 fn heatSample(i:u32)->vec4f{
   return vec4f(fabric[i],fabric[i+1u],fabric[i+2u],fabric[i+3u]);
 }
@@ -1101,9 +1102,17 @@ fn eagleFinish(k:i32,p:vec3f,obj:mat4x4f,n0:vec3f,tint:vec3f,px:f32)->LmFinish{
         let stain=1.-smoothstep(.243,.685,plume+.209*level+.133*pit.x+.149*streak-.225);
         let charcoal=mix(vec3f(.082,.068,.06),vec3f(.312,.226,.14),streak);
         let gold=mix(vec3f(.613,.334,.133),vec3f(1.,.858,.528),sat(plume-.115+.52*streak));
-        let scar=smoothstep(.48,.672,stain+pit.z*.17);
+        // The heat comes from one side. The CM trims at an angle with the
+        // wind on its +Z side (heatProfile), where the flow stays attached
+        // to the cone; the far side lies in the separated wake. So the
+        // windward side chars, and the lee only browns the silver Mylar to
+        // straw, with silver left between the streaks (S69-21698, S69-21783).
+        // The share reaching the lee is estimated from those photographs.
+        let windward=.5+.5*p.z/max(.0001,length(p.xz));
+        let load=in.prop.z*mix(leeHeating,1.,windward*windward);
+        let scar=smoothstep(.48,.672,stain+pit.z*.17)*smoothstep(.3,.75,load+.3*(plume-.5));
         let scorched=mix(gold,charcoal,scar);
-        let baked=in.prop.z;
+        let baked=smoothstep(.06,.3,load+.18*(streak-.5)+.1*pit.x);
         color=mix(color,scorched*(1.+pit*.234),baked);
         rough=mix(rough,.443+.317*scar+.153*pit.y,baked);
         metallic=mix(metallic,.284-.221*scar,baked);
@@ -1178,7 +1187,8 @@ fn eagleFinish(k:i32,p:vec3f,obj:mat4x4f,n0:vec3f,tint:vec3f,px:f32)->LmFinish{
       let orange=vec3f(1.,.212,.059);
       let gore=floor(in.uv.x*68.);
       color=select(white,orange,fract((gore+1.)*6./68.)<.5);
-      if(k==18){color=vec3f(.88,.83,.749);}
+      // Drogues and pilots: white nylon, as the mains' white gores (CSM News Reference, p. 42).
+      if(k==18){color=white;}
       if(canopySlot(k,pilot,band,ring,seam)){discard;}
       let border=smoothstep(.027,.068,seam)*smoothstep(.03,.089,ring);
       let sail=sin(PI*ring);

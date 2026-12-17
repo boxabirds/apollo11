@@ -17,6 +17,10 @@ export function hasCockpit(s:State){
 
 const frame=(yaw:number,pitch:number,zoom:number):Lens=>({mode:2,yaw,pitch,zoom,panX:0,panY:0})
 const tracking:Lens={...frame(0,0,1),mode:0}
+// Move the picture by the director's own change. The player's offset stays on top.
+function follow(w:Lens,from:Lens,to:Lens){
+  w.yaw+=to.yaw-from.yaw;w.pitch+=to.pitch-from.pitch;w.zoom*=to.zoom/from.zoom
+}
 function same(w:Lens,t:Lens){
   return w.mode===t.mode&&w.yaw===t.yaw&&w.pitch===t.pitch&&w.zoom===t.zoom&&w.panX===t.panX&&w.panY===t.panY
 }
@@ -57,28 +61,34 @@ function interval(s:State){
   }
 }
 
-/** The automatic camera can borrow a neutral tracking view. The first
- * user adjustment transfers ownership, even halfway through the shot. */
+/** The automatic camera can borrow a neutral tracking view. The player's
+ * look around rides on top of the director's sightline and is elastic
+ * (leash.ts). Only a choice of camera with C or V ends the pass. */
 export class CockpitDirector{
   private last?:Lens
   private back?:Lens
   private declined=false
   private glance?:Lens
+  // The window shot chosen with V. The player's offsets return to it.
+  private chosen?:Lens
   private elapsed=0
   private restore(w:Camera){
     w.reset()
-    if(this.back)Object.assign(w,this.back)
-    this.back=this.last=this.glance=undefined
+    // The chosen camera stays. Offsets belong to the picture they were made in.
+    if(this.back)w.mode=this.back.mode
+    this.back=this.last=this.glance=this.chosen=undefined
   }
   changePhase(w:Camera){
-    if(this.last&&same(w,this.last))this.restore(w)
-    this.back=this.last=this.glance=undefined
+    if(this.last)this.restore(w)
+    this.back=this.last=this.glance=this.chosen=undefined
     this.declined=false
   }
   /** The director is flying the window view at the moment. */
   get active(){return !!this.last||!!this.glance}
+  /** The director's sightline from the seat, if it has one. */
+  get sight():Lens|undefined{return this.glance??this.last??this.chosen}
   manual(){
-    this.back=this.last=this.glance=undefined
+    this.back=this.last=this.glance=this.chosen=undefined
     this.declined=true
   }
   toggle(w:Camera,s:State){
@@ -91,6 +101,7 @@ export class CockpitDirector{
       w.reset()
       const initial=look(s,s.phase==='final'?.94:.62)
       Object.assign(w,initial)
+      this.chosen=initial
       if(s.phase==='park'){this.glance=initial;this.elapsed=0}
     }
     return true
@@ -100,21 +111,18 @@ export class CockpitDirector{
     // glance, open up the field of view to include the flight panel.
     // Use viewing time here, even when a Medium crew is awaiting a GO.
     if(this.glance){
-      if(m.s.phase!=='park'||!same(w,this.glance))this.glance=undefined
+      if(m.s.phase!=='park'||w.mode!==2)this.glance=undefined
       else{
         this.elapsed+=dt
         const t=smoother(3.45,5.96,this.elapsed)
         const start=look(m.s,.62)
-        this.glance=frame(mix(start.yaw,.878,t),mix(start.pitch,-.146,t),mix(start.zoom,1.21,t))
-        Object.assign(w,this.glance)
+        const next=frame(mix(start.yaw,.878,t),mix(start.pitch,-.146,t),mix(start.zoom,1.21,t))
+        follow(w,this.glance,next)
+        this.glance=this.chosen=next
         if(t>=1)this.glance=undefined
       }
     }
     if(this.declined)return false
-    if(this.last&&!same(w,this.last)){
-      this.manual()
-      return false
-    }
     const s=m.s
     const departure=m.travelling&&!m.fast?transit(s).departure:undefined
     const t=departure??((m.guided||m.autoPlay)&&!m.rate&&!m.fast&&!s.hold&&s.running?interval(s):-1)
@@ -125,8 +133,10 @@ export class CockpitDirector{
     }
     const entering=!this.last
     if(entering&&!same(w,tracking))return false
-    this.last=look(s,smoother(0,1,t))
-    Object.assign(w,this.last)
+    const next=look(s,smoother(0,1,t))
+    if(this.last)follow(w,this.last,next)
+    else Object.assign(w,next)
+    this.last=next
     return entering
   }
 }

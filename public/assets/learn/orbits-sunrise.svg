@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1000" viewBox="0 0 800 500">
   <title>Sunlight before dawn</title>
-  <desc>A section through the spherical Earth. The line to the Sun slopes down by 13.60 degrees from the spacecraft. It clears the geometric horizon by 2.16 degrees. Air refraction is omitted.</desc>
+  <desc>A section through the spherical Earth. The line to the Sun slopes down by 13.60 degrees from the spacecraft. It clears the geometric horizon by 2.23 degrees. Air refraction is omitted.</desc>
   <defs>
     <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
       <path d="M40 0H0V40" fill="none" stroke="#a9c6df" stroke-width="1" opacity=".11"/>
@@ -33,17 +33,17 @@
   <circle cx="143" cy="199.97" r="5" fill="#0a1626" stroke="#edf6fc" stroke-width="2"/>
   <circle cx="143" cy="199.97" r="1.9" fill="#edf6fc" stroke="none" stroke-width="0"/>
   <path d="M143 210.97L143 248" stroke="#b1c5d6" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
-  <text x="151" y="279" text-anchor="middle" fill="#edf6fc" font-size="21" font-weight="500">248.70 km up</text>
+  <text x="151" y="279" text-anchor="middle" fill="#edf6fc" font-size="21" font-weight="500">251.29 km up</text>
   <circle cx="490.56" cy="248.05" r="5" fill="#0a1626" stroke="#edf6fc" stroke-width="2"/>
   <circle cx="490.56" cy="248.05" r="1.9" fill="#edf6fc" stroke="none" stroke-width="0"/>
   <path d="M490.56 256.05L490.56 341" stroke="#b1c5d6" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
   <text x="490" y="348" text-anchor="start" fill="#edf6fc" font-size="22" font-weight="500">Geometric horizon</text>
-  <text x="490" y="378" text-anchor="start" fill="#64d8ea" font-size="22" font-weight="600">15.76° down</text>
+  <text x="490" y="378" text-anchor="start" fill="#64d8ea" font-size="22" font-weight="600">15.83° down</text>
   <path d="M443.99 242.86L405.73 394" stroke="#6b879f" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="5 6"/>
   <text x="69" y="382" text-anchor="start" fill="#b1c5d6" font-size="16" font-weight="700" letter-spacing="1">NIGHT</text>
   <text x="669" y="396" text-anchor="start" fill="#64d8ea" font-size="16" font-weight="700" letter-spacing="1">DAY</text>
   <path d="M30 437L770 437" stroke="#6b879f" stroke-width="1" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
   <text x="30" y="476" text-anchor="start" fill="#b1c5d6" font-size="19" font-weight="500">Spherical Earth · view in the solar plane</text>
-  <text x="770" y="476" text-anchor="end" fill="#edf6fc" font-size="19" font-weight="600">2.16° of clearance</text>
+  <text x="770" y="476" text-anchor="end" fill="#edf6fc" font-size="19" font-weight="600">2.23° of clearance</text>
   </g>
 </svg>

@@ -129,7 +129,8 @@ test('real-time and adaptive injection both cross sunrise gradually at the same 
       last=light
     }
     assert(frames>=(rate===16?16:63))
-    near(centre,10109.45,.3)
+    // scripts/audit-lighting.mjs, from the orbit the vent has raised.
+    near(centre,10108.32,.3)
     assert(end-began>4.6&&end-began<6.5)
   }
 })

@@ -11,7 +11,7 @@ export const greenwich=(time:number)=>137.21108419876*DEG+EARTH.omega*time
 // Fitted plane orientation where the launch solver hands off to ECI.
 // Radius, speed, flight path and any accumulated downrange error always
 // come from the pilot's actual flight.
-export const cutoff={arc:676.887661279*DEG,lat:9.547428661*DEG,lon:-165.558590719*DEG,hdg:59.944691648*DEG}
+export const cutoff={arc:676.075704176*DEG,lat:9.547428661*DEG,lon:-165.558590719*DEG,hdg:59.944691648*DEG}
 export const separationArc=79.92469
 export const arrival={lon:-169.58009283*DEG,lat:-1.56989149*DEG,h:86.701162*1852}
 export const arrivalArc=-167.996529*DEG

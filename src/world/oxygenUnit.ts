@@ -71,14 +71,20 @@ export function hosePath(from:Vector3,to:Vector3,ahead:Vector3,out:Vector3,lengt
   return path
 }
 const up=V(0,1,0)
-function drawHose(f:Frame,path:Vector3[]){
+export function drawHose(f:Frame,path:Vector3[],radius=hoseRadius){
   for(let i=1;i<path.length;i++){
     const d=path[i].clone().sub(path[i-1]),l=d.length()
     if(l<1e-6)continue
     const turn=new Quaternion().setFromUnitVectors(up,d.divideScalar(l))
-    f.draw('hoseLink',M().makeRotationFromQuaternion(turn).setPosition(path[i].clone().add(path[i-1]).multiplyScalar(.5)).scale(V(hoseRadius,l,hoseRadius)))
+    f.draw('hoseLink',M().makeRotationFromQuaternion(turn).setPosition(path[i].clone().add(path[i-1]).multiplyScalar(.5)).scale(V(radius,l,radius)))
   }
-  for(const p of path)f.draw('hoseJoint',M(p.x,p.y,p.z).scale(V(hoseRadius,hoseRadius,hoseRadius)))
+  for(const p of path)f.draw('hoseJoint',M(p.x,p.y,p.z).scale(V(radius,radius,radius)))
+}
+/** A slack line from a fitting on a seated man's chest to a fixed point in the cabin. */
+export function chestLine(rig:Skeleton,port:readonly number[],anchor:Vector3,slack:number,floor:number){
+  const [x,y,z]=port,ahead=V(0,0,1).transformDirection(rig.chest)
+  const from=V(x,y,z+.045).applyMatrix4(rig.chest)
+  return hosePath(from,anchor,ahead,ahead,from.distanceTo(anchor)*slack,capsules(rig),floor)
 }
 /** Both hoses leave the two fittings on the wearer's right, as photographed. */
 export function suitHosePaths(rig:Skeleton,unit:Matrix4,floor:number){

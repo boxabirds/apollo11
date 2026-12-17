@@ -4,10 +4,12 @@ import {readFileSync} from 'node:fs'
 import {Mission,flightStep} from '../src/flight/mission.ts'
 import {GET} from '../src/flight/transfer.ts'
 import {P64} from '../src/flight/eagle.ts'
+import {EARTH} from '../src/flight/dynamics.ts'
 import {resumeAt} from '../src/flight/firstStep.ts'
 import {job} from '../src/flight/fieldwork.ts'
 import {audible} from '../src/sound/missionVoices.ts'
-import {setTerrain} from '../src/flight/terrain.ts'
+import {setTerrain,ground} from '../src/flight/terrain.ts'
+import {localDatum} from '../src/flight/lunarGravity.ts'
 import type {Line,Phase} from '../src/flight/state.ts'
 setTerrain(readFileSync('public/assets/world/tranquility.bin').buffer as ArrayBuffer)
 
@@ -19,9 +21,13 @@ const at={
   aps:met(124,22,9),tei:met(135,36,28),
   clock:4,towerClear:11.3,maxq:94,staging:met(0,2,44),skirt:met(0,3,13),visual:met(0,3,28),goStaging:met(0,8,52),
   seco:met(0,11,42),park:met(0,11,51),separated:met(4,17,13),undock:met(100,18,1),wings:met(100,18,4),
-  alarm1201:met(102,42,19),desolation:met(109,43,16),president:met(110,16,30),honor:met(110,17,44),
-  aria:met(195,7,15),dsky:met(195,12,22),hornet:met(195,15,3),feet1500:met(195,17,24)
+  alarm1201:met(102,42,19),alarm1202:met(102,42,58),desolation:met(109,43,16),plaque:met(109,52,57),president:met(110,16,30),honor:met(110,17,44),
+  aria:met(195,7,15),dsky:met(195,12,22),hornet:met(195,15,3)
 }
+// Houston's clearance for takeoff (Lunar Surface Journal 124:04:51).
+const clearance=met(124,4,51)
+// The Air Boss, 13 s after Swim 1's stable 2 report at 195:18:47 on the reel.
+const airBoss=met(195,19,0)
 // What a player with authentic voices hears, unless asked otherwise.
 const times=(m:Mission,line:Line,authentic=true)=>m.s.log.filter(r=>r.line===line&&audible(r,authentic)).map(r=>r.time)
 // Advance in fixed steps until the clock reaches `time` or the phase ends.
@@ -354,6 +360,47 @@ test('the second 1201 alarm is called at 102:42:19, with Houston\'s decision to 
     assert.deepEqual(times(m,'alarm1201',false),[])
   }
 })
+test('Houston\'s "Roger. 1202. We copy it." is heard at the second 1202 alarm, 102:42:58',()=>{
+  for(const dt of [.5,2]){
+    const m=Mission.start('approach','easy')
+    quiet(m,'alarm1202',at.alarm1202)
+    run(m,at.alarm1202+dt+1,dt)
+    once(m,'alarm1202',at.alarm1202,dt+.5)
+    assert.deepEqual(times(m,'alarm1202',false),[],'nothing is said without tapes')
+  }
+})
+test('the last height call, "20 feet, down a half", is made once at 20 feet, not at 10',()=>{
+  const m=Mission.start('final','easy'),s=m.s
+  s.hold=false
+  assert.deepEqual(times(m,'low',false),[])
+  let h=Infinity
+  for(let j=0;j<60*400&&s.phase==='final'&&!times(m,'low',false).length;j++){m.step(1/60);h=s.descent.h}
+  assert.equal(times(m,'low',false).length,1)
+  assert.ok(h<20*.3048&&h>15*.3048,'called at '+h/.3048+' feet')
+  for(let j=0;j<60*120&&s.phase==='final';j++)m.step(1/60)
+  assert.equal(times(m,'low',false).length,1)
+})
+test('"Watch that horizontal drift" is a hint for the player\'s own flying, never for the autopilot',()=>{
+  const m=Mission.start('final','easy'),s=m.s
+  s.hold=false
+  for(let j=0;j<60*400&&s.phase==='final';j++)m.step(1/60)
+  assert.notEqual(s.phase,'final','the autopilot landed')
+  assert.deepEqual(times(m,'drift',false),[])
+  assert.deepEqual(times(m,'drift'),[])
+  const p=Mission.start('final','easy')
+  const d=p.s.descent
+  p.s.hold=false;d.pilot=true;d.vx=6
+  Object.assign(p.s.orbit,{r:localDatum+ground(d.x,d.z)+(d.x*d.x+d.z*d.z)/(2*localDatum)+8,u:-.6})
+  p.step(1/60)
+  assert.equal(times(p,'drift',false).length,1,'flown by the player, the drift is called')
+})
+test('the heat shield check at service module separation has no radio line of its own and does not repeat another',()=>{
+  const m=Mission.start('orient','easy'),s=m.s
+  for(let i=0;i<600&&!s.shield&&!s.failure;i++){if(s.hold||i%10===0)m.act();m.step(1/60)}
+  assert.ok(s.shield,'the shield check was accepted')
+  assert.deepEqual(s.log.filter(r=>(r.line as string)==='ready'),[])
+  assert.ok(!s.flags.includes('heatcheck'))
+})
 test('Aldrin\'s call "40 feet, picking up some dust" is made once, as the lander passes 40 feet',()=>{
   const m=Mission.start('final','easy'),s=m.s
   s.hold=false
@@ -373,15 +420,17 @@ test('on the surface "Magnificent desolation" follows the second man down, and t
     if(s.hold||i%30===0&&a.ladder>=1&&!a.move&&!a.work)m.act()
     m.step(1/60)
     if(s.time<at.desolation)assert.deepEqual(times(m,'desolation'),[])
+    if(s.time<at.plaque)assert.deepEqual(times(m,'plaque'),[],'the plaque is read at 109:52')
     if(!a.flag||s.time<at.president)assert.deepEqual(times(m,'president'),[],'before the flag or the call')
   }
   assert.ok(s.time>=at.honor+20,'reached '+s.time)
   once(m,'desolation',at.desolation,2)
+  once(m,'plaque',at.plaque,2)
   assert.ok(a.flag)
   once(m,'president',at.president,2)
   once(m,'honor',at.honor,2)
   assert.ok(Math.abs(times(m,'honor')[0]-times(m,'president')[0]-(at.honor-at.president))<1,'Armstrong answers 74 seconds after the President begins')
-  for(const line of ['desolation','president','honor'] as Line[])assert.deepEqual(times(m,line,false),[],line)
+  for(const line of ['desolation','plaque','president','honor'] as Line[])assert.deepEqual(times(m,line,false),[],line)
 })
 test('the President\'s call is not made without the flag',()=>{
   const m=Mission.field('bulk','easy'),s=m.s,a=s.astronaut
@@ -395,23 +444,47 @@ test('the President\'s call is not made without the flag',()=>{
   assert.deepEqual(times(m,'president'),[])
   assert.deepEqual(times(m,'honor'),[])
 })
-test('Houston\'s clearance to take off is heard when the ascent checks begin, and the count at the launch, once each',()=>{
+test('Houston\'s clearance to take off is heard at 124:04:51, not when the ascent chapter opens, and the count at the launch, once each',()=>{
   const m=Mission.field('boarding','easy'),s=m.s
   for(let i=0;i<60*900&&s.phase==='eva'&&!s.failure;i++){
     if(s.hold||i%30===0&&s.astronaut.ladder>=1&&!s.astronaut.move&&!s.astronaut.work)m.act()
     m.step(1/60)
   }
   assert.equal(s.phase,'return')
-  assert.equal(times(m,'rise').length,1)
-  assert.equal(times(m,'rise',false).length,1,'the scripted clearance is said when there are no tapes')
+  // The chapter opens about 12 hours before the clearance. Nothing is said yet, with tapes or without.
+  assert.ok(s.time<clearance-3600,'the chapter opens at '+s.time)
+  assert.deepEqual(times(m,'rise'),[])
+  assert.deepEqual(times(m,'rise',false),[])
   assert.deepEqual(times(m,'abortStage'),[])
+  // A player who lifts off at once still hears the clearance, logged at its own time.
   m.act()
   assert.equal(s.phase,'rise')
+  once(m,'rise',clearance,0)
+  assert.equal(times(m,'rise',false).length,1,'the scripted clearance is said when there are no tapes')
   once(m,'abortStage',GET.liftoff,1)
   assert.ok(Math.abs(s.time-times(m,'abortStage')[0])<6,'close enough to be spoken after a jump')
   assert.deepEqual(times(m,'abortStage',false),[])
   run(m,s.time+60,1)
   assert.equal(times(m,'rise').length,1);assert.equal(times(m,'abortStage').length,1)
+})
+test('waiting for liftoff, Houston\'s clearance comes as the clock crosses 124:04:51, once',()=>{
+  const m=Mission.field('boarding','easy'),s=m.s
+  for(let i=0;i<60*900&&s.phase==='eva'&&!s.failure;i++){
+    if(s.hold||i%30===0&&s.astronaut.ladder>=1&&!s.astronaut.move&&!s.astronaut.work)m.act()
+    m.step(1/60)
+  }
+  assert.equal(s.phase,'return')
+  m.proceed()
+  for(const dt of [1]){
+    run(m,clearance-5,dt)
+    assert.deepEqual(times(m,'rise'),[],'not before its time')
+    assert.deepEqual(times(m,'rise',false),[])
+    run(m,clearance+5,dt)
+    once(m,'rise',clearance,dt+.5)
+    assert.equal(times(m,'rise',false).length,1)
+  }
+  run(m,GET.liftoff-1,10)
+  assert.equal(times(m,'rise').length,1)
 })
 // Fly the descent under the parachutes to the water in the game's own steps.
 function toWater(m:Mission){
@@ -422,21 +495,37 @@ function toWater(m:Mission){
 test('after blackout Houston calls and nobody answers: the old "we read you again" is gone, and the tapes follow the clock',()=>{
   const m=Mission.start('entry','easy'),s=m.s
   const seen:Record<string,number>={}
+  const lines=['aria','dsky','hornet'] as Line[]
+  let altitude=0
   while(s.phase!=='splash'&&!s.failure&&s.time<GET.splash+1){
     m.step(flightStep(s))
-    for(const line of ['aria','dsky','hornet','feet1500'] as Line[]){
+    for(const line of lines){
       const t=times(m,line)
       if(t.length&&!(line in seen))seen[line]=s.time
     }
+    if(times(m,'feet1500').length&&!altitude)altitude=s.orbit.r-EARTH.radius
   }
-  for(const line of ['aria','dsky','hornet','feet1500'] as Line[]){
+  for(const line of lines){
     once(m,line,at[line as 'aria'],1)
     assert.ok(seen[line]-at[line as 'aria']<1,line+' heard at '+seen[line])
     assert.deepEqual(times(m,line,false),[],line)
   }
-  assert.ok(at.aria<at.dsky&&at.dsky<at.hornet&&at.hornet<at.feet1500)
-  assert.deepEqual(m.s.log.filter(r=>r.line==='reacquire'),[])
+  // Armstrong's "1,500 feet" is tied to the height, not to the clock: 457 m, as the capsule passes it.
+  once(m,'feet1500',GET.entry,GET.splash-GET.entry)
+  assert.ok(altitude<1500*.3048&&altitude>1500*.3048-30,'heard at '+altitude/.3048+' feet')
+  assert.deepEqual(times(m,'feet1500',false),[])
+  assert.ok(at.aria<at.dsky&&at.dsky<at.hornet)
+  assert.deepEqual(m.s.log.filter(r=>(r.line as string)==='reacquire'),[])
   assert.ok(s.flags.includes('hot'))
+})
+test('the Air Boss reports on scene over the floating capsule at about 195:19:00, once',()=>{
+  const m=Mission.start('entry','easy'),s=m.s
+  toWater(m)
+  assert.deepEqual(times(m,'airBoss'),[])
+  for(let n=0;n<60*1500&&s.phase==='splash'&&!s.failure&&s.time<airBoss+10;n++)m.step(flightStep(s))
+  assert.ok(s.time>=airBoss+10||s.phase!=='splash','the clock reached '+s.time)
+  once(m,'airBoss',airBoss,3)
+  assert.deepEqual(times(m,'airBoss',false),[])
 })
 test('a flight restored after a tape does not hear it again, and one restored before hears it once',()=>{
   const m=Mission.start('sii','easy')

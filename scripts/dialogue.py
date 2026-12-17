@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 import subprocess
 import sys
+import os
 import zlib
 
 import numpy as np
@@ -39,10 +40,15 @@ def normalize(audio):
                                   .122 / max(np.sqrt(np.mean(audio**2)), .003)), dtype='<f4')
 
 
+# A retry for a take that speech recognition did not hear correctly: DIALOGUE_SALT=n changes the seed
+# and writes to .source/takes-sn. The salts used are recorded in scripts/inputs/radio-seeds.json.
+SALT = os.environ.get('DIALOGUE_SALT', '')
+
+
 def render(model, line_id, who, line, target):
     rate = model.sample_rate
     state = repo / f'languages/{model.language}/embeddings/{who}.safetensors'
-    np.random.seed(zlib.crc32((line_id+who).encode()) & 0xffffffff)
+    np.random.seed(zlib.crc32((line_id+who+SALT).encode()) & 0xffffffff)
     if line_id == 'count':
         blocks = []
         for word in line[:-1].split(', '):
@@ -64,7 +70,7 @@ if __name__ == '__main__':
     engine = Presets(models_dir=str(repo/'onnx'), device='cpu', temperature=.58, lsd_steps=3)
     lines = json.loads((root/'src/data/radio.json').read_text())
     casts = {
-        'us': {'CDR':'javert','CMP':'george','LMP':'michael','Houston':'marius','Launch':'jean','Recovery':'jean'},
+        'us': {'CDR':'javert','CMP':'george','LMP':'michael','Houston':'marius','Launch':'jean','Recovery':'jean','Public affairs':'jean'},
         'gb': {'CMP':'charles','LMP':'paul'},
         'ca': {'LMP':'azelma'},
         'de': {'LMP':'juergen'},
@@ -76,7 +82,7 @@ if __name__ == '__main__':
     }
     for variant, roles in casts.items():
         for key, (role, script) in lines.items():
-            out = root / f'.source/takes/{variant}/{key}.mp3'
+            out = root / f'.source/takes{"-s"+SALT if SALT else ""}/{variant}/{key}.mp3'
             if role not in roles or (len(sys.argv)>1 and key not in sys.argv[1:]):
                 continue
             if len(sys.argv)==1 and out.exists():

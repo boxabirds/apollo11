@@ -180,6 +180,8 @@ export class Frame {
   tracks?:{marks:Print[],x:number,z:number,cuts?:Cut[],detail?:{x:number,z:number,cut?:Cut}}
   inspectionLamp=false
   examine=0;macroFocus=0
+  /** Share of the slow-scan television look, and whether the picture is received upside down. */
+  television=0;televisionInverted=false
   menu=false
   insignia=missionMarkings('us')
   // Last two vectors carry physical direct irradiance (one at 1 AU)
@@ -263,6 +265,7 @@ export class Frame {
     for(const mesh of this.retired)mesh.destroy()
     this.retired.length=0
     this.scour=undefined;this.erosion=undefined;this.water=undefined;this.cloud=undefined;this.site=undefined;this.tracks=undefined;this.examine=0;this.macroFocus=0
+    this.television=0;this.televisionInverted=false
     this.basis=undefined;this.weatherTime=0
     this.params.fill(-1,112,116)
     this.params.fill(0,120,128)

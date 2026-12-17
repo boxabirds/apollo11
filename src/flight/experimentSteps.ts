@@ -3,7 +3,7 @@ import {angle,clamp,mix,smooth} from './math.ts'
 import {job} from './fieldwork.ts'
 import {footWidth} from './locomotion.ts'
 import {bayCrew,carryIn,scienceCrew,type Station} from './operations.ts'
-import {deploySeconds,traverseSeconds,unloadSeconds,unloadClock} from './science.ts'
+import {deploySeconds,traverseSeconds,unloadSeconds,unloadClock,turned} from './science.ts'
 import type {State} from './state.ts'
 
 type Sole={x:number,z:number,yaw:number}
@@ -123,7 +123,8 @@ function track(a:State['astronaut'],pilot:boolean):StepPlan|undefined{
       // farther behind the hips before leaning on the T. Transfer
       // support forward as the package rolls away about its heel.
       const setback=.098+.072*smooth(17.002,18.415,t)
-      stance.z+=setback*smooth(11.8,13.721,t)*(1-smooth(19.05,20.665,t))
+      const back=turned(0,setback*smooth(11.8,13.721,t)*(1-smooth(19.05,20.665,t)))
+      stance.x+=back.x;stance.z+=back.z
     }
     return stance
   },bay?unloadSeconds:deploySeconds)

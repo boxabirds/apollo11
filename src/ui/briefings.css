@@ -5,7 +5,7 @@
 .panel.introduction .panel-main:focus-visible{outline-offset:-2px}
 .panel.introduction ul{list-style:none;padding:0;margin:0;display:grid;gap:var(--gap)}
 .panel.introduction li{display:flex;gap:15px;align-items:flex-start}
-.panel.introduction li>.ico{color:#ff9358;margin-top:5px}
+.panel.introduction li>.ico{color:#9fcdf0;margin-top:5px}
 .panel.introduction li h3{display:inline;margin:0;font-size:32px;line-height:1.1;letter-spacing:-.035em}
 .panel.introduction .panel-main p{margin:3px 0 0;line-height:1.41;color:#c4d0df;font-size:15px}
 .panel.introduction .panel-main>p{margin:0 0 var(--gap);padding-bottom:var(--gap);border-bottom:1px solid var(--rule)}

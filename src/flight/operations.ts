@@ -9,7 +9,7 @@ import {fieldPath} from './tableRoute.ts'
 import {angle,clamp,mix,smooth} from './math.ts'
 import {job,buddyReturn,cdrStation,lmpStation,tableYaw,windSite,pilotPorch,pilotInside,secondExit,secondPorch,sealedAt} from './fieldwork.ts'
 import type {State} from './state.ts'
-import {unloadClock,scienceBearing,bayObserver,bayPilot,laserObserver,seqSpot,carryEnd,traverseSeconds,unloadSeconds,seismicSite} from './science.ts'
+import {unloadClock,scienceBearing,bayObserver,bayPilot,seqSpot,carryEnd,traverseSeconds,unloadSeconds,seismicSite,reflectorSite,built,aboutSite,deployTurn} from './science.ts'
 
 export type Spot={x:number,z:number}
 export type Station=Spot&{heading:number}
@@ -243,10 +243,20 @@ export function carryIn(t:number):Station{
   p.x+=.565*bow;p.z+=.204*bow
   return p
 }
+// The deployment was choreographed facing compass west. Turn each stance
+// about the package being worked, so hands, feet and handles keep their
+// places on it: the reflector first, then the seismometer as each walks over.
 export function scienceCrew(pilot:boolean,t:number):Station{
+  const p=builtCrew(pilot,t)
+  // The pilot walks over between 4.13 s and setting the package down at 9.75 s.
+  const u=pilot?smooth(4.129,9.75,t):smooth(21.39,26.616,t)
+  const site={x:mix(reflectorSite.x,seismicSite.x,u),z:mix(reflectorSite.z,seismicSite.z,u)}
+  return {...aboutSite(site,p),heading:p.heading+deployTurn}
+}
+function builtCrew(pilot:boolean,t:number):Station{
   if(!pilot){
-    const {x,z,heading}=laserObserver
-    const stance=walkPath(t,laserObserver,heading)
+    const {x,z,heading}=built.observer
+    const stance=walkPath(t,built.observer,heading)
       .move({x:x+.066,z:z-.212},12.962,14.185)
       .move({x:x+.212,z:z-.653},15.223,17.938)
       .turn(.996,15.312,17.947)
@@ -262,7 +272,7 @@ export function scienceCrew(pilot:boolean,t:number):Station{
     return stance
   }
   const {x,z}=seismicSite
-  const stance=walkPath(t,carryEnd,carryEnd.heading)
+  const stance=walkPath(t,built.carryEnd,built.carryEnd.heading)
     .move({x:x+1.332,z:z+6.487},2.236,4.129,{x:x+1.312,z:z+7.322})
     .turn(2.964,2.26,4.584)
     // Lower PSE from the east. Follow the bar with a quartering turn

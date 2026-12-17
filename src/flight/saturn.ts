@@ -54,7 +54,9 @@ export const PITCH=[90.0, 87.16543722577755, 77.82698372721623, 64.5062223472999
   15.26874208666289, 12.108057975368059, 9.063143758541685, 8.98847259835024,
   10.380293757442256, 10.565384514088105, 5.29902217198271, 1.8026929934731368,
   1.248178203651332, 2.7356453434021697]
-export const INJECTION = [0.2672747, -1.4154665861, 5.6391478378]
+// Refitted to the same injection state from the higher orbit the vent left
+// (venting.ts). The burn pitches lower at first, where it starts 14 km up.
+export const INJECTION = [-1.8848042742062228, -4.0858098208538545, 11.10480528759154]
 // Shape-preserving Hermite interpolation removes angular-rate jumps
 // at the fitted pitch stations. The initial vertical hold has zero slope.
 export function pitchProgram(t:number,table=PITCH,injection=INJECTION){

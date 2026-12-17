@@ -13,6 +13,8 @@ import {altitudeTapes} from './tapeCalls.ts'
 
 // Seconds of high sink under the player's control before the crew says so.
 const sinkNotice=3
+// 20 feet in metres, where the last height call is made.
+const LOW_CALL=20*.3048
 // Attitude hold keeps the speed over the ground. Holding the stick changes
 // that speed at this rate, m/s². Let go at a crawl and it eases to a stop.
 const stickRate=.75,speedCap=30,creep=.3
@@ -187,12 +189,14 @@ export function lunarStep(s:State,i:Input,t:number,dt:number,call:Callout,crew=f
     if(decision<30)call('thirty')
     if(d.h<30.48)call('hundred')
     altitudeTapes(d.h,call)
-    if(d.h<3.05)call('low')
+    // Aldrin's "20 feet, down a half" (Lunar Surface Journal 102:45:25).
+    if(d.h<LOW_CALL)call('low')
     // Only a sink that the player's own flying sustains is worth a call.
     const sinking=assist&&(d.pilot||d.manual)&&p.u<-Math.max(2,-verticalSpeedFor(d.h)*1.6)
     d.sinkFor=sinking?(d.sinkFor??0)+dt:0
     if(d.sinkFor>=sinkNotice)call('fast')
-    if(assist&&d.h<15&&Math.hypot(d.vx,d.dz)>driftLimit(p.u))call('drift')
+    // Like the sink call, only for drift that the player's own flying sustains. Aldrin called no such warning.
+    if(assist&&(d.pilot||d.manual)&&d.h<15&&Math.hypot(d.vx,d.dz)>driftLimit(p.u))call('drift')
     if(d.h>500 || t>P66+420)return 'Outside the terminal approach envelope'
   }
   if (d.h<=0) {

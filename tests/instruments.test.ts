@@ -11,7 +11,7 @@ import {collectFoilTime} from '../src/flight/operations.ts'
 import {setTerrain,ground} from '../src/flight/terrain.ts'
 import {MOON_G} from '../src/flight/dynamics.ts'
 import {DEG} from '../src/flight/math.ts'
-import {laserElevation,levelAt,setLaser,traverseSeconds} from '../src/flight/science.ts'
+import {laserElevation,levelAt,setLaser,traverseSeconds,unturned} from '../src/flight/science.ts'
 import {V,Frame} from '../src/gpu/geometry.ts'
 import {assistant,lead} from '../src/world/moonwalk.ts'
 import {origin,pos} from '../src/world/fieldKit.ts'
@@ -123,13 +123,16 @@ test('SEQ hand carry, ballistic cover, corner cubes, staged wings and retained g
       path.push(y)
     }
     if(a.workAt>27.421&&a.workAt<28.41){
-      const span=all('solarWing').filter(p=>Math.abs(origin(p).z-origin(only('seismic')).z)>.53)
       // AS11-40-5947 looks north from beyond the package. The
-      // deployed bank is west, with the pilot at the north edge.
+      // deployed bank is west, with the pilot at the north edge. Read
+      // both in the frame the deployment was built in, before it was
+      // turned onto the Sun compass with Eagle's true heading.
       const site=origin(only('seismic'))
+      const built=(m:Matrix4)=>{const p=origin(m);return unturned(p.x-site.x,p.z-site.z)}
+      const span=all('solarWing').filter(p=>Math.abs(built(p).z)>.53)
       assert.equal(span.length,2)
-      assert(span.every(p=>origin(p).x>site.x+.7))
-      assert(origin(pilot.frame).z>site.z)
+      assert(span.every(p=>built(p).x>.7))
+      assert(built(pilot.frame).z>0)
       stuck++
     }
   }
@@ -200,3 +203,16 @@ test('collector exposes 130 of 140 cm and keeps the remaining foil on its reel',
   close(reel.y-rail.y,1.30)
 })
 
+test('E55: once let go, the reflector aiming handle lies low, as in AS11-40-5952',()=>{
+  // AS11-40-5952: the rod lies low to one side, its tip about as high as
+  // the array (audit E55). Read the T-grip against the pivot and the soil.
+  const s=Mission.field('cores','easy').s
+  const {f,only}=rig()
+  instruments(s,f)
+  const tip=origin(only('scienceLever')),pivot=origin(only('sciencePivot'))
+  const rise=tip.y-pivot.y,run=Math.hypot(tip.x-pivot.x,tip.z-pivot.z)
+  const elevation=Math.atan2(rise,run)/DEG
+  assert(elevation>6&&elevation<18,'handle elevation '+elevation)
+  const height=tip.y-ground(tip.x,tip.z)
+  assert(height>.15&&height<.45,'tip height '+height)
+})

@@ -9,13 +9,15 @@ import {recoveryAir} from '../flight/entryMotion.ts'
 import {between, isMoon, type State} from '../flight/state.ts'
 import {smRcs,turnEnd} from '../flight/docking.ts'
 import {cabinSeats,columbiaClothes} from '../flight/clothing.ts'
-import {ESCAPE,PERFORMANCE,stack} from '../flight/saturn.ts'
+import {ESCAPE,PERFORMANCE,pitchProgram,stack,towerYaw} from '../flight/saturn.ts'
 import {OECO1,RELEASE,RING,SEP1,SEP2,ignition,launchPropulsion} from '../flight/launchPropulsion.ts'
 import {boostPose} from './discard.ts'
 import {coastOrientation,portAxes} from './coastAttitude.ts'
 import geometry from '../data/spacecraft.json'
 import type {CrewMember} from './astronaut.ts'
 import {CoastCrew} from './coastCrew.ts'
+import {chestLine,drawHose} from './oxygenUnit.ts'
+import {ports} from '../data/umbilicals.ts'
 import {climbIn,seated} from './ingressOrder.ts'
 import {hatchClose} from '../flight/missionTime.ts'
 import type {WhiteRoomCrew} from './whiteRoomCrew.ts'
@@ -70,6 +72,16 @@ export function ballAngles(body:Matrix4,platform:Matrix4){
   // Rows of the product R = Ry(pitch) Rz(yaw) Rx(roll).
   return {pitch:Math.atan2(-e[2],e[0]),yaw:Math.asin(clamp(e[1],-1,1)),roll:Math.atan2(-e[9],e[5])}
 }
+// The climb on the ball. The stack leans from the tower, then rolls 18° about its long
+// axis from the pad heading of 90° to the 72.058° flight azimuth (Flight Journal, launch),
+// from 13.2 s to 31.1 s (AS-506), the same timing as the outside view in world.ts.
+// The platform is taken as aligned to the flight azimuth, so the ball reads the 18°
+// on the pad and zero after the roll. The sign of that reading is not verified.
+const padTurn=(90-72.058)*DEG,rollStart=13.2,rollEnd=31.1
+const climbRoll=(t:number)=>-padTurn*(1-smooth(rollStart,rollEnd,t))
+const rateStep=.05 // s, half the interval for the rate needles
+const slope=(f:(t:number)=>number,t:number)=>(f(t+rateStep)-f(t-rateStep))/(2*rateStep)
+const climbAngles=(t:number)=>({pitch:pitchProgram(t)*DEG,yaw:towerYaw(t)*DEG,roll:climbRoll(t)})
 const rcsWarning=32 // kg left in the service module tanks
 export function panelReadings(s:State) {
   const t=s.time,p=s.phase,o=s.orbit,e=s.telemetry,w=s.power
@@ -117,8 +129,14 @@ export function panelReadings(s:State) {
   // stay blank in coast, in entry and before launch. The crew read their splash fix from the display on the drogues.
   const display=between(p,'sic','sivb')||p==='tli'?'boost':p==='drogue'||p==='mains'?'position':'blank'
   // In the coasts the balls follow the real attitude, including the turns for corrections.
-  const ball=(p==='outward'||p==='inward')&&s.path?coastBall(s):{pitch:pitch*DEG,yaw:0,roll:0}
-  return {program,display,velocity,vertical:o.u,height,pitch,ball,sps,pointers,dials,powered,warnings,lamps}
+  // In the climb they follow the pitch, yaw and roll programmes. The error needles show the
+  // steering offset from the pitch programme, the rate needles the turn rates in °/s.
+  const climbing=between(p,'arm','sivb')
+  const ball=(p==='outward'||p==='inward')&&s.path?coastBall(s):
+    {pitch:pitch*DEG,yaw:climbing?towerYaw(t)*DEG:0,roll:climbing?climbRoll(t):0}
+  const error=[0,climbing?s.trim:0,0]
+  const rate=climbing&&t>0?(['roll','pitch','yaw'] as const).map(k=>slope(u=>climbAngles(u)[k],t)/DEG):[0,0,0]
+  return {program,display,velocity,vertical:o.u,height,pitch,ball,sps,pointers,dials,powered,warnings,lamps,error,rate}
 }
 const spsPressure=100 // per cent chamber pressure at rated thrust
 
@@ -145,11 +163,22 @@ const panelEdge=[1060,460] // half width and height of the legend layer, mm
 // The lens shader cuts its legend out of the panel picture. Pack its size and place as whole mm.
 const lensSize=(v:Lamp)=>v.w*64+v.h,lensSpot=(v:Lamp)=>(v.x+panelEdge[0])*1024+v.y+panelEdge[1]
 const ballFit=.86,ballDepth=.5 // the housing on the drawing is 177 mm across
+// The last mark of each edge scale is 40 mm out on the ball model, the scale itself 81 mm.
+const markReach=40*ballFit,scaleEdge=81*ballFit+4 // mm
+// Full-scale deflection, degrees and °/s. Not taken from a source for the climb.
+const errorSpan=5,rateSpan=5
+// Needles cross the ball between its face and the fixed symbol: the 7.5 mm orange
+// pointer drawn 50 mm long and 1.5 mm wide, its tip 5 mm short of the centre.
+const needleDepth=.03,indexDepth=.029,needleStretch=6.7,needleThin=.27,needleMid=33 // m, m, -, -, mm
 const cmBall=3 // marks Columbia's ball for the shader, plus yaw
 const scaleSpan=.9 // printed part of a vertical scale
 const seats=[-.61,0,.61]
 const coastCrew=new CoastCrew()
 const couchTop=.545,looseStrap=.08 // metres above the couch datum, and the height left in a loose strap
+// Where each man's hoses and cable leave the couch, from the seat centre, metres: off the
+// outer edge of the side couches and the right side of the centre one, lying on the couch
+// top (lineFloor) rather than through it. Not from a drawing.
+const lineAnchor=[[-.42,.7,.45],[.3,.7,.2],[.42,.7,.45]],lineFloor=.62,hoseSlack=1.3,commRadius=.007,commOffset=.12
 /** How far the pilot has leaned up to the docking sight: during the last of
  * the turn toward Eagle, for the whole lunar docking, and until the latches. */
 export function atSight(s:State){
@@ -179,7 +208,17 @@ export function drawCabin(f:Frame,s:State,m:Matrix4,crew?:CrewMember[],boarding?
   const b=child(m,0,1.57,.038,60*DEG)
   f.draw('instrumentPanel',b,1,0,false)
   const put=(x:number,y:number,z=0,turn=0)=>child(b,x/1000,y/1000,z,0,0,turn)
-  for(const {x,y} of desk.fdai)f.draw('flightBall',put(x,y).scale(V(ballFit,ballFit,ballDepth)),cmBall+r.ball.yaw,-r.ball.pitch,false,-r.ball.roll)
+  for(const {x,y} of desk.fdai){
+    f.draw('flightBall',put(x,y).scale(V(ballFit,ballFit,ballDepth)),cmBall+r.ball.yaw,-r.ball.pitch,false,-r.ball.roll)
+    // Roll at the top, pitch at the right, yaw at the bottom: error needles over the
+    // ball and rate indices on the edge scales (CSM News Reference, p. 86B).
+    const [er,ep,ey]=r.error.map(v=>clamp(v/errorSpan,-1,1)*markReach)
+    const [qr,qp,qy]=r.rate.map(v=>clamp(v/rateSpan,-1,1)*markReach)
+    const needle=(u:number,v:number,turn:number)=>f.draw('cmPointer',put(x+u,y+v,needleDepth,turn).scale(V(needleStretch,needleThin,1)),1,0,false)
+    needle(er,needleMid,-Math.PI/2);needle(needleMid,ep,Math.PI);needle(ey,-needleMid,Math.PI/2)
+    const index=(u:number,v:number,turn:number)=>f.draw('cmPointer',put(x+u,y+v,indexDepth,turn),1,0,false)
+    index(qr,scaleEdge,-Math.PI/2);index(scaleEdge,qp,Math.PI);index(qy,-scaleEdge,Math.PI/2)
+  }
   for(const {x,y,mesh,state,id} of fittings){
     // Main bus switches show a fuel cell taken off the line.
     const down=id?.startsWith('FC')?!w.stacks[+id.slice(-1)-1]||postSM:state==='d'
@@ -260,6 +299,14 @@ export function drawCabin(f:Frame,s:State,m:Matrix4,crew?:CrewMember[],boarding?
       direct:i===0,seated:true,drift,centerSeat:i===1,clothing,clipMic:role===2,
       variant:coastCrew.variant(i),step:0,move:0,eva:false,phase:role*2.3
     })
+    // A suited man in his couch is on the cabin's suit circuit: supply and return hoses
+    // and the communication cable (Flight Journal, launch). Fixed shapes, no arm movement.
+    const rig=crew[role].skeleton
+    if(clothing!=='coveralls'&&entry===1&&!drift&&rig){
+      const [ax,ay,az]=lineAnchor[i],anchor=V(seats[i]+ax,ay,az).applyMatrix4(m),floor=V(0,lineFloor,0).applyMatrix4(m).y
+      for(const port of [ports.inlet,ports.return])drawHose(f,chestLine(rig,port,anchor,hoseSlack,floor))
+      drawHose(f,chestLine(rig,ports.electrical,anchor.clone().add(V(0,0,commOffset).transformDirection(m)),hoseSlack,floor),commRadius)
+    }
   }
 }
 

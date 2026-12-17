@@ -120,8 +120,8 @@ Earthrise and radio contact use Earth’s centre over a smooth limb. The upper e
 
 | Quantity | Flight record | Assisted model | Interpretation |
 |---|---:|---:|---|
-| Second ignition speed | 7,791.30 m/s | 7,795.94 m/s | Check, 4.64 m/s high |
-| Second ignition height | 105.8 nmi | 102.07 nmi | Reference and orbit mismatch |
+| Second ignition speed | 7,791.30 m/s | 7,786.19 m/s | Check, 5.11 m/s low |
+| Second ignition height | 105.8 nmi | 105.45 nmi above the ellipsoid | The [vent push](../../src/flight/venting.ts) from [AS-506 figure 7-3](https://www.ibiblio.org/apollo/Documents/lvfea-AS506-Apollo11.pdf#page=101) raises the parking orbit by about 10 km |
 | Cutoff at 002:50:03.2 | 173.3 nmi, 35,567 ft/s, +6.91° | 173.49 nmi, 35,575.48 ft/s, +6.918° | During thrust decay |
 | Injection at 002:50:13.2 | 180.6 nmi, 35,546 ft/s, +7.37° | 180.80 nmi, 35,546.46 ft/s, +7.372° | Fit, speed high by 0.14 m/s |
 | Engine velocity increment | 3,182.42 m/s | 3,172.05 m/s | Effective mass and thrust model, 0.33% low |

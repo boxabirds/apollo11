@@ -241,7 +241,10 @@ test('the reflector lever bottoms at its detents and the seismic grip locks at w
     const cross=V(1).transformDirection(pivot).projectOnPlane(stem).normalize()
     const bar=V(1).transformDirection(grip)
     near(bar.dot(stem),0)
-    return {length:a.distanceTo(b),roll:cross.dot(bar),height:b.y-ground(a.x,a.z)}
+    // Working height above the seated pallet's underside. The ground under
+    // the socket alone varies with where the turned package stands.
+    const base=origin(get(pse?'seismic':'reflector'))
+    return {length:a.distanceTo(b),roll:cross.dot(bar),height:b.y-base.y}
   }
   const inch=.0254
   const stowed=handle(6.23),first=handle(7.36),extended=handle(17.24)

@@ -322,11 +322,11 @@ export const orbits:Library={
       t`$$T=2\pi\sqrt{\frac{a^3}{\mu}}$$`,
       t`Use kilometres and seconds. With $a=6{,}561.6$ km and $\mu=398{,}600.44\ \mathrm{km^3/s^2}$, $T\approx5{,}290$ s. The nominal game orbit gives 88.161 min. The flight record gives 88.18 min and a $32.521^\circ$ inclination.`
     ],
-    model:'The coast uses Keplerian motion. Apollo’s third stage vented hydrogen during the coast. The game uses a fitted orbit and interpolated flight fixes for the ground track.',
+    model:'The third stage vented hydrogen through rear-facing nozzles for most of the coast. The game adds that small push, read from the stage’s flight report, so the orbit grows by about 10 km and the restart comes at 105.5 nautical miles, against 105.8 on record. Between the pushes the motion is Keplerian. The ground track uses interpolated flight fixes.',
     ...two(kit('parking',35,'Parking stack',
       'The third stage is still attached. The cutaway shows Eagle folded inside the adapter, between the third stage and the service module.'),
       labelled(gulf,'Window view')),
-    sources:[summary,report('sections 7.2 and 7.3',109),mechanics],related:['ground-track','inclination','tli']
+    sources:[summary,report('sections 7.2 and 7.3',109),source('AS-506 Flight Evaluation Report, figure 7-3',ascent.url+'#page=101'),mechanics],related:['ground-track','inclination','tli']
   },
   'lunar-orbit':{
     title:'A lap around the Moon',category:'Orbits',
@@ -724,7 +724,7 @@ export const orbits:Library={
     technical:[
       t`For an observer at altitude $h$ above a sphere of radius $R$, the Sun’s centre clears the geometric limb when its elevation $\alpha$ relative to the local horizontal satisfies`,
       t`$$\alpha>-\arccos\frac{R}{R+h}$$`,
-      t`At 2 h 48 min 50 s, the assisted trajectory is about 248.70 km above the reference sphere. The geometric horizon lies roughly $15.76^\circ$ below horizontal. The Sun is about $13.6^\circ$ below horizontal, so the vehicle sees sunlight while the surface directly below remains in darkness.`
+      t`At 2 h 48 min 50 s, the assisted trajectory is about 251.29 km above the reference sphere. The geometric horizon lies roughly $15.83^\circ$ below horizontal. The Sun is about $13.6^\circ$ below horizontal, so the vehicle sees sunlight while the surface directly below remains in darkness.`
     ],
     model:'Near 002:48:29 half the Sun is geometrically visible. The simulated atmosphere still absorbs or scatters most of the direct light. The beam reaches half its unobstructed intensity near 002:48:34 in red, then 002:48:35 in green and 002:48:37 in blue. Refraction and patchy haze could change these times.',
     ...two(geometry('sunrise',source('AS-506 ascent report',ascent.url+'#page=63'),'Horizon',

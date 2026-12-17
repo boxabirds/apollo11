@@ -80,6 +80,8 @@ export function surfaceCrew(){
     // Seconds the pilot has been held up by the commander, and the point
     // on the instrument route, if any, being walked to around them.
     pilotWait:0,carryRejoin:0,
+    // The player asked the crew to line up the reflector.
+    crewAligns:false,
     // The run to Little West crater: its stage, time spent on the pictures
     // and the furthest point reached on the recorded clock.
     trip:0,tripAt:0,tripTime:0

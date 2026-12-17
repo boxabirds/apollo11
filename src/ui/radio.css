@@ -4,7 +4,7 @@
   flex-direction:column;align-items:stretch;gap:5px
 }
 #radio .prior-reaction{
-  font:500 11px/1.35 var(--mono);color:#ffb689;
+  font:500 11px/1.35 var(--mono);color:#cfe5f8;
   padding-top:5px;border-top:1px solid #dceaf02e
 }
 #radio .prior-reaction[data-origin=archive]{color:#a8ddd3}

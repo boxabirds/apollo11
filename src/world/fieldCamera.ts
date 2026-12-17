@@ -1,4 +1,4 @@
-import {farthest,nearest} from './lensLimits.ts'
+import {closest,farthest,nearest,widest} from './lensLimits.ts'
 import {staff} from '../data/flagKit.ts'
 import {windStance} from '../flight/operations.ts'
 import {stationDelay} from '../flight/mesa.ts'
@@ -11,7 +11,8 @@ import {job,scoopTime,closeAt,dropAt,inspectAt,inspecting,rockFocus,isCore,strok
 import {type Tracking,composeView} from './firstCamera.ts'
 import {origin,pos,type Actor} from './fieldKit.ts'
 import type {Field} from './moonwalk.ts'
-import {seismicSite,traverseSeconds,unloadClock} from '../flight/science.ts'
+import {seismicSite,traverseSeconds,unloadClock,deployTurn} from '../flight/science.ts'
+import {frameTogether} from './alignView.ts'
 import {place} from './fieldKit.ts'
 import {tubeTop} from './driveTube.ts'
 import {onTrip,rimSite,trip} from '../flight/crater.ts'
@@ -35,7 +36,7 @@ class WorkLens{
   get pitch(){return this.el}
   set pitch(q:number){this.el=clamp(q,-1.4,1.4)}
   get zoom(){return this.range}
-  set zoom(q:number){this.range=clamp(q,nearest,farthest)}
+  set zoom(q:number){this.range=clamp(q,closest,widest)}
   get panX(){return this.dx}
   set panX(q:number){this.dx=q}
   get panY(){return this.dy}
@@ -611,7 +612,8 @@ export function fieldCamera(f:Frame,s:State,view:Tracking,aspect:number,actor:Ac
     const home=sweep(t,30.753,34.374,.297)
     const target=place(s.descent,seismicSite)
     const detail=origin(pallet).lerp(origin(grip),.422)
-    const facing=Y(Math.PI/2)
+    // The deployment is turned onto the Sun compass, and its views with it.
+    const facing=Y(Math.PI/2+deployTurn),seismic=Y(deployTurn),up=V(0,1,0)
     stage(detail.clone().add(V(0,.068,0)),facing,-1.644,.682,.323,44,focus*(1-across))
     stage(detail.clone().lerp(pos(buddy.frame,0,1.063,0),.411),facing,-1.852,.512,1.384,44,transfer)
     stage(pos(pallet,0,.19,.368),facing,-.612,.513,.252,39,detach)
@@ -619,17 +621,20 @@ export function fieldCamera(f:Frame,s:State,view:Tracking,aspect:number,actor:Ac
     stage(origin(crank).lerp(origin(panel),.35),facing,-.865,.447,.358,42,stop)
     stage(origin(panel).lerp(origin(grip),.25),facing,-1.316,.91,.389,44,lower)
     // Sight down onto both the illuminated gnomon and the actual level,
-    // retaining the first two rows of cubes as a scale reference.
-    const level=pos(pallet,-.271,.174,.011)
-    stage(level,facing,-.156,.443,.065,37,check,widen**1.94)
+    // with both above the instruction card.
+    if(check&&!manual){
+      const look=frameTogether(pos(pallet,-.305,.184,-.104),pos(pallet,-.305,.197,.073),
+        V(-.156,.443,.065).transformDirection(facing),37,aspect,.03)
+      composeView(view,look.aim,look.offset,37,check)
+    }
     const close=target.clone().add(V(0,.541,0))
     const walk=origin(actor.frame).add(V(0,.901,0))
     const aim=close.clone().lerp(walk,.391*home)
-    const offset=V(-2.316+.189*wide,.83+.296*wide,-.815+.134*smooth(20.83,23.216,t)-.63*wide)
+    const offset=V(-2.316+.189*wide,.83+.296*wide,-.815+.134*smooth(20.83,23.216,t)-.63*wide).applyAxisAngle(up,deployTurn)
     composeView(view,aim,offset.multiplyScalar(widen*(1+.143*wide)),45,across*(1-home),home>0?0:undefined)
     if(!manual)view.eye.y+=1.14*4*across*(1-across)
-    stage(close.clone().add(V(0,-.042,-.014)),Y(0),-.086,.221,-.116,33,bead)
-    stage(close.clone().add(V(-.205,-.113,.163)),Y(0),-.814,.68,-.687,39,array)
+    stage(close.clone().add(V(0,-.042,-.014).applyAxisAngle(up,deployTurn)),seismic,-.086,.221,-.116,33,bead)
+    stage(close.clone().add(V(-.205,-.113,.163).applyAxisAngle(up,deployTurn)),seismic,-.814,.68,-.687,39,array)
     f.shadowAt.lerp(view.at,focus)
     const detailLevel=Math.max(check,stop*.643,detach*.723,array*.45,bead)
     f.shadowWidth=mix(25,mix(6.61,1.185-.74*bead,detailLevel),focus)

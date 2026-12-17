@@ -4,17 +4,42 @@
 // using the procedures in EASEP Crew Handbook §§3.2 and 4.
 import type {Input,State} from './state.ts'
 import {clamp,DEG,smooth} from './math.ts'
+import {SITE,siteBearing} from './terrain.ts'
 
 export const seismicSite={x:6.83,z:-27.09}
 export const reflectorSite={x:7.2,z:-20.605}
+// Both packages were turned until the gnomon's shadow lay on the index
+// mark, which put the reflector's centreline on the Earth's mean place
+// (EASEP Crew Handbook §3.2.4): the centre of the near side, seen from the
+// site a little south of west. The deployment, its crew and its views
+// were built facing compass west, before Eagle got its true heading.
+// Turn them as a whole about each package onto that bearing.
+const lat=SITE.lat*DEG,lon=SITE.lon*DEG
+export const earthBearing=siteBearing(Math.PI/2+Math.atan2(Math.sin(lat)*Math.cos(lon),Math.sin(lon)))
+export const deployTurn=earthBearing-Math.PI/2
+const turnCos=Math.cos(deployTurn),turnSin=Math.sin(deployTurn)
+/** A direction in the frame the deployment was built in, turned onto the site. */
+export const turned=(x:number,z:number)=>({x:turnCos*x+turnSin*z,z:turnCos*z-turnSin*x})
+/** The inverse: a site direction in the frame the deployment was built in. */
+export const unturned=(x:number,z:number)=>({x:turnCos*x-turnSin*z,z:turnCos*z+turnSin*x})
+/** A place built around one package, turned with it. */
+export function aboutSite(site:{x:number,z:number},p:{x:number,z:number}){
+  const d=turned(p.x-site.x,p.z-site.z)
+  return {x:site.x+d.x,z:site.z+d.z}
+}
 export const scienceBearing=Math.PI/4
 export function seqSpot(u:number,r:number){
   return {x:-(r+u)*Math.SQRT1_2,z:-(r-u)*Math.SQRT1_2}
 }
 export const bayObserver={...seqSpot(1.997,5.693),heading:1.406}
 export const bayPilot={...seqSpot(.511,5.137),heading:scienceBearing}
-export const laserObserver={x:reflectorSite.x-1.136,z:reflectorSite.z+.057,heading:Math.PI/2}
-export const carryEnd={x:reflectorSite.x+.096,z:reflectorSite.z-.218,heading:0}
+// Stations as built, facing compass west. scienceCrew turns them.
+export const built={
+  observer:{x:reflectorSite.x-1.136,z:reflectorSite.z+.057,heading:Math.PI/2},
+  carryEnd:{x:reflectorSite.x+.096,z:reflectorSite.z-.218,heading:0},
+}
+export const laserObserver={...aboutSite(reflectorSite,built.observer),heading:built.observer.heading+deployTurn}
+export const carryEnd={...aboutSite(reflectorSite,built.carryEnd),heading:built.carryEnd.heading+deployTurn}
 // Both crews wait on fixed footing while the pilot removes each
 // restraint. Stretch only those quiet intervals in presentation time.
 // The inverse also restores the deployed clock from old checkpoints.
@@ -30,13 +55,14 @@ export const traverseSeconds=28.32
 export const crossingSpace=1.742
 // A pilot held up this long says so, then finds a way around.
 export const waitNotice=1.2,waitPatience=8
-export const observerHold={x:laserObserver.x-1.01,z:laserObserver.z+.112}
+export const observerHold=aboutSite(reflectorSite,{x:built.observer.x-1.01,z:built.observer.z+.112})
 // Stop the observer short of the instrument site while the pilot turns.
 // Once the bars are level at rest the stationary envelope extends
 // further left (+X, seismic package) than right (reflector).
 export function loadedClearance(a:Pick<State['astronaut'],'carryTime'|'partnerX'|'partnerZ'>){
   if(a.carryTime<traverseSeconds)return {x:a.partnerX,z:a.partnerZ,r:crossingSpace}
-  return {x:a.partnerX+.207,z:a.partnerZ+.107,r:1.414}
+  const d=turned(.207,.107)
+  return {x:a.partnerX+d.x,z:a.partnerZ+d.z,r:1.414}
 }
 export const deploySeconds=34.42
 export const levelAt=18.271
@@ -47,13 +73,17 @@ export const deployStops=[4.557,7.846,10.763,13.612,levelAt,24.723,28.42]
 export const laserElevation=23.47*DEG
 export const tolerance=5*DEG
 export const leveled=(a:State['astronaut'])=>Math.max(Math.abs(a.reflectorYaw),Math.abs(a.laserSlope))<=tolerance
-export const registered=(s:State)=>s.level==='easy'||leveled(s.astronaut)
+export const registered=(s:State)=>leveled(s.astronaut)
+// The pallet comes down clearly off at every level, so that there is
+// something to line up. An estimate: the record gives no figure.
+const startYaw=-9.4*DEG,startSlope=8.3*DEG
 export function setLaser(s:State){
   const a=s.astronaut
   // The two axes describe the error of the pallet, independent of the
-  // built-in site detent. Guided starts are within the flight tolerance.
-  a.reflectorYaw=(s.level==='hard'?-9.6:-4.12)*DEG
-  a.laserSlope=(s.level==='hard'?7.4:3.13)*DEG
+  // built-in site detent.
+  a.reflectorYaw=startYaw
+  a.laserSlope=startSlope
+  a.crewAligns=false
 }
 export function trimLaser(s:State,wall:number,i:Input){
   if(!s.running||s.failure)return
@@ -72,7 +102,7 @@ export function alignTimeStep(t:number,dt:number){
 }
 export function aimError(s:State,t:number){
   const a=s.astronaut
-  const k=smooth(15.13,17.61,t)*(s.level==='easy'?1-smooth(levelAt,levelAt+1.12,t):1)
+  const k=smooth(15.13,17.61,t)
   return {yaw:a.reflectorYaw*k,slope:a.laserSlope*k}
 }
 export function unloadGuide(s:State):[string,string]{
@@ -105,8 +135,14 @@ export function deployGuide(s:State):[string,string,boolean?]{
     if(t<8)return ['Lift dust cover','Pull the red ring and throw the cover clear of the optics.']
     if(t<11)return ['Set tilt angle','Push, turn 45° and extend the aiming handle to its stop.']
     if(t<14)return ['Lower array','Extend the handle and tip the pallet onto its feet.']
-    if(t===levelAt)return [s.level==='easy'?'Let the crew line it up':'It is lined up',
-      'Point the reflector at Earth. Turn it with A and D until the thin shadow lies on the dial’s mark, and tip it with W and S until the bubble is in the ring.',!registered(s)]
+    if(t===levelAt){
+      const a=s.astronaut,done=leveled(a)
+      const say='Its mirrors must face Earth. Turn it with A and D until the pin’s thin shadow lies on the red line. Tip it with W and S until the bubble is in the ring.'
+      if(done)return ['Confirm it is lined up',say]
+      if(a.crewAligns)return ['The crew is lining it up',say,true]
+      // In Hard there is no one to hand it to: confirm once it is lined up.
+      return s.level==='hard'?['Confirm it is lined up',say,true]:['Let the crew line it up',say]
+    }
     if(t<25)return ['Deploy antenna','The ball stays on the rim. Accept the visual check and pull the lanyard.']
     return ['Free left wing','The panel is hung up. Check its support and release the latch.']
   }

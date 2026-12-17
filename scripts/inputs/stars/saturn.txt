@@ -1,0 +1,156 @@
+API VERSION: 1.2
+API SOURCE: NASA/JPL Horizons API
+
+
+
+*******************************************************************************
+Ephemeris / API_USER Wed Dec 16 17:50:12 2026 Pasadena, USA      / Horizons    
+*******************************************************************************
+Target body name: Saturn (699)                    {source: sat441l}
+Center body name: Earth (399)                     {source: DE441}
+Center-site name: GEOCENTRIC
+*******************************************************************************
+Start time      : A.D. 1969-Jul-16 12:00:00.0000 UT      
+Stop  time      : A.D. 1969-Jul-25 00:00:00.0000 UT      
+Step-size       : 360 minutes
+*******************************************************************************
+Target pole/equ : IAU_SATURN                      {West-longitude positive}
+Target radii    : 60268.0, 60268.0, 54364.0 km    {Equator_a, b, pole_c}       
+Center geodetic : 0.0, 0.0, -6378.137             {E-lon(deg),Lat(deg),Alt(km)}
+Center cylindric: 0.0, 0.0, 0.0                   {E-lon(deg),Dxy(km),Dz(km)}
+Center pole/equ : ITRF93                          {East-longitude positive}
+Center radii    : 6378.137, 6378.137, 6356.752 km {Equator_a, b, pole_c}       
+Target primary  : Sun
+Vis. interferer : MOON (R_eq= 1737.400) km        {source: DE441}
+Rel. light bend : Sun                             {source: DE441}
+Rel. lght bnd GM: 1.3271E+11 km^3/s^2                                          
+Atmos refraction: NO (AIRLESS)
+RA format       : DEG
+Time format     : CAL 
+Calendar mode   : Mixed Julian/Gregorian
+EOP file        : eop.261216.p270314                                           
+EOP coverage    : DATA-BASED 1962-JAN-20 TO 2026-DEC-16. PREDICTS-> 2027-MAR-13
+Units conversion: 1 au= 149597870.700 km, c= 299792.458 km/s, 1 day= 86400.0 s 
+Table cut-offs 1: Elevation (-90.0deg=NO ),Airmass (>38.000=NO), Daylight (NO )
+Table cut-offs 2: Solar elongation (  0.0,180.0=NO ),Local Hour Angle( 0.0=NO )
+Table cut-offs 3: RA/DEC angular rate (     0.0=NO )                           
+Table format    : Comma Separated Values (spreadsheet)
+*******************************************************************************
+ Date__(UT)__HR:MN, , , R.A.___(ICRF), DEC____(ICRF),    APmag,  S-brt,
+***********************************************************************
+$$SOE
+ 1969-Jul-16 12:00, , ,  36.700206176,  11.984178121,    0.412,  6.357,
+ 1969-Jul-16 18:00, , ,  36.714837606,  11.987990291,    0.411,  6.357,
+ 1969-Jul-17 00:00, , ,  36.729379681,  11.991770139,    0.410,  6.357,
+ 1969-Jul-17 06:00, , ,  36.743832168,  11.995517629,    0.409,  6.357,
+ 1969-Jul-17 12:00, , ,  36.758194832,  11.999232725,    0.408,  6.357,
+ 1969-Jul-17 18:00, , ,  36.772467448,  12.002915388,    0.407,  6.357,
+ 1969-Jul-18 00:00, , ,  36.786649802,  12.006565578,    0.406,  6.357,
+ 1969-Jul-18 06:00, , ,  36.800741687,  12.010183261,    0.406,  6.357,
+ 1969-Jul-18 12:00, , ,  36.814742904,  12.013768403,    0.405,  6.357,
+ 1969-Jul-18 18:00, , ,  36.828653251,  12.017320973,    0.404,  6.357,
+ 1969-Jul-19 00:00, , ,  36.842472519,  12.020840945,    0.403,  6.357,
+ 1969-Jul-19 06:00, , ,  36.856200493,  12.024328289,    0.402,  6.357,
+ 1969-Jul-19 12:00, , ,  36.869836962,  12.027782971,    0.401,  6.357,
+ 1969-Jul-19 18:00, , ,  36.883381725,  12.031204959,    0.400,  6.357,
+ 1969-Jul-20 00:00, , ,  36.896834590,  12.034594220,    0.399,  6.357,
+ 1969-Jul-20 06:00, , ,  36.910195373,  12.037950725,    0.398,  6.357,
+ 1969-Jul-20 12:00, , ,  36.923463893,  12.041274445,    0.397,  6.357,
+ 1969-Jul-20 18:00, , ,  36.936639971,  12.044565353,    0.396,  6.357,
+ 1969-Jul-21 00:00, , ,  36.949723430,  12.047823426,    0.395,  6.357,
+ 1969-Jul-21 06:00, , ,  36.962714085,  12.051048639,    0.394,  6.357,
+ 1969-Jul-21 12:00, , ,  36.975611756,  12.054240968,    0.393,  6.357,
+ 1969-Jul-21 18:00, , ,  36.988416265,  12.057400386,    0.392,  6.357,
+ 1969-Jul-22 00:00, , ,  37.001127441,  12.060526869,    0.391,  6.357,
+ 1969-Jul-22 06:00, , ,  37.013745121,  12.063620389,    0.391,  6.357,
+ 1969-Jul-22 12:00, , ,  37.026269153,  12.066680925,    0.390,  6.357,
+ 1969-Jul-22 18:00, , ,  37.038699383,  12.069708455,    0.389,  6.357,
+ 1969-Jul-23 00:00, , ,  37.051035657,  12.072702960,    0.388,  6.357,
+ 1969-Jul-23 06:00, , ,  37.063277821,  12.075664419,    0.387,  6.357,
+ 1969-Jul-23 12:00, , ,  37.075425732,  12.078592809,    0.386,  6.357,
+ 1969-Jul-23 18:00, , ,  37.087479256,  12.081488114,    0.385,  6.357,
+ 1969-Jul-24 00:00, , ,  37.099438261,  12.084350317,    0.384,  6.357,
+ 1969-Jul-24 06:00, , ,  37.111302612,  12.087179406,    0.383,  6.357,
+ 1969-Jul-24 12:00, , ,  37.123072169,  12.089975371,    0.382,  6.357,
+ 1969-Jul-24 18:00, , ,  37.134746781,  12.092738200,    0.381,  6.357,
+ 1969-Jul-25 00:00, , ,  37.146326294,  12.095467880,    0.380,  6.357,
+$$EOE
+*******************************************************************************
+Column meaning:
+ 
+TIME
+
+  Times PRIOR to 1962 are UT1, a mean-solar time closely related to the
+prior but now-deprecated GMT. Times AFTER 1962 are in UTC, the current
+civil or "wall-clock" time-scale. UTC is kept within 0.9 seconds of UT1
+using integer leap-seconds for 1972 and later years.
+
+  Conversion from the internal Barycentric Dynamical Time (TDB) of solar
+system dynamics to the non-uniform civil UT time-scale requested for output
+has not been determined for UTC times after the next July or January 1st.
+Therefore, the last known leap-second is used as a constant over future
+intervals.
+
+  Time tags refer to the UT time-scale conversion from TDB on Earth
+regardless of observer location within the solar system, although clock
+rates may differ due to the local gravity field and no analog to "UT"
+may be defined for that location.
+
+  Any 'b' symbol in the 1st-column denotes a B.C. date. First-column blank
+(" ") denotes an A.D. date.
+ 
+CALENDAR SYSTEM
+
+  Mixed calendar mode was active such that calendar dates after AD 1582-Oct-15
+(if any) are in the modern Gregorian system. Dates prior to 1582-Oct-5 (if any)
+are in the Julian calendar system, which is automatically extended for dates
+prior to its adoption on 45-Jan-1 BC.  The Julian calendar is useful for
+matching historical dates. The Gregorian calendar more accurately corresponds
+to the Earth's orbital motion and seasons. A "Gregorian-only" calendar mode is
+available if such physical events are the primary interest.
+
+  NOTE: "n.a." in output means quantity "not available" at the print-time.
+ 
+ 'R.A.___(ICRF), DEC____(ICRF),' =
+  Astrometric right ascension and declination of the target center with
+respect to the observing site (coordinate origin) in the reference frame of
+the planetary ephemeris (ICRF). Compensated for down-leg light-time delay
+aberration.
+
+  Units: RA  in decimal degrees,  ddd.fffff{ffff}
+         DEC in decimal degrees,  sdd.fffff{ffff}
+ 
+ 'APmag,  S-brt,' =
+   Saturn's approximate apparent visual magnitude and surface brightness. The
+value includes the ring system when the solar phase angle of the observer is
+less than 6.5 degrees (typical when observed from Earth) AND effective ring
+inclination is less than 27 degrees. Otherwise, the value is that of the globe
+only (no rings).  An "n.a." will be output if outside the range of phase-angles
+for which the model is valid.
+
+   For Earth-based observers, the estimated dimming due to atmospheric
+absorption (extinction) is available as a separate, requestable quantity.
+
+   Surface brightness is the average airless visual magnitude of a
+square-arcsecond of the illuminated portion of the apparent disk.
+
+ MAGNITUDES & MAGNITUDES PER SQUARE ARCSECOND
+
+Computations by ...
+
+    Solar System Dynamics Group, Horizons On-Line Ephemeris System
+    4800 Oak Grove Drive, Jet Propulsion Laboratory
+    Pasadena, CA  91109   USA
+
+    General site: https://ssd.jpl.nasa.gov/
+    Mailing list: https://ssd.jpl.nasa.gov/email_list.html
+    System news : https://ssd.jpl.nasa.gov/horizons/news.html
+    User Guide  : https://ssd.jpl.nasa.gov/horizons/manual.html
+    Connect     : browser        https://ssd.jpl.nasa.gov/horizons/app.html#/x
+                  API            https://ssd-api.jpl.nasa.gov/doc/horizons.html
+                  command-line   telnet ssd.jpl.nasa.gov 6775
+                  e-mail/batch   https://ssd.jpl.nasa.gov/ftp/ssd/horizons_batch.txt
+                  scripts        https://ssd.jpl.nasa.gov/ftp/ssd/SCRIPTS
+    Inquiries   : Jon.D.Giorgini@jpl.nasa.gov
+
+*******************************************************************************

@@ -10,7 +10,7 @@ import {leap,preload,launchSpeed} from './leap.ts'
 import {advanceTools} from './toolMotion.ts'
 import {advanceStep,onMarks,stance} from './steps.ts'
 import {carryMarks,experimentPrints,plantedFeet,startMarks} from './experimentSteps.ts'
-import {unloadTime,bayPilot,bayObserver,laserObserver,observerHold,crossingSpace,loadedClearance,traverseSeconds,waitNotice,waitPatience,reflectorSite,setLaser,registered,levelAt,alignTimeStep,seismicFlipAt} from './science.ts'
+import {unloadTime,bayPilot,bayObserver,laserObserver,observerHold,crossingSpace,loadedClearance,traverseSeconds,waitNotice,waitPatience,reflectorSite,setLaser,registered,levelAt,alignTimeStep,seismicFlipAt,unturned} from './science.ts'
 import {bayCrew,carryIn,scienceCrew,setupCrew,kickAt,returnFoil,collectFoilTime,flagPartner,staffSite,retimeCollector} from './operations.ts'
 import {craterInReach,headingOut,onTrip,panHeading,panSeconds,posing,rimSite,trip,tripSeconds} from './crater.ts'
 import {exitCrawl,topRung} from './ladder.ts'
@@ -185,7 +185,13 @@ export function evaAction(s:State){
   if(a.ladder<1){s.hold=!s.hold;return}
   if(firstView(s))return
   if(s.hold&&a.work){
-    if(aligning(s)&&!registered(s)){s.notice='Alignment outside ±5°';return}
+    // Not lined up yet: below Hard the crew does it, then carries on.
+    if(aligning(s)&&a.crewAligns)return
+    if(aligning(s)&&!registered(s)){
+      if(s.level==='hard')s.notice='Alignment outside ±5°'
+      else{a.crewAligns=true;s.notice=''}
+      return
+    }
     s.hold=false;s.notice='';return
   }
   if(a.work||a.h>0||a.dy||a.jumpDelay>0)return
@@ -642,7 +648,9 @@ function solid(s:State,x:number,z:number){
   const staff=staffSite(a)
   if(staff&&Math.hypot(x-staff.x,z-staff.z)<.377)return true
   if(a.laser&&Math.hypot(x-reflectorSite.x,z-reflectorSite.z)<.57)return true
-  return a.seismic&&Math.abs(x-seismicSite.x)<1.168&&Math.abs(z-seismicSite.z)<1.169
+  // The opened station, square to its pallet.
+  const p=unturned(x-seismicSite.x,z-seismicSite.z)
+  return a.seismic&&Math.abs(p.x)<1.168&&Math.abs(p.z)<1.169
 }
 // Prints are actual regolith impressions. A rigid supporting facet
 // takes the load instead of stamping a boot and throwing dust through

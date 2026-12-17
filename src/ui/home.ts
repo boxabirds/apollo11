@@ -29,7 +29,10 @@ export function home(scene:number=0){
         ${flagImage(prefs.flag)}<span>${flagName(prefs.flag)}</span>${icon('ChevronDown',18)}
       </button>
       <div class="assist">Apollo 11 flew US markings.</div>
-      <button class="primary launch" data-do="start">${icon('Rocket',21)}<span>${selected==='arm'?'Start mission':'Start · '+(fieldStart?fieldNames[fieldStart]:selected!==start[0]?phases[selected]:start[1])}</span>${icon('ArrowRight',22)}</button>
+      <div class="start-row">
+        <button class="primary launch" data-do="start">${icon(prefs.autoPlay?'Eye':'Rocket',21)}<span>${(prefs.autoPlay?'Watch':'Fly')+(selected==='arm'?' the mission':' · '+(fieldStart?fieldNames[fieldStart]:selected!==start[0]?phases[selected]:start[1]))}</span>${icon('ArrowRight',22)}</button>
+        <button class="btn start-other" data-do="start:${prefs.autoPlay?'fly':'watch'}" title="${prefs.autoPlay?'Fly: you take the controls when the crew hands them over':'Watch: the crew flies the whole mission and you look around'}">${icon(prefs.autoPlay?'Rocket':'Eye',18)}${prefs.autoPlay?'Fly':'Watch'}</button>
+      </div>
       ${showResume?`<button data-do="resume" class="resume btn">${icon('Play',15)}Resume · ${phases[save.s.phase]}</button>`:''}
       <div class="home-links"><button data-do="chapters">${icon('Layers3',18)}Mission select</button><i></i><button data-do="manual">${icon('BookOpen',18)}Flight manual</button></div>
     </div>

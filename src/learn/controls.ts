@@ -398,7 +398,7 @@ export const controls:Library={
       'Code 1202 meant the executive could find no free core set for another job. Code 1201 indicated no free vector accumulator area. The rendezvous radar interface could generate repeated counter activity when two AC references were out of phase. The overload exposed scheduling limits while the descent code was busy.',
       tex`The mission report lists 1202, 1202, 1201, 1202 and 1202 at approximately 317, 357, 553, 578 and 593 s after ignition. The smallest gap was 15 s. Recorded computer times and times when the crew spoke the codes can differ by several seconds.`
     ],
-    model:'The MASTER and PROG lamps replay five events, with a five-second display interval each. Processor interrupts and restarts are explained here and omitted from the flight solver.',
+    model:'The MASTER and PROG lamps replay five events, with a five-second display interval each. For those five seconds the computer display shows Verb 05 Noun 09 with the code in the top row, as Aldrin keyed it. Processor interrupts and restarts are explained here and omitted from the flight solver.',
     photo:{file:'controls/lm-alarm.png',credit:'Grumman / NASA · R-71A',
       url:lm('keyboard and display',42).url,
       caption:'Find PROG in the right column of lights. It warned that the computer had a program alarm. The numbers in this drawing illustrate a display layout.',label:'Panel'},

@@ -9,14 +9,80 @@ fn fixedSky(v:vec3f)->vec3f{
   let a=radians(launchMeridian)+earthSpin*g.eq90.w;
   return vec3f(cos(a)*e.x-sin(a)*e.y,e.z,sin(a)*e.x+cos(a)*e.y);
 }
-fn stars(view:vec3f)->vec3f{
-  let v=fixedSky(view);
-  let p=vec2f(atan2(v.x,v.z),asin(clamp(v.y,-1.,1.)))*323.;
-  let h=hash12(floor(p));
-  let w=length(fract(p)-.5);
-  let spark=step(.991,h)*exp(-58.*w*w)*(.08+.77*hash12(floor(p)-32.));
-  return vec3f(.00065,.00135,.0034)+spark*vec3f(.8,.88,1.);
+// The catalogued stars and planets: src/gpu/stars.ts. A star is a point,
+// spread by the eye or lens over about a pixel; its irradiance is set by its
+// magnitude against the Sun's. The faint glow between them is the light of
+// stars too faint to list, and of zodiacal dust.
+@group(1) @binding(21) var<storage,read> skyStars:array<u32>;
+const solarMagnitude=-26.74; // V
+const solarRadius=.004652; // radians, at 1 au
+const spread=.55; // standard deviation of a star's image, in pixels
+const planetCount=5u;
+const starCells=32u; // along a cube face edge, as stars.ts `cells`
+const planetBand=.1564; // sin 9°
+fn starCell(d:vec3f,n:u32)->u32{
+  let a=abs(d);
+  var face=0u;
+  var uv=vec2f(0.);
+  if(a.x>=a.y&&a.x>=a.z){face=select(1u,0u,d.x>0.);uv=d.yz/a.x;}
+  else if(a.y>=a.z){face=select(3u,2u,d.y>0.);uv=d.xz/a.y;}
+  else{face=select(5u,4u,d.z>0.);uv=d.xy/a.z;}
+  let c=min(vec2u(floor((uv*.5+.5)*f32(n))),vec2u(n-1u));
+  return (face*n+c.y)*n+c.x;
 }
+// Irradiance relative to the Sun's, spread over the image of a point.
+fn pointImage(v:vec3f,d:vec3f,magnitude:f32,sigma:f32)->f32{
+  let chord=length(v-d);
+  if(chord>4.*sigma){return 0.;}
+  return exp2(-.4*3.321928*(magnitude-solarMagnitude))*exp(-.5*chord*chord/(sigma*sigma))/(TAU*sigma*sigma);
+}
+fn stars(view:vec3f,pixel:f32)->vec3f{
+  let v=fixedSky(view);
+  // Limit the image to the angle over which each star is listed (stars.ts).
+  let sigma=min(spread*pixel,.0026);
+  var light=vec3f(0.);
+  // The light probes (env.w < 0) need no stars: they light nothing.
+  if(arrayLength(&skyStars)>4u&&g.env.w>=0.){
+    let cell=4u+starCell(v,starCells);
+    let first=skyStars[cell];
+    let last=skyStars[cell+1u];
+    let records=skyStars[3];
+    for(var i=first;i<last;i++){
+      let at=records+i*5u;
+      let d=vec3f(bitcast<f32>(skyStars[at]),bitcast<f32>(skyStars[at+1u]),bitcast<f32>(skyStars[at+2u]));
+      let e=pointImage(v,d,bitcast<f32>(skyStars[at+3u]),sigma);
+      if(e>0.){light+=e*starTint(skyStars[at+4u]);}
+    }
+    // Planets move against the stars: interpolate their six-hourly places.
+    // All five keep within 9° of the ecliptic seen from Earth, so most of the
+    // sky can skip them.
+    if(abs(dot(v,eclipticPole))>planetBand){return starDisplay(light);}
+    let samples=skyStars[1];
+    let table=skyStars[2];
+    let k=clamp((g.eq90.w+5520.)/21600.,0.,f32(samples-1u)-.001);
+    let j=u32(k);
+    for(var p=0u;p<planetCount;p++){
+      let a=table+(p*samples+j)*4u;
+      let q0=vec4f(bitcast<f32>(skyStars[a]),bitcast<f32>(skyStars[a+1u]),bitcast<f32>(skyStars[a+2u]),bitcast<f32>(skyStars[a+3u]));
+      let q1=vec4f(bitcast<f32>(skyStars[a+4u]),bitcast<f32>(skyStars[a+5u]),bitcast<f32>(skyStars[a+6u]),bitcast<f32>(skyStars[a+7u]));
+      let q=mix(q0,q1,k-f32(j));
+      let e=pointImage(v,normalize(q.xyz),q.w,sigma);
+      if(e>0.){light+=e*starTint(skyStars[table+planetCount*samples*4u+p]);}
+    }
+  }
+  return starDisplay(light);
+}
+// Radiance against earthlit highlands, displayed as the corona is. The
+// corona's scale is in millionths of the Sun's surface brightness.
+fn starDisplay(light:vec3f)->vec3f{
+  let sun=1.e-6/(PI*solarRadius*solarRadius);
+  return .215*pow(light/(sun*earthlit),vec3f(.75));
+}
+fn starTint(word:u32)->vec3f{
+  let c=unpack4x8unorm(word).rgb;
+  return c/max(1e-4,dot(c,vec3f(.2126,.7152,.0722)));
+}
+fn starGlow()->vec3f{return vec3f(.00065,.00135,.0034);}
 // Stars come back as the eye gives up its sunlit exposure.
 fn starlight()->f32{
   return select(1.,2.2*(1.-sat(g.regolith.z)),moonEclipse()>0.);
@@ -291,12 +357,22 @@ fn localGround(v:vec3f,uv:vec2f)->vec3f {
   let fog=1.-exp(-optical);
   return mix(albedo,horizon,fog);
 }
+// The cloud image is a jittered estimate at about half the screen's size:
+// each texel takes its samples at its own offset along the ray. Reconstruct
+// it with a tent over the neighbouring texels, so the jitter averages out
+// instead of showing as speckle at thin cloud edges.
+fn resolvedWeather(uv:vec2f)->vec4f{
+  let size=vec2f(textureDimensions(weatherMap).xy);
+  let d=select(.75/size,.75/size.yx,g.screen.x<g.screen.y);
+  return .25*(weatherScreen(uv+d,0)+weatherScreen(uv-d,0)+weatherScreen(uv+vec2f(d.x,-d.y),0)+weatherScreen(uv+vec2f(-d.x,d.y),0));
+}
 // During the short overlap between two atmospheric models the
 // underlying terrain and air column are integrated on a separate grid.
 // Geographical detail and cloud footprints still use the output optics.
 override survey:bool=false;
 @fragment fn sky(@builtin(position) position:vec4f)->@location(0) vec4f{
-  let uv=position.xy/select(g.screen.xy,ceil(g.screen.xy*.625),survey);
+  let resolution=select(g.screen.xy,ceil(g.screen.xy*.625),survey);
+  let uv=position.xy/resolution;
   if(g.geo.x==8.){
     let radius=dot(uv-.5,uv-.5);
     let background=mix(vec3f(.002,.004,.007),vec3f(.022,.034,.052),exp(-6.8*radius));
@@ -312,7 +388,7 @@ override survey:bool=false;
     let bright=(g.geo.x==1.||g.geo.x==2.||g.geo.x==7.)&&g.regolith.z==1.;
     // Neither the dazzled eye nor a short exposure records stars in the lunar day.
     let lunarDay=g.geo.x==3.&&g.sun.y>0.;
-    if(!blocked&&!bright&&!lunarDay){color=stars(v)*(.23+.23*g.screen.w)*starlight()+corona(v);}
+    if(!blocked&&!bright&&!lunarDay){color=(starGlow()*(.23+.23*g.screen.w)+stars(v,2.*g.forward.w/resolution.y))*starlight()+corona(v);}
     let earthNear=g.earth.w>3.667*g.moon.w;
     if(g.geo.x==2.||g.geo.x==3.){
       color=body(v,g.earth,true,color);
@@ -338,7 +414,7 @@ override survey:bool=false;
     if(g.geo.x==4.){
       skyColor=recoverySky(v,1.e6);
     }
-    let vol=weatherScreen(uv,0);
+    let vol=resolvedWeather(uv);
     color=mix(color,withWeather(skyColor,vol),air);
   }
   return vec4f(color,60000.);

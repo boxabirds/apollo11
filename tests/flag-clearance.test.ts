@@ -10,6 +10,13 @@ import {ground,setTerrain} from '../src/flight/terrain.ts'
 import {Frame} from '../src/gpu/geometry.ts'
 import {flagAssembly} from '../src/world/flagKit.ts'
 import {origin} from '../src/world/fieldKit.ts'
+import {compass} from '../src/flight/terrain.ts'
+import {DEG} from '../src/flight/math.ts'
+import {flagBearing,preferredYaw} from '../src/flight/flagAccess.ts'
+
+// Degrees clockwise from north of the fly, which runs along the
+// crossbar, +x of the flag's frame.
+const flyAzimuth=(yaw:number)=>{const p=compass(Math.cos(yaw),-Math.sin(yaw));return (Math.atan2(-p.west,p.north)/DEG+360)%360}
 
 setTerrain(Uint8Array.from(readFileSync('public/assets/world/tranquility.bin')).buffer)
 function prepare(x:number,z:number,heading:number){
@@ -20,10 +27,25 @@ function prepare(x:number,z:number,heading:number){
   return m
 }
 
+test('E43: the fly points 24° south of east, towards Eagle, as in AS11-40-5874',()=>{
+  // ALSJ photogrammetry 4.4.2: "the flag points 24 degrees south of east".
+  const s=prepare(6.52,8.47,0).s,a=s.astronaut
+  evaAction(s)
+  assert(Math.abs(flyAzimuth(a.flagYaw)-114)<.5,'fly azimuth '+flyAzimuth(a.flagYaw))
+  // Eagle lies on the fly side of the staff.
+  const toEagle=(Math.atan2(-compass(-a.flagX,-a.flagZ).west,compass(-a.flagX,-a.flagZ).north)/DEG+360)%360
+  assert(Math.abs(toEagle-flyAzimuth(a.flagYaw))<25,'Eagle bearing '+toEagle)
+  // A player walking up from any side turns the flag at most 16.6° off.
+  for(const heading of [-3,-1.8,0,1.8,3]){
+    const yaw=flagBearing({x:6.52,z:8.47,heading})
+    if(yaw!=null)assert(Math.abs(flyAzimuth(yaw)-114)<=16.7+1e-6)
+  }
+})
+
 test('turn only obstructed planting stances and preserve the chosen location',()=>{
   const s=prepare(6.52,8.47,0).s,a=s.astronaut
   evaAction(s)
-  assert.equal(a.flagYaw,.713)
+  assert.equal(a.flagYaw,preferredYaw)
   let checked=0,turned=0
   for(const r of [6.401,7.7,9.5,11.41])for(let i=0;i<360;i++)for(const heading of [-1.8,0,1.8]){
     const theta=i*Math.PI/180,x=r*Math.cos(theta),z=r*Math.sin(theta)
@@ -34,7 +56,7 @@ test('turn only obstructed planting stances and preserve the chosen location',()
     assert.equal(a.stanceX,x)
     assert.equal(a.stanceZ,z)
     assert(Math.abs(Math.hypot(a.flagX-x,a.flagZ-z)-.581)<1e-9)
-    if(Math.abs(a.flagYaw-.713-.29*Math.sign(heading))>.00001)turned++
+    if(Math.abs(a.flagYaw-preferredYaw-.29*Math.sign(heading))>.00001)turned++
     for(let tick=0;tick<=100;tick++){
       const p=flagPartner(a,tick*flagSeconds/100)
       assert(Math.hypot(p.x,p.z)>5.03)
@@ -65,11 +87,12 @@ test('the pilot can arrive, back away, salute and leave the staff standing near 
     const m=prepare(x,z,yaw),s=m.s,a=s.astronaut
     assert(canPlant(s))
     m.act()
-    let wait=0
+    let wait=0,mark=Infinity
     for(let i=0;i<60*75&&wait<1080;i++){
       if(s.hold||wait===120)m.act()
       m.step(1/60)
       if(a.flag)wait++
+      if(a.done===job.flag)mark=Math.min(mark,Math.hypot(a.partnerX-1.177,a.partnerZ-6.56))
       const dx=Math.abs(a.partnerX),dz=Math.abs(a.partnerZ)
       assert(Math.min(dx,dz)>.54||Math.max(dx,dz)>4.81)
       assert(Math.hypot(a.partnerX-windSite.x,a.partnerZ-windSite.z)>.47)
@@ -78,7 +101,8 @@ test('the pilot can arrive, back away, salute and leave the staff standing near 
     }
     assert.equal(a.done,job.flag)
     assert.equal(wait,1080)
-    assert(Math.hypot(a.partnerX-1.177,a.partnerZ-6.56)<.001)
+    // He reaches his mark. After a few seconds there he may walk about.
+    assert(mark<.001)
     const g=flagAssembly(s,new Frame(new Map()))
     const tip=origin(g.lower)
     assert(Math.abs(tip.y-ground(tip.x,tip.z)+flagDepth)<.004)

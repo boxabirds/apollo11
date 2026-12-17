@@ -55,6 +55,8 @@ export class ExteriorMove{
   private elapsed=0
   private seconds=1
   reset(){this.start=undefined}
+  /** How far through the move the camera is, 1 when it is not moving. */
+  get progress(){return this.start?smoother(0,this.seconds,this.elapsed):1}
   begin(c:Camera){
     this.start=capturePose(c)
     this.elapsed=0

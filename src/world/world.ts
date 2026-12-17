@@ -1,4 +1,5 @@
 import {farthest,lensRange,nearest} from './lensLimits.ts'
+import {neutral,type Held,type View} from './leash.ts'
 import {siteEarth,ascentEarth,arrivalEarth,moonEclipse,lunarEarth,returnEarth} from './earthrise.ts'
 import {SuitContact} from './clothContact.ts'
 import {FlagLiner} from '../cloth/flagLiner.ts'
@@ -24,8 +25,9 @@ import {BoardingMove,padCabin,throughHatch} from './boardingMove.ts'
 import {commandJets} from './commandJets.ts'
 import {shieldLight} from '../flight/shock.ts'
 import {returnPose,returnShot,serviceRemnant,plasmaLayer} from './reentry.ts'
+import {separationDebris,liftoffDebris} from './debris.ts'
 import {pacific} from '../flight/sea.ts'
-import {earthView,lunarView,transferView,sitePosition} from "./celestial.ts"
+import {earthView,lunarView,transferView,sitePosition,separationSky} from "./celestial.ts"
 import {armLevel,armPivot} from './access.ts'
 import {gantryWalk} from './gantryWalk.ts'
 import {leanFromTower} from './towerLean.ts'
@@ -50,6 +52,8 @@ import {stonesFrom} from '../flight/rocks.ts'
 import {ground,SITE,footprint} from '../flight/terrain.ts'
 import {EARTH_WALK} from '../flight/locomotion.ts'
 import {bayView} from './mesaRelease.ts'
+import {television,televisionView} from './television.ts'
+import {nextView,tvAvailable,tvInverted} from '../flight/television.ts'
 import {approachView,DustTrail} from './approach.ts'
 import {dust,lead,surfaceMission,equipment,storedPayload} from './moonwalk.ts'
 import {solvePose} from './body.ts'
@@ -80,6 +84,10 @@ export class World{
   panX=0
   panY=0
   mode=0
+  /** The player is dragging, pinching or scrolling the camera. */
+  holding=false
+  /** The point the director chose to look at, before the player's offsets. */
+  readonly subject=V()
   visorHeading?:number
   shake=true
   flag?:Mesh
@@ -115,12 +123,21 @@ export class World{
     this.visorHeading=undefined
     if(full)this.mode=0
   }
-  next(){this.reset(false);this.mode=(this.mode+1)%3}
+  next(tv=false){this.reset(false);this.mode=nextView(this.mode,tv)}
+  // No limit while the player holds the camera. The director takes it back.
   strafe(dx:number,dy:number,height:number){
     const inv=1/Math.max(1,height)
-    const w=this.orbitInput,limit=3 // heights of the picture
-    w.panX=clamp(w.panX-dx*inv,-limit,limit)
-    w.panY=clamp(w.panY+dy*inv,-limit,limit)
+    const w=this.orbitInput
+    w.panX-=dx*inv
+    w.panY+=dy*inv
+  }
+  /** Everything the player can turn, zoom or pan, each with the picture it
+   * returns to. From the seat that is the director's sightline, and in the
+   * helmet the way the suit faces. */
+  held(s:State,sight?:View):Held[]{
+    const helmet=s.phase==='eva'&&this.visorHeading!=null?{...neutral,yaw:angle(this.visorHeading-Math.PI)}:undefined
+    const own=this.mode===2?helmet??sight??neutral:neutral
+    return [{view:this,rest:own},{view:this.lens.work,rest:neutral},{view:this.lens,rest:neutral}]
   }
   // Translate the whole camera in its own image plane. Store the offset
   // in frame heights so it follows the lens as the tracking shot tightens.
@@ -155,6 +172,7 @@ export class World{
   }
   look(f:Frame,at:Vector3,from:Vector3,fov:number,automatic=true){
     const cam=f.cam
+    this.subject?.copy(at) // absent on the bare worlds some tests build
     cam.target.copy(at)
     cam.eye.copy(from)
     if(automatic){
@@ -188,12 +206,12 @@ export class World{
     }
     f.cam.shift=study?0:aspect<1?.49:.354
     if(id===1) {
-      f.air=0;f.mode=1;f.earthSize=.974
-      f.earth.set(0,-1,0);f.moonSize=0
-      f.longitude=149;f.latitude=11
-      f.sun.set(-.32,.56,.68).normalize()
+      // Columbia alone after leaving the S-IVB, over the Gulf of Mexico at 003:20.
+      // Earth fills 51° below. The exposure for the sunlit globe holds no stars.
+      separationSky(f)
+      if(f.light>sunlitStarLimit)f.params[138]=1
       const body=Z(-1.13).multiply(Y(f.clock*.05))
-      this.look(f,V(),V(10,5,15),44,study)
+      this.look(f,V(),V(6,17,8),44,study)
       this.csm(f,body);coupler(f,body)
     }else{
       lunarView(f)
@@ -205,6 +223,8 @@ export class World{
   draw(f:Frame,s:State,aspect:number,elapsed:number,playback=1){
     f.menu=false;this.playback=playback
     this.aspect=aspect;this.elapsed=elapsed
+    // The television picture exists only while the camera is working.
+    if(this.mode===3&&!tvAvailable(s))this.mode=0
     if(!this.dockingGuard)this.approachOrigin=undefined
     this.dockingGuard=0
     if(this.windows?.draw(this,f,s,aspect))return
@@ -473,6 +493,7 @@ export class World{
     }
     f.shadowAt.set(x,y+3,z)
     if(ascent&&local)lowerStage(f,surfaceFrame(d.x,d.floor,d.z),2,0,true,d.impact)
+    if(ascent&&local)liftoffDebris(f,surfaceFrame(d.x,d.floor,d.z),s.time-GET.liftoff)
     const interior=inEagle(s,this.mode)
     if(!interior){
       const support=settling&&d.impact?{sink:d.impact.sink,settled:compression}:d.impact
@@ -613,7 +634,17 @@ export class World{
       f.cam.eye.y=Math.max(f.cam.eye.y,ground(f.cam.eye.x,f.cam.eye.z)+mix(.17,.006,f.examine))
       f.cam.build(this.aspect)
     }
+    if(this.mode===3){
+      // The broadcast picture, a view the player chose: the camera's own
+      // place, aim and lens. The renderer gives it the slow-scan look.
+      const tv=televisionView(s,this.aspect)
+      f.cam.eye.copy(tv.eye);f.cam.target.copy(tv.target);f.cam.fov=tv.fov
+      f.cam.build(this.aspect)
+      this.subject.copy(tv.target)
+      f.television=1;f.televisionInverted=tvInverted(s.time)
+    }
     if(h<240){
+      if(!interior)television(f,s,ascent?undefined:craft)
       if(field)surfaceMission(f,s,this.crew,actor,this.mode===2,field.buddy)
       if(local&&field){
         const {clock,pivot,hinge,span,extension}=field.flag
@@ -675,6 +706,7 @@ export class World{
         if(releasing)f.draw('releaseRing',discardedRing(lm))
       }
       if(third)booster(f,lm,p==='transpose'?s.age:999,pull)
+      if(third)separationDebris(f,child(lm,0,-g.landerDatum-pull,0),s.time-GET.csm)
       // The probe shows at the foot of the window as the ships close.
       if(dock)coupler(f,cm,compression)
       orbitalJets(f,s,cm,lm,this.playback)
@@ -850,12 +882,14 @@ export class World{
     }
     // Remove only the offset that predated the approach. It mustn't
     // swing the camera back into the roof during the later pullback.
+    // Scale it down rather than subtract it, so that it never passes zero
+    // when the leash (leash.ts) has already taken some of it back. Never
+    // while the player holds the camera.
     const entry=this.approachOrigin
     if(entry&&entry.settled<this.dockingGuard){
-      const step=this.dockingGuard-entry.settled
-      this.yaw-=entry.yaw*step;this.pitch=clamp(this.pitch-entry.pitch*step,-1.53,1.53)
-      this.zoom=clamp(this.zoom*Math.pow(entry.zoom,-step),nearest,farthest)
-      this.panX-=entry.panX*step;this.panY-=entry.panY*step
+      const keep=this.holding?1:(1-this.dockingGuard)/(1-entry.settled)
+      this.yaw=angle(this.yaw)*keep;this.pitch*=keep;this.zoom=Math.pow(this.zoom,keep)
+      this.panX*=keep;this.panY*=keep
       entry.settled=this.dockingGuard
     }
     this.look(f,at,eye,lens)
@@ -872,6 +906,7 @@ export class World{
       if(releasing)f.draw('releaseRing',discardedRing(lm))
     }
     if(third)booster(f,lm,p==='transpose'?s.age:999,pull)
+    if(third)separationDebris(f,child(lm,0,-g.landerDatum-pull,0),s.time-GET.csm)
     orbitalJets(f,s,cm,lm,this.playback)
     if(p==='tei'&&s.leg===2||p==='inward'&&s.path?.pulse)serviceJets(f,cm)
     else if(!rv&&s.telemetry.thrust>0){

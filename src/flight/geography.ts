@@ -16,7 +16,7 @@ const fix=(time:number,arc:number,lat:number,lon:number,hdg:number):Fix=>({time,
 // remain visible. Source AS-506 tables 4-4/5, mission report 7-II and 7-VII.
 const launch=fix(0,0,PAD_LAT/DEG,-80.604,72.058)
 const insertion=fix(709.3,26.8129,32.672,-52.694,88.848)
-const ignition=fix(TLI,649.3057,-5.03,172.55,57.75)
+const ignition=fix(TLI,648.5379,-5.03,172.55,57.75)
 const cutoff={...orientation,time:TLI_END}
 const separation=fix(GET.csm,separationArc,31.16,-88.76,95.10)
 const correction=fix(GET.inboundFix,-169.35935,-13.16,-37.79,129.30)

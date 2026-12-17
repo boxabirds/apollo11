@@ -1,19 +1,15 @@
 {
   "welcome": [
-    "CMP",
-    "Commander, we're at the white room. I'll follow you in."
-  ],
-  "cross": [
-    "LMP",
-    "Watch your step on the swing arm."
+    "Launch",
+    "Good morning, Neil. Welcome aboard."
   ],
   "boarded": [
     "CMP",
     "Crew aboard. Hatch is locked. Check your headset."
   ],
   "check": [
-    "Houston",
-    "Columbia, Houston. Loud and clear on all three suits."
+    "Launch",
+    "Apollo 11, Spacecraft Test Conductor. How do you read?"
   ],
   "ready": [
     "LMP",
@@ -32,8 +28,8 @@
     "Roll program. Pitch is coming in."
   ],
   "maxq": [
-    "Houston",
-    "You are past peak dynamic pressure. Looking good."
+    "Public affairs",
+    "We're through the region of maximum dynamic pressure now."
   ],
   "cut": [
     "LMP",
@@ -57,11 +53,11 @@
   ],
   "park": [
     "Houston",
-    "Columbia, you're go for Earth orbit. Check your platform."
+    "Apollo 11, Houston. You're go for Earth orbit. Check your platform."
   ],
   "tli": [
     "Houston",
-    "Columbia, you are cleared for translunar injection."
+    "Apollo 11, this is Houston. You are Go for TLI. Over."
   ],
   "restart": [
     "CMP",
@@ -97,7 +93,7 @@
   ],
   "fix": [
     "Houston",
-    "New coordinates are aboard. Ready for the midcourse correction."
+    "Apollo 11, Houston. Everything's looking good from our standpoint for your burn."
   ],
   "fixed": [
     "CMP",
@@ -105,27 +101,27 @@
   ],
   "moon": [
     "Houston",
-    "Columbia, you're go for lunar orbit insertion. See you on the other side."
+    "11, this is Houston. You are Go for LOI. Over."
   ],
   "loi": [
-    "CMP",
-    "Service engine is on. Deceleration looks good."
+    "CDR",
+    "Burning. We're looking good."
   ],
   "capture": [
-    "LMP",
-    "We've got a bound orbit. Look at those craters."
+    "CDR",
+    "Shutdown."
   ],
   "loi2": [
-    "CMP",
-    "Second burn complete. Orbit is nearly circular."
+    "CDR",
+    "Shutdown."
   ],
   "undock": [
     "CMP",
     "Eagle, Columbia. You're clear. I'll be up here waiting for you."
   ],
   "gear": [
-    "LMP",
-    "Four legs down and locked. Descent engine armed."
+    "CDR",
+    "The gear went down okay, Mike."
   ],
   "doi": [
     "LMP",
@@ -137,11 +133,11 @@
   ],
   "ignition": [
     "LMP",
-    "Descent engine is running. Good pressure."
+    "Ignition. Ten percent."
   ],
   "full": [
     "LMP",
-    "Full power. Our speed is dropping."
+    "Throttle up. Looks good!"
   ],
   "radar": [
     "LMP",
@@ -189,7 +185,7 @@
   ],
   "low": [
     "LMP",
-    "Ten feet. Easy does it."
+    "Twenty feet, down a half."
   ],
   "landed": [
     "LMP",
@@ -245,7 +241,7 @@
   ],
   "insert": [
     "CMP",
-    "Eagle, I have you on radar. Let's get you aboard."
+    "Eagle, Columbia. I have VHF ranging on you."
   ],
   "returnDock": [
     "CMP",
@@ -265,7 +261,7 @@
   ],
   "home": [
     "Houston",
-    "Columbia, the return corridor looks good. Prepare for separation."
+    "Apollo 11, Houston. We see you getting ready for Sep. Everything looks mighty fine down here."
   ],
   "sm": [
     "CMP",
@@ -273,15 +269,11 @@
   ],
   "entry": [
     "Houston",
-    "Columbia, entry confirmed. Radio blackout coming up."
+    "And 11, Houston. You're going over the hill there shortly. You're looking mighty fine to us."
   ],
   "hot": [
     "CMP",
     "We're seeing plasma outside. Keep an eye on the load."
-  ],
-  "reacquire": [
-    "Houston",
-    "Columbia, Houston. We read you again."
   ],
   "drogues": [
     "CMP",
@@ -325,7 +317,7 @@
   ],
   "water": [
     "Recovery",
-    "Columbia, this is Recovery. We have you upright. Welcome home."
+    "This is Photo 1. The Command Module is stable 1, flotation bags are inflated."
   ],
   "danger": [
     "CMP",

@@ -108,6 +108,8 @@ export function crewCommand(m:Mission){
   }
 }
 
+// The crew turns the handles until nothing is left to see, not just inside 5°.
+const crewFinish=.05*DEG
 // Start nudging the two handles as the reflector is set down, rather than
 // snapping them at confirmation. Use the same 9 degree/s limits as the keys.
 export function crewAlignment(s:State,dt:number){
@@ -115,4 +117,6 @@ export function crewAlignment(s:State,dt:number){
   if(a.work!==job.reflector||a.workAt<levelAt-2||a.workAt>levelAt||dt<=0)return
   const increment=9*DEG*Math.min(dt,.09)
   trimLaser(s,dt,{x:clamp(-a.reflectorYaw/increment,-1,1),z:clamp(-a.laserSlope/increment,-1,1),y:0,jump:false,yaw:0})
+  // Asked to do it, the crew finishes the job, reports it and carries on.
+  if(a.crewAligns&&s.hold&&Math.max(Math.abs(a.reflectorYaw),Math.abs(a.laserSlope))<crewFinish){s.hold=false;a.crewAligns=false}
 }

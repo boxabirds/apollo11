@@ -85,11 +85,12 @@ export function serviceView(cm:Matrix4,mode:number,aspect:number){
   return {at,eye,fov:close?48:47}
 }
 
+const lmCentre=3.45
 export function ships(s:State){
   const p=s.phase,d=s.docking,t=s.time
   const docking=isDock(p),first=p==='transpose'
   const pull=p==='outward'?pullback(s.age):0
-  const release=p==='undock'&&s.gear?inspection(s.age):{gap:0,angle:0}
+  const release=p==='undock'&&s.gear?inspection(s.age):{gap:0,angle:0,pitch:0,columbia:{x:0}}
   const compression=docking?retract(d.contactAge,p):p==='undock'?1-smooth(1.48,3,s.age):1
   const gap=p==='tei'?driftAfterRelease(s.age):docking?d.range+g.extension*(1-compression):release.gap+g.extension*(1-compression)
   const hull=between(p,'loi','orbit')
@@ -121,19 +122,23 @@ export function ships(s:State){
     yaw=s.burn!.yaw??0
   }
   const root=p==='inward'||p==='outward'?coastOrientation(s,t):rootOrientation(pitch,yaw,twist)
+  // Columbia carries the separation once Eagle has nulled its own (M19).
+  if(release.columbia.x)root.multiply(M(0,0,release.columbia.x))
   const pivot=first?g.csmCentre:0
   const cm=root.clone().multiply(M(docking?d.x:0,docking?d.y:0,pivot))
     .multiply(X(-TAU/4+(first?d.roll:0))).multiply(Y(first?d.roll/2:0)).multiply(M(0,pivot,0))
   if(p==='inward'&&t>GET.sm-238)cm.copy(serviceAttitude(s,smooth(GET.sm-238,GET.sm-21,t)))
   let lm=child(root,0,0,-reach-gap,TAU/4).multiply(Y(release.angle))
+  // Pitch about Eagle's centre of mass to show Columbia the legs.
+  if(release.pitch)lm.multiply(M(0,lmCentre,0)).multiply(X(release.pitch)).multiply(M(0,-lmCentre,0))
   if(p==='undock'&&s.leg===1){
     cm.premultiply(M().setPosition(splitMotion(t,s.orbit.r)))
     // Leave the inspection attitude. Pitch the descent bell into the
     // direction of travel, keeping the centre of mass on its own arc.
-    const pivot=V(0,3.45,0).applyMatrix4(lm)
+    const pivot=V(0,lmCentre,0).applyMatrix4(lm)
     lm=M().setPosition(pivot)
       .multiply(departureOrientation(t,s.descent.doiPitch))
-      .multiply(M(0,-3.45,0))
+      .multiply(M(0,-lmCentre,0))
   }
   if(p==='doi'||p==='low'){
     // Engine points into the velocity vector. Match the PDI attitude at

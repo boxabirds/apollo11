@@ -131,11 +131,17 @@ function whiteRoom(d){
   }
   d.tube('rubber',[[-14.235,2.711,1.89],[-14.277,2.613,1.629],[-14.34,2.665,.721],[-14.524,2.728,-.333],[-14.754,2.931,-1.228]],.019,10)
   d.tube('duct',[[-14.571,2.798,-1.89],[-14.637,2.509,-1.676],[-14.812,1.632,-1.461],[-14.908,1.417,-1.459],[-15.108,1.234,-1.66]],.069,14)
+  // The hatch sill stands 0.77 m above this floor, and the crew's walk climbs it in
+  // four rises. No photograph found shows these steps, so they are left plain white,
+  // like the block below the hatch in KSC-69PC-338, without invented stripes.
   for(let j=0;j<4;j++){
-    d.box('iron',[-16.308+j*.246,1.073-.256*j,0],[.266,.214,1.367])
+    d.box('porcelain',[-16.308+j*.246,1.073-.256*j,0],[.266,.214,1.367])
     d.box('steel',[-16.31+j*.246,1.187-.256*j,0],[.297,.041,1.417],.013)
-    d.box('nonskid',[-16.321+j*.246,1.216-.256*j,0],[.225,.023,1.351],.008)
-    d.box('warning',[-16.184+j*.246,1.216-.256*j,0],[.053,.021,1.343])
+    d.box('porcelain',[-16.321+j*.246,1.216-.256*j,0],[.225,.023,1.351],.008)
   }
+  // A posted sheet with a red tab above the hatch, as in KSC-69PC-338.
+  d.box('chalk',[-16.036,2.69,0],[.006,.3,.23])
+  for(let j=0;j<9;j++)d.box('gray',[-16.032,2.795-j*.024,-.012*(j%3)],[.002,.006,.17-.04*(j%3)])
+  d.box('red',[-16.031,2.845,0],[.004,.03,.05])
 }
 export const white={whiteRoom}

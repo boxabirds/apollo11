@@ -36,21 +36,23 @@ import {GET} from './flight/transfer.ts'
 import {AudioSystem} from './audio.ts'
 import {ambienceControls} from './ui/ambienceSettings.ts'
 import {Controls} from './controls.ts'
-import {HandBack} from './world/handBack.ts'
+import {Leash} from './world/leash.ts'
+import {SubjectArrow} from './ui/subjectArrow.ts'
 import {trainingPoint} from './flight/mission.ts'
 import {app,overlay,canvas,prefs,percent,settingsChanged,selected,fieldStart,selectChapter,saveFlight,resumeFlight,type FlightPoint,$,icon,tool,put,esc} from './ui/kit.ts'
 import {home} from './ui/home.ts'
-import {brief,dismissible,patience} from './ui/task.ts'
-import {StandIn} from './ui/standIn.ts'
-import {crewCommand,routine} from './flight/checklist.ts'
+import {brief} from './ui/task.ts'
+import {Control} from './ui/control.ts'
+import {routine} from './flight/checklist.ts'
 import {nearest,farthest} from './world/lensLimits.ts'
 import {Hud,allowSkip,coastJump,stepAction} from './ui/hud.ts'
 import * as panel from './ui/dialogs.ts'
 import {clamp} from './flight/math.ts'
+import {tvAvailable} from './flight/television.ts'
 
 const localReady=offline()
 const cockpitDirector=new CockpitDirector()
-const handBack=new HandBack()
+const leash=new Leash(),arrow=new SubjectArrow()
 const exteriorMove=new ExteriorMove()
 const initialView=new URLSearchParams(location.search).get('view')
 const startInside=initialView==='cockpit'
@@ -153,7 +155,7 @@ function createHud(){
   })
 }
 function changed(){
-  controls.clear()
+  controls.clear(false)
   if(world)cockpitDirector.changePhase(world)
   exteriorMove.reset()
   const phase=flight?.s.phase??''
@@ -303,6 +305,7 @@ async function start(resume=false){
     audio.stop()
     origin=snapshot?.origin
     flight=m
+    control.reset();ceded=''
     world?.windows.reset()
     offerWalk=!snapshot||m.s.phase!=='eva'||m.s.astronaut.ladder<1||firstView(m.s)
     m.setAutoPlay(prefs.autoPlay)
@@ -347,6 +350,7 @@ function jumpTo(target?:State|FlightPoint,inline=false){
   chart.reset()
   world?.windows.reset()
   exteriorMove.reset()
+  control.reset();ceded=''
   prior=''
   frozen=inline
   createHud()
@@ -481,15 +485,16 @@ async function action(id:string){
       break
     case 'close':close();break
     case 'escape':
-      // With a prompt on screen, dismiss it and let the flight run on.
-      // Otherwise this is the menu key.
-      return action(m&&!modal&&!playback.seeking&&dismissible(brief(m,stepAction(m)))?'hand-over':'pause')
+      // In a task, where the screen says so, give the job to the crew for
+      // the rest of it. Otherwise, walking too, this is the menu key.
+      return action(m&&!modal&&!playback.seeking&&!m.autoPlay&&control.cue.owner==='player'&&control.cue.mode==='task'&&control.step!=='returning'?'hand-over':'pause')
     case 'keys':prefs.keys=!prefs.keys;settingsChanged();refresh();break
     case 'present':if(modal==='pause')close();present();break
     case 'hand-over':
-      if(m&&!modal&&!m.autoPlay){
-        // For this flight only. A new one starts as Settings says.
+      // The crew flies this job to its end. The next one is offered again.
+      if(m&&!modal&&!m.autoPlay&&control.cede(m)){
         controls.clear();m.setAutoPlay(true)
+        hud.announce(control.said);control.said=''
         if(frozen)pausePlayback(false)
       }
       break
@@ -510,6 +515,8 @@ async function action(id:string){
     case 'settings':case 'systems':case 'manual':case 'flags':case 'chapters':case 'rate':
       show(name,modal==='pause'?'pause':'');break
     case 'start':
+      // Fly or Watch. Watch is Auto play: the crew flies and the player looks on.
+      if(arg){prefs.autoPlay=arg==='watch';settingsChanged()}
       // Without graphics there is nothing to brief the player for.
       if(fatal)message(fatal)
       else if(prefs.flightBriefing&&!prefs.autoPlay)show('flightBriefing')
@@ -540,7 +547,7 @@ async function action(id:string){
       if(lens?.active){
         if(name==='lens-reset')lens.reset()
         else if(name==='lens-light')lens.light=!lens.light
-        else lens.zoom=clamp(lens.zoom*(name==='lens-in'?.82:1/.82),nearest,farthest)
+        else{controls.touch();lens.zoom=clamp(lens.zoom*(name==='lens-in'?.82:1/.82),nearest,farthest)}
       }
       break
     }
@@ -600,7 +607,7 @@ async function action(id:string){
       if(world&&renderer){
         const inside=()=>inCabin(m.s,world!.mode)||inEagle(m.s,world!.mode)
         const fromInside=inside()
-        world.next()
+        world.next(tvAvailable(m.s))
         if(!fromInside&&!inside()&&!m.travelling&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
           exteriorMove.begin(renderer.frame.cam)
         }else exteriorMove.reset()
@@ -610,9 +617,18 @@ async function action(id:string){
     case 'take-control':
       if(m?.autoPlay&&playing()){
         prefs.autoPlay=false;settingsChanged()
-        controls.clear();m.setAutoPlay(false)
+        controls.clear();m.setAutoPlay(false);control.ceded=''
       }
       break
+    case 'accept':
+      // Take an offer. The crew was flying it and would have carried on.
+      if(m&&playing()&&!m.autoPlay&&control.cue.owner==='offer'){
+        control.touched()
+        if(m.s.phase==='final'&&!m.s.hold)m.s.descent.pilot=true
+        else command(m,()=>m.proceed())
+      }
+      break
+    case 'keys-peek':control.peek();refresh();break
     case 'task':
       if(m&&!modal&&brief(m,stepAction(m)))show('task')
       break
@@ -623,8 +639,9 @@ async function action(id:string){
     case 'act':
       if(m&&frozen&&!modal&&(!m.s.running||m.s.hold))pausePlayback(false)
       if(playing()&&m&&!m.autoPlay){
+        if(control.cue.owner==='offer')return action('accept')
         if(coastJump(m))advanceEvent(m)
-        else{standIn.touched();command(m,()=>m.proceed())}
+        else{control.touched();command(m,()=>m.proceed())}
       }
       break
     case 'skip':if(m&&playing()&&allowSkip(m))advanceEvent(m);break
@@ -672,13 +689,29 @@ for(const type of ['keyup','pointerdown','pointermove','pointerup','wheel','clic
     // A touchscreen has no Tab key. Tap anywhere to come back.
     if(type==='click'&&matchMedia('(pointer: coarse)').matches)endPresentation()
   },{capture:true,passive:false})
-const standIn=new StandIn()
-function outwait(m:Mission,dt:number){
-  const task=m.guided?brief(m,stepAction(m)):undefined
-  const {left,act}=standIn.update(m,task,dt,controls.steering,controls.points.size>0||!!world?.lens.active)
-  hud.waiting(left,patience)
-  if(act){command(m,()=>crewCommand(m));save()}
+// A key moment hides the controls. Moving the pointer, touching, a key or
+// focus brings them back at once.
+for(const type of ['pointermove','pointerdown','keydown','focusin'] as const)window.addEventListener(type,()=>hud.reveal(),{passive:true})
+// Who has control. Nobody steps in on a player who waits: Esc and Auto play
+// are the two ways to hand over (control.ts).
+const control=new Control()
+function handover(m:Mission,dt:number){
+  const cue=control.update(m,leash.tension,dt,controls.steering,leash.until)
+  // The job given back with Esc has ended. The next one is the player's again.
+  if(ceded&&!control.ceded){
+    if(presenting)presenting.auto=prefs.autoPlay
+    else if(!prefs.autoPlay){controls.clear();m.setAutoPlay(false)}
+  }
+  ceded=control.ceded
+  if(controls.points.size&&!prefs.looked){prefs.looked=true;settingsChanged()}
+  if(control.chime){control.chime=false;if(prefs.tones)audio.tone(handoverTone.hz,handoverTone.seconds,handoverTone.gain)}
+  if(control.said){hud.announce(control.said);control.said=''}
+  hud.cue(cue,prefs.looked)
+  return cue
 }
+let ceded=''
+// One soft tone with "You have control": lower, longer and quieter than a click.
+const handoverTone={hz:660,seconds:.32,gain:.026}
 function advanceEvent(m:Mission){
   // Only the empty crossing between the Earth and the Moon is cut short.
   // Everything else plays through, however quickly.
@@ -803,14 +836,16 @@ function draw(now:number){
   else if(timeline.preview)timeline.draw(f,r.device,aspect)
   else if(flight){
     const m=flight
+    w.holding=controls.holding
     if(playing()&&offerWalk&&canWalk(m.s)){
       offerWalk=false
       if(!m.autoPlay&&prefs.walkBriefing)show('walkBriefing')
     }
     if(playing()){
-      outwait(m,dt)
+      const cue=handover(m,dt)
       const before=m.s.age,crew=m.s.astronaut,jumps=crew.jumps,loading=crew.jumpDelay>0
-      recording.advance(m,dt,controls.input(m.s,w))
+      // Until the player's first input after a handover, the mission waits.
+      if(!cue.holding)recording.advance(m,dt,controls.input(m.s,w))
       if(m.s.phase==='eva'&&m.s.astronaut===crew){
         if(!loading&&crew.jumpDelay>0)audio.prepareJump(jumps+1)
         if(crew.jumps>jumps){
@@ -828,7 +863,7 @@ function draw(now:number){
         exteriorMove.reset()
         refresh()
       }
-      if(w&&!cockpitDirector.active)handBack.update(w,m.s,dt)
+      leash.update(w.held(m.s,cockpitDirector.sight),m.s,dt,m.speedFactor,w.holding)
       if(before!==m.s.age)controls.consume()
       if(now-lastHud>60){
         syncHud(Math.min(.15,(now-lastHud)*.001))
@@ -837,15 +872,19 @@ function draw(now:number){
       }
       if(clock-saved>3){saved=clock;save()}
       finish()
-    }
+    }else leash.hold()
     if(!chart.draw(m,r,w,visual)){
       w.draw(f,m.s,aspect,visual,m.speedFactor)
       w.frameCamera(f,m.s)
       chart.after(f)
       exteriorMove.update(f.cam,dt)
+      // The broadcast look settles in as the camera arrives at the TV.
+      f.television*=exteriorMove.progress
       hud.marker(m.s,f.cam)
       if(w.lens.active)hud.scale(f.cam,w.lens.light)
-    }
+      // Holding on through a key moment: point to what the director is showing.
+      arrow.update(playing()&&leash.key&&w.holding&&w.mode!==2&&!w.lens.active?f.cam:undefined,w.subject)
+    }else arrow.update(undefined,w.subject)
   }else {w.preview(f,guide?.showcase??showcase,aspect,!!guide);w.frameCamera(f)}
   r.resize(width,height,quality)
   r.render()
@@ -853,5 +892,5 @@ function draw(now:number){
 }
 viewHome()
 if(import.meta.env.DEV||location.search.includes('diagnostics')){
-  Object.defineProperties(window,{r:{get:()=>renderer},flight:{get:()=>flight},world:{get:()=>world},mixer:{get:()=>audio},study:{get:()=>guide},hud:{get:()=>hud}})
+  Object.defineProperties(window,{r:{get:()=>renderer},flight:{get:()=>flight},world:{get:()=>world},mixer:{get:()=>audio},study:{get:()=>guide},hud:{get:()=>hud},leash:{get:()=>leash}})
 }

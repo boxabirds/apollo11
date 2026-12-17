@@ -29,7 +29,7 @@ const lmKeys=centres(lm.switches,[
 ])
 const lmLamps=centres(lm.alerts.map(([x,y,r])=>[x,+y-8,47,r]),[
   'annunciator imu agc ags rcs-controls rcs-controls',
-  'lunar-contact lm-radar lm-radar thrust-control lm-alarm lm-radar',
+  'lunar-contact lm-radar lm-radar thrust-control lm-alarm annunciator',
   'annunciator lm-power dc-bus lm-power inverter glycol',
   'suit-loop glycol cabin-water suit-loop scrubber cabin-pressure'
 ])

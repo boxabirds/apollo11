@@ -6,10 +6,9 @@ import {crewCommand,request,routine} from '../src/flight/checklist.ts'
 import {armFrom,lunarOrbit,mine,standby,offered,timedStep,untilMoment} from '../src/flight/handsOn.ts'
 import {captureTarget,injectionTarget} from '../src/flight/guidance.ts'
 import {setTerrain} from '../src/flight/terrain.ts'
-import {startTurn,turnLimit,stepTurn,vent,yawOut} from '../src/flight/entryTurn.ts'
+import {startTurn,stepTurn,vent,yawOut} from '../src/flight/entryTurn.ts'
 import {returnPose} from '../src/world/reentry.ts'
-import {StandIn} from '../src/ui/standIn.ts'
-import {brief,patience,timeLeft} from '../src/ui/task.ts'
+import {brief} from '../src/ui/task.ts'
 import {axes} from '../src/ui/axes.ts'
 import {aim} from '../src/ui/aim.ts'
 import {V} from '../src/gpu/geometry.ts'
@@ -64,7 +63,7 @@ for(const [phase,next,target] of [['capture','orbit',captureTarget],['depart','i
     wait(m,14.5)
     assert(offered(m)&&request(m)==='confirm'&&!routine(m))
     assert.equal(m.speedFactor,1)
-    assert(standby>patience+armFrom,'the whole offer fits before the count')
+    assert(standby>2*armFrom,'time to read the offer before the count')
     crewCommand(m)
     assert.equal(m.s.hands,'crew');assert.equal(request(m),undefined)
     for(let i=0;i<60*60&&m.s.phase===phase;i++)m.advance(tick,neutral())
@@ -234,11 +233,10 @@ test('the turn before entry: flown by hand, handed over within 5°, and seen in 
     onward(m,'entry')
   }
 })
-test('the turn before entry: an untouched prompt goes to the crew, and no turn at all ends the flight',()=>{
+test('the turn before entry: the crew can be given it, and no turn at all ends the flight above Easy',()=>{
   const m=start('orient','easy'),s=m.s
   for(let i=0;i<60*14;i++)m.advance(tick,neutral())
-  const task=brief(m,stepAction(m))
-  assert.equal(timeLeft(task,true,patience+1),0)
+  assert.equal(brief(m,stepAction(m))?.kind,'align')
   crewCommand(m);assert.equal(s.shield,true)
   for(let i=0;i<60*60&&Math.abs(s.turn!.off)>.5;i++)m.advance(tick,neutral())
   assert(Math.abs(s.turn!.off)<=.5);onward(m,'entry')
@@ -254,7 +252,6 @@ test('each task says what to do in plain words, and Hard shows only the instrume
     easy.proceed()
     const task=brief(easy,stepAction(easy))!
     assert.equal(task.action,'Stop engine');assert.match(task.goal,/speed (falls to 1,670|reaches 2,618) m\/s/)
-    assert.equal(timeLeft(task,true,60,true),undefined,'watching the speed is not leaving it alone')
     assert(aim(easy))
     wait(easy,.02);assert(aim(easy)!.good&&Math.abs(aim(easy)!.at)<.05)
     const hard=start(phase,'hard');wait(hard,12)
@@ -271,34 +268,6 @@ test('the player’s crew partner is told how late a task is, and the task is ne
   assert(offered(m),'taking control again offers it again')
 })
 
-test('each task has one wait of five seconds, and the crew then does all of it',()=>{
-  for(const [phase,next] of [['capture','orbit'],['depart','inward'],['return','rise'],['orient','entry']] as [Phase,Phase][]){
-    const m=start(phase,'easy'),helper=new StandIn(),dt=1/20
-    if(phase==='return')m.proceed()
-    let shown=0,acts=0
-    for(let i=0;i<20*400&&m.s.phase===phase&&!m.s.failure;i++){
-      const r=helper.update(m,brief(m,stepAction(m)),dt,false,false)
-      if(r.left!==undefined)shown+=dt
-      if(r.act){acts++;crewCommand(m)}
-      m.advance(dt,neutral())
-    }
-    assert.equal(m.s.phase,next,phase+' '+m.s.failure)
-    assert.equal(acts,1,phase);assert(Math.abs(shown-patience)<.2,phase+' '+shown)
-  }
-})
-test('a player who takes a task is not hurried again, through all its steps',()=>{
-  const m=countdown('easy',14),helper=new StandIn(),dt=1/20
-  helper.update(m,brief(m,stepAction(m)),dt,false,false)
-  m.proceed();helper.touched()
-  for(let i=0;i<20*30&&m.s.phase==='return';i++){
-    const r=helper.update(m,brief(m,stepAction(m)),dt,false,false)
-    assert(!r.act&&r.left===undefined)
-    if(i===200)press(m,A)
-    m.advance(dt,neutral())
-  }
-  assert.equal(m.s.phase,'rise')
-})
-
 test('a player who starts a task in Easy and then stops is never stranded, with no help from the crew',()=>{
   for(const [phase,next] of [['capture','orbit'],['depart','inward'],['return','rise'],['orient','entry']] as [Phase,Phase][])
     for(const taken of [false,true]){
@@ -306,15 +275,16 @@ test('a player who starts a task in Easy and then stops is never stranded, with 
       if(phase==='return')m.proceed()
       if(phase==='orient'){
         while(m.s.age<15)m.advance(tick,neutral())
-        // One touch the wrong way, then nothing.
+        // One touch the wrong way, then nothing. The job stays the player's
+        // until the air arrives, and then the crew covers it.
         for(let i=0;i<90;i++)m.advance(tick,{...neutral(),x:-1})
-        while(m.s.age<turnLimit-1)m.advance(tick,neutral())
+        for(let i=0;i<60*600;i++)m.advance(tick,neutral())
         assert.equal(m.s.shield,false,'the job stays with the player')
       }else{
         wait(m,12);if(taken){m.proceed();assert.equal(m.s.hands,'player')}
         if(phase==='return'&&taken){wait(m,4);press(m,A)}
       }
-      for(let i=0;i<60*200&&m.s.phase===phase&&!m.s.failure;i++)m.advance(tick,neutral())
+      for(let i=0;i<60*900&&m.s.phase===phase&&!m.s.failure;i++)m.advance(tick,neutral())
       assert.equal(m.s.phase,next,label+' '+m.s.failure)
       assert(!m.autoPlay&&!m.s.hold,label)
     }

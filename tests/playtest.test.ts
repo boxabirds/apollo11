@@ -7,10 +7,7 @@ import {setTerrain} from '../src/flight/terrain.ts'
 import {firstTime,lastTime,landmarks,progressAt,timeAtProgress} from '../src/flight/missionTime.ts'
 import {neutral} from '../src/flight/state.ts'
 import {suitControls} from '../src/flight/suitControls.ts'
-import {HandBack} from '../src/world/handBack.ts'
 import {seaMix} from '../src/sound/recovery.ts'
-import {StandIn} from '../src/ui/standIn.ts'
-import {brief,patience} from '../src/ui/task.ts'
 import {axes} from '../src/ui/axes.ts'
 setTerrain(readFileSync('public/assets/world/tranquility.bin').buffer as ArrayBuffer)
 const dt=1/60,still={id:-1,x:0,z:0}
@@ -28,32 +25,7 @@ test('pressing jump again in the air does not start another jump',()=>{
   assert.equal(a.h,0)
   assert(a.jumpDelay<=0)
 })
-test('the director takes the view back at the next scene, and only there',()=>{
-  const m=new Mission('easy'),s=m.s,h=new HandBack()
-  const view={yaw:0,pitch:0,zoom:1,panX:0,panY:0}
-  h.update(view,s,dt)
-  Object.assign(view,{yaw:1.2,pitch:-.4,zoom:2.5,panX:.6,panY:-.2})
-  for(let i=0;i<600;i++)h.update(view,s,dt)
-  assert.equal(view.yaw,1.2,'the view stays where the player put it')
-  s.phase='park'
-  let last=view.yaw
-  for(let i=0;i<60*8;i++){
-    h.update(view,s,dt)
-    assert(last-view.yaw<.03,'a move, not a cut')
-    last=view.yaw
-  }
-  assert.deepEqual(view,{yaw:0,pitch:0,zoom:1,panX:0,panY:0})
-})
-test('touching the camera stops the return',()=>{
-  const s=new Mission('easy').s,h=new HandBack()
-  const view={yaw:1,pitch:0,zoom:1,panX:0,panY:0}
-  h.update(view,s,dt);s.phase='park'
-  for(let i=0;i<20;i++)h.update(view,s,dt)
-  view.yaw+=.1
-  const kept=view.yaw
-  for(let i=0;i<300;i++)h.update(view,s,dt)
-  assert.equal(view.yaw,kept)
-})
+// The director's elastic return is tested in leash.test.ts and director.test.ts.
 test('Shift with W still lets A and D turn, and alone it sidesteps',()=>{
   const lope=suitControls(new Set(['w','shift','a']),still,false)
   assert.notEqual(lope.turn,0);assert.equal(lope.x,0)
@@ -93,14 +65,7 @@ test('the progress bar leaves room for the return to Earth',()=>{
   for(const t of [-9000,0,500,40000,274000,368000,395000,560000,702500])
     assert(Math.abs(timeAtProgress(progressAt(t))-t)<.01)
 })
-test('the crew offers ten seconds, once, and not after the player has taken the job',()=>{
-  assert.equal(patience,10)
-  const m=Mission.field('cores','easy'),helper=new StandIn()
-  for(let i=0;i<60*60&&!m.s.hold;i++){m.s.astronaut.move=true;m.advance(dt,neutral())}
-  const ask=(touched:boolean)=>helper.update(m,brief(m,['Step','']),dt,touched,false)
-  ask(false);ask(true)
-  for(let t=0;t<patience*2;t+=dt){const r=ask(false);assert(!r.act);assert.equal(r.left,undefined)}
-})
+// The crew no longer steps in on a player who waits: see control.test.ts.
 test('docking controls say which way they move the ship',()=>{
   const names=axes(Mission.start('dock','easy').s).map(([,name])=>name)
   assert(names.includes('Forward')&&names.includes('Back'))

@@ -81,6 +81,7 @@ fn directAt(a:AirFrame,p:vec3f,depth:f32)->f32{
   }
   return sun;
 }
+const jitterSpan=.556; // of a step: the range of the interleaved offset in weatherCamera
 fn scatter(a:AirFrame,k:u32,acc:Integral,seed:f32,reflection:bool)->Integral{
   let cirrus=k==2u;
   let base=baseHeight[k];
@@ -124,7 +125,10 @@ fn scatter(a:AirFrame,k:u32,acc:Integral,seed:f32,reflection:bool)->Integral{
     if(z>.002&&z<.998){
       let index=a.o.xy-flow(k,z)*(a.time-epoch[k]);
       let q=vec3f(origin[k]+scale*(index+r*a.v.xy),z);
-      let footprint=2.*g.forward.w*r/gridSize.y;
+      // A sample stands for its pixel across the ray and for the span of
+      // its jitter along it. Detail finer than either cannot be resolved,
+      // and would only alias into speckle at the cloud edges.
+      let footprint=max(2.*g.forward.w*r/gridSize.y,jitterSpan*step);
       let detail=(1.-smoothstep(19.,107.,footprint));
       let p=vec3f(index+r*a.v.xy,z*layer);
       var samplePos=q;
@@ -204,7 +208,7 @@ fn march(a:AirFrame,dir:vec3f,jitter:f32,reflection:bool)->Integral{
   // Interleaved gradient noise stays in screen space. It breaks
   // coherent quadrature rings without a frame-to-frame random shimmer.
   let interleave=fract(52.982*fract(dot(pos.xy,vec2f(.06711056,.00583715))));
-  let sum=march(a,dir,.5+(interleave-.5)*.556,false);
+  let sum=march(a,dir,.5+(interleave-.5)*jitterSpan,false);
   var shadow=1.;
   if(a.v.z<-.001&&g.geo.x!=4.){
     let distance=-a.o.z/a.v.z;

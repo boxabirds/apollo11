@@ -108,12 +108,12 @@ The vehicle and the orbital map use a reference sphere of radius 6,371 km. An in
 
 | Event | Half geometric disk, GET s | WGS 84 tangent, GET s | Half direct light at 550 nm, GET s |
 |---|---:|---:|---:|
-| First parking sunset | 2626.02 | 2625.93 | 2616.53 |
-| First parking sunrise | 4863.20 | 4863.22 | 4872.75 |
-| Last parking sunset | 7924.98 | 7924.90 | 7915.50 |
-| Injection sunrise | 10109.45 | 10109.47 | 10114.98 |
+| First parking sunset | 2625.73 | 2625.65 | 2616.28 |
+| First parking sunrise | 4857.35 | 4857.37 | 4866.72 |
+| Last parking sunset | 7925.08 | 7925.00 | 7915.75 |
+| Injection sunrise | 10108.32 | 10108.33 | 10113.93 |
 
-The largest difference in the geometric tests is five integration steps, about 0.083 s. The atmosphere has a much larger effect. During injection the disk appears from 002:48:26.88 through 002:48:32.02. The beam reaches half strength near 002:48:33.57 in red, 002:48:34.98 in green and 002:48:36.68 in blue. The [assisted clock](../../src/flight/pace.ts) eases around the geometric crossing and the high-contrast part of the colour change. It leaves the manual 1× clock alone.
+The largest difference in the geometric tests is five integration steps, about 0.083 s. The atmosphere has a much larger effect. During injection the disk appears from 002:48:25.68 through 002:48:30.93. The beam reaches half strength near 002:48:32.50 in red, 002:48:33.93 in green and 002:48:35.67 in blue. The [assisted clock](../../src/flight/pace.ts) eases around the geometric crossing and the high-contrast part of the colour change. It leaves the manual 1× clock alone.
 
 The [virtual camera](../../src/gpu/exposure.ts) retains some low-light gain until that beam returns. Its near-Earth ramp uses $G(x)=3.2/(1+2.2x)$ with $x$ the transmitted green fraction of unobstructed sunlight. The product $xG(x)$ increases throughout the ramp. A separate adjustment gives additional visibility in deep shadow. This controls the image, independent of the measured irradiance and orbital time. Earthshine uses a Lambert phase integral at great distance and the local solar projection in low orbit. Diffuse return scales with squared apparent radius, plus a small visibility floor. Real ocean glint, atmospheric emission and indirect light from spacecraft hardware are more complex.
 

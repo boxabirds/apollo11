@@ -424,16 +424,35 @@ fn airColor(mu:f32,vSun:f32)->vec3f{
 // Source of the light scattered into the line of sight, per unit of optical
 // depth. The depth already carries the blue of molecular scattering, so the
 // source itself is nearly white. Sunlight reddens along its own slant path.
-fn airSource(mu:f32,vSun:f32,mass:vec2f)->vec3f{
+// Mineral dust of the summer deserts. AERONET, Cape Verde, downwind of the
+// Sahara (Dubovik et al. 2002, table 1): mean optical depth 0.39 at
+// 1020 nm with an Ångström exponent of −0.1 to 0.7, about 0.45 at 550 nm,
+// and a single-scattering albedo of 0.93 at 440 nm and 0.98 at 670 nm.
+// The dust is lofted over bright, bare ground, which stands for its sources
+// on a coarse level of the map (about 300 km).
+const desertDepth=.45;
+const dustAlbedo=vec3f(.98,.965,.93);
+fn desertDust(dir:vec3f)->f32{
+  let c=textureSampleLevel(earthMap,linearS,globeUV(dir),6.).rgb;
+  return smoothstep(.5,.72,c.r)*smoothstep(.12,.22,c.r-c.b);
+}
+// The air is lit from below as well as by the Sun: the light leaving the
+// ground below it, which over bright desert is most of what the haze
+// scatters. Molecules send half of it on upward; dust, which scatters
+// forward (asymmetry 0.72, Dubovik et al. 2002), sends (1+g)/2.
+const dustForward=.72;
+fn airSource(mu:f32,vSun:f32,mass:vec2f,dusty:f32,ground:vec3f)->vec3f{
   let slant=.55/(max(mu,0.)+.035);
   let sun=exp(-gasTau*slant-.32*dustTau*slant)*smoothstep(-.13,.06,mu);
   let shine=sqrt(max(mu,0.)+.02);
   let gas=gasTau*mass.x;
   let dust=dustTau*mass.y;
+  let albedo=mix(vec3f(1.),dustAlbedo,dusty);
   let molecules=vec3f(.15,.245,.285)*(.8+.36*vSun*vSun);
-  let aerosol=vec3f(.135)+.22*pow(max(0.,vSun),6.);
+  let aerosol=(vec3f(.135)+.22*pow(max(0.,vSun),6.))*albedo;
   let twilight=vec3f(.010,.019,.040)*smoothstep(-.21,.05,mu);
-  return sun*(.45+.55*shine)*(gas*molecules+dust*aerosol)/(gas+dust+.0001)+twilight;
+  let below=ground*(gas*.5+dust*albedo*.5*(1.+dustForward));
+  return (sun*(.45+.55*shine)*(gas*molecules+dust*aerosol)+below)/(gas+dust+.0001)+twilight;
 }
 // Fast fit to the spherical slant integrals for sea-level view rays.
 fn slantMass(c:f32)->vec2f{
@@ -620,14 +639,23 @@ fn earthColor(n:vec3f,v:vec3f,rayDist:f32,viewCos:f32,lod:f32)->vec3f{
   // terms are the upper column fractions at 2.4 km and 10.5 km. Rays
   // become less oblique above the ground as Earth curves away.
   let beyond=finiteAir(dot(v,g.earth.xyz));
-  let mass=max(vec2f(0.),slantMass(viewCos)-beyond);
-  let m0=clamp(aboveCloud((viewCos+t0)/(1.+dh0),false)-beyond,vec2f(0.),mass);
-  let m1=clamp(aboveCloud((viewCos+t1)/(1.+dh1),true)-beyond,vec2f(0.),m0);
+  // Over the deserts the dust column grows to its measured depth. The
+  // distant globe keeps its own fit to the film (filmExposure), whose air
+  // has no light from below to balance the extra extinction.
+  var dusty=0.;
+  // No sunlit dust to see on the night side.
+  if(photo<1.&&mu>-.1){dusty=desertDust(dir)*(1.-photo);}
+  let load=vec2f(1.,mix(1.,desertDepth/dustTau.g,dusty));
+  let column=max(vec2f(0.),slantMass(viewCos)-beyond);
+  let above=clamp(aboveCloud((viewCos+t0)/(1.+dh0),false)-beyond,vec2f(0.),column);
+  let mass=column*load;
+  let m0=above*load;
+  let m1=clamp(aboveCloud((viewCos+t1)/(1.+dh1),true)-beyond,vec2f(0.),above)*load;
   let landT=exp(-gasTau*mass.x-dustTau*mass.y);
   let lowT=exp(-gasTau*m0.x-dustTau*m0.y);
   let highT=exp(-gasTau*m1.x-dustTau*m1.y);
   let scattering=airColor(mu1,vSun);
-  let air=vec3f(.0013,.0032,.0082)+mix(airSource(mu,vSun,mass),scattering*(.56+.136*day),photo);
+  let air=vec3f(.0013,.0032,.0082)+mix(airSource(mu,vSun,mass,dusty,ground),scattering*(.56+.136*day),photo);
   // Lower air in the shadow receives less direct sunlight. Keep its
   // diffuse component and never darken the air above the casting cloud.
   let between=.62*air*iceShadow*(highT-lowT);

@@ -52,6 +52,14 @@ export function earthView(f:Frame,s:State){
 export function padSky(f:Frame,time=0){
   earthSky(f,{lat:PAD_LAT,lon:-80.604*DEG,hdg:0},time,EARTH.radius,EARTH.radius)
 }
+/** Columbia alone, between leaving the S-IVB at 003:15:23 and docking with
+ * Eagle at 003:24:04 (SP-4029 timeline). Its place at 003:20:00 in the flight
+ * (tests/star-sky.test.ts): over the Gulf coast, 8,550 km up. */
+export const separationPlace={time:12000,lat:30.694*DEG,lon:-85.160*DEG,hdg:97.161*DEG,r:14925928}
+export function separationSky(f:Frame){
+  const p=separationPlace
+  earthSky(f,p,p.time,p.r,p.r)
+}
 function earthSky(f:Frame,track:Track,time:number,r:number,geocentre:number){
   f.earth.set(0,-1,0)
   f.earthSize=clamp(EARTH.radius/r)

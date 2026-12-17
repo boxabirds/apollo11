@@ -4,13 +4,13 @@
 .panel.wide{width:min(630px,100%)}
 .panel header{padding:24px 28px 20px;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--rule);gap:16px}
 .panel h2{font-size:30px;letter-spacing:-.042em}
-.panel .overline{color:#ff894c;font-size:11px;margin-bottom:5px}
+.panel .overline{color:#9fcdf0;font-size:11px;margin-bottom:5px}
 .panel-main{padding:24px 28px 28px;overflow:auto;overscroll-behavior:contain;scrollbar-color:#657586 transparent;scrollbar-width:thin}
 .panel-main p{color:#b7c4d4;font-size:15px;line-height:1.53;margin-bottom:14px}
 .panel-main h3{margin:20px 0 10px;font-size:18px}
 .panel-main h3:first-child{margin-top:0}
 .panel-main p:last-child{margin-bottom:0}
-.panel .result{color:#ffad71;font-size:18px}
+.panel .result{color:#cfe5f8;font-size:18px}
 .panel .search,.setting,.datum,.dialog-actions,.country,.chapter{display:flex;gap:12px;align-items:center;width:100%}
 .panel .search{border-radius:7px;background:#142437;border:1px solid #6a7c90;padding:0 13px;height:47px;margin-bottom:15px}
 .panel .search input{outline:none;flex:1;cursor:text;min-width:0}
@@ -22,13 +22,13 @@
 .dialog-actions{margin-top:23px;justify-content:end;flex-wrap:wrap}
 .dialog-actions button{font-size:14px;padding:0 15px}
 .panel-main .toggle{border-radius:6px;min-width:69px;min-height:35px;border:1px solid var(--rule);font-size:14px}
-.panel-main .enabled{color:var(--highlight);background:#ff7e291f;border-color:var(--warm)}
+.panel-main .enabled{color:var(--highlight);background:#9fcdf01f;border-color:var(--warm)}
 .country,.chapter{justify-content:flex-start;text-align:left;min-height:47px;border-bottom:1px solid #8393ae2a}
 .country .ico,.chapter .ico{margin-left:auto}
 .chapter{padding:15px 0;gap:20px}
 .chapter strong{display:block;font-size:17px}
 .chapter small{display:block;font-size:14px;color:#acbdcd;margin-top:3px}
-.chapter em{font:500 14px var(--mono);color:#ff935c}
+.chapter em{font:500 14px var(--mono);color:#9fcdf0}
 .chapter.selected{color:var(--highlight)}
 .menu-list{display:grid;gap:9px}
 .menu-list button{justify-content:flex-start}
@@ -67,7 +67,7 @@
 .suit-loads{width:100%;border-collapse:collapse;font-size:14px}
 .suit-loads th,.suit-loads td{text-align:right;border-bottom:1px solid var(--rule);padding:8px 0 8px 8px}
 .suit-loads th:first-child{text-align:left;padding-left:0}
-.suit-loads thead th{color:#ffad71;font-weight:600}
+.suit-loads thead th{color:#cfe5f8;font-weight:600}
 .suit-loads tbody th{font-weight:400;color:#c7d3de}
 .suit-loads td{font:500 13px var(--mono);white-space:nowrap}
 .suit-loads small{display:block;font:500 11px var(--mono);color:#a5d5ee}
@@ -82,7 +82,7 @@
 .preferences .mix-group .music-level{padding-top:1px;min-height:37px;font-size:14px;color:#c8d6e5}
 .preferences .music-level{grid-template-columns:104px minmax(45px,1fr) 50px;gap:9px}
 .preferences .music-level input{min-width:0}
-.preferences .music-level output,.preferences input[type=checkbox]:checked{color:#ffb88d}
+.preferences .music-level output,.preferences input[type=checkbox]:checked{color:#cfe5f8}
 .preferences .setting:has(input:disabled){color:#8995a5}
 .preferences.sound{width:min(415px,100%)}
 .preferences.sound .radio-group>:last-child{border:0}
@@ -114,7 +114,7 @@
 
 #offline-status{font-size:14px;text-align:right;color:#c4d3e3;max-width:62%}
 html[data-offline=ready] #offline-status{color:#92ebdc}
-html[data-offline=incomplete] #offline-status{color:#ffb88d}
+html[data-offline=incomplete] #offline-status{color:var(--warn)}
 
 .task-panel .task-heading h3{margin:4px 0 13px;font-size:22px;letter-spacing:-.02em;line-height:1.2}
 .task-panel .task-heading+p{color:#f1f5f7;font-size:16px}

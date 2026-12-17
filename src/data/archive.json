@@ -202,10 +202,10 @@
   "hundred": {
     "voice": "Aldrin",
     "met": "102:44:45",
-    "words": "100 feet, three and a half down, 9 forward.",
+    "words": "100 feet, three and a half down, 9 forward. Five percent. Quantity light.",
     "reel": "a11a1023114-4746",
-    "start": 808.533,
-    "end": 811.379
+    "start": 808.25,
+    "end": 815.0
   },
   "sixty": {
     "voice": "Duke",
@@ -590,5 +590,29 @@
     "reel": "a11_1951503",
     "start": 609.45,
     "end": 612.7
+  },
+  "alarm1202": {
+    "voice": "Duke",
+    "met": "102:42:58",
+    "words": "Roger. 1202. We copy it.",
+    "reel": "a11a1023114-4746",
+    "start": 701.3,
+    "end": 703.3
+  },
+  "plaque": {
+    "voice": "Armstrong",
+    "met": "109:52:57",
+    "words": "Underneath it says, “Here men from the planet Earth first set foot upon the Moon, July 1969 A.D. We came in peace for all mankind.”",
+    "reel": "a11a1091545-1101226",
+    "start": 2231.9,
+    "end": 2245.75
+  },
+  "airBoss": {
+    "voice": "Air Boss",
+    "met": "195:19:00",
+    "words": "Okay, Hornet. This is Air Boss. Presently orbiting the CM at 1,000 feet.",
+    "reel": "a11_1951503",
+    "start": 238.4,
+    "end": 243.06
   }
 }

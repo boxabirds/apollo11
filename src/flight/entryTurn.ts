@@ -12,9 +12,6 @@ export const yawOut=45
 export const handover={angle:5,rate:1.5}
 /** Watch the service module leave first. By now the camera is back on Columbia (reentry.ts). */
 export const clearTime=13
-/** A turn begun in Easy and left unfinished ends here, in seconds after the
- * separation. The player keeps the job until then. Nobody counts down. */
-export const turnLimit=120
 // One ring of jets. Port 4 and port 5 are the yaw pair of the active system.
 export const yawPower=Math.min(Math.abs(cmPorts[4].acceleration[2]),Math.abs(cmPorts[5].acceleration[2]))
 // The push of the steam vent has no recorded size. This stops a slow turn of

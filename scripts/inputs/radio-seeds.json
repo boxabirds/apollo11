@@ -1,0 +1,40 @@
+{
+  "note": "Retakes of Pocket TTS lines that Whisper large-v3 did not hear correctly with the default seed. Run DIALOGUE_SALT=<salt> python3 scripts/dialogue.py <line>; the seed is crc32(line+voice+salt). Heard correctly on 17 December; nobody has listened.",
+  "takes": {
+    "us/ignition": {
+      "salt": "1",
+      "voice": "michael",
+      "seed": 2163531535
+    },
+    "us/moon": {
+      "salt": "1",
+      "voice": "marius",
+      "seed": 2106831770
+    },
+    "de/full": {
+      "salt": "1",
+      "voice": "juergen",
+      "seed": 610175395
+    },
+    "es/full": {
+      "salt": "1",
+      "voice": "lola",
+      "seed": 1301450565
+    },
+    "nl/full": {
+      "salt": "1",
+      "voice": "daan",
+      "seed": 310197291
+    },
+    "it/low": {
+      "salt": "1",
+      "voice": "giovanni",
+      "seed": 236222183
+    },
+    "fr/full": {
+      "salt": "6",
+      "voice": "estelle",
+      "seed": 564446335
+    }
+  }
+}

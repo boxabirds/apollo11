@@ -13,6 +13,7 @@ function rolled(d,x1,y1,x2,y2,z,width,depth){
     for(const k of sides)d.box('armPaint',[0,width*.49*k,0],[length,.013,depth])
   })
 }
+const railStart=.02,railRun=13.26,band=.4,yellowBand=.3 // m, bands judged against the walkers in KSC-69PC-399
 function access(d){
   for(const k of sides){
     const z=k*zPost
@@ -24,8 +25,14 @@ function access(d){
       if(i<6)rolled(d,x,i%2?.055:2.425,x-spacing,i%2?2.425:.055,z,.092,.098)
     }
     d.box('armPaint',[-6.6,.083,.931*k],[13.24,.177,.025])
-    d.box('armRed',[-6.6,.55,k*.962],[13.2,.044,.045])
-    d.cyl('armPaint',[-6.61,1.092,k*.924],.034,13.26,14,along)
+    d.box('armPaint',[-6.6,.55,k*.962],[13.2,.044,.045])
+    // One top handrail is banded yellow and black, the other painted (KSC-69PC-399).
+    // Which side carries the bands is not settled by the photograph.
+    if(k<0)for(let x=railStart;x>railStart-railRun;x-=band)for(const [from,to,finish] of [[0,yellowBand,'caution'],[yellowBand,band,'black']]){
+      const a=Math.max(x-to,railStart-railRun),b=x-from
+      if(b>a)d.cyl(finish,[(a+b)/2,1.092,k*.924],.034,b-a,14,along)
+    }
+    else d.cyl('armPaint',[railStart-railRun/2,1.092,k*.924],.034,railRun,14,along)
     // Conduits in saddles behind the top chord.
     for(let i=0;i<3;i++)d.cyl(i===1?'aluminium':'rubber',[-6.6,2.315+i*.062,k*.956],i===1?.018:.025,13.23,10,along)
     d.cyl('armPaint',[.035,1.144,k*1.12],.162,3.39,24)
@@ -72,7 +79,6 @@ function access(d){
 }
 // Structural detail, independent bars in both directions of the open tread,
 // welds, gussets, flange bolts, wire guards, cable saddles and handrails.
-const stripes=11
 function accessBay(d){
   for(let j=0;j<2;j++){
     const x=-j*1.1-.55
@@ -84,13 +90,12 @@ function accessBay(d){
   for(const k of sides){
     const z=k*.97
     for(const y of [.135,.57])d.box('armPaint',[-1.1,y,z],[2.199,.031,.022])
-    // The top handrail is striped yellow and black (KSC-69PC-399).
-    for(let j=0;j<stripes;j++)d.box(j%2?'black':'caution',[-1.1+(j-(stripes-1)/2)*2.199/stripes,1.049,z],[2.199/stripes,.031,.022])
-    for(let j=0;j<42;j++)d.box('meshRed',[-.02619-.05238*j,.59,z],[.0037,.927,.004])
-    for(let j=0;j<18;j++)d.box('meshRed',[-1.1,.15+.051*j,z],[2.19,.004,.004])
+    // Galvanised wire mesh between painted posts (KSC-69PC-399).
+    for(let j=0;j<42;j++)d.box('steel',[-.02619-.05238*j,.59,z],[.0037,.927,.004])
+    for(let j=0;j<18;j++)d.box('steel',[-1.1,.15+.051*j,z],[2.19,.004,.004])
     for(let j=0;j<2;j++){
       const x=-j*1.1
-      d.cyl('armRed',[x,.56,.919*k],.025,1.04,10)
+      d.cyl('armPaint',[x,.56,.919*k],.025,1.04,10)
       d.cyl('armPaint',[x,1.089,.924*k],.041,.104,12,along)
       d.box('armPaint',[x,.119,k*.929],[.133,.155,.041])
       for(const m of sides)d.cyl('iron',[x+m*.044,.137,k*.901],.011,.027,6,across)

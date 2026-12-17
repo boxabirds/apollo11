@@ -13,6 +13,7 @@ import {gearTime} from './gear.ts'
 import {translate,port,takeColumbia,lmRcs,smRcs,inspectTime,turnEnd,jetIsp} from './docking.ts'
 import {earthVisible,lunarViews,PDI_RANGE,pdiStart} from './lunar.ts'
 import { EARTH, MOON, coast, elements, fly, padOrbit, speed, type Orbit } from './dynamics.ts'
+import {ventedCoast} from './venting.ts'
 import { entryPace } from './entryPace.ts'
 import {rcsShare,serviceLoss} from './serviceLedger.ts'
 import {outwardVector,arrivalOrbit,separationArc,transferOrbit} from './transferFrame.ts'
@@ -30,13 +31,14 @@ import { CSM, CM, GET, LB, LM, moonAt, propagate, relativeBurn, SPS, flightPath 
 import {lunarCoast,localDatum} from './lunarGravity.ts'
 import { brakingProgram,correction, descentOrbitBurn, pdiError, injectionTarget, captureBurn, captureTarget, circularization, longestRepair, powerStep, launchAttitude, returnVector, coursePulse, ejection, clearance, shortIsp, teiEngine, targetBurn, type Burn } from './guidance.ts'
 import { lunarStep, terminalHandover } from './pilot.ts'
+import {chuteTapes} from './tapeCalls.ts'
 import {walkArm} from './gantry.ts'
 import {restoreSuits,supportStep} from './lifeSupport.ts'
 import {fieldClock} from './operations.ts'
 import {porchTime,initialClock,padAt} from './firstStep.ts'
 import {firstTime,hatchClose} from './missionTime.ts'
 import {armFrom,asked,clearOfHills,isCutoff,launchSteps,liftoffLate,lunarOrbit,margin,mine,moment,offered,standby,timed,untilMoment} from './handsOn.ts'
-import {clearTime,handover,squared,startTurn,stepTurn,turnLimit} from './entryTurn.ts'
+import {clearTime,handover,squared,startTurn,stepTurn} from './entryTurn.ts'
 import { walk,evaAction,boardTime } from './eva.ts'
 import { between, freshGame, hatchDistance, isCoast, isMoon, isDock, neutral, sequence, type Input, type Difficulty, type Phase, type Line, type State, type RadioEntry } from './state.ts'
 import { loadPower, tickPower } from './power.ts'
@@ -60,7 +62,11 @@ const heard={
   tei:met(135,36,28),
   // Calls that exist only as tapes, or whose tape comes later than the scripted line.
   seco:met(0,11,42),park:met(0,11,51),separated:met(4,17,13),undock:met(100,18,1),wings:met(100,18,4),
-  alarm1201:met(102,42,19),desolation:met(109,43,16),president:met(110,16,30),honor:met(110,17,44),
+  alarm1201:met(102,42,19),alarm1202:met(102,42,58),desolation:met(109,43,16),plaque:met(109,52,57),president:met(110,16,30),honor:met(110,17,44),
+  // Air Boss reporting on scene over the capsule, 13 s after Swim 1's report (the journal gives no time).
+  airBoss:met(195,19,0),
+  // Houston cleared Eagle for takeoff 17 minutes before liftoff (Lunar Surface Journal 124:04:51).
+  clearance:met(124,4,51),
   // The ascent call is tied to the liftoff, which the player's start can shift.
   apsAfterLiftoff:met(124,22,9)-GET.liftoff
 }
@@ -72,7 +78,7 @@ const scripted:Partial<Record<Phase,Line>>={transpose:'extract',approach:'approa
 // Each plays once as its own tape. The commentary on the tower and on maximum dynamic pressure has no
 // journal time, so those two are measured on the reel against Armstrong's roll call at 13 s.
 const ascentTapes:[Line,number][]=[['clock',4],['towerClear',11.3],['maxq',94],['staging',met(0,2,44)],['skirt',met(0,3,13)],['visual',met(0,3,28)],['goStaging',met(0,8,52)]]
-const entryTapes:[Line,number][]=[['aria',met(195,7,15)],['dsky',met(195,12,22)],['hornet',met(195,15,3)],['feet1500',met(195,17,24)]]
+const entryTapes:[Line,number][]=[['aria',met(195,7,15)],['dsky',met(195,12,22)],['hornet',met(195,15,3)]]
 const failures={stage:'Stage sequencer was not armed at cutoff',escape:'Escape tower still attached',fuel:'Insufficient propulsion reserve',entry:'Heat shield was not aligned at entry interface'}
 // How much quicker an event passes when asked once, where the automatic
 // clock has no pace of its own, and again when asked twice.
@@ -271,8 +277,6 @@ export class Mission {
     if(line&&next!=='hatch')this.say(line)
     const own=scripted[next]
     if(own)this.call(own,own+':script')
-    // Houston cleared the crew for takeoff at 124:04:51. The game spends the intervening hours at once.
-    if(next==='return'){this.call('rise','rise:tape');this.call('rise','rise:script')}
     this.checkpoint=copy(s)
     this.onPhase?.(s)
   }
@@ -435,6 +439,7 @@ export class Mission {
     if(offered(this)){s.hands='player';return}
     if(!mine(this)||!isCutoff(s.phase))return
     if(untilMoment(s)>margin[s.phase][s.level].early)return this.tell(s.phase==='capture'?'Too soon. Columbia is still too fast.':'Too soon. Columbia is still too slow.',3)
+    this.byHand=true
     this.stop()
   }
   private stop(){
@@ -443,6 +448,10 @@ export class Mission {
     s.target=s.time
     this.event()
   }
+  /** The player stopped the engine, and not the crew at the last moment. */
+  private byHand=false
+  // Who stopped the engine, for the result. Read once.
+  private cutter(){const hand=this.byHand;this.byHand=false;return hand?'Engine off ':'You missed the moment, so the crew stopped the engine '}
   /** The crew takes a timed task, even when it is already late. */
   crewTiming(){
     const s=this.s,late=!!s.moment&&s.time>=s.moment
@@ -451,7 +460,12 @@ export class Mission {
     else if(late)this.act()
   }
   private advanceClock(wall:number,controls:Input) {
-    if(aligning(this.s))trimLaser(this.s,wall,controls)
+    if(aligning(this.s)){
+      // Turning a handle takes the job back from the crew.
+      if(controls.x||controls.z)this.s.astronaut.crewAligns=false
+      if(this.s.astronaut.crewAligns)crewAlignment(this.s,wall)
+      else trimLaser(this.s,wall,controls)
+    }
     if(this.s.phase==='eva'&&this.s.hold&&this.s.astronaut.exitTime===padAt&&controls.jump&&!this.s.astronaut.jumpHeld){
       this.s.astronaut.jumpHeld=true
       this.act()
@@ -540,6 +554,7 @@ export class Mission {
       }
 
     }else if(s.phase==='orbit'||s.phase==='undock'||s.phase==='low')lunarCoast(s.orbit,s.time,t)
+    else if(s.phase==='park')ventedCoast(s.orbit,s.time,t)
     else coast(s.orbit,lunar?MOON:EARTH,t-s.time)
     this.clock(t)
   }
@@ -640,7 +655,7 @@ export class Mission {
       return
     }
     switch(p){
-      case 'arm': s.walk=!s.walk;if(s.walk)this.call('cross');break
+      case 'arm': s.walk=!s.walk;break
       case 'hatch':this.call('boarded');s.hatch=true;this.transition('ready');break
       case 'ready':
         if(s.power.stacks.some(x=>!x)){s.notice='Connect all three fuel cells in Systems.';break}
@@ -706,10 +721,13 @@ export class Mission {
       case 'eva':evaAction(s);break
       case 'return':{
         this.clock(Math.max(s.time,GET.liftoff))
+        // The clearance is owed if the player lifts off before the clock reaches it.
+        this.call('rise','rise:tape',heard.clearance);this.call('rise','rise:script',heard.clearance)
         // The last five seconds of the count, as the burn begins.
         this.call('abortStage','abortStage:tape')
         const late=s.moment?s.time-s.moment:0
-        if(mine(this))this.tell(late<.05?'Liftoff on time.':'Liftoff '+seconds(late)+'late. Columbia is '+(late*columbiaSpeed).toFixed(0)+' km farther ahead.')
+        // The crew works the controls the player left at the last moment.
+        if(mine(this))this.tell((s.armed<launchSteps.length?'You missed the count, so the crew launched Eagle. ':'')+(late<.05?'Liftoff on time.':'Liftoff '+seconds(late)+'late. Columbia is '+(late*columbiaSpeed).toFixed(0)+' km farther ahead.'))
         const target=ascentCutoff
         s.orbit={r:s.orbit.r,v:-MOON.omega*MOON.radius,u:0,theta:s.orbit.theta}
         s.descent.launchTheta=s.orbit.theta
@@ -747,7 +765,7 @@ export class Mission {
             break
           }
           if(s.turn&&s.hands!=='crew'&&!this.autoPlay)this.tell('Shield forward, '+Math.abs(s.turn.off).toFixed(0)+'° off. The computer holds it from here.')
-          s.approvedAt=s.time;s.shield=true;this.call('ready','heatcheck');s.hold=false
+          s.approvedAt=s.time;s.shield=true;s.hold=false
         }
         break
       case 'entry':case 'drogue':{
@@ -985,7 +1003,7 @@ export class Mission {
     if(!(repair<=longestRepair))return this.fail(high===Infinity?'Columbia did not slow down enough. The Moon did not capture it.':
       high>lunarOrbit(captureTarget()).high?'The engine stopped too early. This orbit is too high to reach the landing site.':
       'The engine ran too long. This orbit is too low to line up with the landing site.')
-    this.tell('Engine off '+when+'The orbit reaches '+km(high)+' on the far end. The plan is '+km(lunarOrbit(captureTarget()).high)+'.')
+    this.tell(this.cutter()+when+'The orbit reaches '+km(high)+' on the far end. The plan is '+km(lunarOrbit(captureTarget()).high)+'.')
     return true
   }
   private judgeReturn(when:string,off:number){
@@ -996,11 +1014,13 @@ export class Mission {
     const delta=correction(path,false),fuel=s.telemetry.mass*(1-Math.exp(-delta.mag/(G0*jetIsp)))
     // Keep what the plan needs for the other uses of these jets.
     if(!(delta.mag<=75)||delta.miss>.1||fuel>s.smRcs-jetReserve)return this.fail(reason)
-    this.tell('Engine off '+when+'The course correction will need '+delta.mag.toFixed(0)+' m/s. The plan is '+plannedCorrection+' m/s.')
+    this.tell(this.cutter()+when+'The course correction will need '+delta.mag.toFixed(0)+' m/s. The plan is '+plannedCorrection+' m/s.')
     return true
   }
   step(interval:number, i:Input=neutral()){
     const s=this.s,p=s.phase,e=s.telemetry,t=s.time
+    // Asked to line up the reflector, the crew works while the clock waits.
+    if(s.hold&&s.astronaut.crewAligns&&aligning(s))crewAlignment(s,interval)
     if(s.failure||!s.running||s.hold)return
     const dt=(s.target||p==='count')?clamp(this.pending,0,interval):interval
     const next=t+dt
@@ -1022,6 +1042,7 @@ export class Mission {
       flotationStep(b,dt,this.guided,this.compressRecovery,s.power.main)
       s.power.pumps=b.amps
       this.clock(s.stats.waterAt+b.clock)
+      if(crossed(t,s.time,heard.airBoss))this.call('airBoss','airBoss:tape')
       e.g=b.loads
       s.signal=!b.inverted||b.stableAt>=0
       if(b.released>=0&&b.elapsed>=1.4)this.call('freeMains')
@@ -1042,6 +1063,7 @@ export class Mission {
       this.clock(outside?Math.max(next,fieldClock(s)):Math.max(s.time,initialClock(s.astronaut.exitTime)))
       // Each tape is heard as the clock crosses it. The President's call needs the flag.
       if(outside&&crossed(t,s.time,heard.desolation))this.call('desolation','desolation:tape')
+      if(outside&&crossed(t,s.time,heard.plaque))this.call('plaque','plaque:tape')
       if(s.astronaut.flag&&crossed(t,s.time,heard.president))this.call('president','president:tape')
       if(s.astronaut.flag&&crossed(t,s.time,heard.honor))this.call('honor','honor:tape')
       const fault=supportStep(s,t,dt,s.astronaut.jumps-jumps)
@@ -1056,6 +1078,7 @@ export class Mission {
       // The crew spends these hours on the surface. Advance the Sun,
       // Earth, power system and MET, keeping the landing site fixed.
       this.clock(next)
+      if(p==='return'&&crossed(t,next,heard.clearance)){this.call('rise','rise:tape');this.call('rise','rise:script')}
       if(p==='return'&&crossed(t,next,GET.liftoff-armFrom))this.call('abortStage','abortStage:tape')
       if(next>=s.target-1e-6)this.event()
       return
@@ -1134,9 +1157,10 @@ export class Mission {
         stepTurn(s.turn,s.age<clearTime?0:i.x,dt,s.level,s.shield,s.age>=clearTime)
         // The computer takes it just before the air does, if it is close enough.
         if(!s.shield&&this.pending<lastHandover&&squared(s.turn))this.act()
-        if(!s.shield&&this.guided&&s.age>=turnLimit){
+        // The air does not wait. In Easy the crew covers a turn left unfinished.
+        else if(!s.shield&&this.guided&&this.pending<lastHandover){
           s.hands='crew';this.act()
-          this.tell('The computer finishes the turn.')
+          this.tell('You ran out of time, so the crew turned the heat shield forward.')
         }
       }
     }else{
@@ -1196,6 +1220,7 @@ export class Mission {
         if(tgo>=386)this.call('throttle')
         if(crossed(tgo,tgo+dt,heard.approachMoon-GET.pdi))this.call('approachMoon','approachMoon:tape')
         if(crossed(tgo,tgo+dt,heard.alarm1201-GET.pdi))this.call('alarm1201','alarm1201:tape')
+        if(crossed(tgo,tgo+dt,heard.alarm1202-GET.pdi))this.call('alarm1202','alarm1202:tape')
         const error=lunarStep(s,i,tgo,dt,this.call,this.autoPlay)
         if(error){this.fail(error);return}
         if(s.descent.h<=0){this.transition('landed');return}
@@ -1213,6 +1238,7 @@ export class Mission {
         if(h.blackout)this.call('hot')
         // Houston called through the aircraft after blackout and nobody answered until the drogues.
         for(const [line,at] of entryTapes)if(crossed(t,next,at))this.call(line,line+':tape')
+        chuteTapes(alt,this.call)
         if(h.g>12||h.ablated>.03){this.fail('Excessive entry load');return}
         if(alt>EI+1e4||s.time-s.entryAt>1600){this.fail('Skipped out of the atmosphere');return}
         const deploy=recoveryEvent(h,s.order||this.guided)

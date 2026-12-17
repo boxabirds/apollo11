@@ -2,7 +2,8 @@ import {axes} from './axes.ts'
 import {aim,goalSpeed} from './aim.ts'
 import {asked,isCutoff,launchSteps,lunarOrbit,offered,timed,timedStep,untilMoment} from '../flight/handsOn.ts'
 import {routine} from '../flight/checklist.ts'
-import {brief,dismissible,ringGoal,sightGoal} from './task.ts'
+import {brief,ringGoal,sightGoal} from './task.ts'
+import type {Cue} from './control.ts'
 import {lunarHeight} from '../flight/lunar.ts'
 import {aimError,tolerance,seismicDeployment} from '../flight/science.ts'
 import {job,route as fieldRoute,fieldGuide,inspecting,isCore,aligning} from '../flight/fieldwork.ts'
@@ -12,7 +13,7 @@ import {egressGuide,firstFocus,firstView} from '../flight/firstStep.ts'
 import {splitMotion} from '../world/vehicles.ts'
 import {rendezvousTurn} from '../world/rcs.ts'
 import {activePulse,driftAfterRelease,maneuver,reboardingStep,relativePosition,turning} from '../flight/rendezvous.ts'
-import {turnEnd,inspection,pullback,retract,retractStart,jetThrust,assistedCap,closingTarget,contactLimit} from '../flight/docking.ts'
+import {turnEnd,inspection,stationAge,pullback,retract,retractStart,jetThrust,assistedCap,closingTarget,contactLimit} from '../flight/docking.ts'
 import {gearTime} from '../flight/gear.ts'
 import {clearTime} from '../flight/entryTurn.ts'
 import {horizontalRate,rateCommand} from '../flight/pilot.ts'
@@ -148,7 +149,7 @@ export function stepAction(m:Mission):[string,string,boolean?]{
     case 'undock':
       if(!s.gear)return ['Deploy gear and undock','Transfer to Eagle and extend the landing legs.']
       if(s.leg===1)return ['Descent orbit armed',s.time<GET.doi-750?'Leaving Columbia. Ignition in '+when+'.':'Turning the engine forward to slow down. Ignition in '+when+'.',true]
-      return [s.order?'Descent orbit armed':'Arm descent orbit',s.age<gearTime?'Extending all four legs.':s.age<3?'Gear locked. Stand by for release.':s.age<107?'Back away to 40 feet for inspection.':s.running?'Columbia is checking each landing leg.':'Leave Columbia and coast to the braking burn.',s.age<gearTime||s.order]
+      return [s.order?'Descent orbit armed':'Arm descent orbit',s.age<gearTime?'Extending all four legs.':s.age<3?'Gear locked. Stand by for release.':s.age<stationAge?'Columbia drifts out to 40 feet and stops.':s.running?'Columbia is checking each landing leg.':'Leave Columbia and coast to the braking burn.',s.age<gearTime||s.order]
     case 'doi':return ['','Braking on the night side. Cutoff in '+when+'.']
     case 'pdi':return ['Ignite descent engine','Start program 63 and brake from lunar orbit.']
     case 'brake':return ['',s.age<faceUp.start?'Flying feet first, windows down. Forward exhaust slows Eagle.':s.age<faceUp.end?'Yawing right to bring the windows up. The engine keeps braking.':'Pitching upright to slow the descent.']
@@ -237,6 +238,7 @@ export function allowSkip(m:Mission){
 // The keys are only reminders where there is a keyboard, so they can go.
 const pinMargin=12,pinArrow=40 // px around the distance sign, and the arrow below it
 const dismissKeys='<span class="keys-off"><button data-do="keys" title="Hide these keys" aria-label="Hide these keys">'+icon('X',14)+'</button></span>'
+const keysHelp='<span class="keys-help"><button data-do="keys-peek" title="Show the keys" aria-label="Show the keys">?</button></span>'
 const showKeys='<span class="keys-on"><button data-do="keys" title="Show the flight keys" aria-label="Show the flight keys">'+icon('Keyboard',15)+'Keys</button></span>'
 export function controls(s:State){
   if(s.phase==='eva'&&!aligning(s))return '<button id="steer" aria-label="Walk and turn" tabindex="-1">'+icon('Move',26)+'</button><span class="move-keys"><kbd>W S</kbd>Walk <kbd>A D</kbd>Turn <kbd>Q E</kbd>Step</span><div class="moon-actions"><button class="jump" data-control="j" aria-label="Jump"><kbd>Space</kbd>'+icon('ArrowUp',16)+'Jump</button><div class="sidesteps"><button data-control="q" aria-label="Step left">'+icon('ArrowLeft',18)+'</button><button data-control="e" aria-label="Step right">'+icon('ArrowRight',18)+'</button></div></div>'
@@ -449,6 +451,9 @@ export class Hud{
     </div>
     <div class="hud-foot">
       <div class="order">
+        <div id="look-hint" hidden>Drag to look around</div>
+        <div id="control-label" hidden></div>
+        <div id="cue-line" hidden></div>
         <button id="task" data-do="task" aria-haspopup="dialog" title="Task instructions (?)" hidden>
           <span class="task-name">${icon('Hand',17)}Hands on <strong></strong>${icon('CircleHelp',17)}</span>
           <span id="task-goal" aria-live="polite"></span>
@@ -464,14 +469,15 @@ export class Hud{
         <div id="steps" hidden></div>
         <div id="objective" aria-live="polite"></div>
         <button class="primary" id="act" data-do="act"></button>
-        <div id="patience" role="timer" hidden><i></i><span></span></div>
-        <button id="hand-over" data-do="hand-over" hidden><kbd>Esc</kbd>Let the crew carry on</button>
-        <button id="take-control" data-do="take-control" hidden>${icon('Play',15)}Auto play <b>Take control</b></button>
+        <button id="hand-over" data-do="hand-over" hidden><kbd>Esc</kbd><span>Give control to the crew</span></button>
+        <button id="take-control" class="offer" data-do="take-control" hidden>Take control</button>
       </div>
       <div class="inputs"></div>
       <div class="fuel"></div>
     </div>
-    <div class="view-name"></div><div class="notice"></div>`
+    <div class="view-name"></div><div class="notice"></div>
+    <div class="corners" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+    <div id="control-say" class="sr-only" role="status" aria-live="polite"></div>`
     this.timing=new MissionTimeNotice()
     this.rateNotice=new RateNotice()
     this.sizes?.disconnect()
@@ -514,14 +520,44 @@ export class Hud{
     stack.style.setProperty('--x',Math.round(x)+'px')
     stack.style.setProperty('--lift',Math.round(h-top)+'px')
   }
-  /** Show how long the crew will wait, or nothing. */
-  waiting(left:number|undefined,whole:number){
-    const el=$('#patience')
-    if(!el)return
-    el.hidden=left===undefined
-    if(left===undefined)return
-    put(el.querySelector('span')!,'No hurry. The crew helps in '+Math.ceil(left)+' s')
-    el.querySelector('i')!.style.transform='scaleX('+(left/whole).toFixed(3)+')'
+  /** Who has control, drawn from control.ts. The label and the corners say
+   * it in words and shape as well as colour. */
+  private shown?:Cue
+  private revealed=false
+  cue(c:Cue,looked:boolean){
+    this.shown=c
+    if(c.mode!=='key')this.revealed=false
+    const label=$('#control-label')
+    if(!label)return
+    app.dataset.mode=c.mode
+    app.classList.toggle('yours',c.yours)
+    app.classList.toggle('returning',c.step==='returning'&&!c.yours)
+    app.classList.toggle('key-moment',c.mode==='key'&&!this.revealed)
+    document.body.classList.toggle('hide-pointer',c.mode==='key'&&!this.revealed)
+    label.hidden=!c.label||c.mode==='key'
+    label.classList.toggle('yours',c.yours)
+    put(label,c.label)
+    const line=$('#cue-line')
+    line.hidden=!c.line
+    line.classList.toggle('caption',c.mode==='key')
+    put(line,c.line)
+    // The hint waits for a quiet moment with nothing else to read.
+    $('#look-hint').hidden=looked||c.owner!=='crew'||c.mode==='key'||c.step==='returning'||!!c.line
+    // The heads-up stands in for the scene's own line, to keep the column short.
+    app.classList.toggle('heads-up',!!c.line&&!c.yours&&c.mode==='quiet')
+    $('#hand-over').hidden=!(c.owner==='player'&&c.mode==='task'&&(c.step==='given'||c.step==='yours'))
+    $('.inputs').classList.toggle('compact',c.compact)
+  }
+  /** Moving the pointer, touching or a key brings the controls back at once. */
+  reveal(){
+    if(this.revealed||this.shown?.mode!=='key')return
+    this.revealed=true
+    app.classList.remove('key-moment');document.body.classList.remove('hide-pointer')
+  }
+  /** Changes of control, said politely to a screen reader. */
+  announce(text:string){
+    const el=$('#control-say')
+    if(el)el.textContent=text
   }
   marker(s:State,cam:Camera){
     const pin=$('#pin')
@@ -640,7 +676,7 @@ export class Hud{
       app.classList.toggle('on-moon',p==='eva')
       const keys=unoccupied?'':controls(s)
       $('.inputs').classList.toggle('tucked',!!keys&&!prefs.keys)
-      markup($('.inputs'),keys&&keys+dismissKeys+showKeys)
+      markup($('.inputs'),keys&&keys+dismissKeys+showKeys+keysHelp)
       const cockpit=$('#cockpit')
       cockpit.hidden=!hasCockpit(s)
       if(!cockpit.hidden){
@@ -650,7 +686,7 @@ export class Hud{
         cockpit.setAttribute('aria-label',cockpit.title)
         markup(cockpit,icon(mode===2?'Orbit':'PanelTop',17)+'<span>'+label+'</span>')
       }
-      put($('.view-name'),inCabin(s,mode)?(cabinSeats(s).pilot?'CM pilot seat':'Commander seat'):inEagle(s,mode)?'Eagle · CDR':p==='arm'?['Access arm','Gantry','Crew'][mode]:p==='eva'?['Tracking','Overhead','Helmet'][mode]:cameras[mode])
+      put($('.view-name'),inCabin(s,mode)?(cabinSeats(s).pilot?'CM pilot seat':'Commander seat'):inEagle(s,mode)?'Eagle · CDR':p==='arm'?['Access arm','Gantry','Crew'][mode]:p==='eva'?['Tracking','Overhead','Helmet','Television'][mode]:cameras[mode])
       $('#act').classList.toggle('manual',m.hard)
     }
     const deployed=p==='eva'&&s.astronaut.work===job.reflector&&s.astronaut.workAt>=21.43
@@ -681,9 +717,7 @@ export class Hud{
     invite.hidden=!task
     app.classList.toggle('autoplay',m.autoPlay)
     app.classList.toggle('awaiting',!!task?.held)
-    app.classList.toggle('asked',dismissible(task))
     $('#take-control').hidden=!m.autoPlay
-    $('#hand-over').hidden=!dismissible(task)
     if(task){
       if(invite.dataset.mode!==task.kind)invite.dataset.mode=task.kind
       put(invite.querySelector('strong'),task.pressure)
@@ -695,9 +729,16 @@ export class Hud{
     put($('#objective'),task||m.autoPlay&&label||m.hard&&!inspect?'':guide)
     const act=$<HTMLButtonElement>('#act')
     // An order already given leaves nothing to press.
-    act.hidden=m.autoPlay||!label||!!off&&s.order
+    // An offer is outlined and says what it does. Only what is the player's
+    // is filled in orange. Moving time on in a quiet stretch is neither.
+    const owner=this.shown?.owner??'crew',offer=owner==='offer'&&!off
+    // Help with a docking the player flies is Esc, the one way to hand over.
+    act.hidden=m.autoPlay||!label||!!off&&s.order||isDock(p)&&owner==='player'
     act.disabled=!!off
-    markup(act,esc(label)+'<kbd>Enter</kbd>'+icon('ChevronRight',18))
+    act.classList.toggle('offer',offer)
+    act.classList.toggle('primary',owner==='player')
+    act.dataset.do=offer?'accept':'act'
+    markup(act,esc(offer?'Take control':label)+'<kbd>Enter</kbd>'+icon('ChevronRight',18))
     const route=$('.route')
     const feature=p==='eva'&&mode===0?firstFocus(s):0
     app.classList.toggle('first-print',feature>.28)

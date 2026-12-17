@@ -9,7 +9,7 @@ import {GET} from '../src/flight/transfer.ts'
 import {DEG} from '../src/flight/math.ts'
 import {burnPitch} from '../src/flight/guidance.ts'
 import {landingYaw} from '../src/flight/eagle.ts'
-import {turnEnd,captureTime,retractStart,retractTime,retract} from '../src/flight/docking.ts'
+import {turnEnd,captureTime,retractStart,retractTime,retract,stationAge,undockAge} from '../src/flight/docking.ts'
 import {turning} from '../src/flight/rendezvous.ts'
 import {ships} from '../src/world/vehicles.ts'
 import {angularImpulse,orbitalJets,descentJets} from '../src/world/rcs.ts'
@@ -170,3 +170,56 @@ test('no propulsion on free Eagle after separation. Only Columbia turns for clea
   }
 })
 
+
+test('undocking: Eagle only nulls its own rate, Columbia fires toward Eagle to stop at 40 ft',()=>{
+  const m=Mission.start('undock','easy'),s=m.s
+  m.act()
+  const start=s.time-s.age
+  const fire=(t:number)=>{
+    s.age=t;s.time=start+t
+    const {cm,lm}=ships(s)
+    const toColumbia=V().setFromMatrixPosition(cm).sub(V().setFromMatrixPosition(lm)).normalize()
+    f.reset();orbitalJets(f,s,cm,lm,1)
+    return {cm,lm,toColumbia}
+  }
+  // The release itself is the probe's push. No jets.
+  for(const t of [undockAge+.5,undockAge+2,undockAge+3.5]){fire(t);assert.equal(f.jetCount,0,'jets at '+t)}
+  let eagleNull=0
+  for(let t=undockAge+6.1;t<undockAge+10;t+=.25){
+    const {lm,toColumbia}=fire(t)
+    if(!f.jetCount)continue
+    const {thrust}=command(lm,'upper')
+    assert(thrust.angleTo(toColumbia)<2*DEG,'Eagle nulls toward Columbia');eagleNull++
+  }
+  assert(eagleNull>=3)
+  let brake=0
+  for(let t=stationAge-3.9;t<stationAge;t+=.25){
+    const {cm,toColumbia}=fire(t)
+    if(!f.jetCount)continue
+    const {thrust}=command(cm,'service')
+    assert(thrust.angleTo(toColumbia.negate())<2*DEG,'Columbia brakes toward Eagle');brake++
+  }
+  assert(brake>=3)
+  // Neither ship translates while Columbia drifts out.
+  fire(undockAge+40);assert.equal(f.jetCount,0)
+})
+
+test('two aft-firing service jets settle the propellant for 16 s before the return burn',()=>{
+  const m=Mission.start('tei','easy'),s=m.s
+  s.leg=3;s.burn=Mission.start('depart','easy').s.burn
+  for(const t of [GET.tei-15.5,GET.tei-8,GET.tei-.5]){
+    s.time=t
+    const {cm,lm}=ships(s)
+    f.reset();orbitalJets(f,s,cm,lm,1)
+    assert.equal(f.jetCount,2,'ullage jets at '+t)
+    const {thrust,torque}=command(cm,'service')
+    assert(thrust.angleTo(V(0,1,0).transformDirection(cm))<1*DEG,'forward along the stack')
+    assert(torque.length()<thrust.length()*.05)
+  }
+  for(const t of [GET.tei-17,GET.tei-16.5]){
+    s.time=t
+    const {cm,lm}=ships(s)
+    f.reset();orbitalJets(f,s,cm,lm,1)
+    assert.equal(f.jetCount,0,'quiet at '+t)
+  }
+})

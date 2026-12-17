@@ -105,13 +105,16 @@ test('colour-resolved TLI sunrise follows geometric first light with a smooth ca
     previous=ratio(1)
     exposure=visible
   }
-  near(half[0],10113.57,.04)
-  near(half[1],10114.98,.04)
-  near(half[2],10116.68,.04)
+  // The vented parking orbit (venting.ts) brings injection sunrise 1.1 s earlier (docs/audit/lighting.md).
+  near(half[0],10112.50,.04)
+  near(half[1],10113.93,.04)
+  near(half[2],10115.67,.04)
   for(const [t,mu] of [[firstLight,.5],[lastSunset,.5]]){
     const m=Mission.start(t===firstLight?'tli':'park','easy')
     if(m.s.phase==='park')m.step(t-m.s.time)
-    else while(m.s.time<t-.00001)m.step(1/60)
+    // Land on the crossing itself: the light changes by about 0.45 a second here,
+    // so a frame's overshoot would be measured as an error in the crossing.
+    else while(m.s.time<t-.00001)m.step(Math.min(1/60,t-m.s.time))
     earthView(f,m.s)
     near(f.light,mu,.005)
   }

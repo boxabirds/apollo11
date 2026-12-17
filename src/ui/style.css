@@ -6,7 +6,7 @@
 @import '@fontsource/barlow-condensed/latin-700.css';
 :root{
   color-scheme:dark;--mono:'IBM Plex Mono',monospace;--display:'Barlow Condensed',sans-serif;
-  --warm:#ff712e;--highlight:#ff8a47;--dim:#b3bdc9;--rule:#b8ccde3a;--glass:#0d1825d4;
+  --warm:#9fcdf0;--highlight:#cfe5f8;--yours:#ff7b3a;--yours-ink:#1a0b03;--warn:#ff8f9e;--dim:#b3bdc9;--rule:#b8ccde3a;--glass:#0d1825d4;
   --safeB:env(safe-area-inset-bottom,0px);--safeT:env(safe-area-inset-top,0px);--safeL:env(safe-area-inset-left,0px);--safeR:env(safe-area-inset-right,0px);
   font:500 16px/1.35 'Space Grotesk Variable',Arial,sans-serif; color:#f7f8fa; background:#09121c;
   -webkit-font-smoothing:antialiased;-webkit-text-size-adjust:100%;font-synthesis:none
@@ -19,25 +19,27 @@ button,select,input{color:inherit;font:inherit;border:0;background:none;padding:
 input,select,button,a,[role=dialog]{pointer-events:auto}
 button{transition:color .15s,background-color .15s,box-shadow .15s,border-color .15s,transform .15s;display:inline-flex;justify-content:center;align-items:center;gap:10px}
 button:disabled{cursor:default;opacity:.52}
-button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid #ffae76;outline-offset:3px}
+button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid #e3f1ff;outline-offset:3px}
 button:not(:disabled):active{transform:scale(.97)}
 button svg{flex-shrink:0}
 button>*{pointer-events:none}
 h1,h2,h3,h4,p,ul,dl,dd{margin:0}
 [hidden]{display:none!important}
-a{color:#ffac76}
+a{color:#a9d4f5}
 .ico{display:inline-block;vertical-align:middle;flex-shrink:0}
 .label,.kicker,.dateline,.overline{font:500 12px/1.25 var(--mono);text-transform:uppercase;letter-spacing:.155em}
 .primary,.btn,.tool,.flag-btn{border:1px solid var(--rule);background:#131f2ede;border-radius:7px}
 .btn,.primary{min-height:48px;padding:0 20px;font-weight:650}
-.primary{background:linear-gradient(100deg,#ff843d,#ff6826);border:1px solid #ff924f;color:#160e0b;font-weight:750;box-shadow:inset 0 1px #ffbf8c60,0 4px 17px #0003}
+/* Orange means the player's. The title screen's Start and the player's own action keep it. */
+.primary{background:linear-gradient(100deg,#d8ebfb,#b4d3ee);border:1px solid #e3f1ff;color:#07111c;font-weight:750;box-shadow:inset 0 1px #ffffff60,0 4px 17px #0003}
+.primary.launch,#act.primary{background:linear-gradient(100deg,#ff843d,#ff6826);border-color:#ff924f;color:#160e0b;box-shadow:inset 0 1px #ffbf8c60,0 4px 17px #0003}
 .primary svg{stroke-width:2.15}
 .tool{width:43px;height:43px;flex-shrink:0;background:#09142182;border-color:#d9e8fc50}
 .tools{display:flex;gap:10px}
 @media(hover:hover){
   button:not(:disabled):hover{color:var(--highlight)}
   .tool:not(:disabled):hover,.flag-btn:hover,.btn:not(:disabled):hover{background-color:#26384bf0;border-color:#dae9fb85;color:white}
-  button.primary:not(:disabled):hover{color:#120e0a;filter:brightness(1.1);box-shadow:0 2px 22px #ff80393d;transform:translateY(-1px)}
+  button.primary:not(:disabled):hover{color:#120e0a;filter:brightness(1.1);box-shadow:0 2px 22px #9fcdf03d;transform:translateY(-1px)}
 }
 .home{--margin:max(var(--safeL),6vw);--edge:clamp(24px,4.7vh,65px);--width:min(404px,34vw,47vh)}
 .scrim{position:absolute;inset:0;z-index:-1;
@@ -46,7 +48,7 @@ a{color:#ffac76}
 .home-top{position:absolute;top:calc(var(--edge) + var(--safeT));left:var(--margin);right:max(3.8vw,var(--safeR));display:flex;justify-content:space-between;align-items:flex-start}
 .insignia{display:block;width:clamp(56px,8.4vh,93px);filter:drop-shadow(0 2px 15px #03090f60)}
 .launch-menu{position:absolute;left:var(--margin);top:51.5%;transform:translateY(-50%);width:var(--width)}
-.kicker{color:#ff843f;font-size:clamp(11px,1.52vh,14px);letter-spacing:.207em;display:flex;align-items:center;gap:15px;font-weight:600;white-space:nowrap}
+.kicker{color:#9fcdf0;font-size:clamp(11px,1.52vh,14px);letter-spacing:.207em;display:flex;align-items:center;gap:15px;font-weight:600;white-space:nowrap}
 .kicker i{display:block;width:41px;height:2px;background-color:currentColor}
 h1{margin:min(2.1vh,20px) 0 min(5.4vh,55px);width:min(47vw,68vh,687px);line-height:0}
 h1 img{width:100%}
@@ -56,7 +58,7 @@ h1 img{width:100%}
 .difficulty button:last-child{border-right:0}
 .difficulty button:first-child{border-radius:6px 0 0 6px}
 .difficulty button:last-child{border-radius:0 6px 6px 0}
-.difficulty button[aria-pressed=true]{background:#ff752321;color:#ff8d4a;box-shadow:0 0 0 1.5px var(--warm);z-index:1}
+.difficulty button[aria-pressed=true]{background:#9fcdf021;color:#cfe5f8;box-shadow:0 0 0 1.5px var(--warm);z-index:1}
 .difficulty button[aria-pressed=false]:hover{background:#c3dcfe0d;color:white}
 .bars{display:flex;align-items:end;gap:2.5px}
 .bars i{width:3px;height:6px;background:currentColor;transform:skewX(-8deg)}
@@ -70,6 +72,10 @@ h1 img{width:100%}
 .launch{justify-content:flex-start;gap:13px;width:100%;height:clamp(51px,7vh,68px);font-size:clamp(16px,2.19vh,20px);margin-top:min(3.95vh,39px);padding:0 22px;letter-spacing:-.02em}
 .launch span{flex:1;text-align:left}
 .resume{width:100%;margin-top:10px}
+/* Fly or Watch, offered side by side. Watch is Auto play. */
+.start-row{display:flex;gap:10px;align-items:stretch;margin-top:min(3.95vh,39px)}
+.start-row .launch{margin-top:0;flex:1;min-width:0}
+.start-other{height:auto;gap:8px;padding:0 16px;font-size:clamp(15px,1.9vh,18px)}
 .home-links{display:flex;align-items:center;justify-content:space-evenly;gap:10px;margin-top:min(2.44vh,23px)}
 .home-links button{font-size:clamp(13px,1.68vh,16px);font-weight:550;gap:10px;min-height:42px;white-space:nowrap}
 .home-links i{height:18px;width:1px;background-color:var(--rule)}
@@ -176,6 +182,6 @@ h1 img{width:100%}
 .tab-save #save-note{
   display:block;position:fixed;top:calc(var(--safeT,0px) + 55px);left:50%;transform:translateX(-50%);
   max-width:min(380px,92vw);width:max-content;padding:7px 10px;border-radius:6px;
-  z-index:9;pointer-events:none;background:#342112ed;border:1px solid #ffa96970;
-  color:#ffe5c5;font-size:12px;line-height:1.3;text-align:center
+  z-index:9;pointer-events:none;background:#0b1a2bed;border:1px solid #9fcdf070;
+  color:#e6f0fa;font-size:12px;line-height:1.3;text-align:center
 }

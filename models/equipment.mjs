@@ -235,3 +235,43 @@ export function mesaLoop(d){
   d.rod('webbing',[-.055,0,-.079],[.055,0,-.079],.007,12)
   d.rod('red',[-.017,0,-.079],[.017,0,-.079],.0074,12)
 }
+
+// Westinghouse lunar television camera: 269 mm along the lens axis,
+// 165 mm wide, 86 mm deep, 3.29 kg. White top cover with the field-of-
+// view marks, polished case, lens on the short face (69-H-152 and the
+// Smithsonian unit). Origin at the centre of the case, lens along +z.
+const tvLength=.269,tvWidth=.165,tvDepth=.086
+export function tvCamera(d){
+  d.box('chrome',[0,-.006,0],[tvWidth-.006,tvDepth-.014,tvLength-.006],.006)
+  d.box('chalk',[0,tvDepth/2-.007,0],[tvWidth,.014,tvLength],.004)
+  d.box('dark',[.03,tvDepth/2+.001,-.04],[.04,.004,.05],.001)
+  d.cyl('chrome',[0,-.004,tvLength/2+.021],.034,.042,28,[90,0,0])
+  d.cyl('iron',[0,-.004,tvLength/2+.047],.03,.012,28,[90,0,0])
+  d.cyl('glass',[0,-.004,tvLength/2+.054],.024,.004,24,[90,0,0])
+  d.cyl('iron',[0,-.01,-tvLength/2-.01],.013,.022,16,[90,0,0])
+}
+// Folding tripod. Its build is not documented: the head height of
+// about one metre is read from the window panorama AS11-37-5510 to 5517,
+// against the flag in the same frames. Legs and head are estimates.
+const tripodHead=1
+export function tvTripod(d){
+  const foot=.42
+  for(let i=0;i<3;i++){
+    const a=i*2*Math.PI/3
+    d.rod('aluminium',[.03*Math.sin(a),tripodHead-.05,.03*Math.cos(a)],[foot*Math.sin(a),.01,foot*Math.cos(a)],.009,10)
+    d.cyl('iron',[foot*Math.sin(a),.008,foot*Math.cos(a)],.02,.016,12)
+  }
+  d.cyl('aluminium',[0,tripodHead-.045,0],.035,.05,20)
+  d.cyl('iron',[0,tripodHead-.01,0],.045,.02,20)
+}
+// Apollo Lunar Surface Close-up (Gold) Camera standing on its hood.
+// Proportions are scaled from AS11-40-5952, where it stands beyond the
+// reflector: a box about 30 cm tall under a handle of about 40 cm.
+export function closeupCamera(d){
+  d.box('iron',[0,.025,0],[.15,.05,.15],.004)
+  d.box('aluminium',[0,.19,0],[.12,.28,.12],.006)
+  d.box('red',[0,.13,.061],[.121,.012,.004])
+  d.box('chalk',[0,.335,0],[.13,.016,.13],.003)
+  d.rod('chrome',[0,.34,-.045],[0,.72,-.045],.009,12)
+  d.rod('black',[-.07,.725,-.045],[.07,.725,-.045],.013,12)
+}

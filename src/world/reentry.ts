@@ -8,7 +8,7 @@ import {serviceMotion} from '../flight/service.ts'
 import {shockGap} from '../flight/shock.ts'
 import {crewYaw,yawOut} from '../flight/entryTurn.ts'
 import {GET} from '../flight/transfer.ts'
-import {clamp,DEG,mix,smooth} from '../flight/math.ts'
+import {clamp,DEG,mix,smooth,random} from '../flight/math.ts'
 import {serviceAttitude,serviceView,stowedAntenna,serviceJets} from './vehicles.ts'
 import {jet} from './plumes.ts'
 
@@ -90,6 +90,40 @@ export function plasmaLayer(f:Frame,s:State,cm:Matrix4,velocity:Vector3,lift:Vec
   const strength=h.plasma*Math.sqrt(h.heat/1e6)
   f.jets.set([...source,2.84,...axis,27,...span,5,strength,Math.sin(incidence*DEG),
     smooth(3800,10400,h.speed),.04],16*f.jetCount++)
+  wakeSparks(f,s,cm,axis,span)
+}
+// A few glowing flakes of char leave the shoulder and fall back down the wake:
+// "a surprisingly small amount of material", a few sparks and no chunks
+// (Aldrin, Flight Journal, day 9). Their number follows the rate at which
+// the shield gives off material; how many flakes that makes is an estimate.
+// Each flake is slowed by the air far more than the CM is: a char grain of
+// about 5 mm and 500 kg/m³ has 0.6 m² of drag area per kg.
+const sparkArea=.6 // m²/kg
+const sparksPerFlux=3 // per second, for 50 g/(m² s) of gas from the shield
+const sparkSlot=.05 // seconds
+const sparkLife=.6
+const glow=[2.6,1.25,.42] // char near 2,300 K, against the shield's own glow
+function wakeSparks(f:Frame,s:State,cm:Matrix4,axis:Vector3,span:Vector3){
+  const h=s.heat,rate=sparksPerFlux*h.gasRate/.05
+  if(rate<=.01||h.q<=0)return
+  const pull=h.q*sparkArea
+  const other=axis.clone().cross(span).normalize()
+  const shoulder=V(0,.091,0).applyMatrix4(cm)
+  const now=h.elapsed
+  for(let k=Math.floor((now-sparkLife)/sparkSlot);k<=Math.floor(now/sparkSlot);k++){
+    const r=random(k*7919+11)
+    if(r()>rate*sparkSlot)continue
+    const age=now-(k+r())*sparkSlot
+    if(age<=0||age>sparkLife)continue
+    const a=r()*Math.PI*2,run=.5*pull*age*age,speed=pull*age
+    const at=shoulder.clone().addScaledVector(span,1.95*Math.cos(a)).addScaledVector(other,1.95*Math.sin(a))
+      .addScaledVector(axis,run+.3)
+    // Drawn as the streak it makes in one sixtieth of a second.
+    const length=Math.max(.06,speed/120)
+    const fade=1-smooth(.6*sparkLife,sparkLife,age)
+    f.effect(at.addScaledVector(axis,length*.5),axis.clone().multiplyScalar(length*.5),
+      f.cam.forward.clone().cross(axis).normalize().multiplyScalar(.05),glow,7,fade*(.6+.8*r()),0)
+  }
 }
 export function serviceRemnant(f:Frame,s:State,m:Matrix4){
   if(s.phase!=='orient'||s.age>118)return
