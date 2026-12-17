@@ -895,25 +895,111 @@ const trenchFire=26.;
 
 // Eagle's thermal finishes. Kind 3 is aluminised Kapton and silver film,
 // 90 the black blanket, 91 thin riveted skin, 92 the name plate and 93 the
-// flag. Blankets take their folds from foil.webp (a layer of detailMap,
-// for want of a free texture slot), baked from the same
-// crumple that displaces the blanket meshes (models/crumple.mjs), and the
-// black sky and sunlit ground they mirror do the rest (AS11-40-5864, 5868,
-// 5922). Coordinates are the mesh's own, so nothing swims.
-struct LmFinish{n:vec3f,color:vec3f,rough:f32,metallic:f32,ao:f32,spec:f32}
+// flag. 94 and 97 are the film and the black blanket hung on the bay faces,
+// 95 the lamps and 96 the plaque. Film takes its facets and creases from
+// foil.webp (a layer of detailMap, for want of a free texture slot), baked
+// from the same crumple that displaces the hung sheets (models/crumple.mjs).
+// It has no pattern of its own: light and dark are what it mirrors, see
+// filmScene. Coordinates are the mesh's own, so nothing swims.
+struct LmFinish{n:vec3f,color:vec3f,rough:f32,metallic:f32,ao:f32,spec:f32,film:bool,base:vec3f}
 const lmPlate=vec4f(-.15,1.93,.56,.34); // m: centre along the bay face, top, width, height
 const lmFlag=vec4f(-.5,2.35,.56,.3);
 const lmPlateRule=.012;                 // m, black border
 const lmPanel=vec2f(.64,.71);           // m, skin panel pitch
 const lmRivetPitch=.038;                // m
-const lmFoil=vec4f(.9,.33,.75,.3);      // m: the crumple tile laid broad and fine, then the gain of each
-const lmFoilTexels=512.;
+const lmTile=1.8;                       // m, as in models/crumple.mjs
+const lmWrapTile=.62;                   // m: film wound round a strut creases smaller
+const lmWrapStretch=vec2f(1.15,.8);
+const lmFineTile=.37;                   // m: the finest wrinkles, seen only from near
+const lmFineGain=.11;              // on film; the blanket takes more
+const lmFineBlack=.8;
+const filmGlintFloor=.006;
+const lmGlint=1.8;                      // cap on a glint of the Sun: the eye sees white long before
+const lmFineLimit=.0024;                // m per pixel, beyond which they are not drawn
+const lmFoilTexels=1024.;
+const lmFoilBias=2.;                    // mip levels early: a mirror turns twice as fast as its facet, and at .35 a slow pan at 40 m shimmered (11.3 against 7.8)
 const lmFoilLayer=5;                    // of detailMap, see earth.ts
 // Mean square tilt lost at each mip level of the bake, from scripts/foil.mjs.
-const lmFoilLost=array<f32,9>(0.,.015,.047,.093,.142,.188,.214,.232,.24);
+const lmFoilLost=array<f32,9>(0.,.0007,.0029,.0088,.0207,.0362,.05,.0588,.0619);
+// Reflectances, linear. Aluminium seen twice through amber Kapton: the thin
+// film is gold and the thicker one copper (both in AS11-40-5864, either side
+// of a straight seam). Measured there against the sunlit ground they mirror.
+const lmGold=vec3f(.86,.47,.165);
+const lmCopper=vec3f(.86,.32,.145);
+const lmSilver=vec3f(.86,.87,.88);
+const kaptonIndex=1.7;
+// Crinkle finer than the map (sub-millimetre, AS11-40-5864 close up) sends
+// part of the light into a wide lobe. That is why a facet facing black sky
+// is dark red, not black: its share and width are fitted to the spread of
+// tones on the film in that photograph (median against the highlights).
+const filmHaze=.3;
+const filmHazeWidth=.42;                // half width of that lobe, radians or so
+const clothFill=1.9;
+const soilAlbedo=vec3f(.328,.319,.301); // as painted in regolith.ts
+const plaqueArc=vec4f(1.56,3.5537,.1016,.2286); // m: centre y and z, bend radius, width round the bend
+const plaqueRise=.1937;                 // m
+const plaqueRows=.80859375;             // part of the tile's height the engraving fills
+
+// What a mirror at pos sees along r, with w the half width of its blur:
+// black space, the sunlit ground with Eagle's own shadow on it, and from
+// orbit the day and night sides of the Moon. The wide lobe (filmHaze) looks
+// the same way, so it shares the one ground point and shadow tap.
+struct FilmView{sharp:vec3f,wide:vec3f}
+fn filmScene(pos:vec3f,r:vec3f,w:f32)->FilmView{
+  let scene=select(select(g.geo.x,select(0.,5.,g.geo.x==5.),launchSite),3.,localMoon);
+  let space=vec3f(.0025,.0027,.0033);
+  if(scene==3.){
+    let wide=smoothstep(-filmHazeWidth,filmHazeWidth,-r.y);
+    if(wide<=0.){return FilmView(space,space);}
+    let cover=smoothstep(-w,w,-r.y);
+    let fall=max(-r.y,.012+.5*w);
+    let reach=max(pos.y,.04)/fall;
+    let hit=vec3f(pos.x+r.x*reach,0.,pos.z+r.z*reach);
+    // Step up the sunbeam so that bumps in the ground do not shade it.
+    let lifted=hit+g.sun.xyz*(.32/max(g.sun.y,.05));
+    let p=(g.lightVP*vec4f(lifted,1.)).xyz;
+    // One filtered tap, to keep the closest views within their frame budget.
+    let lit=shade1(p,vec2f(0.));
+    let patches=grain(hit.xz*2.7).x-.5;
+    let tone=1.+.8*patches*(1.-smoothstep(.06,.5,w*reach+.004*reach));
+    let mu=max(.02,-r.y);
+    let ground=lunarDirect(soilAlbedo,sat(g.sun.y),mu,-r,g.sun.xyz,lit)+soilAlbedo*lunarBounce(.3,1.);
+    return FilmView(mix(space,ground*tone,cover),mix(space,ground,wide));
+  }
+  if(scene==2.){
+    let q=g.moon.w*g.moon.w;
+    let d=dot(r,g.moon.xyz);
+    let edge=sqrt(max(0.,1.-q));
+    let wide=smoothstep(edge-filmHazeWidth,edge+filmHazeWidth,d);
+    if(wide<=0.){return FilmView(space,space);}
+    let c=g.moon.xyz/g.moon.w;
+    let b=max(d,edge)/g.moon.w;
+    let near=b-sqrt(max(0.,b*b-(1.-q)/q));
+    let up=normalize(r*near-c);
+    let ground=lunarDirect(soilAlbedo,sat(dot(up,g.sun.xyz)),max(.02,-dot(up,r)),-r,g.sun.xyz,1.);
+    return FilmView(mix(space,ground,smoothstep(edge-w,edge+w,d)),mix(space,ground,wide));
+  }
+  return FilmView(reflected(r,sqrt(w))*.8,reflected(r,sqrt(filmHazeWidth))*.8);
+}
+fn shade1(p:vec3f,offset:vec2f)->f32{
+  let q=p.xy+offset;
+  if(any(abs(q)>vec2f(.999))||p.z>1.||p.z<0.){return 1.;}
+  return textureSampleCompareLevel(sunMap,depthS,q*vec2f(.5,-.5)+.5,p.z);
+}
+// Aluminium under Kapton: the plastic's own face returns a little white
+// light, the rest crosses it to the metal and back (tinted holds that path).
+fn kaptonFilm(tinted:vec3f,c:f32)->vec3f{
+  let r0=sqr((kaptonIndex-1.)/(kaptonIndex+1.));
+  let face=r0+(1.-r0)*pow5(1.-c);
+  return face+sqr(1.-face)*tinted;
+}
+fn lmShift(face:f32,tint:vec3f,k:i32)->vec2f{
+  let i=(i32(face)+8)%8;
+  return vec2f(.37,.61)*f32(i)+select(select(0.,.83,tint.g/tint.r<.55),1.31,k==97);
+}
 fn eagleFinish(k:i32,p:vec3f,obj:mat4x4f,n0:vec3f,tint:vec3f,px:f32)->LmFinish{
   var o:LmFinish;
-  o.n=n0;o.color=tint;o.rough=.6;o.metallic=0.;o.ao=1.;o.spec=.034;
+  o.n=n0;o.color=tint;o.rough=.6;o.metallic=0.;o.ao=1.;o.spec=.034;o.film=false;o.base=n0;
   if(k==93){
     o.color=national(tint,vec2f((.70710678*(p.x+p.z)-lmFlag.x)/lmFlag.z+.5,(lmFlag.y-p.y)/lmFlag.w),px*1.6);
     o.rough=.7;
@@ -954,44 +1040,59 @@ fn eagleFinish(k:i32,p:vec3f,obj:mat4x4f,n0:vec3f,tint:vec3f,px:f32)->LmFinish{
     }
     return o;
   }
-  // Project on the mesh axis nearest the normal. Turning the choice 22.5°
-  // keeps the eight bay faces of the descent stage clear of a tie.
-  let c=.92388;let s=.38268;
   let ln=normalize((vec4f(n0,0.)*obj).xyz);
-  let q=vec3f(c*p.x-s*p.z,p.y,s*p.x+c*p.z);
-  let m=abs(vec3f(c*ln.x-s*ln.z,ln.y,s*ln.x+c*ln.z));
-  var uv=q.xy;var tu=vec3f(1.,0.,0.);var tv=vec3f(0.,1.,0.);
-  if(m.x>m.y&&m.x>m.z){uv=q.zy;tu=vec3f(0.,0.,1.);}
-  else if(m.y>m.z){uv=q.xz;tv=vec3f(0.,0.,1.);}
-  var tilt=vec2f(0.);var spread=0.;
-  // The baked crumple, twice: broad folds laid a little off the level, and
-  // a finer turned copy that breaks up the repeat. Each mip level holds the
-  // mean normal, and what its length has lost is the spread of slopes that
-  // level averaged away (Toksvig), which widens the highlight instead of
-  // letting it sparkle.
-  let wide=vec2f(.97*uv.x+.24*uv.y,.97*uv.y-.24*uv.x)/lmFoil.x;
-  let small=vec2f(.82*uv.x-.57*uv.y,.82*uv.y+.57*uv.x)/lmFoil.y+vec2f(.37,.11);
+  let hung=k==94||k==97;
+  var uv:vec2f;var tu:vec3f;var tv=vec3f(0.,1.,0.);
+  let face=round(atan2(p.x,p.z)/(TAU*.125));
+  let out=vec3f(sin(face*TAU*.125),0.,cos(face*TAU*.125));
+  var base=ln;
+  let sheet=hung&&dot(ln,out)>.2;
+  if(sheet){
+    // A hung sheet. Its folds are all in the map, so start from the flat
+    // face it hangs on. The shift is the one blanket() in lmHardware.mjs uses.
+    base=out;
+    tu=vec3f(out.z,0.,-out.x);
+    uv=(vec2f(dot(p,tu),p.y)+lmShift(face,tint,k))/lmTile;
+  }else{
+    // Project on the mesh axis nearest the normal. Turning the choice 22.5°
+    // keeps the eight bay faces of the descent stage clear of a tie.
+    let c=.92388;let s=.38268;
+    let q=vec3f(c*p.x-s*p.z,p.y,s*p.x+c*p.z);
+    let m=abs(vec3f(c*ln.x-s*ln.z,ln.y,s*ln.x+c*ln.z));
+    uv=q.xy;tu=vec3f(c,0.,-s);
+    if(m.x>m.y&&m.x>m.z){uv=q.zy;tu=vec3f(s,0.,c);}
+    else if(m.y>m.z){uv=q.xz;tv=vec3f(s,0.,c);}
+  }
+  let panels=uv;
+  // Film wound round a strut is pulled tight and wrinkles along it.
+  let stretch=select(vec2f(1.),lmWrapStretch,k==3);
+  uv*=stretch;
+  let size=select(select(lmWrapTile,lmTile,k==91),1.,sheet);
+  let scale=select(size,lmTile,sheet);
+  // Each mip level holds the mean normal, and what its length has lost is
+  // the spread of slopes that level averaged away (Toksvig), which widens
+  // the reflection instead of letting it sparkle.
   let texels=f32(textureDimensions(detailMap).x);
-  let levels=log2(max(px*texels/lmFoil.xy,vec2f(.001)));
-  let a=textureSampleLevel(detailMap,repeatS,wide,lmFoilLayer,levels.x);
-  // Riveted skin is too stiff for the fine folds: one lookup does.
-  var b=vec4f(.5,.5,a.b,1.);
-  if(k!=91){b=textureSampleLevel(detailMap,repeatS,small,lmFoilLayer,levels.y);}
+  let level=log2(max(px*texels/scale,.001))+lmFoilBias;
+  let a=textureSampleLevel(detailMap,repeatS,uv/size,lmFoilLayer,level);
   let loaded=step(.004,a.g); // the layer is empty until the file arrives
-  let xa=a.rg*2.-1.;let xb=b.rg*2.-1.;
-  let sa=xa*inverseSqrt(max(1.-dot(xa,xa),.06));let sb=xb*inverseSqrt(max(1.-dot(xb,xb),.06));
-  let fold=(vec2f(.97*sa.x-.24*sa.y,.97*sa.y+.24*sa.x)*lmFoil.z+vec2f(.82*sb.x+.57*sb.y,.82*sb.y-.57*sb.x)*lmFoil.w)*loaded;
-  // What each level has averaged away, in levels of the 512 texel bake.
-  let baked=clamp(levels-log2(texels/lmFoilTexels),vec2f(0.),vec2f(7.99));
-  let at=vec2i(baked);
-  let lost=(mix(lmFoilLost[at.x],lmFoilLost[at.x+1],fract(baked.x))*sqr(lmFoil.z)+
-    mix(lmFoilLost[at.y],lmFoilLost[at.y+1],fract(baked.y))*sqr(lmFoil.w))*loaded;
-  let hollow=mix(1.,smoothstep(.3,.55,mix(a.b,b.b,.3)),loaded);
+  let xa=a.rg*2.-1.;
+  var fold=xa*inverseSqrt(max(1.-dot(xa,xa),.06))*stretch*loaded;
+  let baked=clamp(level-log2(texels/lmFoilTexels),0.,7.99);
+  let at=i32(baked);
+  let lost=mix(lmFoilLost[at],lmFoilLost[at+1],fract(baked))*loaded;
+  if(px<lmFineLimit&&k!=91){
+    let st=vec2f(.82*uv.x-.57*uv.y,.82*uv.y+.57*uv.x)*scale/lmFineTile;
+    let b=textureSampleLevel(detailMap,repeatS,st,lmFoilLayer,log2(max(px*texels/lmFineTile,.001))).rg*2.-1.;
+    let gain=select(lmFineGain,lmFineBlack,k==90||k==97)*(1.-smoothstep(.4*lmFineLimit,lmFineLimit,px))*loaded;
+    fold+=vec2f(.82*b.x+.57*b.y,.82*b.y-.57*b.x)*gain;
+  }
+  var tilt=vec2f(0.);var spread=0.;
   if(k==91){
     // Thin sheet fastened at its edges: each panel is a shallow pillow with
     // its own finish, mirror or satin, puckered where the tape and rivets
     // hold it down (AS11-44-6642). Black panels are painted and matt.
-    var x=uv/lmPanel;
+    var x=panels/lmPanel;
     x.x+=.37*floor(x.y);
     let h=grain(floor(x)+.5);
     let f=fract(x)-.5;
@@ -999,7 +1100,7 @@ fn eagleFinish(k:i32,p:vec3f,obj:mat4x4f,n0:vec3f,tint:vec3f,px:f32)->LmFinish{
     let d=min(e.x,e.y);
     let near=1.-smoothstep(.006,.022,px);
     let seam=(1.-smoothstep(.001,.002+px,d))*near;
-    let along=select(uv.x,uv.y,e.x<e.y);
+    let along=select(panels.x,panels.y,e.x<e.y);
     let dot2=length(vec2f(d-.013,(fract(along/lmRivetPitch)-.5)*lmRivetPitch));
     let rivet=(1.-smoothstep(.0035,.0045+px,dot2))*(1.-smoothstep(.0012,.005,px));
     let oilcan=1.-smoothstep(.02,.09,px);
@@ -1009,8 +1110,8 @@ fn eagleFinish(k:i32,p:vec3f,obj:mat4x4f,n0:vec3f,tint:vec3f,px:f32)->LmFinish{
     let mirror=!painted&&!pale&&h.y>.6;
     let uneven=select(1.,.3,pale);
     let pucker=-sign(f)*exp(-e/.035)*vec2f(.3,.3);
-    tilt=((h.zw-.5)*.09*uneven-f*.1*uneven+pucker*uneven)*oilcan+fold*select(.035,.09,mirror);
-    spread=sqr(.06)*(1.-oilcan)+lost*sqr(.09);
+    tilt=((h.zw-.5)*.09*uneven-f*.1*uneven+pucker*uneven)*oilcan+fold*select(.26,.3,mirror);
+    spread=sqr(.06)*(1.-oilcan)+lost*sqr(.28);
     let tape=(1.-smoothstep(.016,.018+px,d))*near*select(1.,0.,painted);
     o.color=tint*(1.+.14*(h.x-.5)*uneven)*(1.-.32*seam);
     o.color=mix(o.color,vec3f(.7,.71,.72),max(rivet,.8*tape));
@@ -1020,32 +1121,51 @@ fn eagleFinish(k:i32,p:vec3f,obj:mat4x4f,n0:vec3f,tint:vec3f,px:f32)->LmFinish{
     o.spec=.05;
     o.ao=1.-.3*seam;
   }else{
-    let soft=select(1.,.55,k==90);
+    let black=k==90||k==97;
+    let soft=select(1.,.3,black);
     tilt=fold*soft;
     spread=lost*sqr(soft);
-    // Kapton over aluminium is a tinted mirror. Deep folds see mostly more
-    // foil, so they go dark and red.
-    if(k==3){
-      // The film's own tint is the colour of what it mirrors, so take the
-      // finish at full brightness: bright amber facing the ground, black
-      // facing the sky, and dark red down a fold.
+    o.rough=select(.1,.62,black);
+    o.spec=.035;
+    if(!black){
       let warm=tint.r>1.3*tint.b;
-      let bright=tint/max(tint.r,max(tint.g,tint.b));
-      o.color=select(bright,mix(bright,vec3f(1.,.72,.36),.4),warm)*mix(select(vec3f(.7),vec3f(.62,.4,.3),warm),vec3f(1.),hollow);
+      o.color=select(lmSilver,mix(lmCopper,lmGold,smoothstep(.52,.64,tint.g/tint.r)),warm);
+      o.film=true;
+      o.metallic=1.;
     }
-    o.metallic=select(.88,0.,k==90);
-    o.rough=select(.17,.62,k==90);
-    o.spec=select(.034,.035,k==90);
-    o.ao=mix(.6,1.,hollow);
   }
-  let flat=tu*tilt.x+tv*tilt.y;
-  let w=(obj*vec4f(c*flat.x+s*flat.z,flat.y,c*flat.z-s*flat.x,0.)).xyz;
-  o.n=normalize(n0+w-n0*dot(n0,w));
+  let w=(obj*vec4f(base+tu*tilt.x+tv*tilt.y,0.)).xyz;
+  o.n=normalize(w);
+  o.base=normalize((obj*vec4f(base,0.)).xyz);
   // Roughness here is the square root of the lobe width.
   o.rough=pow(sqr(sqr(o.rough))+2.*spread,.25);
   return o;
 }
 
+// The plaque on the front leg, brushed stainless steel bent round the strut.
+// The engraving is NASA's artwork in the blue channel of foil.webp.
+fn plaque(p:vec3f,obj:mat4x4f,n0:vec3f,px:f32)->LmFinish{
+  var o:LmFinish;
+  // The mesh is drawn flat in x, so x is R sin(angle).
+  let st=vec2f(asin(clamp(p.x/plaqueArc.z,-1.,1.))*plaqueArc.z/plaqueArc.w+.5,0.);
+  let down=dot(p-vec3f(0.,plaqueArc.x,plaqueArc.y),vec3f(0.,-.8573,.5148));
+  let uv=vec2f(st.x,.5+down/plaqueRise);
+  let front=step(0.,(vec4f(n0,0.)*obj).z);
+  var ink=0.;
+  if(all(abs(uv-.5)<vec2f(.5))){
+    let level=log2(max(px*f32(textureDimensions(detailMap).x)/plaqueArc.w,.001));
+    ink=textureSampleLevel(detailMap,repeatS,vec2f(uv.x,uv.y*plaqueRows),lmFoilLayer,min(level,5.)).b*front;
+  }
+  let brushed=grain(vec2f(p.x*61.,down*4100.)).xy-.5;
+  let near=1.-smoothstep(.0006,.003,px);
+  o.n=normalize(n0+(obj*vec4f(0.,brushed.x*.05*near,0.,0.)).xyz);
+  // Brushed steel scatters so widely that it reads as satin grey.
+  o.color=mix(vec3f(.85,.835,.82)*(1.+.08*brushed.y*near),vec3f(.05,.048,.05),ink);
+  o.rough=.5;o.metallic=.25*(1.-ink);o.spec=.04;
+  return o;
+}
+
+@diagnostic(off,derivative_uniformity)
 @fragment fn shade(in:Varyings,@builtin(front_facing) front:bool)->@location(0) vec4f{
   let p=in.local;
   let pos=in.pos;
@@ -1137,12 +1257,14 @@ fn eagleFinish(k:i32,p:vec3f,obj:mat4x4f,n0:vec3f,tint:vec3f,px:f32)->LmFinish{
       n=normalize((objects[in.instance].world*vec4f(localNormal,0.)).xyz);
       let rv=reflect(-v,n);
       let eye=pow5(1.-abs(dot(n,v)));
-      // TN D-8093 table V. Visible rho_o=.28 at the gold visor, a pale gold mirror in AS11-40-5903.
+      // TN D-8093 table V. Visible rho_o=.28 at the gold visor. The ground in
+      // it is a warm grey, hardly yellow, in AS11-40-5903, which sets the
+      // balance of the three channels.
       // Interior interfaces return about .0044 after two transmissions.
-      let goldReflect=vec3f(.42,.28,.12);
-      color=vec3f(.8,.62,.45);
+      let goldReflect=vec3f(.355,.275,.2);
+      color=vec3f(.8,.68,.55);
       let terrain=1.-smoothstep(-.052,.042,rv.y);
-      let gold=vec3f(.96,.62,.24);
+      let gold=vec3f(.96,.76,.5);
       emit=gold*(.012+.122*terrain+.126*eye);
       if(in.prop.y>=201.&&g.env.w>0.){
         let idx=i32(in.prop.y)-201;
@@ -1458,9 +1580,21 @@ fn eagleFinish(k:i32,p:vec3f,obj:mat4x4f,n0:vec3f,tint:vec3f,px:f32)->LmFinish{
       ao*=.895+.115*rib;
     }
   }
-  if(k==3||(k>=90&&k<=93)){
+  var film=false;var filmBase=n;var filmTint=vec3f(0.);
+  if(k==95){
+    // Docking and tracking lamps: clear lenses, dark once Eagle is down.
+    rough=.12;spec=.05;
+    emit=select(toLinear(color)*2.,vec3f(0.),scene==3.);
+    color*=select(1.,.42,scene==3.);
+  }
+  if(k==96){
+    let lm=plaque(p,objects[in.instance].world,n,px);
+    n=lm.n;color=lm.color;rough=lm.rough;metallic=lm.metallic;spec=lm.spec;
+  }
+  if(k==3||k==94||k==97||(k>=90&&k<=93)){
     let lm=eagleFinish(k,p,objects[in.instance].world,n,color,px);
     n=lm.n;color=lm.color;rough=lm.rough;metallic=lm.metallic;spec=lm.spec;ao*=lm.ao;
+    film=lm.film;filmBase=lm.base;filmTint=lm.color;
   }
   if(!localMoon&&in.prop.y==81.&&k!=8&&in.prop.z>0.&&max(color.r,color.g)>.47){
     let roast=fbm(vec3f(p.xz*16.,p.y*3.))+grain(p.xy*57.).x*.19;
@@ -1493,17 +1627,36 @@ fn eagleFinish(k:i32,p:vec3f,obj:mat4x4f,n0:vec3f,tint:vec3f,px:f32)->LmFinish{
     metallic*=1.-layer;
     spec=mix(spec,.016,layer);
   }
-  let albedo=toLinear(color);
+  // How far the normal turns across this pixel. A mirror smears its picture
+  // over twice that, so a crease is drawn no sharper than the pixels allow.
+  let turn=length(fwidth(n));
+  let mirrored=k==8&&in.prop.y>=201.&&g.env.w>0.;
+  if(film){rough=pow(sqr(sqr(rough))+sqr(min(turn,.5)),.25);}
+  var albedo=toLinear(color);
   let nl=sat(dot(n,l));let nv=max(.01,abs(dot(n,v)));
+  if(film){
+    // The light crosses the Kapton twice, by a longer way at a slant.
+    let slant=inverseSqrt(1.-(1.-nv*nv)/(kaptonIndex*kaptonIndex));
+    albedo=pow(filmTint,vec3f(slant));
+  }
   let nh=sat(dot(n,h));let vh=sat(dot(v,h));
-  var sunlit=shadow(in.light,nl);
-  if(!launchSite&&g.regolith.x+g.regolith.y>0.){sunlit*=grainTransmission(in.pos);}
+  let rr=sqr(rough*rough);
+  var D=rr/max(.00001,sqr(nh*nh*(rr-1.)+1.));
+  if(film){
+    let hr=sqr(sqr(filmHazeWidth));
+    D=mix(D,hr/max(.00001,sqr(nh*nh*(hr-1.)+1.)),filmHaze);
+  }
+  // Film returns sunlight only near the glint. Elsewhere it needs no shadow.
+  var sunlit=0.;
+  if(!film||D*nl>filmGlintFloor){
+    sunlit=shadow(in.light,nl);
+    if(!launchSite&&g.regolith.x+g.regolith.y>0.){sunlit*=grainTransmission(in.pos);}
+  }
   let cloudsInView=air>.0001&&g.env.w>=0.;
   if(cloudsInView){sunlit*=mix(1.,weatherScreen(in.clip.xy/g.screen.xy,2).g,earthLight());}
   let f0=mix(vec3f(spec),albedo,metallic);
-  let f=f0+(1.-f0)*pow5(1.-vh);
-  let rr=sqr(rough*rough);
-  let D=rr/max(.00001,sqr(nh*nh*(rr-1.)+1.));
+  var f=f0+(1.-f0)*pow5(1.-vh);
+  if(film){f=kaptonFilm(albedo,vh);}
   let kG=sqr(rough+1.)/8.;
   let vis=.25/max(.002,mix(nl,1.,kG)*mix(nv,1.,kG));
   let brdf=f*D*vis;
@@ -1525,6 +1678,10 @@ fn eagleFinish(k:i32,p:vec3f,obj:mat4x4f,n0:vec3f,tint:vec3f,px:f32)->LmFinish{
     let bounce=normalize(vec3f(.72,.19,.667));
     let horizon=sat(dot(n,bounce));
     hemi+=vec3f(.059,.055,.051)*(1.-n.y)+vec3f(.035,.032,.028)*horizon;
+    // White cloth in its own shade is as bright as the sunlit ground beside
+    // it (AS11-40-5869, 5903): ground seen down-sun returns far more light
+    // than the same ground seen across it, which the fill above leaves out.
+    if(k==12||k==17||(k>=67&&k<=69)){hemi*=clothFill;}
     if(k==19||k==25){
       hemi=lunarBounce(horizon,n.y);
     }
@@ -1546,7 +1703,7 @@ fn eagleFinish(k:i32,p:vec3f,obj:mat4x4f,n0:vec3f,tint:vec3f,px:f32)->LmFinish{
     radiance+=.67*strip*f*metallic+.125*albedo*pow5(1.-nv);
   }
   let ambient=mix(hemi,skyIrradiance,air);
-  radiance+=ambient*(diffuse+albedo*metallic*.162);
+  radiance+=ambient*(diffuse+select(albedo*metallic*.162,vec3f(0.),film||mirrored));
   if(scene==4.&&g.geo.y<18500.){
     let grazing=max(0.,dot(n,normalize(vec3f(g.sun.x,.37,g.sun.z))));
     let twilight=mix(vec3f(.032,.033,.051),vec3f(.216,.264,.356),n.y*.5+.5);
@@ -1574,9 +1731,20 @@ fn eagleFinish(k:i32,p:vec3f,obj:mat4x4f,n0:vec3f,tint:vec3f,px:f32)->LmFinish{
   if(scene==5.&&pos.y>96.6&&pos.y<102.8&&abs(pos.z)<2.8){
     radiance+=padBounce(pos,n,v,diffuse,f0,rough);
   }
-  if(metallic>.01){
+  if(film){
+    // A facet tipped far enough sees the next fold instead of the world. The
+    // light then met the film twice, which is why deep folds are dark red.
+    var r=reflect(-v,n);
+    var tone=kaptonFilm(albedo,nv);
+    let facing=dot(r,filmBase);
+    // The far wall of a fold leans the other way from this one.
+    if(facing<0.){r=reflect(r,normalize(2.*filmBase-n));}
+    tone*=mix(vec3f(1.),filmTint,smoothstep(.2,-.05,facing));
+    let seen=filmScene(pos,r,.003+1.2*rough*rough);
+    radiance=min(radiance,vec3f(lmGlint))+mix(seen.sharp,seen.wide,filmHaze)*tone;
+  }else if(metallic>.01){
     let fresnel=f0+(1.-f0)*pow5(1.-nv);
-    if(!(k==8&&in.prop.y>=201.&&g.env.w>0.)){
+    if(!mirrored){
       radiance+=reflected(reflect(-v,n),rough)*fresnel*mix(.79,.568,rough);
     }
   }

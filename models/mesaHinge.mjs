@@ -2,8 +2,8 @@
 // Author in the stowed descent-stage frame so the agency mark keeps
 // the same projection as the once-fixed panel. Dimensions in metres.
 import {arc,polar,sides} from './kit.mjs'
-import {crumple} from './crumple.mjs'
-const mesaRelief=.011,mesaFold=.9 // m: fold height per unit of crumple, and its tile
+import {hungHeight} from './lmHardware.mjs'
+const mesaBay=7,caseDrop=.35 // which of the eight faces, and m the case sits below the frame it is drawn in
 
 export function recessed(d,finish,y,r,h){
   // Keep the bus's octagonal section in the other seven quadrants.
@@ -48,7 +48,7 @@ export function mesaSill(d){
   d.tube('blanket',[[-.622,3.55,2.573],[-.702,3.424,2.547],[-.842,3.074,2.354],[-1.322,2.977,2.291]],.009)
 }
 export function mesaCase(d){
-  d.frame([0,0,0],-45,()=>d.frame([0,-.35,-.12],0,()=>{
+  d.frame([0,0,0],-45,()=>d.frame([0,-caseDrop,-.12],0,()=>{
     d.box('darkMetal',[0,1.969,2.825],[2.073,1.718,.053],.016)
     // Separate pressed seams on the thermal protection.
     for(const k of sides){
@@ -62,11 +62,12 @@ export function mesaCase(d){
     for(let j=0;j<4;j++){
       const y=1.114+j*.429
       // Crumpled like the bay blankets, but shallow enough to clear the flag.
-      const rows=arc(7,v=>arc(30,u=>{
-        const x=(u-.5)*1.959,h=y+.426*v
-        return [x,h,2.872+mesaRelief*crumple((x+j*.41)/mesaFold,(h+j*.17)/mesaFold)]
+      const film=j?'hungGold':'hungCopper'
+      const rows=arc(13,v=>arc(58,u=>{
+        const x=(u-.5)*1.959,h=y+.43*v
+        return [x,h,2.872+hungHeight(film,mesaBay,x,h-caseDrop)]
       }))
-      d.sheet(['copperFilm','foil','copperFilm','foil'][j],rows,.012)
+      d.sheet(film,rows,.008)
     }
     // The flag sits on the half away from the ladder, about two fifths of
     // the way up, 0.56 m wide as measured against the ladder rails

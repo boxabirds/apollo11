@@ -957,13 +957,13 @@ export const surface:Library={
     title:'The plaque and the call from the President',category:walking,
     plain:[
       'About 28 minutes after the first step the commander unveiled a plaque on a leg of Eagle. The timeline lists it as unveiled at 109 h 52 min 19 s and read aloud at 109 h 52 min 40 s.',
-      'About 24 minutes later the White House message began, at 110 h 16 min 30 s. The commander answered it from the surface. The game marks both events on the timeline. It does not show the plaque. It plays two short cuts of the call, the President’s opening words and the commander’s answer, once the flag is up, with no scene on screen.'
+      'About 24 minutes later the White House message began, at 110 h 16 min 30 s. The commander answered it from the surface. The game marks both events on the timeline. The plaque is on the front leg, between two rungs of the ladder, and you can walk up and read it. The game plays two short cuts of the call, the President’s opening words and the commander’s answer, once the flag is up, with no scene on screen.'
     ],
     technical:[
       'The plaque carried the words “Here men from the planet Earth first set foot upon the Moon, July 1969 A.D. We came in peace for all mankind.” It bore the signatures of the three crew members and the President.',
       'The unveiling at 109 h 52 min 19 s came 28 min 4 s, or 1,684 seconds, after the first step at 109 h 24 min 15 s. The message began 24 min 11 s after the unveiling.'
     ],
-    model:'The route does not include these two tasks. The timeline markers use the published times, and the game does not draw the plaque on the descent stage.',
+    model:'The route does not include these two tasks. The timeline markers use the published times. The plaque is drawn from NASA’s own artwork, at its true size of 9 by 7⅝ inches. It had a hinged cover, which the game leaves out, so it can be read from the start.',
     photo:{file:'surface-tv-1095224.jpg',caption:'A television frame from about 109 h 52 min 24 s, as the plaque was being unveiled.',
       credit:'NASA television · Lunar Surface Journal 109:52:24',url:journal+'a11.step.html#1095224'},
     sources:[timeline,steps,total],related:['tv-broadcast','eva','flag']

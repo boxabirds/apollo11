@@ -3,7 +3,7 @@
 // use these same rest points, including the 167.57-inch footpad radius.
 import access from '../src/data/egress.json' with {type:'json'}
 import g from '../src/data/spacecraft.json' with {type:'json'}
-import {sides} from './kit.mjs'
+import {sides,arc} from './kit.mjs'
 const [py,pz] = g.knee
 const [hy,hz] = g.trussRoot
 const [ty,tz] = g.trussJoint
@@ -18,20 +18,18 @@ export function supports(d){
   // The four main sockets also take the adapter tie-down loads.
   d.circle(4,i=>{
     const knee=[0,py,pz]
+    // Black blanket round the outriggers, copper film round the braces
+    // under them (AS11-40-5864, 5915, 5927).
     d.rod('darkMetal',[0,3.066,1.984],knee,.144,8)
-    d.rod(i?'insulation':'steel',[0,3.048,2.07],knee,.171,8,.116)
+    d.rod(i?'lmBlanket':'steel',[0,3.048,2.07],knee,.171,12,.116)
     d.box('steel',knee,[.427,.258,.229],.036)
     pin(d,knee,.087,.484)
     for(const k of sides){
-      d.rod('iron',[k*.698,3.096,2.026],[k*.153,py,pz],.068,8)
-      d.rod('aluminium',[k*.719,hy,hz],[k*.511,2.99,2.225],.042,8)
-      d.rod('darkMetal',[k*.719,hy,hz],[k*.131,py,pz],.051,8)
-      d.rod('gold',[k*.718,hy+.08,hz+.033],[k*.393,2.271,2.386],.063,7)
-      d.rod('foil',[k*.694,2.886,2.104],[k*.386,2.19,2.389],.049,7)
+      d.rod('lmBlanket',[k*.698,3.096,2.026],[k*.153,py,pz],.068,10)
+      d.rod('copperFilm',[k*.719,hy,hz],[k*.131,py,pz],.062,14)
       d.box('iron',[k*.716,hy,hz],[.22,.21,.265],.036)
       d.box('aluminium',[k*.716,hy+.161,hz+.055],[.088,.281,.122],.018)
       pin(d,[k*.716,hy,hz],.073,.25)
-      d.tube('insulation',[[k*.659,hy,hz+.068],[k*.669,1.645,2.33],[k*.415,2.27,2.39],[k*.187,2.743,2.54],[k*.187,py,pz]],.014,6)
       for(let n=0;n<3;n++)d.cyl('brass',[k*(.164-.016*n),py-.061,2.70],.019,.043,6,[90,0,0])
     }
   })
@@ -56,26 +54,30 @@ function strut(d){
   const a=[0,cy,cz],b=[0,py,pz]
   // Silver film on the outer cylinder, gold below it (AS11-40-5915).
   d.rod('silverFoil',a,b,outer,18,outer+.006)
-  d.rod('kapton',at(a,b,.08),at(a,b,.21),outer+.01,18)
+  // The inboard side is wrapped in smooth copper film (AS11-40-5902, 5927).
+  const length=Math.hypot(py-cy,pz-cz),shift=.013
+  const inboard=t=>at(a,b,t).map((v,i)=>v+shift*[0,pz-cz,cy-py][i]/length)
+  d.rod('copperFilm',inboard(.02),inboard(.97),outer+.001,18)
   for(let j=0;j<8;j++){
     const t=(j+.32)/8
-    d.rod(j%3?'aluminium':'insulation',at(a,b,t),at(a,b,t+.018),outer+.013,16)
+    d.rod('kapton',at(a,b,t),at(a,b,t+.018),outer+.008,16)
     d.rod('brightGold',at(a,b,t+.018),at(a,b,t+.026),outer+.012,16)
   }
   d.rod('iron',at(a,b,-.041),at(a,b,.054),outer+.016,14)
   d.rod('steel',at(a,b,.85),at(a,b,.914),outer+.015,14)
   pin(d,a,.07,.25)
-  // Harness along the outboard side, clipped to the film.
+  // Harness along one flank, clipped to the film, clear of the plaque.
   const len=Math.hypot(py-cy,pz-cz),out=[0,-(pz-cz)/len,(py-cy)/len]
-  d.tube('dark',[.02,.25,.5,.75,.96].map(t=>at(a,b,t).map((v,i)=>v+(i?out[i]*(outer+.026):.03))),.012,6)
+  d.tube('dark',[.02,.25,.5,.75,.96].map(t=>at(a,b,t).map((v,i)=>i?v:v+outer+.02)),.012,6)
   d.box('chrome',at(a,b,(1.858-cy)/(py-cy)).map((v,i)=>v+out[i]*(outer+.022)),[.137,.105,.043],.009,[-30.98,0,0])
   for(const k of sides)d.box('titanium',[k*(outer+.012),2.803,2.662],[.05,.339,.15],.018,[-30.98,0,0])
 }
 function piston(d){
   const a=[0,fy,fz],b=[0,cy,cz]
   d.rod('chrome',a,at(a,b,1.45),inner,14)
-  d.rod('kapton',at(a,b,.07),at(a,b,.62),inner+.012,16,inner+.014)
-  d.rod('gold',at(a,b,.62),at(a,b,.73),inner+.02,14)
+  // Crinkled gold outboard and copper inboard (AS11-40-5902).
+  d.rod('gold',at(a,b,.07),at(a,b,.96),inner+.014,16,inner+.016)
+  d.rod('copperFilm',at(a,b,.09).map((v,i)=>i===2?v-.016:v),at(a,b,.94).map((v,i)=>i===2?v-.016:v),inner+.008,16)
   d.rod('aluminium',at(a,b,.08),at(a,b,.149),inner+.019,14)
   d.ball('darkMetal',a,[.092,.085,.092],16,8)
 }
@@ -94,7 +96,7 @@ function truss(d){
   d.rod('gold',[-.594,ty,tz],[.594,ty,tz],.054,9)
   for(const k of sides){
     const a=[k*.716,hy,hz],b=[k*.566,ty,tz]
-    d.rod('gold',a,b,.073,10)
+    d.rod('copperFilm',a,b,.073,14)
     d.rod('kapton',at(a,b,.12),at(a,b,.31),.081,10)
     d.rod('iron',at(a,b,.85),b,.078,10)
     d.rod('foil',a,[k*.088,ty,tz],.036,8)
@@ -108,9 +110,10 @@ function strutPair(d){
     const a=[k*.566,ty,tz],b=[k*.109,cy,cz]
     d.rod('chrome',a,b,.053,12)
     d.rod('darkMetal',a,at(a,b,.12),.067,9)
-    d.rod('foil',at(a,b,.12),at(a,b,.35),.068,11)
-    d.rod('gold',at(a,b,.33),at(a,b,.94),.079,11)
-    for(const t of [.339,.48,.76,.92])d.rod('kapton',at(a,b,t),at(a,b,t+.035),.086,10)
+    // Dark sleeves between ends wrapped in silver film (AS11-40-5915, 5927).
+    d.rod('silverFoil',at(a,b,.12),at(a,b,.35),.068,14)
+    d.rod('lmBlanket',at(a,b,.33),at(a,b,.82),.079,14)
+    d.rod('silverFoil',at(a,b,.82),at(a,b,.94),.074,14)
     d.rod('iron',at(a,b,.934),b,.072,8)
     d.tube('insulation',[at(a,b,.12),[k*.354,1.046,3.486],[k*.17,.966,3.784]],.012,5)
   }
@@ -127,16 +130,22 @@ function stair(d){
     d.rod('aluminium',[k*w,2.482,3.065],[k*.07,2.463,2.873],.025)
     d.ball('steel',[k*w,upper,z0-(upper-y0)*slope],[.022,.022,.022],9,5)
   }
+  const rung=.017
   for(let j=0;j<access.treadCount;j++){
     const rise=j*access.rise,y=access.bottom-.032+rise,z=access.bottomZ-rise*slope
-    d.box('aluminium',[0,y,z],[2*w+.024,.054,.092],.011)
-    for(let i=0;i<3;i++)d.box('iron',[0,y+.029,z+(i-1)*.023],[2*w-.047,.006,.009])
+    // Plain round tubes (AS11-40-5899), with their tops where the boots stand.
+    d.rod('aluminium',[-w,y+.027-rung,z],[w,y+.027-rung,z],rung,18)
     for(const k of sides)d.cyl('steel',[k*(w+.017),y,z],.012,.021,8,[0,0,90])
   }
-  d.frame([0,1.641,3.539],[-30.98,0,0],()=>{
-    d.box('steel',[0,0,0],[.236,.19,.019],.009)
-    for(let j=0;j<5;j++)d.box('iron',[0,.023-j*.018,.011],[j%2?.147:.18,.005,.004])
-    for(const k of sides)d.cyl('iron',[k*.049,.061,.013],.024,.004,14,[90,0,0])
+  d.frame([0,1.56,3.5537],[-30.98,0,0],()=>{
+    // The plaque, 9 by 7 5/8 inches, bent round the strut between two rungs
+    // (AS11-40-5899). The shader engraves it: plaqueArc in surface.wgsl.
+    const bend=.1016,half=.1143/bend,high=.1937
+    d.sheet('plaque',arc(4,v=>arc(24,u=>{
+      const a=half*(2*u-1)
+      return [bend*Math.sin(a),high*(v-.5),bend*(Math.cos(a)-1)]
+    })),.0016)
+    for(const k of sides)for(const y of sides)d.cyl('steel',[k*.0905,y*.089,-.0535],.004,.005,8,[90,k*62,0])
   })
 }
 function feeler(d){

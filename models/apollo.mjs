@@ -107,18 +107,17 @@ function descent(d){
   d.circle(8,i=>{
     if(i===1||i===3||i===7)return // Quad I panels, science bay and MESA.
     const dark=i===5
-    d.box(dark?'lmBlanket':'copperFilm',[0,2.07,2.111],[1.636,1.44,.148],.038)
+    d.box(dark?'lmBlanket':'copperFilm',[0,2.07,2.111],[1.636,1.44,.1],.038)
     d.box('lmBlanket',[0,2.951,2.123],[1.76,.42,.204],.055)
     d.box(dark?'lmBlanket':'foil',[0,1.479,2.14],[1.74,.226,.111])
-    d.box(dark?'lmBlanket':'kapton',[.838,2.185,2.164],[.093,1.49,.117],.022)
-    if(dark)d.cyl('insulation',[.2,2.07,2.3],.31,.09,24,[90,0,0])
+    if(dark)d.box('lmBlanket',[.838,2.185,2.164],[.093,1.49,.117],.022)
   })
   mesaSill(d)
   d.frame([0,0,0],45,()=>{
     // Quad I: three black panels on standoffs over an amber skirt, with
     // the name plate low on the ladder side (AS11-40-5864, AS11-44-6574).
     d.box('lmSkinDark',[0,2.222,2.281],[1.601,1.344,.322],.02)
-    d.box('foil',[0,1.5,2.3],[1.66,.2,.3],.03)
+    d.box('copperFilm',[0,1.5,2.3],[1.66,.2,.26],.03)
     d.box('lmBlanket',[0,2.951,2.3],[1.7,.3,.32],.05)
     d.box('lmSkinDark',[-.35,2.41,2.446],[.88,.94,.012],.004)
     d.box('lmSkinDark',[.46,2.41,2.446],[.66,.94,.012],.004)
@@ -145,9 +144,8 @@ function upper(d){
   d.panel('lmSkinPale',hull,-1.956,.058)
   for(const k of sides) {
     d.panel('lmSkinPale',[[k*.046,4],[1.372*k,4],[k*1.45,4.26],[k*1.45,5.3],[k*.87,6.104],[k*.046,6.104]],-1.985,.052)
-    d.box('dark',[k*.686,5.144,-2.022],[1.29,.022,.033])
-    d.box('iron',[k*.851,4.598,-2.018],[.039,.993,.042])
-    d.rod('steel',[k*.875,6.131,-2.038],[k*.841,5.177,-2.038],.018,6)
+    d.box('gray',[k*.75,4.66,-2.0125],[1.4,.022,.003])
+    d.box('gray',[k*.75,5.05,-2.0125],[.022,1.8,.003])
     d.box('lmSkinDark',[k*.767,3.644,-1.43],[1.165,.529,1.57])
     d.ball('lmSkin',[k*1.533,4.314,-.631],[.808,.821,.839],10,6)
     d.cyl(k===1?'lmSkinDark':'lmSkin',[k*1.533,4.39,-.658],.826,1.196,8,[90,0,0])
@@ -191,7 +189,7 @@ function upper(d){
   d.cyl('aluminium',[-1.63,6.378,-.601],.017,.528,8)
   d.ball('pearl',[-1.63,6.67,-.601],[.061,.125,.071],10,6)
   d.rod('aluminium',[.046,6.562,1.401],[.046,7.217,1.409],.017,8)
-  d.box('redLamp',[1.566,4.459,1.716],[.052,.049,.075])
-  d.box('green',[-1.566,4.459,1.716],[.052,.049,.075])
+  d.box('navRed',[1.566,4.459,1.716],[.052,.049,.075])
+  d.box('navGreen',[-1.566,4.459,1.716],[.052,.049,.075])
 }
 export const spacecraft={...recovery,recovered:d=>command(d,true),command,unifiedHatch,hatchFrame,groundCollar,cover,service,antenna,descent,mesaCase,mesaApron,mesaPull,upper,...gear,...docking,...lunarDetails}

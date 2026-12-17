@@ -132,6 +132,7 @@ export function topic(hit:Hit,f:Frame):string|undefined{
   }
   const gear=suitHit(hit)
   if(gear)return gear[0]
+  if(k===96)return 'plaque-call'
   if(id==='descent')return y<1.39&&r<.81?'descent-engine':'thermal-blanket'
   if(id==='upper'){
     if(y<3.46&&r<.53)return 'ascent-engine'

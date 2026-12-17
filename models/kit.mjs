@@ -27,6 +27,10 @@ export const finishes={
   // black blanket, riveted thin skin (pale or black-painted), name plate, flag.
   // Codes 90 to 93 are theirs alone.
   lmBlanket:['2c2e37',90],lmSkin:['b5ae9b',91],lmSkinDark:['202126',91],lmSkinPale:['aaa38f',91],
+  // The same film and blanket hung in sheets on the bay faces, lamps that go
+  // dark on the Moon, and the engraved plaque (codes 94 to 97).
+  hungGold:['e99c33',94],hungCopper:['c15f33',94],hungBlack:['2c2e37',97],
+  navRed:['ff3529',95],navGreen:['83fdb9',95],navWhite:['fff7de',95],plaque:['c8c4c0',96],
   lmPlate:['e7e1cd',92],lmFlag:['dddddc',93],silverFoil:['c4c7cc',3],
   gauge:['efe7d4',44],webbing:['756f61',12],cap:['e2ddd4',12],collar:['232525',12],complexion:['d29676',42],eyelid:['af7158',42],
   sclera:['b6aea2',0],iris:['503f2e',2],brow:['523927',12],nostril:['522d20',4],lip:['a46456',42],
