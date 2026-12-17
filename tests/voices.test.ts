@@ -2,6 +2,7 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync,readdirSync,statSync} from 'node:fs'
 import {exchange,jumpReaction,logMessages,noteDelivery,originLabel,selectCall,source,type Recording} from '../src/sound/missionVoices.ts'
+import {variantsOf} from '../src/sound/variants.ts'
 import {duration,keyHz,releaseHz,writeTone} from '../src/sound/quindar.ts'
 import archive from '../src/data/archive.json' with {type:'json'}
 import guide from '../src/data/guidance.json' with {type:'json'}
@@ -36,7 +37,9 @@ test('every historical call has a bounded local cut, a source reel and a mission
 })
 
 test('historical clips always take priority over optional guidance and keep their own words',()=>{
-  assert.deepEqual(files('guidance'),[...guide].sort())
+  // Beside each call, the recordings of its further wordings (src/data/variants.json).
+  const worded=guide.flatMap(id=>variantsOf(id as Line).map((_,n)=>n?id+'-'+(n+1):id))
+  assert.deepEqual(files('guidance'),worded.sort())
   assert.equal(new Set(guide).size,guide.length)
   for(const id of guide)assert.ok(id in radio&&!(id in archive))
   for(const id of lines){

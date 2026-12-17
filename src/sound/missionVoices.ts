@@ -3,6 +3,7 @@ import pack from '../data/guidance.json'
 import radio from '../data/radio.json'
 import type {Line,RadioEntry} from '../flight/state.ts'
 import {clip} from './voices.ts'
+import {variantFile,variantsOf} from './variants.ts'
 import {isUplink} from './quindar.ts'
 
 type Mode='archive'|'guidance'|'game'|'caption'
@@ -26,6 +27,8 @@ export interface Transmission{
   tones:boolean
   file?:string
   tape?:Recording
+  /** Which wording of a call with several (variants.ts), when not the first. */
+  variant?:number
 }
 export function source(key:Recording){
   const {reel,start,end,met}=archive[key]
@@ -37,18 +40,21 @@ export function original(tape:Recording,line:Line):Transmission {
   const remote=ground.has(role)
   return {line,role,words,...(tape==='jumpLaugh'?{reaction:'laugh' as const}:{}),mode:'archive',tape,remote,tones:remote&&!patched.has(role),file:'radio/archive/'+tape+'.mp3'}
 }
-export function selectCall(line:Line,flag:string,p:Preferences):Transmission {
+/** `variant`: which wording of the call (variants.ts), picked by the mixer. */
+export function selectCall(line:Line,flag:string,p:Preferences,variant=0):Transmission {
   if(p.authentic&&Object.hasOwn(archive,line))return original(line as Recording,line)
   // A call with only a tape has no scripted line, in either kind of voice.
   if(!Object.hasOwn(radio,line))return {line,role:'',words:'',mode:'caption',remote:false,tones:false}
-  const [role,words]=radio[line as keyof typeof radio]
+  const role=radio[line as keyof typeof radio][0]
+  const n=variant>0&&variant<variantsOf(line).length?variant:0
+  const words=variantsOf(line)[n],which=n?{variant:n}:{}
   const remote=ground.has(role),tones=isUplink(role)
-  if(!p.authentic)return {line,role,words,mode:'game',remote,tones,file:clip(line,flag,p.voice)}
+  if(!p.authentic)return {line,role,words,mode:'game',remote,tones,file:variantFile(clip(line,flag,p.voice),n),...which}
   if(p.generated&&guidance.has(line)){
-    return {line,role,words,mode:'guidance',remote,tones,file:'radio/guidance/'+line+'.mp3'}
+    return {line,role,words,mode:'guidance',remote,tones,file:variantFile('radio/guidance/'+line+'.mp3',n),...which}
   }
   // Never present an invented sentence as dialogue spoken in July 1969.
-  return {line,role:'Guide',words,mode:'caption',remote,tones:false}
+  return {line,role:'Guide',words,mode:'caption',remote,tones:false,...which}
 }
 function generatedReaction(id:keyof typeof reactions):Transmission{
   return {line:'jump',reaction:id,role:'CDR',words:reactions[id],mode:'guidance',remote:false,tones:false,
@@ -78,8 +84,8 @@ export function originLabel(call:Transmission) {
 }
 // Ground elapsed time belongs to each historic transmission, even when
 // the player reached the event early or skipped there from another chapter.
-export function exchange(line:Line,flag:string,p:Preferences):Transmission[]{
-  const first=selectCall(line,flag,p)
+export function exchange(line:Line,flag:string,p:Preferences,variant=0):Transmission[]{
+  const first=selectCall(line,flag,p,variant)
   if(line==='landed'&&p.authentic)return [first,original('base','base'),original('copyBase','base')]
   return [first]
 }
@@ -90,15 +96,16 @@ export const audible=(entry:RadioEntry,authentic:boolean)=>!entry.only||(entry.o
 // Record the source at dispatch to the HUD. Skipping a coast, cutting a
 // queued transmission or changing sound settings must not invent a tape.
 // Store stable IDs only so replayed checkpoints carry no external URLs.
-export type RadioDelivery=Pick<Transmission,'line'|'mode'|'tape'|'reaction'>
+// The wording heard (variant) is kept so that the log shows the words that were said.
+export type RadioDelivery=Pick<Transmission,'line'|'mode'|'tape'|'reaction'|'variant'>
 export function noteDelivery(entry:RadioEntry,call:Transmission,seconds:number){
-  const {line,tape,reaction}=call
+  const {line,tape,reaction,variant}=call
   // Reactions carry no instructions. A silent one is never a flight cue.
   if(reaction&&!(seconds>0))return
   const mode=seconds>0||tape?call.mode:'caption'
   const items=entry.delivered??=[]
-  if(!items.some(i=>i.line===line&&i.tape===tape&&i.mode===mode&&i.reaction===reaction))
-    items.push({line,mode,tape,...(reaction?{reaction}:{})})
+  if(!items.some(i=>i.line===line&&i.tape===tape&&i.mode===mode&&i.reaction===reaction&&i.variant===variant))
+    items.push({line,mode,tape,...(reaction?{reaction}:{}),...(variant?{variant}:{})})
 }
 export function logMessages(entry:RadioEntry):Transmission[]{
   // The other half of a split call. It was never heard on this flight.
@@ -106,11 +113,12 @@ export function logMessages(entry:RadioEntry):Transmission[]{
   // A flight reconstructed from a jump, or an older save with no source
   // metadata, retains its game cue without attribution to the archive.
   const list=entry.delivered?.length?entry.delivered:[{line:entry.line,mode:'caption' as const}]
-  return list.map(({line,mode,tape,reaction}:RadioDelivery)=>{
+  return list.map(({line,mode,tape,reaction,variant}:RadioDelivery)=>{
     if(mode==='guidance'&&reaction&&reaction!=='laugh'&&Object.hasOwn(reactions,reaction))return generatedReaction(reaction)
     if(tape&&mode==='archive'&&Object.hasOwn(archive,tape))return original(tape,line)
     if(!Object.hasOwn(radio,line))return {line,role:'',words:'',mode,remote:false,tones:false}
-    const [role,words]=radio[line as keyof typeof radio]
-    return {line,role,words,mode,remote:ground.has(role),tones:false}
+    const role=radio[line as keyof typeof radio][0],words=variantsOf(line)
+    const n=variant&&variant<words.length?variant:0
+    return {line,role,words:words[n],mode,remote:ground.has(role),tones:false,...(n?{variant:n}:{})}
   })
 }

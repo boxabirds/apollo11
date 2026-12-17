@@ -110,6 +110,38 @@
       "seed": 2259781302,
       "text": "Eagle, Columbia. I have VHF ranging on you.",
       "output": "public/assets/radio/guidance/insert.mp3"
+    },
+    "manual-2": {
+      "line": "manual-2",
+      "role": "LMP",
+      "salt": "0",
+      "seed": 3628828584,
+      "text": "You have it.",
+      "output": "public/assets/radio/guidance/manual-2.mp3"
+    },
+    "manual-3": {
+      "line": "manual-3",
+      "role": "LMP",
+      "salt": "0",
+      "seed": 1626857677,
+      "text": "You've got it.",
+      "output": "public/assets/radio/guidance/manual-3.mp3"
+    },
+    "manual-4": {
+      "line": "manual-4",
+      "role": "LMP",
+      "salt": "0",
+      "seed": 4246788212,
+      "text": "You've got the stick.",
+      "output": "public/assets/radio/guidance/manual-4.mp3"
+    },
+    "manual-5": {
+      "line": "manual-5",
+      "role": "LMP",
+      "salt": "0",
+      "seed": 1167900433,
+      "text": "It's yours.",
+      "output": "public/assets/radio/guidance/manual-5.mp3"
     }
   }
 }

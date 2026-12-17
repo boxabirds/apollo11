@@ -3,6 +3,7 @@ import {Music} from './sound/music.ts'
 import {musicCue} from './sound/score.ts'
 import {withTones} from './sound/quindar.ts'
 import {exchange,jumpReaction,selectCall,type Transmission} from './sound/missionVoices.ts'
+import {Variety} from './sound/variants.ts'
 import {prefs} from './ui/kit.ts'
 import type {Line,State} from './flight/state.ts'
 import {download} from './gpu/geometry.ts'
@@ -48,6 +49,8 @@ export class AudioSystem{
   private ambiencePreview=0
   private ambienceSerial=0
   onRadioCleared?:()=>void
+  /** Picks the wording of calls said in several ways. Replace it to inject the random source. */
+  variety=new Variety()
   enable(){
     if(!window.AudioContext)return
     if(this.ctx){
@@ -100,14 +103,16 @@ export class AudioSystem{
     o.start();o.stop(c.currentTime+duration+.01)
   }
   load(call:Transmission):Promise<AudioBuffer>{
-    const {line,file:path}=call
+    const {file:path}=call
     if(!path)return Promise.reject(Error('This cue has captions only'))
     const known=this.clips.get(path)
     if(known)return known
     const data=download(path).then(r=>r.arrayBuffer()).then(b=>this.ctx!.decodeAudioData(b))
       .catch(err=>{
         this.clips.delete(path)
-        if(call.mode==='game'&&path!=='radio/'+line+'.mp3')return download('radio/'+line+'.mp3').then(r=>r.arrayBuffer()).then(b=>this.ctx!.decodeAudioData(b))
+        // An accent without this take falls back to the American one of the same wording.
+        const us='radio/'+path.slice(path.lastIndexOf('/')+1)
+        if(call.mode==='game'&&path!==us)return download(us).then(r=>r.arrayBuffer()).then(b=>this.ctx!.decodeAudioData(b))
         throw err
       })
     this.clips.set(path,data)
@@ -154,7 +159,7 @@ export class AudioSystem{
     void this.playNext()
   }
   say(line:Line,flag:string,signal:boolean,caption:Call['caption']){
-    const calls=exchange(line,flag,prefs).filter(call=>signal||!call.remote)
+    const calls=exchange(line,flag,prefs,this.variety.next(line)).filter(call=>signal||!call.remote)
     if(!calls.length)return
     if(urgent.has(line))this.clearRadio()
     if(!this.ctx||!prefs.audio||!prefs.radio||!prefs.volume){

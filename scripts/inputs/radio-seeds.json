@@ -1,5 +1,5 @@
 {
-  "note": "Retakes of Pocket TTS lines that Whisper large-v3 did not hear correctly with the default seed. Run DIALOGUE_SALT=<salt> python3 scripts/dialogue.py <line>; the seed is crc32(line+voice+salt). Heard correctly on 17 December; nobody has listened.",
+  "note": "Retakes of Pocket TTS lines that Whisper large-v3 did not hear correctly with the default seed. Run DIALOGUE_SALT=<salt> python3 scripts/dialogue.py <line>; the seed is crc32(line+voice+salt). Heard correctly on 17 December; nobody has listened. The variants manual-2 to manual-5 (src/data/variants.json, made on 17 December) were also retaken when the take had over 0.5 s of silence before the words, or a word misheard.",
   "takes": {
     "us/ignition": {
       "salt": "1",
@@ -35,6 +35,31 @@
       "salt": "6",
       "voice": "estelle",
       "seed": 564446335
+    },
+    "de/manual-2": {
+      "salt": "2",
+      "voice": "juergen",
+      "seed": 1805775987
+    },
+    "es/manual-5": {
+      "salt": "1",
+      "voice": "lola",
+      "seed": 2188236023
+    },
+    "nl/manual-5": {
+      "salt": "1",
+      "voice": "daan",
+      "seed": 3716310937
+    },
+    "pt/manual-5": {
+      "salt": "2",
+      "voice": "rafael",
+      "seed": 3068894240
+    },
+    "pt/manual-4": {
+      "salt": "1",
+      "voice": "rafael",
+      "seed": 3813199108
     }
   }
 }

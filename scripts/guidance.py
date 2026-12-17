@@ -62,6 +62,10 @@ def main():
     from mlx_audio.tts.utils import load_model
     model = load_model(str(ROOT / '.source/guide/qwen17'))
     radio = json.loads((ROOT / 'src/data/radio.json').read_text())
+    # Further wordings of a call (src/data/variants.json) are the lines line-2, line-3 and so on.
+    for key, words in json.loads((ROOT / 'src/data/variants.json').read_text()).items():
+        for n, text in enumerate(words[1:], 2):
+            radio[f'{key}-{n}'] = [radio[key][0], text]
     refs = references()
     args.out.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as folder:

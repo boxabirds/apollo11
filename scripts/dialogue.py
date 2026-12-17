@@ -69,6 +69,10 @@ def render(model, line_id, who, line, target):
 if __name__ == '__main__':
     engine = Presets(models_dir=str(repo/'onnx'), device='cpu', temperature=.58, lsd_steps=3)
     lines = json.loads((root/'src/data/radio.json').read_text())
+    # Further wordings of a call (src/data/variants.json): variant n is the take line-n, n from 2.
+    for key, words in json.loads((root/'src/data/variants.json').read_text()).items():
+        for n, text in enumerate(words[1:], 2):
+            lines[f'{key}-{n}'] = [lines[key][0], text]
     casts = {
         'us': {'CDR':'javert','CMP':'george','LMP':'michael','Houston':'marius','Launch':'jean','Recovery':'jean','Public affairs':'jean'},
         'gb': {'CMP':'charles','LMP':'paul'},
