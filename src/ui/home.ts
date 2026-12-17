@@ -2,6 +2,7 @@ import {fieldNames} from '../flight/mission.ts'
 import {app,tool,icon,flagName,flagImage,levels,hints,modes,prefs,tools,selected,fieldStart,resumeFlight,two} from './kit.ts'
 import {chapters,chapterIndex,phases} from '../flight/state.ts'
 import {baseUrl} from '../gpu/geometry.ts'
+import {brandIcon,discordUrl,externalLink,repoUrl} from './links.ts'
 
 const titles=[['Saturn V','Launch Complex 39A'],['Columbia','After leaving Earth orbit'],['Eagle','Tranquility Base']]
 export function home(scene:number=0){
@@ -36,6 +37,7 @@ export function home(scene:number=0){
       </div>
       ${showResume?`<button data-do="resume" class="resume btn">${icon('Play',15)}Resume · ${phases[save.s.phase]}</button>`:''}
       <div class="home-links"><button data-do="chapters">${icon('Layers3',18)}Scene select</button><i></i><button data-do="manual">${icon('BookOpen',18)}Flight manual</button></div>
+      <div class="home-links outward"><button data-do="credits" aria-haspopup="dialog">${icon('ScrollText',16)}Credits</button><i></i>${externalLink(repoUrl,'GitHub','GitHub: the source code',brandIcon('GitHub',16))}<i></i>${externalLink(discordUrl,'Discord','Discord: the game’s channel',brandIcon('Discord',16))}</div>
     </div>
   </div>
   <div class="showcase">

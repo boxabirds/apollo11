@@ -163,6 +163,24 @@ kbd{font:500 11px var(--mono);text-transform:uppercase;background:#0815241a;bord
   .hud:has(.target:not([hidden])) .inputs{left:54%;right:auto;transform:translateX(-50%)}
   .hud:has(.target:not([hidden])) .fuel{position:static}
 }
+/* The readings the task is about (Brief.watch) are larger and ringed, the rest
+   step back a little. Blue, because orange means only "yours". The glow stands
+   still, so there is nothing to stop for reduced motion. Set, contact and
+   unsafe colours below still win. */
+.hud.watching .readouts>div:not(.watched){opacity:.78}
+.readouts .watched{margin:-5px -9px;padding:5px 9px;border-radius:6px;background:#0b2a4ab3;box-shadow:0 0 0 1.5px #7cc8ff,0 0 16px 2px #3fa9ff73}
+.readouts .watched b{color:#ffffff;text-shadow:0 0 10px #4fb3ffa6}
+.readouts .watched span{color:#b4e1ff}
+.hud:not(.aligning) .readouts .watched b{font-size:23px}
+@media(max-width:800px),(max-height:580px){.hud:not(.aligning) .readouts .watched b{font-size:17px}}
+@media(max-height:510px) and (orientation:landscape){
+  .hud:not(.aligning) .readouts .watched b{font-size:14px}
+  /* Rows are 4 to 7 px apart here: the ring keeps inside its own row. */
+  .readouts .watched{margin-block:0;padding-block:1px}
+}
+/* The rows beside the docking sight are one line each (playback.css). */
+@media(min-height:456px) and (max-height:910px) and (orientation:landscape){.hud:has(.target:not([hidden])) .readouts .watched b{font-size:19px}}
+@media(max-height:455px) and (orientation:landscape){.hud:not(.aligning) .readouts .watched b{font-size:13px}}
 .readouts .setpoint b,.readouts .setpoint span{color:#84efd9}
 .readouts .contact span{font-weight:700;color:#a7eaff;text-shadow:0 1px 3px #061321}
 .readouts .contact span::before{content:'';display:inline-block;width:.78em;height:.78em;border-radius:50%;margin-right:.56em;background:#baf1ff;box-shadow:0 0 6px 2px #36b6ffba}
@@ -480,14 +498,24 @@ kbd{font:500 11px var(--mono);text-transform:uppercase;background:#0815241a;bord
 #aim i{position:absolute;top:0;bottom:0;left:calc(50% - var(--band)/2);width:var(--band);background:#84efd95c;border-inline:1px solid #84efd9}
 #aim b{position:absolute;top:0;bottom:0;left:var(--at);width:4px;margin-left:-2px;background:#fff;transition:left .07s linear}
 #aim.good b{background:#84efd9}
-#aim span{text-align:left}
-#aim span:last-child{text-align:right}
+#aim>span{text-align:left}
+#aim>span:last-of-type{text-align:right}
+/* A number to match: value, target and gap, then the key to press. */
+#aim p{grid-column:1/-1;margin:0}
+#aim p[hidden]{display:none}
+#aim .aim-read{display:flex;justify-content:space-between;align-items:baseline;gap:10px;font:500 12px var(--mono);color:#d1deed}
+#aim .aim-read strong{font-size:16px;font-weight:600;color:#ffffff}
+#aim .aim-fix{display:flex;align-items:center;justify-content:center;gap:6px;font:600 15px/1.3 'Space Grotesk Variable',Arial,sans-serif;color:#eef4fa;text-shadow:0 1px 4px #000;text-wrap:balance}
+#aim .aim-fix.matched{color:#84efd9}
+#aim .aim-fix.away{color:var(--warn)}
 #steps{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;font:500 12px var(--mono)}
 #steps span{display:flex;align-items:center;gap:5px;padding:5px 9px;border:1px solid #a5b8cc66;border-radius:5px;background:#0a1523d9;color:#b9c7d6}
 @media(max-height:580px) and (orientation:landscape){
   #aim{grid-template-columns:auto 1fr auto;align-items:center;gap:8px}
   #aim>div{grid-column:2;grid-row:1;height:12px}
-  #aim span{grid-row:1}
+  #aim>span{grid-row:1}
+  #aim .aim-read strong{font-size:14px}
+  #aim .aim-fix{font-size:13px}
   #steps span{padding:2px 7px}
 }
 #steps .due{border-color:#ff984b;color:#ffb881}
@@ -553,6 +581,18 @@ body.hide-pointer,body.hide-pointer *{cursor:none}
 /* A quiet stretch invites a look around: the open hand over the picture. */
 body:has(.hud[data-mode=quiet]) #viewport{cursor:grab}
 body:has(.hud[data-mode=quiet]) #viewport:active{cursor:grabbing}
+/* Keys or a drag are flying the picture: no pointer over it until the mouse
+   moves or the drag ends (pointer.ts). Only while the attribute is set. */
+:root[data-hide-pointer] #viewport{cursor:none!important}
+/* A pointer at the Learn button, once (learnHint.ts). Not orange: it is not
+   the player's. It never takes a click. hud.ts sets its place under the button. */
+.coach{position:fixed;z-index:3;max-width:min(330px,calc(100vw - 24px));padding:10px 14px;border-radius:8px;border:1px solid #9fcdf088;background:#0d1825ee;color:var(--highlight);font-size:14px;line-height:1.4;text-shadow:none;box-shadow:0 8px 28px #0008;pointer-events:none;animation:coach-in .35s ease-out}
+.coach[hidden]{display:none}
+.coach::before{content:'';position:absolute;top:-7px;left:calc(var(--arrow,50%) - 7px);width:12px;height:12px;background:inherit;border:solid #9fcdf088;border-width:1px 0 0 1px;transform:rotate(45deg)}
+.coach .by-touch{display:none}
+@media(pointer:coarse){.coach .by-keys{display:none}.coach .by-touch{display:inline}}
+@keyframes coach-in{from{opacity:0;transform:translateY(-4px)}}
+@media(prefers-reduced-motion:reduce){.coach{animation:none}}
 /* The keys shrink to "?" once used. control.ts brings them back when the player seems stuck. */
 .keys-help{display:none}
 @media(pointer:fine){

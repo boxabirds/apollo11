@@ -34,6 +34,18 @@ export const tvAvailable=(s:Pick<State,'phase'|'time'>)=>s.phase==='eva'&&s.time
 export const tvMount=(time:number)=>time<tvLifted?'mesa':'tripod'
 export const tvField=(time:number)=>time<tvLensChange?wideField:dayField
 export const tvInverted=(time:number)=>time>=tvPicture&&time<tvUpright
+/** What the television view is, for its label: the camera's place and
+ * that this was the picture Houston received. */
+export const tvViewName=(time:number)=>
+  'TV camera '+(tvMount(time)==='mesa'?'on the equipment bay':'on its tripod')+' · what Houston saw'
+/** The camera button's tooltip. On the Moon it lists the views, and says
+ * the TV camera joins them once its picture reaches Houston. */
+export function viewTip(s:Pick<State,'phase'|'time'>){
+  const base='Change camera (C)'
+  if(s.phase!=='eva')return base
+  return base+' · Tracking, overhead, helmet'+(tvAvailable(s)?', TV camera':
+    '. The TV camera joins them once the equipment bay is down and its picture reaches Houston.')
+}
 /** Index of the slow-scan frame on screen at a clock reading in seconds. */
 export const tvFrame=(clock:number)=>Math.floor(clock*tvRate)
 /** The view after this one: tracking, overhead, helmet and, once the

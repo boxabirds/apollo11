@@ -131,3 +131,14 @@ html[data-offline=incomplete] #offline-status{color:var(--warn)}
   .preferences:not(.sound) .panel-main>.setting,.preferences:not(.sound) .dialog-actions{grid-column:2}
   .preferences:not(.sound) .dialog-actions{align-self:end}
 }
+/* Credits: name, what it was used for, licence. Long titles wrap on a phone (dialogs.ts). */
+.credits .credits-by{font-size:17px;color:#dce9f5}
+.credits-list{list-style:none;padding:0;margin:0 0 6px}
+.credits-list li{padding:10px 0;border-bottom:1px solid #8393ae2a;display:grid;gap:3px;overflow-wrap:anywhere}
+.credits-list strong{font-size:15px;font-weight:600}
+.credits-list span{font-size:14px;color:#b7c4d4;line-height:1.45}
+.credits-list small{font:500 12px/1.45 var(--mono);color:#93a6ba}
+.credits-list small.unknown{font-style:italic}
+.credits-list.compact li{padding:6px 0;font-size:13px;line-height:1.4}
+.credits .panel-main{user-select:text;-webkit-user-select:text}
+.panel-main .hints{padding:0 12px}

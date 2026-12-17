@@ -35,8 +35,11 @@ export function missionUTC(time:number){
   return iso.slice(8,10)+' Jul 1969 · '+clock+' UTC'
 }
 
-export type Landmark={time:number,name:string,model?:boolean}
+export type Landmark={time:number,name:string,model?:boolean,end?:number}
 const at=(get:string,name:string,model?:boolean):Landmark=>({time:readGET(get)!,name,model})
+// An event that lasts, such as a television broadcast, names the time
+// only until it ends.
+const span=(get:string,end:string,name:string):Landmark=>({...at(get,name),end:readGET(end)!})
 // Keep the published instants independent of the integrator. The UI
 // identifies estimated gameplay markers and reports the actual simulated
 // phase at the selected time, including differences from the record.
@@ -61,14 +64,17 @@ export const landmarks:Landmark[]=[
   at('004:40:01.72','Evasive burn'),
   at('005:03:07.6','S-IVB oxygen dump'),
   at('005:37:47.6','S-IVB slingshot burn'),
-  // SP-4029 lists the transmissions to the minute. Flight Journal 010:32:24 shows Earth.
-  at('010:32:00','Live TV of the Earth'),
+  // SP-4029 lists the transmissions to the minute: 010:32 to 010:48, recorded
+  // at Goldstone and replayed to Houston at 011:26. Flight Journal 010:32:24 shows Earth.
+  span('010:32:00','010:48:00','Television from Columbia: the Earth'),
   // Flight Journal 010:58:19, Collins: "PTC is started now". The slow roll that evens out the Sun's heating.
   at('010:58:19','Slow thermal roll begins'),
   at('026:44:58.64','Outbound correction'),
-  at('033:59:00','Live TV on the way to the Moon'),
+  // SP-4029 033:59 to 034:35. Flight Journal: the Earth from the left-hand
+  // window, then the cabin and the crew.
+  span('033:59:00','034:35:00','Television from Columbia: Earth and the cabin'),
   // Flight Journal 055:09:00 to 056:44:10 (SP-4029 ends it at 055:30), and 055:36:20 to 055:38:42 for the hatch.
-  at('055:09:00','Live TV from inside both ships'),
+  span('055:09:00','056:44:10','Television from Columbia and Eagle'),
   at('055:38:42','Entering Eagle'),
   // Flight Journal 071:34:00. The Sun is at the Moon's edge and the crew try for the corona.
   at('071:34:00','Corona photographs'),
@@ -112,7 +118,7 @@ export const landmarks:Landmark[]=[
   at('135:23:42.28','Transearth injection'),
   at('150:29:57.4','Return correction'),
   // Flight Journal 155:36:16 to 155:53:55, with food and the water gun shown.
-  at('155:36:16','Live TV: how to eat and drink in space'),
+  span('155:36:16','155:53:55','Television from Columbia: eating and drinking'),
   at('194:49:12.7','Service module separation'),
   at('195:03:05.7','Entry interface'),
   at('195:12:06.9','Drogue deployment'),
@@ -120,6 +126,14 @@ export const landmarks:Landmark[]=[
   at('195:18:35','Splashdown'),
   at('195:26:15','Columbia upright'),
 ]
+
+/** The event that names a moment: the last one before it, passing over
+ * any broadcast that has already ended. */
+export function eventAt(t:number){
+  const i=landmarks.findLastIndex(e=>e.time<=t)
+  const e=landmarks.slice(0,i+1).findLast(e=>e.end===undefined||t<e.end)
+  return (e??landmarks[0]).name
+}
 
 // The progress bar gives each stretch between two events a width by the
 // logarithm of its length. On a scale of hours the return to Earth would

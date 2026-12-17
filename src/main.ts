@@ -44,6 +44,7 @@ import {app,overlay,canvas,prefs,percent,settingsChanged,selected,fieldStart,sel
 import {home} from './ui/home.ts'
 import {brief} from './ui/task.ts'
 import {Control} from './ui/control.ts'
+import {LearnHint} from './ui/learnHint.ts'
 import {routine} from './flight/checklist.ts'
 import {nearest,farthest} from './world/lensLimits.ts'
 import {Hud,allowSkip,coastJump,stepAction} from './ui/hud.ts'
@@ -62,6 +63,7 @@ const chart=new FlightChart(),timeline=new Timeline(),playback=new Playback()
 let frozen=false,fromPause=false,offerWalk=false
 let origin:FlightPoint|undefined
 const hud=new Hud(),audio=new AudioSystem(),recording=new FlightRecording()
+const learnHint=new LearnHint(prefs.learnHint,()=>{prefs.learnHint=true;settingsChanged()})
 ambienceControls(audio)
 audio.onRadioCleared=()=>hud.dismissRadio()
 let renderer:Renderer|undefined,world:World|undefined,flight:Mission|undefined
@@ -226,6 +228,7 @@ const load=localReady.then(()=>Renderer.open(canvas,prefs.flag)).then(r=>{
 async function start(resume=false){
   if(starting)return
   starting=true
+  learnHint.restart()
   if(!renderer?.ready)message('Preparing the spacecraft…')
   try{
     await load
@@ -374,6 +377,8 @@ function show(name:string,back=''){
   timeline.close()
   controls.clear()
   parent=back;modal=name
+  if(name==='learn')learnHint.learnOpened()
+  showLearnHint(0)
   if(flight)save()
   app.inert=true
   // Keep the sound mix audible while the mission clock is stopped, including
@@ -423,6 +428,11 @@ function show(name:string,back=''){
   if(name==='flags')panel.chooseFlag()
   if(name==='settings')panel.settings(flight?.s.flag,flight?.autoPlay)
   if(name==='manual')panel.manual()
+  if(name==='credits'){
+    panel.credits()
+    void import('./learn/library.ts').then(({library})=>{if(modal==='credits')panel.creditsLearn(library)})
+      .catch(e=>{console.error(e);if(modal==='credits')panel.creditsLearn(null)})
+  }
   if(name==='rate'&&flight)panel.flightTime(flight.rate,flight.views,flight.s.phase==='eva')
 }
 function endGallery(){
@@ -500,6 +510,12 @@ async function action(id:string){
     case 'keys':prefs.keys=!prefs.keys;settingsChanged();refresh();break
     case 'present':void present();break
     case 'bare':if(modal==='pause')close();hideControls();break
+    case 'hints':{
+      prefs.learnHint=false;prefs.looked=false;settingsChanged();learnHint.again()
+      const again=$<HTMLButtonElement>('[data-do=hints]')
+      if(again){again.textContent='They will show again';again.disabled=true}
+      break
+    }
     case 'hand-over':
       // The crew flies this job to its end. The next one is offered again.
       if(m&&!modal&&!m.autoPlay&&control.cede(m)){
@@ -522,7 +538,7 @@ async function action(id:string){
     case 'restart':viewHome();await start();break
     case 'timeline':if(m)show('timeline',modal);break
     case 'returnFlight':jumpTo();break
-    case 'settings':case 'systems':case 'manual':case 'flags':case 'chapters':case 'rate':
+    case 'settings':case 'systems':case 'manual':case 'flags':case 'chapters':case 'rate':case 'credits':
       show(name,modal==='pause'?'pause':'');break
     case 'start':
       // Fly or Watch. Watch is Auto play: the crew flies and the player looks on.
@@ -734,6 +750,17 @@ function handover(m:Mission,dt:number){
   hud.cue(cue,prefs.looked)
   return cue
 }
+// Point out Learn once, a few seconds into the first flight (learnHint.ts).
+function showLearnHint(dt:number){
+  if(!learnHint.active)return
+  learnHint.update(dt,{presenting,bare,busy:!playing()||!hud.clearForHint})
+  hud.learnHint(learnHint.showing)
+}
+// A click anywhere says it has been seen. It takes nothing from the click.
+window.addEventListener('pointerdown',()=>{
+  if(!learnHint.showing)return
+  learnHint.click();hud.learnHint(false)
+},{capture:true,passive:true})
 let ceded=''
 // One soft tone with "You have control": lower, longer and quieter than a click.
 const handoverTone={hz:660,seconds:.32,gain:.026}
@@ -867,6 +894,8 @@ function draw(now:number){
       offerWalk=false
       if(!m.autoPlay&&prefs.walkBriefing)show('walkBriefing')
     }
+    // Paused, it goes: it is for a moment with nothing else going on.
+    showLearnHint(dt)
     if(playing()){
       const cue=handover(m,dt)
       const before=m.s.age,crew=m.s.astronaut,jumps=crew.jumps,loading=crew.jumpDelay>0

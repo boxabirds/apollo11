@@ -1,4 +1,4 @@
-import { Hand, Ruler, GraduationCap, Sun, ZoomIn, ZoomOut, Volume2, VolumeX, Settings, Maximize, Minimize, Rocket, Pause, Play, BookOpen, Layers3, Orbit, Flag, Check, ChevronDown, ChevronRight, ChevronLeft, ChevronsRight, ArrowRight, X, RotateCcw, House, Camera, Gauge, SlidersHorizontal, ListChecks, FastForward, Rewind, Menu, SkipForward, ArrowUp, ArrowDown, ArrowLeft, Search, Headphones, Radio, TriangleAlert, MousePointer2, CircleHelp, Footprints, MapPin, Moon, Earth, Clock, Signal, Crosshair, CircleCheck, AudioLines, Scan, PanelTop, BatteryCharging, Zap, Disc, Satellite, Eye, EyeOff, Projector, Keyboard, Move, type IconNode } from 'lucide'
+import { Hand, Ruler, GraduationCap, Sun, ZoomIn, ZoomOut, Volume2, VolumeX, Settings, Maximize, Minimize, Rocket, Pause, Play, BookOpen, Layers3, Orbit, Flag, Check, ChevronDown, ChevronRight, ChevronLeft, ChevronsRight, ArrowRight, X, RotateCcw, House, Camera, Gauge, SlidersHorizontal, ListChecks, FastForward, Rewind, Menu, SkipForward, ArrowUp, ArrowDown, ArrowLeft, Search, Headphones, Radio, TriangleAlert, MousePointer2, CircleHelp, Footprints, MapPin, Moon, Earth, Clock, Signal, Crosshair, CircleCheck, AudioLines, Scan, PanelTop, BatteryCharging, Zap, Disc, Satellite, Eye, EyeOff, Projector, Keyboard, Move, ScrollText, type IconNode } from 'lucide'
 import {signedGET} from '../flight/missionTime.ts'
 import {trainingPoint} from '../flight/mission.ts'
 import {chapters,type Difficulty,type Phase} from '../flight/state.ts'
@@ -6,7 +6,7 @@ import {packSave,unpackSave,type Save} from '../flight/snapshot.ts'
 export type {FlightPoint,Save} from '../flight/snapshot.ts'
 import {baseUrl} from '../gpu/geometry.ts'
 import flags from '../data/flags.json'
-export const icons={Hand,Ruler,GraduationCap,Sun,ZoomIn,ZoomOut,Volume2,VolumeX,Settings,Maximize,Minimize,Rocket,Pause,Play,BookOpen,Layers3,Orbit,Flag,Check,ChevronDown,ChevronRight,ChevronLeft,ChevronsRight,ArrowRight,X,RotateCcw,House,Camera,Gauge,SlidersHorizontal,ListChecks,FastForward,Rewind,Menu,SkipForward,ArrowUp,ArrowDown,ArrowLeft,Search,Headphones,Radio,TriangleAlert,MousePointer2,CircleHelp,Footprints,MapPin,Moon,Earth,Clock,Signal,Crosshair,CircleCheck,AudioLines,Scan,PanelTop,BatteryCharging,Zap,Disc,Satellite,Eye,EyeOff,Projector,Keyboard,Move}
+export const icons={Hand,Ruler,GraduationCap,Sun,ZoomIn,ZoomOut,Volume2,VolumeX,Settings,Maximize,Minimize,Rocket,Pause,Play,BookOpen,Layers3,Orbit,Flag,Check,ChevronDown,ChevronRight,ChevronLeft,ChevronsRight,ArrowRight,X,RotateCcw,House,Camera,Gauge,SlidersHorizontal,ListChecks,FastForward,Rewind,Menu,SkipForward,ArrowUp,ArrowDown,ArrowLeft,Search,Headphones,Radio,TriangleAlert,MousePointer2,CircleHelp,Footprints,MapPin,Moon,Earth,Clock,Signal,Crosshair,CircleCheck,AudioLines,Scan,PanelTop,BatteryCharging,Zap,Disc,Satellite,Eye,EyeOff,Projector,Keyboard,Move,ScrollText}
 export type Icon=keyof typeof icons
 export function icon(name:Icon,size=20,style=''){
   const children=(icons[name] as IconNode).map(([tag,attrs])=>'<'+tag+' '+Object.entries(attrs).map(([k,v])=>k+'="'+v+'"').join(' ')+'/>').join('')
@@ -27,7 +27,7 @@ export function duration(t:number){
   const n=Math.ceil(Math.max(0,t))
   return n>=3600?two(n/3600)+':'+two(n%3600/60)+':'+two(n%60):two(n/60)+':'+two(n%60)
 }
-export const esc=(s:string)=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
+export {esc} from './html.ts'
 export const flagName=(code:string)=>flags.find(f=>f.code===code)?.name??'United States'
 export const flagImage=(code:string,lazy=false)=>'<img alt="" class="flag-image" '+(lazy?'loading="lazy" ':'')+'src="'+baseUrl+'flags/'+code+'.png">'
 export const app=document.querySelector<HTMLElement>('#app')!
@@ -50,7 +50,9 @@ const defaultMusic=.09,mixVersion=5
 export const defaultAmbience=.3
 export const defaults=()=>({level:'easy' as Difficulty,flag:'us',voice:'auto',autoPlay:false,flightBriefing:true,walkBriefing:true,music:true,musicVolume:defaultMusic,volume:.77,audio:true,radio:true,authentic:true,generated:true,jumpLaugh:false,realisticSound:true,ambience:false,ambienceVolume:defaultAmbience,keys:true,tones:true,mixVersion,captions:true,presentCaptions:false,quality:'auto',shake:true,sensitivity:1,fps:false,learn:false,technical:false,
   // The player has dragged the picture once, so "Drag to look around" has done its job.
-  looked:false})
+  looked:false,
+  // The pointer at the Learn button has been seen, or Learn opened (learnHint.ts).
+  learnHint:false})
 export type Prefs=ReturnType<typeof defaults>
 const storedPrefs=load<Partial<Prefs>>('settings',{})
 export const prefs:Prefs={...defaults(),...storedPrefs}

@@ -1,13 +1,11 @@
-import {firstTime,lastTime,landmarks,signedGET,millis,progressAt,timeAtProgress} from '../flight/missionTime.ts'
+import {firstTime,lastTime,landmarks,signedGET,millis,progressAt,timeAtProgress,eventAt} from '../flight/missionTime.ts'
 import {clamp} from '../flight/math.ts'
 import type {State} from '../flight/state.ts'
 import {app,$,icon,tool,put,markup} from './kit.ts'
 
 const fraction=progressAt
 const limit=(t:number)=>clamp(millis(t),firstTime,lastTime)
-function event(t:number){
-  return landmarks.findLast(e=>e.time<=t)?.name??landmarks[0].name
-}
+const event=eventAt
 // The range represents the entire flight. Coasts are drawn shorter (missionTime.ts).
 // Each fine tick corresponds to an event in the flight record.
 const ticks=landmarks.map(e=>'<i style="left:'+fraction(e.time)*100+'%"></i>').join('')

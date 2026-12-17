@@ -57,10 +57,10 @@ test('the timeline carries the coast, broadcast and moonwalk events of SP-4029 a
   const times=new Map(landmarks.map(e=>[e.name,[] as number[]]))
   for(const e of landmarks)times.get(e.name)!.push(e.time)
   for(const [name,get] of [['Evasive burn','004:40:01.72'],['S-IVB oxygen dump','005:03:07.6'],['S-IVB slingshot burn','005:37:47.6'],
-    ['Live TV from inside both ships','055:09:00'],['Entering Eagle','055:38:42'],['Corona photographs','071:34:00'],
-    ['Hatch open','109:07:33'],['Plaque unveiled','109:52:19'],['Plaque read aloud','109:52:40'],['Call from the President','110:16:30'],['Slow thermal roll begins','010:58:19'],['Live TV: how to eat and drink in space','155:36:16']])
+    ['Television from Columbia and Eagle','055:09:00'],['Entering Eagle','055:38:42'],['Corona photographs','071:34:00'],
+    ['Hatch open','109:07:33'],['Plaque unveiled','109:52:19'],['Plaque read aloud','109:52:40'],['Call from the President','110:16:30'],['Slow thermal roll begins','010:58:19'],['Television from Columbia: eating and drinking','155:36:16']])
     assert(times.get(name)?.includes(readGET(get)!),name)
-  assert.deepEqual([...times.get('Live TV of the Earth')!,...times.get('Live TV on the way to the Moon')!],[readGET('010:32:00'),readGET('033:59:00')])
+  assert.deepEqual([...times.get('Television from Columbia: the Earth')!,...times.get('Television from Columbia: Earth and the cabin')!],[readGET('010:32:00'),readGET('033:59:00')])
 })
 
 test('GET dates cross UTC midnight and span the July flight independent of local timezone',()=>{

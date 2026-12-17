@@ -1,8 +1,8 @@
 import {axes} from './axes.ts'
-import {aim,goalSpeed} from './aim.ts'
+import {aim,goalSpeed,readout,Trend} from './aim.ts'
 import {asked,isCutoff,launchSteps,lunarOrbit,offered,timed,timedStep,untilMoment} from '../flight/handsOn.ts'
 import {routine} from '../flight/checklist.ts'
-import {brief,ringGoal,sightGoal} from './task.ts'
+import {brief,groundLabel,ringGoal,sightGoal} from './task.ts'
 import type {Cue} from './control.ts'
 import {lunarHeight} from '../flight/lunar.ts'
 import {aimError,tolerance,seismicDeployment} from '../flight/science.ts'
@@ -45,6 +45,8 @@ import {ground} from '../flight/terrain.ts'
 import {V,type Camera} from '../gpu/geometry.ts'
 import {app,$,icon,tool,learnTool,put,markup,duration,levels,prefs,two,esc} from './kit.ts'
 import {cameras} from '../world/world.ts'
+import {tvAvailable,tvMount,tvViewName,viewTip} from '../flight/television.ts'
+import {learnHintText} from './learnHint.ts'
 import {originLabel,type Transmission} from '../sound/missionVoices.ts'
 import './radio.css'
 import {approachAt,earthsetAt} from '../flight/journey.ts'
@@ -129,7 +131,7 @@ export function stepAction(m:Mission):[string,string,boolean?]{
     case 'tli':{
       const light=firstLight-s.time
       const whenLit=light>4?'Sunrise in '+duration(light):light>-12?'Sunrise over the Pacific':'Accelerating toward the Moon'
-      const pitch='Match '+pitchProgram(s.time).toFixed(1)+'° with A / D'
+      const pitch='Follow the target pitch, '+pitchProgram(s.time).toFixed(1)+'°'
       return [s.manualInjection?'Return to guidance':'Take pitch control',(s.manualInjection?pitch:whenLit)+'. Cutoff in '+when+'.']
     }
     case 'dock':case 'transpose':
@@ -334,7 +336,7 @@ export function measurements(s:State){
     const display=(x:number)=>x.toFixed(2)+' m/s'
     return [['Altitude',distance(d.h)],['Vertical speed',display(o.u)],
       d.manual&&s.level==='hard'?['Pitch',e.pitch.toFixed(1)+'°']:[d.manual?'Suggested speed':'Target speed',display(target)],
-      [d.h<15?'Drift':'Ground speed',display(Math.hypot(d.vx,d.dz))],['Throttle',number(d.throttle*100)+'%'],
+      [groundLabel(d.h),display(Math.hypot(d.vx,d.dz))],['Throttle',number(d.throttle*100)+'%'],
       ['Apollo 11 site',distance(siteAhead(s))]]
   }
   if(between(p,'brake','landed')){
@@ -389,6 +391,8 @@ export function measurements(s:State){
   }
   return [['Altitude',distance(h)],['Velocity',number(v)+' m/s'],['Load',e.g.toFixed(2)+' g'],['Pitch',e.pitch.toFixed(1)+'°'],[p==='sic'?'Dynamic Q':'Thrust',p==='sic'?(e.q/1000).toFixed(2)+' kPa':number(e.thrust/1000)+' kN']]
 }
+// The pointer at the Learn button keeps this far from the screen's sides and below the button, px.
+const coachMargin=12,coachGap=14
 export class Hud{
   captionTime=0
   private told?:Mission['told']
@@ -398,6 +402,7 @@ export class Hud{
   cache=''
   private rateNotice=new RateNotice()
   private timing=new MissionTimeNotice()
+  private trend=new Trend()
   timeJump(seconds:number){this.timing.jump(seconds)}
   private sizes?:ResizeObserver
   create(){
@@ -406,6 +411,7 @@ export class Hud{
     app.className='hud'
     app.innerHTML=`
     ${playbackBar()}
+    <div id="learn-hint" class="coach" role="status" hidden><span class="by-keys">${learnHintText.keys}</span><span class="by-touch">${learnHintText.touch}</span></div>
     <div class="hud-head">
       <div class="phase"><span class="program"></span><b id="phase-name"></b></div>
       <button id="cockpit" class="tool cockpit" data-do="cockpit" aria-keyshortcuts="V" hidden></button>
@@ -470,7 +476,7 @@ export class Hud{
             <span class="walk-touch">Try the stick to walk and turn. Push fully forward to lope. The arrows let you sidestep.</span>
           </span>
         </button>
-        <div id="aim" hidden><div><i></i><b></b></div><span></span><span></span></div>
+        <div id="aim" hidden><div><i></i><b></b></div><span></span><span></span><p class="aim-read" hidden></p><p class="aim-fix" hidden></p></div>
         <div id="steps" hidden></div>
         <div id="objective" aria-live="polite"></div>
         <button class="primary" id="act" data-do="act"></button>
@@ -552,6 +558,25 @@ export class Hud{
     app.classList.toggle('heads-up',!!c.line&&!c.yours&&c.mode==='quiet')
     $('#hand-over').hidden=!(c.owner==='player'&&c.mode==='task'&&(c.step==='given'||c.step==='yours'))
     $('.inputs').classList.toggle('compact',c.compact)
+  }
+  /** Nothing else to read: no key moment, no caption line, no look hint, and
+   * the Learn button is on the screen to be pointed at (learnHint.ts). */
+  get clearForHint(){
+    const c=this.shown
+    return !!c&&c.mode!=='key'&&!c.line&&$('#look-hint')?.hidden!==false&&!!$('.hud-head .learn-tool')?.getClientRects().length
+  }
+  /** Show or hide the pointer at the Learn button, under the button. */
+  learnHint(show:boolean){
+    const coach=$('#learn-hint'),button=$('.hud-head .learn-tool')
+    if(!coach||coach.hidden===!show)return
+    coach.hidden=!show
+    if(!show||!button)return
+    const b=button.getBoundingClientRect(),width=coach.offsetWidth
+    const centre=b.left+b.width/2
+    const left=Math.max(coachMargin,Math.min(innerWidth-width-coachMargin,centre-width/2))
+    coach.style.left=left+'px'
+    coach.style.top=b.bottom+coachGap+'px'
+    coach.style.setProperty('--arrow',centre-left+'px')
   }
   /** Moving the pointer, touching or a key brings the controls back at once. */
   reveal(){
@@ -656,6 +681,16 @@ export class Hud{
       needle.style.setProperty('--band',(100*mark.band).toFixed(2)+'%')
       put(needle.children[1] as HTMLElement,mark.left);put(needle.children[2] as HTMLElement,mark.right)
     }
+    // A number to match: the value, the target and the gap, and what to press.
+    const match=mark?.match,read=$('.aim-read'),fix=$('.aim-fix')
+    read.hidden=fix.hidden=!match
+    if(match){
+      const line=readout(match,this.trend,s.time)
+      markup(read,'<span>'+esc(match.name)+' <strong>'+line.now+'</strong></span><span>Target <strong>'+line.goal+'</strong></span><span>'+line.gap+'</span>')
+      fix.classList.toggle('matched',match.matched)
+      fix.classList.toggle('away',line.away)
+      markup(fix,(match.matched?icon('Check',16):'')+esc(line.advice))
+    }
     const steps=$('#steps')
     steps.hidden=m.hard||p!=='return'||!asked(m)
     if(!steps.hidden)markup(steps,launchSteps.map((name,i)=>'<span class="'+(i<s.armed?'done':i===s.armed?'due':'')+'">'+(i<s.armed?icon('Check',14):'')+name+'</span>').join(''))
@@ -673,7 +708,7 @@ export class Hud{
     const trim=aligning(s)
     app.classList.toggle('aligning',trim)
     const unoccupied=m.autoPlay||p==='eva'&&(field||s.astronaut.ladder<1||firstView(s))&&!trim
-    const token=p+String(s.manualInjection)+String(s.descent.manual)+String(mode)+String(isDock(p)&&!!s.docking.roll)+String(s.docking.contactAge>=0)+String(unoccupied)+Number(trim)+Number(cabinSeats(s).pilot)+Number(prefs.keys)+axes(s).length
+    const token=p+String(s.manualInjection)+String(s.descent.manual)+String(mode)+String(isDock(p)&&!!s.docking.roll)+String(s.docking.contactAge>=0)+String(unoccupied)+Number(trim)+Number(cabinSeats(s).pilot)+Number(prefs.keys)+axes(s).length+(p==='eva'?String(tvAvailable(s))+tvMount(s.time):'')
     if(this.cache!==token){
       this.cache=token
       put($('.program'),two(chapterIndex(p)+1)+' / '+levels[s.level])
@@ -691,7 +726,9 @@ export class Hud{
         cockpit.setAttribute('aria-label',cockpit.title)
         markup(cockpit,icon(mode===2?'Orbit':'PanelTop',17)+'<span>'+label+'</span>')
       }
-      put($('.view-name'),inCabin(s,mode)?(cabinSeats(s).pilot?'CM pilot seat':'Commander seat'):inEagle(s,mode)?'Eagle · CDR':p==='arm'?['Access arm','Gantry','Crew'][mode]:p==='eva'?['Tracking','Overhead','Helmet','Television'][mode]:cameras[mode])
+      put($('.view-name'),inCabin(s,mode)?(cabinSeats(s).pilot?'CM pilot seat':'Commander seat'):inEagle(s,mode)?'Eagle · CDR':p==='arm'?['Access arm','Gantry','Crew'][mode]:p==='eva'?['Tracking','Overhead','Helmet',tvViewName(s.time)][mode]:cameras[mode])
+      const view=$('[data-do=view]'),tip=viewTip(s)
+      if(view.title!==tip){view.title=tip;view.setAttribute('aria-label',tip)}
       $('#act').classList.toggle('manual',m.hard)
     }
     const deployed=p==='eva'&&s.astronaut.work===job.reflector&&s.astronaut.workAt>=21.43
@@ -761,6 +798,9 @@ export class Hud{
     put($('.notice'),s.notice)
     const list=measurements(s)
     const box=$('.readouts')
+    // The readings the task is about stand out, and the rest step back.
+    const watch=task?.watch??[]
+    app.classList.toggle('watching',list.some(([label])=>watch.includes(label)))
     if(box.children.length!==list.length)box.innerHTML=list.map(()=>'<div><span></span><b></b></div>').join('')
     list.forEach(([label,val],i)=>{
       const row=box.children[i]
@@ -772,6 +812,7 @@ export class Hud{
       }else if(row.classList.contains('outside'))row.classList.remove('outside')
       const contact=guided&&i===0&&!!s.descent.probe&&s.power.batteryBus>22
       row.classList.toggle('contact',contact)
+      row.classList.toggle('watched',watch.includes(label))
       row.classList.toggle('setpoint',(isDock(p)||isCutoff(p))&&label==='Target speed'||guided&&i===2||(p==='brake'||p==='approach')&&i===3)
       const packAlert=p==='eva'&&(label.startsWith('LMP ·')||label.startsWith('CDR ·')||
         label==='O₂ · CDR / LMP'&&!!s.astronaut.support?.crew.some(pack=>oxygenFraction(pack)<.15))

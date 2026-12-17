@@ -81,6 +81,11 @@ h1 img{width:100%}
 .home-links i{height:18px;width:1px;background-color:var(--rule)}
 .home-links svg{color:#c6cfd9}
 .home-links button:hover svg{color:inherit}
+/* Credits and the two links out of the game: a second, quieter row (home.ts). */
+.home-links.outward{margin-top:2px;flex-wrap:wrap}
+.home-links.outward button,.home-links a{font-size:clamp(12px,1.5vh,14px);font-weight:550;gap:8px;min-height:40px;white-space:nowrap}
+.home-links a{display:inline-flex;align-items:center;color:inherit;text-decoration:none;transition:color .15s}
+@media(hover:hover){.home-links a:hover{color:var(--highlight)}.home-links a:hover svg{color:inherit}}
 .dateline{position:absolute;bottom:calc(var(--edge) + var(--safeB) + 7px);left:var(--margin);font-size:11px;color:#9eaaba;letter-spacing:.155em;display:flex;align-items:center;gap:12px}
 .dateline i{background:repeating-linear-gradient(90deg,#92a2b6 0px 2px,transparent 2px 5px);transform:skew(-23deg);display:block;width:22px;height:10px}
 .showcase{position:absolute;bottom:calc(var(--edge) + var(--safeB));right:max(3.8vw,var(--safeR));display:flex;align-items:center;gap:21px}
@@ -151,6 +156,8 @@ h1 img{width:100%}
   .difficulty button{gap:6px;font-size:13px}
   .home-links{margin-top:1.53vh;gap:6px}
   .home-links button{min-height:34px;font-size:12px;gap:5px}
+  .home-links.outward{margin-top:0}
+  .home-links.outward button,.home-links a{min-height:30px;font-size:11px;gap:5px}
   .launch{margin-top:4vh;height:10vh;min-height:42px;font-size:16px}
   .tool{width:37px;height:37px}
   .scene-caption{display:none}

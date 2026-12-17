@@ -2,9 +2,12 @@ import {isDock,type Phase} from '../flight/state.ts'
 import type {Mission} from '../flight/mission.ts'
 import {request,routine,type Request} from '../flight/checklist.ts'
 import {isCutoff,launchSteps,offered,timed} from '../flight/handsOn.ts'
-import {goalSpeed} from './aim.ts'
+import {control,goalSpeed} from './aim.ts'
 
 // The cockpit has the real sight in place of the ring on the display.
+/** Below this height, m, the landing's ground speed is read as drift. */
+export const driftHeight=15
+export const groundLabel=(h:number)=>h<driftHeight?'Drift':'Ground speed'
 export const ringGoal='Center the orange ring.',sightGoal='Fly toward Eagle’s target until it is in the middle of the sight.'
 export interface Brief {
   kind:Request
@@ -15,6 +18,8 @@ export interface Brief {
   action:string
   key:string
   pressure:string
+  /** The sidebar readings (measurements() labels) this task is about, to be emphasised. */
+  watch:string[]
 }
 
 const explanation:Partial<Record<Phase,string>>={
@@ -55,6 +60,7 @@ export function brief(m:Mission,[button,hint,off]:[string,string,boolean?]):Brie
   const key='Enter'
   let title=button,goal=hint,detail=explanation[p]??''
   let action=off?'':button
+  let watch:string[]=[]
   if(isDock(p)){
     const lunar=p==='dock'
     title=lunar?'Fly Columbia to Eagle':'Dock with Eagle'
@@ -63,14 +69,18 @@ export function brief(m:Mission,[button,hint,off]:[string,string,boolean?]):Brie
       ringGoal+' Use Forward to move in and Back to slow below 0.25 m/s.'
     detail='Use Left and Right for the horizontal offset, Up and Down for the vertical offset. Keep the moving orange ring inside the crosshairs. Tap Forward and Back. At contact stay within 0.18 m of center with less than 0.12 m/s of sideways motion.'
     detail+=' The Cockpit view has the real sight: fly toward Eagle’s target until it fills the middle of the mark.'
+    if(!d.auto)watch=['Closing','Target speed']
     if(!m.hard&&!d.auto)detail+=lunar?' Assist docking flies the approach for you.':' Assist docking hands the approach to the crew.'
     detail+=lunar?' You are now the command module pilot, alone in Columbia, as Mike Collins was. Eagle holds its attitude and does not come toward you.':' On Apollo 11 Mike Collins flew this from the left seat.'
   }else if(p==='tli'){
     title='Control the departure burn'
-    goal=s.manualInjection?hint:'The computer is steering toward the Moon. Take over to fly the pitch program yourself.'
-    detail='With control, use Nose down and Nose up to keep Pitch equal to Target pitch while the engine burns. Return to guidance hands the burn back to the crew. On Apollo 11 the Saturn computer flew this burn. Steering it yourself is a game option.'
+    goal=s.manualInjection?'Keep Pitch on Target pitch. '+control(s,'Nose up')+' raises the nose, '+control(s,'Nose down')+' lowers it.':
+      'The computer is steering toward the Moon. Take over to fly the pitch program yourself.'
+    detail='With control, use Nose up and Nose down to keep Pitch equal to Target pitch while the engine burns. The bar under this task shows how far off you are: the middle is on target. The target pitch changes slowly through the burn, so keep following it. When you let go, the nose holds its pitch, so the gap grows as the target moves on. Return to guidance hands the burn back to the crew. On Apollo 11 the Saturn computer flew this burn. Steering it yourself is a game option.'
+    if(s.manualInjection)watch=m.hard?['Pitch']:['Pitch','Target pitch']
   }else if(p==='final'){
     title='Land Eagle'
+    if(kind==='pilot')watch=['Vertical speed',groundLabel(s.descent.h)]
     goal=s.hold?(m.guided?'The computer is steering into boulders by West Crater. Take over, and the commander flies on past them unless you intervene.':
         'The computer is steering into boulders by West Crater. Take over, level off and fly on past them.'):
       s.descent.manual?'Control thrust and attitude. Cancel drift and ease below 1 m/s before contact.':
@@ -82,6 +92,7 @@ export function brief(m:Mission,[button,hint,off]:[string,string,boolean?]):Brie
   }else if(isCutoff(p)){
     const goalText=Math.round(goalSpeed[p]).toLocaleString('en-US')+' m/s',verb=p==='capture'?'falls to ':'reaches '
     title='Stop the engine'
+    watch=m.hard?['Speed']:['Speed','Target speed']
     goal=offered(m)?'The computer will stop the engine when the speed '+verb+goalText+'. You can do it yourself.':
       'Press '+button+' when the speed '+verb+goalText+'.'
   }else if(p==='return'&&timed(s)){
@@ -91,7 +102,8 @@ export function brief(m:Mission,[button,hint,off]:[string,string,boolean?]):Brie
     detail='Abort Stage lets go of the lower half of Eagle. Engine Arm lets the computer fire the engine. Proceed tells it to go at zero. Columbia passes over on her own clock, so a late liftoff means a longer chase. On Apollo 11 Buzz Aldrin counted down and pressed Proceed. Neil Armstrong worked the other two. The word “Ascent” on the tape is the position of the Engine Arm switch.'
   }else if(p==='orient'){
     title='Turn the heat shield forward'
-    goal='Turn right until the needle is in the middle, within 5°. Stop the turn, then let the computer hold it.'
+    goal='Use '+control(s,'Turn right')+' until the needle is in the middle, within 5°. Stop the turn, then let the computer hold it.'
+    if(s.turn)watch=['Shield off by','Turning']
   }else if(p==='undock'){
     detail=s.gear?'Approve departure after the landing legs extend. Columbia will finish the inspection before the descent orbit burn.':'Transfer to Eagle and extend all four landing legs. Once they lock, you can authorize the descent orbit burn.'
   }else if(p==='sii'&&!m.guided&&!s.tower){
@@ -103,11 +115,14 @@ export function brief(m:Mission,[button,hint,off]:[string,string,boolean?]):Brie
       detail='W walks in the direction you face. S backs up. With the keyboard alone, A and D turn, and Q and E or Shift+A and Shift+D sidestep. With the mouse, drag to steer, and A and D sidestep. Shift+W starts a lope. Space jumps. On a touchscreen use the stick and side arrows. Enter handles equipment.'
     }else if(kind==='align'){
       title='Align the reflector'
+      watch=['Azimuth','Level']
       detail='Turn − and Turn + (A and D) swing the pallet until the pin’s thin shadow lies on the red line. Tip − and Tip + (W and S) bring the bubble into the ring. Confirm once both errors are inside 5°, or let the crew line it up.'
     }else{
       detail='Select the action once to carry out this step. The crew will stop at the next decision.'+
         (s.astronaut.ladder>=1?' Space is for jumping while walking. Use Enter to handle equipment.':' Use Enter to confirm a step on the ladder.')
     }
+  }else if((p==='entry'||p==='drogue')&&kind==='confirm'){
+    watch=['Altitude']
   }else if(p==='splash'){
     detail=s.sea.stableAt>=0?'Open the flight report to review the mission.':s.sea.released<0?'Release the parachutes before the wind drags the capsule over.':'The capsule has rolled over. Start the compressors to fill the flotation bags and raise the hatch above water.'
   }
@@ -118,6 +133,6 @@ export function brief(m:Mission,[button,hint,off]:[string,string,boolean?]):Brie
     detail='Manual flight. Use the instruments and flight controls to complete this task.'
     if((kind==='pilot'||kind==='walk')&&!timed(s))action=''
   }
-  return {kind,held,title,goal,detail,action,key,
+  return {kind,held,title,goal,detail,action,key,watch,
     pressure:offered(m)?'Your choice':held?'Your turn':kind==='optional'?'Optional':kind==='pilot'?'Manual':'Required'}
 }

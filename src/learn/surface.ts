@@ -939,15 +939,16 @@ export const surface:Library={
     title:'The television pictures',category:walking,
     plain:[
       'Apollo 11 sent television several times. The crew showed Earth from the window at about 10 h 32 min and the cabins on the way out. At 155 h 36 min they showed food and the water gun on the way home.',
-      'On the Moon the first picture came from the camera folded inside the equipment bay. It looked at the foot of the ladder, and a clear picture came at 109 h 22 min, upside down at first on Houston’s monitor. On the Moon the camera button (C) offers a television view: black and white, ten pictures a second, from the camera’s own place and lens.',
+      'On the Moon the first picture came from the camera folded inside the equipment bay. When the commander pulled the D-ring on the ladder, the bay swung down with the camera facing the ladder. Houston asked the pilot, still inside Eagle, to verify the TV circuit breaker in. He confirmed it at 109 h 21 min 54 s, and a clear picture came at 109 h 22 min, upside down at first on Houston’s monitor.',
+      'From then on the camera button (C) offers the TV camera as a fourth view, labelled “what Houston saw”: black and white, ten pictures a second, from the camera’s own place and lens. Before the bay is down the button’s tooltip says the view is still to come.',
       'Later the commander carried the camera out on its cable and set it on a tripod north-west of Eagle, 14.3 m from the flag. By the end of the moonwalk it stood about 20 m from the pilot. The game shows the camera on the bay and then on its tripod, but not the carrying.'
     ],
     technical:[
-      'The Flight Journal gives the third broadcast as 055 h 09 min 00 s to 056 h 44 min 10 s, which is 1 h 35 min 10 s or 5,710 seconds. The timeline lists the same transmission to the minute and ends it earlier, at 055 h 30 min.',
+      'The Flight Journal gives the third broadcast as 055 h 09 min 00 s to 056 h 44 min 10 s, which is 1 h 35 min 10 s or 5,710 seconds. The timeline lists the same transmission to the minute, from 055 h 08 min to 056 h 44 min.',
       'The last broadcast ran from 155 h 36 min 16 s to 155 h 53 min 55 s, or 1,059 seconds. The lunar module pilot showed bite-size food and bread with ham spread. The command module pilot tried to drink from a spoon, but the water floated off in globules.',
       'The timeline records the surface camera as redeployed at 109 h 59 min 28 s, when the panoramic view started.'
     ],
-    model:'The timeline marks the broadcast start times from the record. The television view is drawn by the game from the camera’s recorded place, aim and lens: 80° at the ladder, then 35°. It imitates the slow-scan picture of 320 lines at 10 frames a second in black and white. It does not reproduce the real frames, the ground stations’ conversion or the panning while the commander carried the camera.',
+    model:'The timeline marks each broadcast from Columbia from its start to its end in the record, and names it for what it showed. The game does not show the crew setting up the camera in Columbia or the pictures it sent. The television view is drawn by the game from the camera’s recorded place, aim and lens: 80° at the ladder, then 35°. It imitates the slow-scan picture of 320 lines at 10 frames a second in black and white. It does not reproduce the real frames, the ground stations’ conversion or the panning while the commander carried the camera.',
     photo:{file:'controls/AS11-36-5385.jpg',caption:'On the way out the commander holds the television camera in the passage to Eagle.',
       credit:'NASA · AS11-36-5385 · Michael Collins',url:'https://www.apollojournals.org/afj/ap11fj/09day3-entering-eagle.html'},
     sources:[timeline,ref('Apollo 11 Flight Journal, entering Eagle on day 3','https://www.apollojournals.org/afj/ap11fj/09day3-entering-eagle.html'),

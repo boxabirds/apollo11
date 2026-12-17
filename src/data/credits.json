@@ -1,0 +1,503 @@
+{
+  "creator": {
+    "name": "Julian Harris",
+    "url": "https://github.com/boxabirds"
+  },
+  "groups": [
+    {
+      "name": "Mission record",
+      "rows": [
+        {
+          "name": "Apollo 11 Flight Journal",
+          "use": "Flight recordings from the pad to splashdown, transcript, timings and crew procedures",
+          "licence": "not recorded",
+          "url": "https://www.apollojournals.org/afj/ap11fj/index.html",
+          "assets": [
+            "radio/archive/"
+          ]
+        },
+        {
+          "name": "Apollo Lunar Surface Journal, Apollo 11",
+          "use": "Landing and surface recordings, transcript, photograph index and the crew's own commentary",
+          "licence": "not recorded",
+          "url": "https://www.apollojournals.org/alsj/a11/a11.html",
+          "assets": [
+            "radio/archive/"
+          ]
+        },
+        {
+          "name": "Honeysuckle Creek recordings, Colin Mackellar",
+          "use": "Surface audio, credited in the Lunar Surface Journal",
+          "licence": "not recorded"
+        },
+        {
+          "name": "Apollo 11 mission insignia",
+          "use": "Title screen and the stencils on the spacecraft",
+          "licence": "not recorded",
+          "assets": [
+            "patch.webp"
+          ]
+        },
+        {
+          "name": "NASA, Apollo 11 Mission Report",
+          "use": "Event times, burns, trajectories and systems performance",
+          "licence": "not recorded",
+          "url": "https://www.nasa.gov/wp-content/uploads/static/apollo50th/pdf/A11_MissionReport.pdf"
+        },
+        {
+          "name": "NASA Marshall, Saturn V Launch Vehicle Flight Evaluation Report AS-506",
+          "use": "Launch, staging, engines, weather and the third stage",
+          "licence": "not recorded",
+          "url": "https://www.ibiblio.org/apollo/Documents/lvfea-AS506-Apollo11.pdf"
+        },
+        {
+          "name": "NASA, Apollo 11 press kit",
+          "use": "Spacecraft, suits, propulsion and the flight plan in outline",
+          "licence": "not recorded",
+          "url": "https://science.nasa.gov/wp-content/uploads/2023/09/Apollo_11.pdf"
+        },
+        {
+          "name": "NASA, Apollo 11 Final Flight Plan",
+          "use": "Crew activities and timings",
+          "licence": "not recorded",
+          "url": "https://www.nasa.gov/wp-content/uploads/static/apollo50th/pdf/a11final-fltpln.pdf"
+        },
+        {
+          "name": "North American Rockwell, Apollo CSM News Reference",
+          "use": "Columbia's structure, docking, adapter and systems",
+          "licence": "not recorded",
+          "url": "https://www.ibiblio.org/apollo/Documents/CSM_News_Reference_H_Missions.pdf"
+        },
+        {
+          "name": "Apollo Operations Handbook, Block II spacecraft",
+          "use": "Columbia's main display console, redrawn for the cabin, and window markings",
+          "licence": "not recorded",
+          "url": "https://www.ibiblio.org/apollo/ApolloProjectOnline/Documents/SMA2A-03-BLOCK%20II%20Volume%201%2019691015/aoh-v1-2-12-crew.pdf",
+          "assets": [
+            "models/console.png"
+          ]
+        },
+        {
+          "name": "Grumman, Lunar Module handbook",
+          "use": "Eagle's systems and controls",
+          "licence": "not recorded",
+          "url": "https://web.mit.edu/digitalapollo/Documents/Chapter8/lemhandbook.pdf"
+        },
+        {
+          "name": "Saturn V Flight Manual SA-507",
+          "use": "Saturn V systems and sequences, from the nearest flown vehicle",
+          "licence": "not recorded",
+          "url": "https://apollojournals.org/afj/ap12fj/pdf/a12_sa507-flightmanual.pdf"
+        },
+        {
+          "name": "NASA SP-214, Apollo 11 Preliminary Science Report",
+          "use": "Surface science, soil and the experiments",
+          "licence": "not recorded",
+          "url": "https://www.lpi.usra.edu/lunar/documents/NASA-SP-214.pdf"
+        },
+        {
+          "name": "J. H. Allton, Catalog of Apollo Lunar Surface Geological Sampling Tools and Containers (JSC-23454)",
+          "use": "Scoops, tongs, drive tubes and sample boxes",
+          "licence": "not recorded",
+          "url": "https://www.lpi.usra.edu/captem/lsac/alltonLunarToolCatalog.pdf"
+        },
+        {
+          "name": "Apollo 11 sample catalogue",
+          "use": "The samples, their masses and where they were taken",
+          "licence": "not recorded",
+          "url": "https://an.rsl.wustl.edu/apollo/data/A11/resources/A11_SampCat.pdf"
+        },
+        {
+          "name": "Early Apollo Scientific Experiments Package crew handbook",
+          "use": "Deploying the seismometer and the laser reflector",
+          "licence": "not recorded",
+          "url": "https://www.apollojournals.org/alsj/a11/a11EASEPHandbkCrew.pdf"
+        },
+        {
+          "name": "NASA TN D-6850, lunar module landing gear",
+          "use": "Legs, contact probes and ladder",
+          "licence": "not recorded",
+          "url": "https://ntrs.nasa.gov/citations/19720018253"
+        },
+        {
+          "name": "NASA Technical Reports Server",
+          "use": "About a hundred further NASA reports cited in the engineering reports and in Learn",
+          "licence": "not recorded",
+          "url": "https://ntrs.nasa.gov/"
+        },
+        {
+          "name": "Virtual AGC and Apollo Project Online document library",
+          "use": "Scans of handbooks, checklists and evaluation reports",
+          "licence": "not recorded",
+          "url": "https://www.ibiblio.org/apollo/"
+        }
+      ]
+    },
+    {
+      "name": "Imagery and data",
+      "rows": [
+        {
+          "name": "Photographs and figures in Learn",
+          "use": "Each is credited where it appears in Learn and listed at the end of these credits: NASA Johnson, Kennedy, Marshall and Glenn, contractor documents, ESSA, scans by Kipp Teague, and diagrams drawn for this game",
+          "licence": "not recorded",
+          "assets": [
+            "learn/"
+          ]
+        },
+        {
+          "name": "NASA photographs AS11-36-5337, AS11-36-5355 and AS17-148-22727",
+          "use": "Earth photographs (B) and the view of Earth leaving orbit",
+          "licence": "not recorded",
+          "url": "https://images.nasa.gov/",
+          "assets": [
+            "world/as11-36-5337.jpg",
+            "world/as11-36-5355.jpg",
+            "world/as17-148-22727.jpg"
+          ]
+        },
+        {
+          "name": "NASA Blue Marble Next Generation, July, with topography",
+          "use": "Earth's surface, globally and in the detail tiles",
+          "licence": "not recorded",
+          "url": "https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/base-topography/",
+          "assets": [
+            "world/earth.webp",
+            "world/detail/"
+          ]
+        },
+        {
+          "name": "VIIRS on Suomi NPP, from NASA Global Imagery Browse Services (GIBS)",
+          "use": "Four cloud scenes for the cloud detail seen from orbit",
+          "licence": "none stated; NASA full and open data sharing, with this acknowledgement requested",
+          "url": "https://nasa-gibs.github.io/gibs-api-docs/",
+          "assets": [
+            "world/cloud-tiles.webp"
+          ]
+        },
+        {
+          "name": "NASA Earth Observatory cloud map (cloud_combined_8192, image 57747), possibly with Solar System Scope's 8k Earth clouds",
+          "use": "The global cloud layer seen from orbit",
+          "licence": "NASA: none stated, acknowledgement requested. Solar System Scope textures are CC BY 4.0 and need attribution if they were used: the creation notes of 15 Dec 2026 fetched both, and do not say which one clouds.webp came from",
+          "url": "https://earthobservatory.nasa.gov/images/57747",
+          "assets": [
+            "world/clouds.webp",
+            "world/clouds8.webp"
+          ]
+        },
+        {
+          "name": "NASA Scientific Visualization Studio, CGI Moon Kit: LROC colour mosaic (lroc_color_poles_4k)",
+          "use": "The Moon's colour seen from orbit",
+          "licence": "none stated; NASA full and open data sharing, with this acknowledgement requested",
+          "url": "https://svs.gsfc.nasa.gov/4720/",
+          "assets": [
+            "world/moon.webp"
+          ]
+        },
+        {
+          "name": "Poly Haven, Kloofendal 38d Partly Cloudy (Pure Sky), 4k HDRI",
+          "use": "world/sky.webp: cropped from the HDRI on 15 Dec 2026; no code loads it",
+          "licence": "CC0 (Poly Haven publishes its HDRIs under CC0)",
+          "url": "https://polyhaven.com/a/kloofendal_38d_partly_cloudy_puresky",
+          "assets": [
+            "world/sky.webp"
+          ]
+        },
+        {
+          "name": "NASA Goddard, CGI Moon Kit (LRO WAC colour and LOLA elevation)",
+          "use": "The Moon's colour and global relief",
+          "licence": "not recorded",
+          "url": "https://svs.gsfc.nasa.gov/4720/",
+          "assets": [
+            "world/moon8.webp",
+            "world/lola.bin"
+          ]
+        },
+        {
+          "name": "SLDEM2015 (Barker et al., Icarus 273, 2016)",
+          "use": "Relief near the equator and on the approach to Tranquility Base",
+          "licence": "not recorded",
+          "url": "https://pgda.gsfc.nasa.gov/products/54",
+          "assets": [
+            "world/equator.bin",
+            "world/tranquility-approach.bin"
+          ]
+        },
+        {
+          "name": "LROC Wide Angle Camera, Hapke-normalized and empirically normalized 643 nm mosaics",
+          "use": "How bright the Moon's surface is under the Sun",
+          "licence": "not recorded",
+          "url": "https://data.lroc.im-ldi.com/lroc/view_rdr/WAC_HAPKE",
+          "assets": [
+            "world/wac.bin"
+          ]
+        },
+        {
+          "name": "LROC NAC digital terrain model of the Apollo 11 site",
+          "use": "The ground around Tranquility Base, at 2 m",
+          "licence": "not recorded",
+          "url": "https://data.lroc.im-ldi.com/lroc/view_rdr_product/NAC_DTM_APOLLO11",
+          "assets": [
+            "world/tranquility.bin"
+          ]
+        },
+        {
+          "name": "Yale Bright Star Catalogue, 5th revised edition (Hoffleit and Warren 1991)",
+          "use": "Every star to magnitude 6",
+          "licence": "not recorded",
+          "url": "http://tdc-www.harvard.edu/catalogs/bsc5.html",
+          "assets": [
+            "world/stars.bin"
+          ]
+        },
+        {
+          "name": "JPL Horizons",
+          "use": "Positions of the Sun, Earth, Moon and planets in July 1969",
+          "licence": "not recorded",
+          "url": "https://ssd.jpl.nasa.gov/horizons/",
+          "assets": [
+            "world/stars.bin"
+          ]
+        },
+        {
+          "name": "USGS orthoimagery (The National Map)",
+          "use": "Position and colour of the ground around Pad 39A and the Cape coast",
+          "licence": "not recorded",
+          "url": "https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer",
+          "assets": [
+            "world/pad.webp",
+            "world/coast.webp"
+          ]
+        },
+        {
+          "name": "USDA aerial photograph CYS-1KK-113, 27 December 1969, University of Florida Digital Collections",
+          "use": "The ground around Pad 39A as it was in 1969",
+          "licence": "U.S. Government work, not subject to copyright (17 U.S.C. §105), as stated by the collection",
+          "url": "https://ufdc.ufl.edu/UF00071730/00023",
+          "assets": [
+            "world/pad.webp",
+            "world/coast.webp"
+          ]
+        },
+        {
+          "name": "Natural Earth 1:50m coastlines",
+          "use": "Fitting the orientation of the Earth photographs",
+          "licence": "public domain",
+          "url": "https://www.naturalearthdata.com/downloads/50m-physical-vectors/"
+        },
+        {
+          "name": "CIE 1931 colour matching functions, 2° observer",
+          "use": "The colour of hot metal and the glowing heat shield",
+          "licence": "CC BY-SA 4.0",
+          "url": "https://doi.org/10.25039/CIE.DS.xvudnb9b",
+          "notice": "licenses/colour.txt"
+        },
+        {
+          "name": "flag-icons, Panayiotis Lipiridis",
+          "use": "The mission flags you can choose",
+          "licence": "MIT",
+          "url": "https://github.com/lipis/flag-icons",
+          "notice": "flags/LICENSE",
+          "assets": [
+            "flags/"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Models and voices",
+      "rows": [
+        {
+          "name": "Spacecraft, suits and equipment",
+          "use": "Built for this game with Sculta from the procedural designs in models/",
+          "licence": "not recorded",
+          "assets": [
+            "models/*.mesh",
+            "models/manifest.json"
+          ]
+        },
+        {
+          "name": "Eagle's panels, stencils and markings",
+          "use": "Drawn for this game (scripts/lm-panel.mjs and scripts/markings.mjs)",
+          "licence": "not recorded",
+          "assets": [
+            "models/lander-console.png",
+            "models/inscriptions.png",
+            "models/stencils.png"
+          ]
+        },
+        {
+          "name": "Plaque artwork MSFC-75-SA-4105-2C, NASA",
+          "use": "The engraving on the plaque on Eagle's leg, with foil crumples made for this game",
+          "licence": "not recorded",
+          "url": "https://apollojournals.org/alsj/a11/MSFC-75-SA-4105-2C.jpg",
+          "assets": [
+            "models/foil.webp"
+          ]
+        },
+        {
+          "name": "Simulations computed for this game",
+          "use": "The flag's cloth motion, the launch smoke and the soil in the scoop as samples are taken",
+          "licence": "not recorded",
+          "assets": [
+            "models/nylon.gv",
+            "world/launch-smoke.bin",
+            "world/samples.bin"
+          ]
+        },
+        {
+          "name": "Rajagopal et al. (2016) full-body model, OpenSim",
+          "use": "Body dimensions, joints and walking for the crew",
+          "licence": "not recorded",
+          "url": "https://simtk.org/projects/full_body"
+        },
+        {
+          "name": "Qwen3-TTS 12 Hz 1.7B Base, 8-bit MLX conversion, run with mlx-audio 0.6.12",
+          "use": "The labelled AI voices for extra guidance and reactions, cloned from the NASA recordings",
+          "licence": "not recorded",
+          "url": "https://huggingface.co/mlx-community/Qwen3-TTS-12Hz-1.7B-Base-8bit",
+          "assets": [
+            "radio/guidance/",
+            "radio/reactions/"
+          ]
+        },
+        {
+          "name": "Pocket TTS, Kyutai, through pocket-tts-onnx",
+          "use": "The game's own intercom lines in every accent, with preset voices only",
+          "licence": "not recorded",
+          "url": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning",
+          "assets": [
+            "radio/*.mp3",
+            "radio/ca/",
+            "radio/de/",
+            "radio/es/",
+            "radio/fr/",
+            "radio/gb/",
+            "radio/it/",
+            "radio/nl/",
+            "radio/pt/"
+          ]
+        },
+        {
+          "name": "Kokoro-82M, through kokoro-onnx",
+          "use": "Earlier crew voices (scripts/voices.py). The repository does not record whether any shipped file still comes from it",
+          "licence": "not recorded",
+          "url": "https://github.com/thewh1teagle/kokoro-onnx"
+        }
+      ]
+    },
+    {
+      "name": "Music",
+      "rows": [
+        {
+          "name": "Tardigraves",
+          "use": "Launch",
+          "licence": "Composed by Julian Harris. Reuse terms not stated."
+        },
+        {
+          "name": "Ebb and flow (extended)",
+          "use": "Earth orbit to the landing, and the way home",
+          "licence": "Composed by Julian Harris. Reuse terms not stated."
+        },
+        {
+          "name": "Amen",
+          "use": "Touchdown on the Moon and splashdown",
+          "licence": "Composed by Julian Harris. Reuse terms not stated."
+        },
+        {
+          "name": "Lapping in the fog (extended)",
+          "use": "The moonwalk",
+          "licence": "Composed by Julian Harris. Reuse terms not stated."
+        },
+        {
+          "name": "Overcast ambient",
+          "use": "Entry and the parachutes",
+          "licence": "Composed by Julian Harris. Reuse terms not stated."
+        }
+      ]
+    },
+    {
+      "name": "Software",
+      "rows": [
+        {
+          "name": "three.js",
+          "use": "Vector and matrix maths throughout",
+          "licence": "MIT",
+          "url": "https://threejs.org/",
+          "notice": "licenses/three.txt"
+        },
+        {
+          "name": "Rapier (@dimforge/rapier3d-compat)",
+          "use": "Physics of loose objects on the Moon",
+          "licence": "Apache-2.0",
+          "url": "https://rapier.rs/"
+        },
+        {
+          "name": "Lucide",
+          "use": "Icons",
+          "licence": "ISC",
+          "url": "https://lucide.dev/",
+          "notice": "licenses/lucide.txt"
+        },
+        {
+          "name": "Simple Icons",
+          "use": "The GitHub and Discord marks",
+          "licence": "CC0-1.0",
+          "url": "https://simpleicons.org/"
+        },
+        {
+          "name": "KaTeX",
+          "use": "Formulas in Learn",
+          "licence": "MIT",
+          "url": "https://katex.org/",
+          "notice": "licenses/katex.txt"
+        },
+        {
+          "name": "Space Grotesk, The Space Grotesk Project Authors",
+          "use": "Typeface",
+          "licence": "SIL Open Font License 1.1",
+          "url": "https://github.com/floriankarsten/space-grotesk",
+          "notice": "licenses/space-grotesk.txt"
+        },
+        {
+          "name": "Barlow Condensed, The Barlow Project Authors",
+          "use": "Typeface",
+          "licence": "SIL Open Font License 1.1",
+          "url": "https://github.com/jpt/barlow",
+          "notice": "licenses/barlow-condensed.txt"
+        },
+        {
+          "name": "IBM Plex Mono, IBM Corp.",
+          "use": "Typeface for readouts",
+          "licence": "SIL Open Font License 1.1",
+          "url": "https://github.com/IBM/plex",
+          "notice": "licenses/ibm-plex-mono.txt"
+        },
+        {
+          "name": "threejs-water, Evan Wallace and Yong Su",
+          "use": "The wave solver and light paths of the splashdown water",
+          "licence": "MIT",
+          "url": "https://github.com/jeantimex/threejs-water",
+          "notice": "licenses/threejs-water.txt"
+        },
+        {
+          "name": "Sculta (sculta-3d)",
+          "use": "Building the 3D models",
+          "licence": "GPL-3.0-or-later",
+          "url": "https://github.com/wrong-nebula/sculta",
+          "notice": "licenses/sculta-3d.txt"
+        },
+        {
+          "name": "Vite, TypeScript, tsx, Prettier, Playwright, @types and @webgpu/types",
+          "use": "Building and testing the game",
+          "licence": "MIT; TypeScript and Playwright Apache-2.0; @webgpu/types BSD-3-Clause",
+          "url": "https://vite.dev/"
+        },
+        {
+          "name": "GDAL, FFmpeg, NumPy, SciPy, Pillow, OpenCV, PyTorch, ONNX Runtime, ImageMagick and cwebp",
+          "use": "Preparing maps, audio, the launch smoke and textures offline",
+          "licence": "not recorded"
+        }
+      ]
+    }
+  ]
+}

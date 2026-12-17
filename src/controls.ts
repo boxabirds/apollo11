@@ -7,6 +7,7 @@ import {computerSteers} from './ui/axes.ts'
 import {closest,widest} from './world/lensLimits.ts'
 import {canvas,prefs} from './ui/kit.ts'
 import {keyActions} from './keyActions.ts'
+import {PointerHide} from './ui/pointer.ts'
 
 const keys:Record<string,string>={ArrowUp:'w',ArrowDown:'s',ArrowLeft:'a',ArrowRight:'d'}
 // A wheel or a key has no release. Count the camera as held this long
@@ -31,6 +32,14 @@ export class Controls{
   private steerer=-1
   private steered=0
   private steeredAt=performance.now()
+  /** The pointer hides over the picture while keys or a drag fly it (pointer.ts). */
+  private pointer=new PointerHide()
+  private pointerHidden=false
+  private showPointer(){
+    if(this.pointer.hidden===this.pointerHidden)return
+    this.pointerHidden=this.pointer.hidden
+    document.documentElement.toggleAttribute('data-hide-pointer',this.pointerHidden)
+  }
   /** The player is dragging, pinching or scrolling the camera now. A drag
    * that steers the walk is not holding the camera: the director follows him. */
   get holding(){return [...this.points.keys()].some(id=>id!==this.steerer)||performance.now()-this.touchedAt<touchGrace}
@@ -68,6 +77,7 @@ export class Controls{
       if(k==='k'&&canFrame()){e.preventDefault();if(!e.repeat)act('learn');return}
       if((k==='v'||k==='c')&&canFrame()){e.preventDefault();if(!e.repeat)act(k==='v'?'cockpit':'view');return}
       if(!playing())return
+      this.pointer.key(k);this.showPointer()
       const lens=world()?.lens
       if(lens?.active){
         const cmd=({'+':'lens-in','=':'lens-in','-':'lens-out',l:'lens-light','0':'lens-reset'} as Record<string,string>)[k]
@@ -103,6 +113,10 @@ export class Controls{
       pad.style.setProperty('--z',this.stick.z*max+'px')
     }
     document.addEventListener('pointermove',steer)
+    document.addEventListener('pointermove',e=>{
+      if(!this.pointer.hidden)return
+      this.pointer.move(e.pointerType,e.movementX,e.movementY);this.showPointer()
+    },{passive:true})
     document.addEventListener('pointerdown',e=>{
       const t=e.target as HTMLElement
       if(t===canvas&&canFrame()){
@@ -127,7 +141,7 @@ export class Controls{
     const up=(e:PointerEvent)=>{
       if(this.stick.id===e.pointerId)this.center()
       if(this.steerer===e.pointerId)this.steerer=-1
-      this.points.delete(e.pointerId)
+      if(this.points.delete(e.pointerId)&&!this.points.size){this.pointer.release();this.showPointer()}
       const k=this.touches.get(e.pointerId)
       if(k){this.touches.delete(e.pointerId);mark(k,false)}
     }
@@ -142,6 +156,7 @@ export class Controls{
       // A drag of the picture with a mouse means the mouse walks him too.
       const mouse=e.pointerType==='mouse'&&this.points.size===1
       if(mouse&&(dx||dy))this.use(walkDevice(this.device,{drag:true}))
+      if(mouse){this.pointer.drag(e.pointerType,dx,dy);this.showPointer()}
       if(this.points.size>1){
         const b=[...this.points.values()].find(x=>x!==p)!
         w.orbitInput.zoom=clamp(w.orbitInput.zoom*Math.hypot(p.x-b.x,p.y-b.y)/Math.max(4,Math.hypot(e.clientX-b.x,e.clientY-b.y)),closest,widest)
@@ -185,6 +200,7 @@ export class Controls{
   clear(camera=true){
     this.consume();this.center();this.held.clear();this.touches.clear()
     if(camera)this.points.clear()
+    this.pointer.reset(camera);this.showPointer()
     document.querySelectorAll('.held').forEach(x=>x.classList.remove('held'))
   }
   input(s:State,_w:World):Input{

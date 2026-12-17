@@ -91,13 +91,18 @@ function firstContact(s:State,k:number,time:number){
   const contact=padStep(goal,k,time,duration,false,s.descent.impact?.sink)
   return {...goal,yaw:facingEagle+.075*k,foot:k,crew:0,time,impact:k===1?.74:.59,contact}
 }
+// Seconds the line about the first picture stays up once he climbs on.
+const tvNote=3
 export function egressGuide(s:State):[string,string,boolean?]{
   const t=s.astronaut.exitTime
   if(t<padAt){
     const prompt=t<exitCrawl?'Back through the hatch. Keep your pack below the frame.':
       t<topRung?'Step onto the top rung. Keep one hand on the rail.':
-      t<pullAt+.65?'Pull the D-ring to release the equipment bay.':
-      t<resumeAt?'Check the equipment bay has swung down clear of the ladder.':
+      t<pullAt+.65?'Pull the D-ring. The equipment bay swings down with the TV camera.':
+      t<deployedAt?'Check the equipment bay has swung down clear of the ladder.':
+      // ALSJ 109:21:42 Houston asks Buzz to verify the TV circuit breaker
+      // in, 109:21:54 he confirms, 109:22:06 Houston has a picture.
+      t<resumeAt+tvNote?'Buzz closes the TV circuit breaker. Houston sees the ladder on television.':
       stepTime(t)<dropAt-.6?'Keep a hand on the rail and feel for each tread.':'Drop from the last rung onto the footpad.'
     return [s.hold?'Continue down':'Pause on ladder',prompt]
   }

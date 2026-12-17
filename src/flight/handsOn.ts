@@ -27,6 +27,10 @@ export const armFrom=5
 // Columbia passes over on its own clock. Eagle can still catch up after a
 // liftoff 45 s late. The crew does not let it get that far except in Hard.
 export const liftoffLate:Record<Difficulty,number>={easy:3,medium:10,hard:60}
+/** How far a player's pitch may stray from the program in the departure burn, degrees. */
+export const pitchAuthority:Record<Difficulty,number>={easy:.42,medium:2.1,hard:12}
+/** Within this, degrees, the pitch reads as matched: two steps of the tenth on the display. */
+export const pitchMatch=.2
 /** Lowest pass that clears the mountains, in metres above the mean radius. */
 export const clearOfHills=15000
 

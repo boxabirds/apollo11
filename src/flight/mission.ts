@@ -37,7 +37,7 @@ import {restoreSuits,supportStep} from './lifeSupport.ts'
 import {fieldClock} from './operations.ts'
 import {porchTime,initialClock,padAt} from './firstStep.ts'
 import {firstTime,hatchClose} from './missionTime.ts'
-import {armFrom,asked,clearOfHills,isCutoff,launchSteps,liftoffLate,lunarOrbit,margin,mine,moment,offered,standby,timed,untilMoment} from './handsOn.ts'
+import {armFrom,asked,clearOfHills,isCutoff,launchSteps,liftoffLate,lunarOrbit,margin,mine,moment,offered,pitchAuthority,standby,timed,untilMoment} from './handsOn.ts'
 import {clearTime,handover,squared,startTurn,stepTurn} from './entryTurn.ts'
 import { walk,evaAction,boardTime } from './eva.ts'
 import { between, freshGame, hatchDistance, isCoast, isMoon, isDock, neutral, sequence, type Input, type Difficulty, type Phase, type Line, type State, type RadioEntry } from './state.ts'
@@ -1187,7 +1187,7 @@ export class Mission {
         }else{
           const cap=this.hard?5:this.medium?1.75:.38
           if(p==='tli'&&s.manualInjection){
-            const max=this.guided?.42:this.medium?2.1:12
+            const max=pitchAuthority[s.level]
             const pitch=e.pitch+i.x*dt*(this.guided?.164:.31)
             s.trimTarget=s.trim=clamp(pitch-pitchProgram(next),-max,max)
           }else{

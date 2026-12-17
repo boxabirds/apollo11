@@ -10,6 +10,10 @@ import flags from '../data/flags.json'
 import {controls} from './hud.ts'
 import {logMessages,originLabel,source} from '../sound/missionVoices.ts'
 import {ambienceRows} from './ambienceSettings.ts'
+import creditRows from '../data/credits.json'
+import {creditsBody,learnList} from './credits.ts'
+import {baseUrl} from '../gpu/geometry.ts'
+import type {Library} from '../learn/types.ts'
 
 const button=(a:string,b:string,c='btn')=>'<button class="'+c+'" data-do="'+a+'">'+b+'</button>'
 const data=(k:string,v:string)=>'<div class="datum"><span>'+k+'</span><b>'+v+'</b></div>'
@@ -106,6 +110,8 @@ export function settings(flag=prefs.flag,auto=prefs.autoPlay){
     '<p class="voice-note">Readouts use metres, kilometres and metres per second. The crew’s calls in 1969 used feet, feet per second and nautical miles.</p>'+
     '<label class="setting"><span>Show flight briefing at Start</span><input type="checkbox" id="flightBriefing" '+(prefs.flightBriefing?'checked':'')+'></label>'+
     '<label class="setting"><span>Show moonwalk controls on arrival</span><input type="checkbox" id="walkBriefing" '+(prefs.walkBriefing?'checked':'')+'></label>'+
+    // The one-time hints: "Drag to look around" and the pointer at Learn (learnHint.ts).
+    '<div class="setting"><span>One-time hints</span>'+button('hints','Show hints again','toggle hints')+'</div>'+
     (document.documentElement.dataset.bundle?'<div class="setting"><span>Offline play</span><output id="offline-status" aria-live="polite">'+offlineLabel()+'</output></div>':'')+
     '<div class="dialog-actions">'+(document.fullscreenEnabled?button('fullscreen',icon(document.fullscreenElement?'Minimize':'Maximize',18)+(document.fullscreenElement?'Exit full screen':'Full screen')):'')+button('close','Done','primary')+'</div>','preferences')
 
@@ -168,6 +174,14 @@ export function systems(s:State){
       const label=x.delivered?.length?originLabel(call):'Flight cue'
       return '<p class="logged-call"><time>'+esc(met(x.time))+'</time><b>'+esc(label)+'</b> · '+esc(call.words)+link+'</p>'
     }).join('')).join(''),'wide')
+}
+/** Credits from src/data/credits.json. Learn's references follow once its library has loaded. */
+export function credits(){
+  dialog('Credits',creditsBody(creditRows,baseUrl),'wide credits')
+}
+export function creditsLearn(lib:Library|null){
+  const list=$('#learn-sources')
+  if(list)list.innerHTML=lib?learnList(lib):'<p>Learn’s list could not be loaded. Each source is also shown where Learn cites it.</p>'
 }
 export function manual(){
   dialog('Flight manual',`
