@@ -1,3 +1,4 @@
+import {surveyActive,surveyGuide as documentation} from './scienceSurvey.ts'
 import {elapsedOutside,firstMinutes,outsideGuide} from './firstMinutes.ts'
 import records from '../data/collection.json' with {type:'json'}
 import {tableEnd,kitGate,flagSeconds,flagHolds,spreadAt} from './flagProgram.ts'
@@ -83,7 +84,7 @@ export const tasks=[
   {name:'Mission flag',icon:'Flag',...flagSite,reach:1.3,action:'Plant flag',walk:'flag site',seconds:ceremonyEnd,hint:'Join the pilot and unfold the flag clear of Eagle.'},
   {name:'Bulk collection',icon:'Layers3',...bulkStation,reach:1.31,action:'Prepare the scoop',walk:'large scoop',seconds:bulkSeconds,hint:'Collect the first box of rock and soil in sunlight.'},
   {name:'Inspect Eagle',icon:'Camera',...nearTable,reach:1.24,action:'Begin inspection',walk:'equipment table',seconds:inspectionEnd,hint:'Meet the pilot to photograph the sample area, then use the stereo camera.'},
-  {name:'Science package',icon:'Layers3',...bayObserver,reach:1.33,action:'Inspect science bay',walk:'science bay',seconds:unloadSeconds,hint:'Help the pilot unload two experiments from Eagle’s rear bay.'},
+  {name:'Science package',icon:'Layers3',...bayObserver,reach:1.33,action:'Inspect science bay',walk:'science bay',seconds:unloadSeconds,hint:'Photograph the pilot unloading two experiments from Eagle’s rear bay.'},
   {name:'Laser reflector',icon:'Satellite',...laserObserver,reach:1.38,action:'Deploy reflector',walk:'reflector site',seconds:deploySeconds,hint:'Aim the laser array while the pilot deploys the seismometer.'},
   {name:'First core',icon:'Layers3',...cdrStation,reach:1.24,action:'Start first core',walk:'sample table',seconds:coreSeconds,hint:'Send the pilot out with the first drive tube.'},
   {name:'Second core',icon:'Layers3',...cdrStation,reach:1.24,action:'Start second core',walk:'sample table',seconds:coreSeconds,hint:'Repeat the sampling about four metres from the first hole.'},
@@ -128,6 +129,10 @@ export function fieldGuide(s:State):[string,string,boolean?]{
   if(firstMinutes(s))return ['',outsideGuide(elapsedOutside(s))]
   if(work===job.inspection)return surveyGuide(t,s.hold)
   if(work===job.bulk)return bulkGuide(s)
+  if(!s.hold&&surveyActive(s.astronaut)){
+    const note=documentation(s.astronaut)
+    if(note)return ['',note]
+  }
   if(work===job.fetch)return unloadGuide(s)
   if(work===job.reflector)return deployGuide(s)
   if(isCore(work)){

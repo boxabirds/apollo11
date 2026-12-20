@@ -4,8 +4,9 @@ import type {State} from './state.ts'
 
 // The lunar surface television camera and the close-up camera, as the
 // record places them. The commander takes the television camera from the
-// equipment bay to its tripod in tvDeploy.ts. Nobody is shown carrying the
-// close-up camera: it stands at one documented place and then at the next.
+// equipment bay to its tripod in tvDeploy.ts. The stereo camera is carried to
+// the instruments in world/closeupCamera.ts. Earlier saves use the
+// approximate offset below. The later return to the table uses the clock.
 const met=(h:number,m:number,s:number)=>h*3600+m*60+s
 // SP-4029 timeline: a clear picture at 109:22:00. ALSJ 109:22:11, the
 // picture is "upside-down on our monitor"; it is turned upright just

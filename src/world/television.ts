@@ -2,7 +2,7 @@ import {type Matrix4,type Vector3} from 'three'
 import {type Frame,type Camera,V,M,Z} from '../gpu/geometry.ts'
 import type {State} from '../flight/state.ts'
 import {job} from '../flight/jobs.ts'
-import {stereoStand} from './closeupCamera.ts'
+import {onBoulder,stereoStand} from './closeupCamera.ts'
 import {ground} from '../flight/terrain.ts'
 import {resumeAt} from '../flight/firstStep.ts'
 import {DEG} from '../flight/math.ts'
@@ -94,14 +94,16 @@ export function television(f:Frame,s:State,craft?:Matrix4){
   const d=s.descent
   const m=mounts(s,craft)
   drawTv(f as never,s,rig(s,craft))
-  if(s.astronaut.done<job.fetch)return // shown with the working crew
-  const rock=closeupRock(),rockAt=level(d,rock.x,rock.z)
+  const a=s.astronaut
+  if(a.done<job.fetch||a.survey&&a.done===job.fetch)return // shown with the working crew
+  const rock=closeupRock(),base=a.survey?onBoulder(s):M().setPosition(level(d,rock.x,rock.z))
+  const rockAt=pos(base,0,0,0)
   const under=pos(m.bay,closeupUnder.x,closeupUnder.y,closeupUnder.z)
   under.y=ground(under.x,under.z)
   const stand=stereoStand(s)
   const o=settle(s,f,f.cam,[rockAt,under,pos(stand,0,.35,0)])
   if(o.closeup==='stowed'&&!s.astronaut.legacyTransfer)f.draw('closeupCamera',stand)
-  else if(o.closeup==='rock')f.draw('closeupCamera',M().setPosition(rockAt))
+  else if(o.closeup==='rock')f.draw('closeupCamera',base)
   else if(o.closeup==='bay')f.draw('closeupCamera',M().setPosition(under))
 }
 

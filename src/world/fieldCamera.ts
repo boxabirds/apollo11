@@ -12,7 +12,8 @@ import {job,scoopTime,closeAt,dropAt,inspectAt,inspecting,rockFocus,isCore,strok
 import {type Tracking,composeView} from './firstCamera.ts'
 import {origin,pos,type Actor} from './fieldKit.ts'
 import type {Field} from './moonwalk.ts'
-import {seismicSite,traverseSeconds,unloadClock,deployTurn} from '../flight/science.ts'
+import {surveyActive,surveyTime} from '../flight/scienceSurvey.ts'
+import {seismicSite,reflectorSite,traverseSeconds,unloadClock,deployTurn} from '../flight/science.ts'
 import {frameTogether} from './alignView.ts'
 import {place} from './fieldKit.ts'
 import {tubeTop} from './driveTube.ts'
@@ -798,6 +799,64 @@ export function fieldCamera(f:Frame,s:State,view:Tracking,aspect:number,actor:Ac
     f.shadowWidth=mix(24,3.673,focus)
     f.shadowAt.lerp(view.at,focus)
     f.shadowDepth=mix(370,13,focus)
+  }
+  if(!manual&&buddy&&surveyActive(s.astronaut))documentScience(s,f,view,actor,buddy,aspect)
+}
+
+// See the photographer and his subject between the pilot's close-ups.
+// The intervals with a pin, ring, handle or alignment in play retain
+// their own lens, including the hold at each release.
+function documentScience(s:State,f:Frame,view:Tracking,actor:Actor,buddy:Actor,aspect:number){
+  const a=s.astronaut,u=surveyTime(a)
+  const commander=pos(actor.frame,0,1,0),pilot=pos(buddy.frame,0,.98,0)
+  const gap=commander.distanceTo(pilot),scale=clamp(1.17/aspect,1,2.65)
+  const aim=commander.clone().lerp(pilot,.5)
+  let weight=0
+  const look=(target:Vector3,eye:Vector3,q:number,via?:number)=>{
+    if(q<=0)return
+    // A distant pair can span the whole width of the picture. Leave
+    // space for the instruments at the left of the desktop display.
+    composeView(view,target,eye.multiplyScalar(scale),49,q,via)
+    weight=Math.max(weight,q)
+  }
+  if(a.work===job.fetch){
+    // 5927–29, Pan 4, then the loaded carry (5942). Sight across
+    // the photographer's shoulder for the panorama to retain Eagle.
+    const distance=gap*.94+2.51
+    aim.lerp(commander,.18)
+    look(aim,V(-.71,.47,.83).multiplyScalar(distance),now(u,8,11.46,13.84,17))
+    const pan=now(u,27.55,30.35,31.19,33.71)
+    look(commander.clone().lerp(pilot,.096),V(-5.24,1.56,-3.39),pan)
+    look(aim,V(.06,.51,1.14).multiplyScalar(distance),now(a.carryTime,0,3.33,10.2,14))
+  }else{
+    // Near the boulder, back to the level, then follow the record
+    // around the two solar panels, reflector and final level picture.
+    // Stand on the side of the working glove. Over the other shoulder
+    // the suit and the radio captions hide the camera touching the stone.
+    const close=1-smooth(5.31,8.5,u)
+    const hood=pos(actor.frame,.246,.713,.338)
+    const offset=V(-.39,.57,-1).multiplyScalar(gap*.83+2.77).lerp(V(2.14,1.13,-2.53),close)
+    look(aim.clone().lerp(hood,close),offset,now(u,0,3.23,8.52,12.1),1.43)
+    look(aim,V(-.73,.48,-.75).multiplyScalar(gap*.76+2.51),now(u,39.14,42.84,46.56,50.25))
+    const move=now(u,68.22,72.2,98.95,102.47)
+    if(move){
+      const laser=now(u,81.19,87,93.3,98.55)
+      const target=place(s.descent,seismicSite).lerp(place(s.descent,reflectorSite),laser)
+      target.y+=.69
+      const span=target.distanceTo(commander)
+      const q=commander.clone().lerp(target,.442)
+      const along=commander.clone().sub(target).setY(0).normalize()
+      const side=V(along.z,0,-along.x)
+      const offset=side.multiplyScalar(span*.98+2.37).addScaledVector(along,span*.33).add(V(0,2.32,0))
+      look(q,offset,move)
+    }
+  }
+  if(weight){
+    f.macroFocus*=1-weight
+    f.exposure=mix(f.exposure,1.66,weight)
+    f.shadowAt.lerp(view.at,weight)
+    f.shadowWidth=mix(f.shadowWidth,Math.max(12,2.2*gap),weight)
+    f.shadowDepth=mix(f.shadowDepth,113,weight)
   }
 }
 

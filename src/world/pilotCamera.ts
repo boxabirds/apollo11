@@ -4,6 +4,7 @@ import {smooth} from '../flight/math.ts'
 import {job} from '../flight/jobs.ts'
 import {dataCamera,handOver,pilotMount,pilotPrint,pilotShoot,pilotTake} from '../flight/dataCamera.ts'
 import {bulkLegs,printPatch} from '../flight/errands.ts'
+import {sciencePhoto,surveyActive,surveyTime} from '../flight/scienceSurvey.ts'
 import {descentPhotos,elapsedOutside,firstMinutes} from '../flight/firstMinutes.ts'
 import {exchanges,exposures,inspectingEagle,takeCamera} from '../flight/inspection.ts'
 import type {State} from '../flight/state.ts'
@@ -46,9 +47,10 @@ export function handoverFrame(s:State){
 // panorama belongs to the feet, with the camera level on each stop.
 export function inspectionPhoto(s:State,actor:Actor,pilot:boolean){
   const early=!pilot&&firstMinutes(s)
-  const t=early?elapsedOutside(s):s.astronaut.workAt
-  if(!early&&!inspectingEagle(s.astronaut))return
-  const shot=early?descentPhotos.find(e=>Math.abs(t-e.t)<.58):
+  const science=!pilot&&surveyActive(s.astronaut)
+  if(!early&&!science&&!inspectingEagle(s.astronaut))return
+  const t=early?elapsedOutside(s):science?surveyTime(s.astronaut):s.astronaut.workAt
+  const shot=science?sciencePhoto(s.astronaut):early?descentPhotos.find(e=>Math.abs(t-e.t)<.58):
     exposures.find(e=>e.pilot===pilot&&Math.abs(t-e.t)<.58)
   if(!shot)return
   const q=1-smooth(.095,.58,Math.abs(t-shot.t))

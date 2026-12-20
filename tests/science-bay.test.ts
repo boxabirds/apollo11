@@ -5,6 +5,7 @@ import {gunzipSync} from 'node:zlib'
 import type {Matrix4} from 'three'
 import {Frame,V} from '../src/gpu/geometry.ts'
 import {Mission} from '../src/flight/mission.ts'
+import {bayElapsed} from '../src/flight/scienceSurvey.ts'
 import {MOON_G} from '../src/flight/dynamics.ts'
 import {setTerrain,ground} from '../src/flight/terrain.ts'
 import {job,nextStop,tasks} from '../src/flight/fieldwork.ts'
@@ -151,7 +152,8 @@ test('both loads stay attached through release and every spring, strap and pin r
       near(tip.distanceTo(pos(field.bay,.874+k*.014,2.267,3.114)),0,.00011)
     }
     const cover=get('seqBlanket',0)
-    const age=a.workAt-2.78
+    // The latches have their own travel. Falls run in elapsed seconds.
+    const age=bayElapsed(a.workAt)-bayElapsed(2.78)
     // The grip rotates about the centre after release. Track the
     // centre until after first contact with the uneven bed.
     if(age>0&&age<1.42)foil.push({t:age,y:pos(cover,-.0965,0,.028).y})
@@ -163,7 +165,7 @@ test('both loads stay attached through release and every spring, strap and pin r
         assert(p.y-ground(p.x,p.z)>.0097)
       }
     }
-    const drop=a.workAt-unloadTime(24.775)
+    const drop=bayElapsed(a.workAt)-bayElapsed(unloadTime(24.775))
     if(drop>0&&drop<.97){
       fall.push({t:drop,y:origin(field.tape).y})
       if(fall.length===3){

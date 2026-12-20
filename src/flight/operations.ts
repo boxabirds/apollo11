@@ -1,3 +1,4 @@
+import {walkingWithLoads} from './scienceSurvey.ts'
 import {earlyClock,elapsedOutside} from './firstMinutes.ts'
 import {tripClock} from './crater.ts'
 import {barTravel,flagSeconds,kitGate,tableEnd,unpackDelay} from './flagProgram.ts'
@@ -113,6 +114,12 @@ const events:Record<number,number[][]>={
     [lockFilm,met(111,33,56)],[secondLift+5.58,met(111,35,39)],
     [secondExit,met(111,37,22)],[secondPorch,met(111,37,47)],[sealedAt,met(111,39,13)]]
 }
+// The journal places the one-wing picture before 111:06:34 and 5953
+// at 111:09:43–50. Keep the previous finish for an old save at the site.
+const surveyEvents=[...events[job.reflector].filter(([t])=>t<24.723),
+  [24.15,met(111,5,2)],[24.723,met(111,5,55)],[25.31,met(111,6,20)],
+  [27.35,met(111,6,27)],[30.731,met(111,6,37)],[31.98,met(111,7,3)],
+  [33.22,met(111,7,40)],[34.24,met(111,9,46)],[34.42,met(111,9,50)]]
 const last=(id:number)=>events[id]?.at(-1)?.[1]??met(109,25,13)
 // Preserve the mission clock in a save crossing the new deployment mark.
 // Previous saves used one 304 s interval from 109:58:32 to 110:03:36.
@@ -141,11 +148,12 @@ export function fieldClock(s:State){
   // identifying the reflector location. Tie the clock to arrival, even
   // when the commander walks faster or stops to observe the pilot.
   const arrival=met(110,59,3)
-  if(a.done===job.fetch&&(!id||a.staging))return mix(last(job.fetch),arrival,clamp(a.carryTime/traverseSeconds))
+  if(walkingWithLoads(a)||a.done===job.fetch&&(!id||a.staging))return mix(last(job.fetch),arrival,clamp(a.carryTime/traverseSeconds))
   const ran=a.tripTime>0&&(a.done===job.reflector||id===job.coreA)
-  if(ran&&(!id||a.staging))return tripClock(a.tripTime,last(job.reflector))
-  if(!id||a.staging)return a.done?last(a.done):s.time
-  let at=0,time=id===job.reflector?arrival:last(id-1)
+  const end=(id:number)=>id===job.reflector&&a.survey?surveyEvents.at(-1)![1]:last(id)
+  if(ran&&(!id||a.staging))return tripClock(a.tripTime,end(job.reflector))
+  if(!id||a.staging)return a.done?end(a.done):s.time
+  let at=0,time=id===job.reflector?arrival:end(id-1)
   // The pilot began the first core during the run. Here the commander is
   // back for it, so carry on from the return without winding back.
   if(ran)time=tripClock(a.tripTime,time)
@@ -175,7 +183,7 @@ export function fieldClock(s:State){
     return cue
   }
   const p=id===job.fetch?unloadClock(a.workAt):a.workAt
-  for(const [end,recorded] of events[id]){
+  for(const [end,recorded] of id===job.reflector&&a.survey?surveyEvents:events[id]){
     const to=Math.max(time,recorded)
     if(p<end){
       // The 22 actual collection trips span several minutes. A smoothstep

@@ -6,6 +6,10 @@
 // to 3.7 of the paper with it (a11Photogrammetry.html). The map gives the
 // others by class only. Distances are metres west and north of Eagle.
 
+// "ALSCC rock", the flat-topped stone that held the close-up camera.
+// Size estimated. Retain its original ordinal in the procedural field.
+export const alsccRock=[-.6,-20.2,.5,.3] as const
+
 /** [west, north, width, height]. Height 0 where the paper gives none. The
  * height of gt7, beside the science bay, is judged from AS11-40-5927. */
 export const letteredRocks:readonly (readonly [number,number,number,number])[]=[
@@ -21,8 +25,7 @@ export const letteredRocks:readonly (readonly [number,number,number,number])[]=[
   [-69.3,71.1,1,.5],[-72.1,59.3,1,.5],[-72.7,30.3,1,.5],[-49,27.5,1,.35],[-83.1,65.4,1,.5],[41.6,57.9,1,.4],[80.6,-43.8,.6,.6],[6,-128.8,.3,.3],
   // Drawn as "larger than 1 m" without a letter. Its size is estimated.
   [-216.9,-70.2,1.2,.6],
-  // "ALSCC rock", the flat-topped stone that held the close-up camera. Its size is estimated.
-  [-.6,-20.2,.5,.3]
+  alsccRock
 ]
 /** [west, north] of the rocks drawn as "of size about 0.5 m". */
 export const halfMetreRocks:readonly (readonly [number,number])[]=[

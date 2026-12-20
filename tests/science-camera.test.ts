@@ -1,3 +1,4 @@
+import {surveyActive,surveyTime} from '../src/flight/scienceSurvey.ts'
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
@@ -180,4 +181,36 @@ test('the seismometer bar stays clear of the pilot at every phase of his sway an
     frames++
   }
   assert(frames>=200,'frames '+frames)
+})
+
+test('the director keeps both suits on screen during the bay survey, panorama and loaded carry',()=>{
+  const m=Mission.field('science','easy'),s=m.s,a=s.astronaut
+  const f=new Frame(new Map()),lens=new SurveyLens()
+  const w:World=Object.assign(Object.create(World.prototype),{lens,mode:0,yaw:0,pitch:0,zoom:1,panX:0,panY:0})
+  f.draw=f.cloth=()=>{}
+  const times=[13.74,30.8,70.87]
+  for(let i=0;i<8000&&times.length;i++){
+    if(s.hold||i%30===0&&!a.move&&!a.work)m.act()
+    m.step(1/60)
+    if(a.staging||!surveyActive(a)||surveyTime(a)<times[0])continue
+    assert.equal(a.work,job.fetch)
+    const at=times.shift()!
+    f.reset();f.clock=s.age
+    const actor=lead(s),pilot=assistant(s)
+    assert(pilot)
+    const field=equipment(s,f,actor,pilot)
+    for(const aspect of [390/844,1224/756,16/9]){
+      const view={at:origin(actor.frame),eye:origin(actor.frame).add(V(-2,1,4)),fov:55}
+      lens.work.track(s,0)
+      fieldCamera(f,s,view,aspect,actor,field,lens)
+      w.aspect=aspect;w.look(f,view.at,view.eye,view.fov);w.frameCamera(f,s)
+      for(const member of [actor,pilot])for(const y of [0,.95,1.95]){
+        const p=f.cam.ndc(pos(member.frame,0,y,0))
+        const label=at+' s at '+aspect+' '+p.toArray()
+        assert(p.z>0&&p.z<1&&Math.abs(p.y)<.73&&Math.abs(p.x)<.86,label)
+        if(aspect>1)assert(p.x>-.47,label+' behind the readouts')
+      }
+    }
+  }
+  assert.deepEqual(times,[])
 })

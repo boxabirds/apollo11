@@ -1,6 +1,7 @@
 import {plannedContact,retroWeight,seismicWeight} from './bootSoil.ts'
 import {angle,clamp,mix,smooth} from './math.ts'
-import {job} from './fieldwork.ts'
+import {job} from './jobs.ts'
+import {bayElapsed,boulderStop,deploymentCrew,deploymentElapsed,offloadCrew,serviceTime,surveyTime,surveyWalkStart,walkingWithLoads} from './scienceSurvey.ts'
 import {footWidth} from './locomotion.ts'
 import {bayCrew,carryIn,scienceCrew,type Station} from './operations.ts'
 import {deploySeconds,traverseSeconds,unloadSeconds,unloadClock,turned} from './science.ts'
@@ -107,15 +108,22 @@ const plans:(Landing[]|undefined)[]=[]
 const carrySteps=()=>plans[4]??=plan(carryIn,traverseSeconds,.323)
 function track(a:State['astronaut'],pilot:boolean):StepPlan|undefined{
   const id=a.work
-  if(a.done===job.fetch&&pilot&&(id!==job.reflector||a.staging)){
+  if(pilot&&(walkingWithLoads(a)||a.done===job.fetch&&(id!==job.reflector||a.staging))){
     // Boots follow the live gait while walking around the commander.
     if(a.carryRejoin)return
     return {steps:carrySteps(),time:a.carryTime}
   }
   if(a.staging||(id!==job.fetch&&id!==job.reflector))return
   const bay=id===job.fetch
-  const index=(bay?0:2)+Number(pilot)
-  const steps=plans[index]??=plan(t=>{
+  // Distinct step plans for the two timelines. Use elapsed walking
+  // seconds to plan stride length and keep both boot contacts in place
+  // while the player pauses the work at a pin, handle or level.
+  const index=(bay?0:2)+Number(pilot)+(a.survey?5:0)
+  const length=bay?unloadSeconds:deploySeconds
+  const duration=!a.survey?length:bay?bayElapsed(length)+(pilot?0:boulderStop):deploymentElapsed(length)
+  const steps=plans[index]??=plan(u=>{
+    const t=a.survey?serviceTime(id,u):u
+    if(a.survey&&!pilot)return bay?offloadCrew(u):deploymentCrew(t,scienceCrew(false,Math.min(t,surveyWalkStart)))
     if(bay)return bayCrew(pilot,t)
     const stance=scienceCrew(pilot,t)
     if(pilot){
@@ -127,8 +135,8 @@ function track(a:State['astronaut'],pilot:boolean):StepPlan|undefined{
       stance.x+=back.x;stance.z+=back.z
     }
     return stance
-  },bay?unloadSeconds:deploySeconds)
-  return {steps,time:a.workAt}
+  },duration)
+  return {steps,time:a.survey?surveyTime(a):a.workAt}
 }
 export function experimentPrints(s:State,pilot:boolean,dt:number,impact:number){
   const a=s.astronaut,p=track(a,pilot)
@@ -142,14 +150,15 @@ export function experimentPrints(s:State,pilot:boolean,dt:number,impact:number){
       // to the gloves and back. The shoulder and trunk remain free to move.
       let weight=0
       if(pilot){
-        if(a.done===job.fetch&&(a.work!==job.reflector||a.staging))weight=seismicWeight+retroWeight
+        const t=a.survey?serviceTime(a.work,down):down
+        if(walkingWithLoads(a)||a.done===job.fetch&&(a.work!==job.reflector||a.staging))weight=seismicWeight+retroWeight
         else if(a.work===job.fetch){
-          const u=unloadClock(down)
+          const u=unloadClock(t)
           const taken=smooth(26.68,28.037,u)
           const carried=(offset:number)=>smooth(9.07,10.51,u-offset)*(1-smooth(11.966,13.11,u-offset))
           weight=seismicWeight*(carried(0)+taken)+retroWeight*(carried(8.86)+taken)
         }else{
-          weight=seismicWeight*(1-smooth(10.115,11.419,down))+retroWeight*(1-smooth(.365,1.669,down))
+          weight=seismicWeight*(1-smooth(10.115,11.419,t))+retroWeight*(1-smooth(.365,1.669,t))
         }
       }
       const contact=plannedContact(from,to,lift,down-up,time,weight)

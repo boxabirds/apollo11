@@ -93,6 +93,9 @@ export function surfaceCrew(){
     // True when the pilot waited for the commander before coming down.
     // An earlier save can already have him on the ladder or at its foot.
     joined:false,
+    // Starts with the opening of the SEQ bay. A save partway through
+    // the earlier unloading sequence keeps the original crew positions.
+    survey:false,
     // Seconds into the unveiling of the plaque (flight/plaque.ts).
     plaqueAt:0,
     // Seconds into setting up the television camera (flight/tvDeploy.ts).

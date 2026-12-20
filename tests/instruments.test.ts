@@ -72,7 +72,8 @@ test('SEQ hand carry, ballistic cover, corner cubes, staged wings and retained g
     seismicStation(s,f,pilot)
     return {actor,pilot}
   }
-  for(let i=0;i<9000&&a.done<job.reflector;i++){
+  // The guided walk includes both photographic excursions.
+  for(let i=0;i<240*60&&a.done<job.reflector;i++){
     if(s.hold||i%30===0&&!a.move&&!a.work)m.act()
     m.step(1/60)
     if(!a.workAt&&a.done<job.fetch)continue

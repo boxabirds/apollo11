@@ -8,6 +8,7 @@ import {televisionCrew} from './television.ts'
 import {bulkCollection} from './bulk.ts'
 import access from '../data/egress.json' with {type:'json'}
 import {plantedFeet} from '../flight/experimentSteps.ts'
+import {walkingWithLoads} from '../flight/scienceSurvey.ts'
 import {traverseSeconds} from '../flight/science.ts'
 import {seismicWeight,retroWeight,suitedWeight} from '../flight/bootSoil.ts'
 import {footing} from '../flight/soleSupport.ts'
@@ -372,7 +373,7 @@ export function assistant(s:State):Actor|undefined{
   // Once the second core is ready the pilot follows the collector’s
   // own clock. Putting the basalt away and sealing the box must not
   // move the pilot's pelvis from a walking stance to a tool stance.
-  const work=a.done<job.coreB?!!a.work&&!a.staging&&a.work!==job.bulk:a.foilTime>=5.915&&a.foilTime<collectFoilTime
+  const work=a.done<job.coreB?!!a.work&&!a.staging&&a.work!==job.bulk&&!walkingWithLoads(a):a.foilTime>=5.915&&a.foilTime<collectFoilTime
   const planned=plantedFeet(a,true,true)
   const treads=walkingTreads(s,true,planned)
   const pose:Pose={step:a.partnerStep,phase:2.61,move:a.partnerSpeed,eva:true,stride:a.partnerFeet??undefined,
@@ -383,7 +384,7 @@ export function assistant(s:State):Actor|undefined{
     pose.stroke=stroke;pose.crouch=stroke?.crouch??0
     pose.airborne=smooth(0,.406,height)
   }
-  if(a.done===job.fetch&&!work&&planned&&treads){
+  if((a.done===job.fetch||walkingWithLoads(a))&&!work&&planned&&treads){
     // The two handles and shoulders follow the supporting grade. Do not
     // drive the entire load up and down over a hollow between the boots.
     const u=smooth(0,.86,a.carryTime)*(1-smooth(traverseSeconds-1.31,traverseSeconds,a.carryTime))

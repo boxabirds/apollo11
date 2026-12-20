@@ -1,3 +1,4 @@
+import {boulderStop,deploymentCrew,offloadCrew,surveyActive,surveyStep,surveyTime,surveyWalkStart,walkingWithLoads} from './scienceSurvey.ts'
 import {elapsedOutside,firstMinutes,highJumps,meetingEnd,outsideCrew,shortHops,sinceLanding,walkOut} from './firstMinutes.ts'
 import {jumpLanding,padStep,plannedContact,pushOff,touchdown,type BootContact} from './bootSoil.ts'
 import {bulkObserver,flagBearing,staffOffset} from './flagAccess.ts'
@@ -386,6 +387,7 @@ function work(s:State,dt:number,call:Callout){
     // Wait for the photographer before starting a fresh egress. Never
     // send a pilot halfway down the ladder back to the hatch on reload.
     if(id===job.station&&a.pilotAt<0){a.joined=true;a.pilotAt=s.age+walkOut}
+    if(id===job.fetch)a.survey=!a.legacyTransfer
     if(id===job.coreA)call('drive')
     if(id===job.reflector)call('laserReady')
   }
@@ -399,7 +401,12 @@ function work(s:State,dt:number,call:Callout){
   // Then, with the pilot at the bay, he sets up the television camera (tvDeploy.ts).
   const camera=id===job.station&&last<=tvHold+1e-9&&tvTime(a)<tvSeconds
   if(camera&&!waiting&&Math.abs(last-tvHold)<1e-9&&plaqueTime(a)>=plaqueSeconds)a.tvAt=Math.min(tvSeconds,(a.tvAt??0)+dt)
-  a.workAt=Math.min(target.seconds,stop,meeting?0:waiting?4.21:Infinity,camera&&!(Math.abs(last-tvHold)<1e-9&&a.tvAt>=tvSeconds)?tvHold:Infinity,id===job.contingency?samplerTimeStep(last,dt):isCore(id)?coreTimeStep(id===job.coreB,last,dt):id===job.reflector?alignTimeStep(last,dt):last+dt)
+  const survey=surveyActive(a)
+  // Once released to free walking, partner() owns the traverse clock.
+  // Advance it once only on the step when the photo pair ends.
+  const photographing=walkingWithLoads(a)&&a.carryTime<boulderStop
+  if(photographing)a.carryTime=Math.min(boulderStop,a.carryTime+dt)
+  a.workAt=Math.min(target.seconds,stop,meeting?0:waiting?4.21:Infinity,camera&&!(Math.abs(last-tvHold)<1e-9&&a.tvAt>=tvSeconds)?tvHold:Infinity,id===job.contingency?samplerTimeStep(last,dt):isCore(id)?coreTimeStep(id===job.coreB,last,dt):survey?surveyStep(id,last,dt):id===job.reflector?alignTimeStep(last,dt):last+dt)
   if(a.legacyTransfer&&id===job.board&&last<pilotInside&&a.workAt>=pilotInside)a.workAt+=secondLift-pilotInside
   if(a.workAt===stop)s.hold=true
   if(id===job.board&&last<padApproach)pilotPads(s,last,a.workAt,false)
@@ -413,13 +420,15 @@ function work(s:State,dt:number,call:Callout){
   if(id===job.flag&&last<planted&&a.workAt>=planted&&!a.flag){a.flag=true;a.flagT=planted;call('flag')}
   const ceremony=id===job.flag&&a.workAt>planted
   if(id===job.contingency||id===job.station||id===job.reflector||id===job.inspection||id===job.fetch||id===job.bulk||shipping||ceremony){
-    const p=meeting?outsideCrew(false,elapsedOutside(s)):ceremony?leadSpot(a,a.workAt):id===job.inspection?inspectionCrew(false,a.workAt):id===job.bulk?bulkCrew(a.workAt):id===job.seal?sealCrew(a.workAt):id===job.board?returnCrew(a.workAt):
+    const p=survey&&id===job.fetch?offloadCrew(surveyTime(a)):
+      survey?deploymentCrew(a.workAt,scienceCrew(false,Math.min(surveyWalkStart,a.workAt))):
+      meeting?outsideCrew(false,elapsedOutside(s)):ceremony?leadSpot(a,a.workAt):id===job.inspection?inspectionCrew(false,a.workAt):id===job.bulk?bulkCrew(a.workAt):id===job.seal?sealCrew(a.workAt):id===job.board?returnCrew(a.workAt):
       id===job.station?(deployingTv(a)?tvSpot(tvTime(a)):unveiling(a)?plaqueSpot(setupCrew(false,4.21),plaqueTime(a)):setupCrew(false,a.workAt)):id===job.fetch?bayCrew(false,a.workAt):
       id===job.reflector?scienceCrew(false,a.workAt):samplerPath(scoopTime(a.workAt))
     const step=Math.hypot(p.x-a.x,p.z-a.z)
     a.heading=p.heading;a.x=p.x;a.z=p.z
     a.sweepSpeed=step/dt
-    gait(s,0,step,.45,a.sweepSpeed,meeting?dt:a.workAt-last)
+    gait(s,0,step,.45,a.sweepSpeed,meeting||survey?dt:a.workAt-last)
     s.stats.walked+=step
   }
   if(id===job.reflector&&last<seismicFlipAt&&a.workAt>=seismicFlipAt)call('seismic','seismic:tape')
@@ -428,6 +437,7 @@ function work(s:State,dt:number,call:Callout){
   if(id===job.reflector&&last<30.731&&a.workAt>=30.731){a.seismic=true;call('seismic','seismic:script');call('arrays','arrays:tape')}
   if(id===job.station&&last<kickAt&&a.workAt>=kickAt)a.knockedAt=s.age-a.workAt+kickAt
   if(id===job.coreA&&last<pullAt&&a.workAt>=pullAt)call('resist')
+  if(walkingWithLoads(a)&&(photographing||a.carryTime<boulderStop))return
   if(a.workAt>=target.seconds&&id!==job.board){
     if(id===job.bulk){a.boxClosedAt=s.age;a.pilotCamera=2}
     a.work=0;a.workAt=0;a.done=id
@@ -439,7 +449,7 @@ function work(s:State,dt:number,call:Callout){
         if(!a.flag){a.flag=true;a.flagT=target.seconds;call('flag')}
         break
       case job.inspection:a.pilotCamera=0;break
-      case job.fetch:a.carryTime=0;break
+      case job.fetch:if(!survey)a.carryTime=0;break
       case job.reflector:a.seismic=true;a.laser=true;call('laserSet','laserSet:script');break
       case job.coreA:a.sampleMass+=coreMass[0];call('secondCore');break
       case job.coreB:a.core=true;a.sampleMass+=coreMass[1];call('coreTaken');break
@@ -731,7 +741,7 @@ function partner(s:State,dt:number){
         a.pilotWait=waitNotice
       }
     }
-    const p=fetch?bayCrew(true,a.workAt):deploy?scienceCrew(true,a.workAt):carryIn(a.carryTime)
+    const p=fetch&&!walkingWithLoads(a)?bayCrew(true,a.workAt):deploy?scienceCrew(true,a.workAt):carryIn(a.carryTime)
     const step=Math.hypot(p.x-a.partnerX,p.z-a.partnerZ)
     a.partnerSpeed=Math.min(routeTop,step/dt)
     a.partnerX=p.x;a.partnerZ=p.z;a.partnerAngle=p.heading;a.partnerTurn=0

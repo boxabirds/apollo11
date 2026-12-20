@@ -3,6 +3,7 @@ import {toolGrip} from './toolGrip.ts'
 import {withBody} from './carried.ts'
 const swingShare=.76,carryHeight=.888
 import {retroWeight,seismicWeight} from '../flight/bootSoil.ts'
+import {deploymentElapsed,bayElapsed} from '../flight/scienceSurvey.ts'
 import {MOON_G} from '../flight/dynamics.ts'
 import {bayCrew,scienceCrew} from '../flight/operations.ts'
 import {job} from '../flight/fieldwork.ts'
@@ -122,9 +123,12 @@ function insulation(bay:Matrix4,t:number,u:number){
 }
 // The white branch raises the folding leaves and the striped one
 // closes them. Once the latch catches, leave both tails on the soil.
-function bayTapes(f:Frame,bay:Matrix4,time:number,pilot?:Actor){
+function bayTapes(s:State,f:Frame,bay:Matrix4,time:number,pilot?:Actor){
   const {clock:t,cover:peel,unlock,side,door}=bayMotion(time)
-  const {grip:catching,cover}=insulation(bay,t,peel)
+  // After letting go, measure free flight in crew seconds. Slowing an
+  // adjacent handling interval cannot change the acceleration of gravity.
+  const releaseClock=(at:number)=>s.astronaut.survey?at+bayElapsed(time)-bayElapsed(unloadTime(at)):t
+  const {grip:catching,cover}=insulation(bay,t>2.78?releaseClock(2.78):t,peel)
   seqDoors(f,bay,side,door,cover,unlock)
   const pull=smooth(3.304,3.667,t),release=smooth(5.49,6.28,t)
   const take=smooth(23.564,23.895,t)
@@ -150,7 +154,7 @@ function bayTapes(f:Frame,bay:Matrix4,time:number,pilot?:Actor){
     end=between(end,close,take)
   }
   let drop=0
-  if(t>=letGo)({end,drop}=discard(bay,t))
+  if(t>=letGo)({end,drop}=discard(bay,releaseClock(letGo)))
   f.draw('seqDoorLoop',end)
   if(pilot){
     if(t<6.31)pilot.pose.handArc=t<2.235?{x:-.03,y:.123,z:-.082}:{x:.027,y:.088,z:.079}
@@ -337,7 +341,8 @@ function unpack(pse:boolean,bay:Matrix4,time:number,pilot?:Actor){
     if(age>-.751&&u<13.697){
       const left=smooth(-.747,-.042,age)*(1-smooth(13.143,13.666,u))
       // Approach above the handle so the glove cuff clears the front rim.
-      // Angle the right elbow out during the first support reach.
+      // Approach the first pull ring from below and outside the rim.
+      // A high arc forces the elbow up as the forearm folds back.
       // The opposite hand is planted on the bar by this time.
       const clearance=pse?(age<0?.053:0):.135
       pilot.pose.handArc=age<0||u>13.1?
@@ -345,6 +350,7 @@ function unpack(pse:boolean,bay:Matrix4,time:number,pilot?:Actor){
         u<10.24&&pse?{x:.061,y:.192,z:-.071}:{x:-.084,y:.135,z:-.071}
       // Withdraw past the hanging loop to the side. Coming straight
       // up under the collar forces an abrupt switch at full elbow bend.
+      if(pse&&age>=0&&age<1.195)pilot.pose.handArc={x:.171,y:.067,z:.058}
       if(pse&&age>2.5&&age<3.2)pilot.pose.handArc={x:.123,y:.079,z:.012}
       const poised=smooth(-.744,-.095,age)*(1-smooth(10.344,11.655,u))
       const lean=poised*(1-smooth(9.111,9.741,u))
@@ -657,6 +663,9 @@ function releasePoint(s:State,pse:boolean,t:number,x:number,y:number,z:number){
   const station=poseAt(place(s.descent,p)).multiply(Y(p.heading))
   return child(station,x,y,z,.216,pse?.321:-.256,.386)
 }
+function flightSince(s:State,t:number,release:number){
+  return s.astronaut.survey?deploymentElapsed(t)-deploymentElapsed(release):t-release
+}
 function releaseBoom(s:State,f:Frame,pallet:Matrix4,pse:boolean,t:number,actor?:Actor){
   const start=pse?16.643:4.557,u=t-start
   const root=t<start?pallet:groundPallet(s,pse,start)
@@ -666,10 +675,10 @@ function releaseBoom(s:State,f:Frame,pallet:Matrix4,pse:boolean,t:number,actor?:
   const pulled=base.clone().multiply(Z(.833)).multiply(X(.319)).setPosition(origin(releasePoint(s,pse,start+.54,-.183,1.042,.591)))
   const grip=between(base,pulled,smooth(.119,.798,u),.054)
   const boom=u<1.46?between(grip,castAt,smooth(.799,1.46,u),.129):
-    fling(castAt,u-1.46,pse?2.194:-.34,pse?1.222:2.096,.555,'boom',pse?-.513:.513,pse?0:1)
+    fling(castAt,flightSince(s,t,start+1.46),pse?2.194:-.34,pse?1.222:2.096,.555,'boom',pse?-.513:.513,pse?0:1)
   const pinOut=releasePoint(s,pse,start+.682,.409,1.022,.442)
   const pin=u<.682?between(finger,pinOut,smooth(.014,.682,u)):
-    fling(pinOut,u-.682,pse?-1.68:.913,pse?-.053:-2.054,.201,'pin',pse?-.735:.735,pse?0:1)
+    fling(pinOut,flightSince(s,t,start+.682),pse?-1.68:.913,pse?-.053:-2.054,.201,'pin',pse?-.735:.735,pse?0:1)
   f.draw('scienceBoom',boom)
   f.draw('sciencePin',pin)
   if(pse&&actor&&u>-3.41&&u<1.853){
@@ -738,7 +747,7 @@ function deployLaser(s:State,f:Frame,pallet:Matrix4,t:number,actor?:Actor){
   const tip=between(cap,lift,smooth(7.925,9.013,t),.061)
   const cast=9.634
   const cover=t<cast?between(tip,release,smooth(9.013,cast,t),.03):
-    fling(release,t-cast,.448,3.058,.731,'cover',-.847,0)
+    fling(release,flightSince(s,t,cast),.448,3.058,.731,'cover',-.847,0)
   f.draw('reflector',pallet)
   f.draw('laserPanel',optics)
   f.draw('laserBubble',child(pallet,-.305,.197,.073+clamp(slope*-.09,-.021,.021)))
@@ -867,7 +876,7 @@ function restraint(s:State,f:Frame,pallet:Matrix4,k:number,t:number,pilot?:Actor
     .766,k*.073,-k*.135)
   const pull=smooth(.097,.706,u)
   const band=u<.706?between(originFrame,release,pull,.053):
-    fling(release,u-.706,k<0?.742:-1.518,k<0?.816:.106,.335,'band',1.252*k,0)
+    fling(release,flightSince(s,t,t-u+.706),k<0?.742:-1.518,k<0?.816:.106,.335,'band',1.252*k,0)
   // Clear the folded array before lifting and rolling the bracket.
   // The package stands on its end, so local +Z is vertical.
   if(u<.706){
@@ -1090,7 +1099,7 @@ export function instruments(s:State,f:Frame,actor?:Actor,pilot?:Actor){
   const t=phase(s,job.fetch),u=phase(s,job.reflector)
   const load=t>0&&t<unloadSeconds
   const hand=load?pilot:undefined
-  const {end:tape,strip}=bayTapes(f,bay,t,hand)
+  const {end:tape,strip}=bayTapes(s,f,bay,t,hand)
   // Omit sealed interiors from the GPU until the bay job begins.
   if(!t&&s.astronaut.work!==job.fetch)return
   const freight=suspension(f,bay,false,t,hand)
