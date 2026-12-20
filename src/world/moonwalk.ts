@@ -19,7 +19,7 @@ import {facingEagle,footSite,leftAt,offAt,padAt,rightAt,testAt,stepTime,mesaPaus
 import {releaseGrip,mesaRig,carryTools,carrier} from './mesaRelease.ts'
 import {surfaceFrame,padContact,hatchFrames} from './lander.ts'
 import type {Matrix4,Vector3} from 'three'
-import {instruments,seismicStation} from './instruments.ts'
+import {instruments} from './instruments.ts'
 export {seismicStation} from './instruments.ts'
 import {job,tasks,boardSite,secondExit,padApproach} from '../flight/fieldwork.ts'
 import {flagAssembly} from './flagKit.ts'
@@ -405,13 +405,15 @@ export function assistant(s:State):Actor|undefined{
   return {frame,pose,gait:{...pose},clock:s.age}
 }
 
-export function surfaceMission(f:Frame,s:State,crew:CrewMember[],actor?:Actor,firstPerson=false,buddy=actor?assistant(s):undefined){
-  seismicStation(s,f,buddy)
+export function surfaceMission(f:Frame,s:State,crew:CrewMember[],actor?:Actor,wearer=-1,buddy=actor?assistant(s):undefined){
   if(s.astronaut.soil)equipmentDust(f,s.astronaut.soil)
   if(actor){
-    actor.pose.direct=firstPerson
+    actor.pose.direct=wearer===0
     crew[0].render(f,actor.frame,actor.pose,false,s.astronaut.soil,s.astronaut.support?.crew[0])
   }
-  if(buddy)crew[1].render(f,buddy.frame,buddy.pose,true,s.astronaut.soil,s.astronaut.support?.crew[1])
+  if(buddy){
+    buddy.pose.direct=wearer===1
+    crew[1].render(f,buddy.frame,buddy.pose,true,s.astronaut.soil,s.astronaut.support?.crew[1])
+  }
 }
 export {dust} from './soil.ts'

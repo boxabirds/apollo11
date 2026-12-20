@@ -65,6 +65,19 @@ export class Controls{
     }
     window.addEventListener('keydown',e=>{
       if(e.metaKey||e.ctrlKey||e.altKey)return
+      if(eva()){
+        const picker=document.getElementById('crew-picker')
+        if(picker&&!picker.hidden&&canFrame()){
+          if(e.shiftKey&&e.key.toLowerCase()==='c'){
+            e.preventDefault()
+            if(!e.repeat)picker.click()
+            return
+          }
+          // The popover owns dismissal and button activation while open.
+          if(document.getElementById('crew-views')?.matches(':popover-open')&&['Escape','Enter',' ','Tab'].includes(e.key))return
+          if(e.target===picker&&(e.key==='Enter'||e.key===' '))return
+        }
+      }
       if(e.key==='Escape'){e.preventDefault();if(!e.repeat)act('escape');return}
       if(e.target instanceof HTMLInputElement||e.target instanceof HTMLSelectElement)return
       const k=key(e)

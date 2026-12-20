@@ -67,7 +67,12 @@ export class CrewMember{
     const flown=!pose.eva&&!pose.controls // the suit without its lunar control unit
     const gravity=pose.controls?.specificForce??(pose.seated?0:pose.eva?MOON_G:9.807)
     // In the wearer's own view it still casts its shadow, like the pack.
-    if(pose.camera&&pose.eva)drawCamera(f,cameraFrame(pose.camera,chest,limbs),pose.camera.magazine,!!pose.direct)
+    if(pose.camera&&pose.eva){
+      // A camera out in the glove during a handover is visible to its
+      // owner too. The body on its chest bracket is below the neck ring.
+      const body=cameraFrame(pose.camera,chest,limbs)
+      drawCamera(f,body,pose.camera.magazine,!!pose.direct&&pose.camera.mount>.98)
+    }
     if(pose.direct&&pose.eva){
       // Keep the pilot's silhouette in the shadow map and in the other
       // visor, even when the main camera is inside this helmet.

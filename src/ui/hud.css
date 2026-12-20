@@ -632,3 +632,26 @@ body:has(.hud[data-mode=quiet]) #viewport:active{cursor:grabbing}
   #control-label,.corners i,.hud.returning .corners i,.readouts,.fuel,.inputs,.route,.order>*,.target,.view-name,.hud.key-moment *{transition:none}
 }
 .hud.hud #act{max-width:440px}
+
+/* Native popover keeps the crew choices above the fieldwork card and
+   lets touch, keyboard and mouse users dismiss it in the same place. */
+#crew-views{
+  position:fixed;inset:calc(var(--safeT) + var(--space) + 51px) calc(var(--safeR) + var(--edge)) auto auto;
+  margin:0;padding:8px;min-width:min(278px,calc(100vw - 42px));max-height:calc(100dvh - var(--space) - var(--safeT) - var(--safeB) - 64px);
+  border:1px solid #accef34d;border-radius:12px;background:#0a1524f7;color:#f4f8ff;
+  pointer-events:auto;box-shadow:0 12px 35px #0007;text-shadow:none
+}
+#crew-views>div{font:600 11px var(--mono);text-transform:uppercase;letter-spacing:.12em;color:#9fcdf0;padding:10px 12px}
+#crew-views button{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:44px;padding:0 12px;border-radius:6px;font:inherit;font-size:15px}
+#crew-views button[aria-pressed=false] .ico{visibility:hidden}
+#crew-views button[aria-pressed=true]{background:#223b51;color:#c9eaff}
+#crew-views button:is(:focus-visible,:hover){background:#304a64}
+#crew-views small{display:block;margin:7px 10px 0;padding:10px 0 4px;border-top:1px solid var(--rule);color:#b5c9da;font:12px var(--mono)}
+@media(orientation:portrait) and (max-width:800px){
+  #crew-views{top:calc(var(--safeT) + var(--space) + 49px)}
+}
+@media(max-height:480px){
+  #crew-views{top:calc(var(--safeT) + 7px);max-height:calc(100dvh - var(--safeT) - var(--safeB) - 14px)}
+  #crew-views button{min-height:40px}
+  #crew-views small{display:none}
+}

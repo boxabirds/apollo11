@@ -1,0 +1,103 @@
+import assert from 'node:assert/strict'
+import {test} from 'node:test'
+import {readFileSync} from 'node:fs'
+import {Camera,Frame,M,V,Y,X} from '../src/gpu/geometry.ts'
+import {setTerrain,ground} from '../src/flight/terrain.ts'
+import {Mission} from '../src/flight/mission.ts'
+import {eyes,FollowSuit,gaze,bearing,MoonMove,together} from '../src/world/crewCamera.ts'
+import {World} from '../src/world/world.ts'
+import {SurveyLens} from '../src/world/fieldCamera.ts'
+import {job} from '../src/flight/jobs.ts'
+import {exchanges,inspectionCrew} from '../src/flight/inspection.ts'
+import {handoverFrame} from '../src/world/pilotCamera.ts'
+import {lead,assistant,equipment} from '../src/world/moonwalk.ts'
+import {origin} from '../src/world/fieldKit.ts'
+import {angle} from '../src/flight/math.ts'
+
+setTerrain(Uint8Array.from(readFileSync('public/assets/world/tranquility.bin')).buffer)
+const person=(x:number,z:number,h=0)=>({frame:M(x,h,z).multiply(Y(1)),pose:{step:0,move:0,eva:true}})
+test('the shared overhead lens keeps both helmets, packs and boots in the frame at the boundary',()=>{
+  for(const aspect of [.46,1,1.6,2.2]){
+    const f=new Frame(new Map())
+    const w:World=Object.assign(Object.create(World.prototype),{aspect,lens:new SurveyLens(),mode:1,yaw:0,pitch:0,zoom:1})
+    for(let i=0;i<36;i++){
+      const a=person(6,2),b=person(6+7*Math.cos(i),2+7*Math.sin(i),.31)
+      const {eye,at,fov}=together(a,b,aspect)
+      w.look(f,at,eye,fov)
+      assert(f.cam.forward.y<-.87)
+      for(const actor of [a,b])for(const y of [0,2])for(const x of [-.44,.44])for(const z of [-.41,.41]){
+        const q=f.cam.ndc(origin(actor.frame).add(V(x,y,z)))
+        assert(Math.max(Math.abs(q.x),Math.abs(q.y))<.9,[aspect,i,q.x,q.y].join(' '))
+      }
+    }
+  }
+})
+test('each helmet looks at the same physical handover from the correct suit',()=>{
+  const s=new Mission('easy').s,a=s.astronaut
+  s.phase='eva';s.age=190
+  Object.assign(a,{work:job.inspection,done:job.bulk,staging:false,ladder:1,pilotAt:15})
+  const f=new Frame(new Map())
+  f.draw=()=>{}
+  for(const pass of exchanges){
+    const t=a.workAt=pass.take[0]+.7
+    const c=inspectionCrew(false,t),p=inspectionCrew(true,t)
+    Object.assign(a,c,{partnerX:p.x,partnerZ:p.z,partnerAngle:p.heading})
+    const me=lead(s),other=assistant(s)!
+    equipment(s,f,me,other)
+    const place=origin(handoverFrame(s))
+    const positions=[me,other].map((actor,i)=>{
+      const eye=eyes(actor,s.age)
+      const {turn,down}=gaze(s,actor,eye,!!i)
+      const ray=V(0,0,-1).applyMatrix4(X(-down)).applyMatrix4(Y(bearing(actor)-Math.PI+turn))
+      const expected=place.clone().sub(eye).normalize()
+      assert(ray.angleTo(expected)<.26)
+      assert(Math.abs(angle(Math.atan2(expected.x,expected.z)-bearing(actor)-turn))<.01)
+      return eye
+    })
+    assert(positions[0].distanceTo(positions[1])>.55)
+  }
+})
+test('the individual follow shot stays with the selected suit through a turn and an abrupt change of heading',()=>{
+  const s=new Mission('easy').s,follow=new FollowSuit(),actor=person(8,17)
+  let prior
+  for(let i=0;i<240;i++){
+    actor.frame=M(8+i/60,0,17).multiply(Y(i<60?0:Math.PI))
+    const {eye,at}=follow.shot(actor,s,i/60)
+    assert(at.distanceTo(origin(actor.frame).add(V(0,.97,0)))<1e-6)
+    if(prior)assert(eye.distanceTo(prior)<.14)
+    prior=eye
+  }
+})
+test('a crossing clears Eagle, remains continuous after a second selection and reaches a moving eye',()=>{
+  const s=new Mission('easy').s
+  Object.assign(s.descent,{x:0,z:0})
+  for(const hz of [30,60,120])for(const redirect of [false,true]){
+    const c=new Camera(),move=new MoonMove()
+    const aim=(x:number,z:number,yaw:number)=>{
+      c.eye.set(x,ground(x,z)+1.72,z)
+      c.target.copy(c.eye).add(V(Math.sin(yaw),0,Math.cos(yaw)))
+      c.vertical.set(0,1,0);c.fov=79;c.near=.028;c.build(1.62)
+    }
+    aim(-9,0,Math.PI/2)
+    const prior=c.eye.clone(),look=c.forward.clone()
+    move.begin(c,0)
+    assert.equal(move.progress,0)
+    let peak=0,above=Infinity
+    for(let i=0;i<hz*6;i++){
+      const t=i/hz,again=redirect&&t>=.66
+      if(again&&t-1/hz<.66)move.begin(c,t)
+      aim(again?-8:9,again?12:.3*Math.sin(t),-Math.PI/2+.16*Math.sin(t*3.5))
+      const target=c.eye.clone()
+      move.update(c,s,t)
+      if(i===0)assert(c.eye.distanceTo(prior)<1e-8)
+      if(i>0)assert(c.forward.angleTo(look)*hz<5,'unexpected rotation at '+t)
+      peak=Math.max(peak,c.eye.distanceTo(prior)*hz)
+      if(Math.hypot(c.eye.x,c.eye.z)<3.35)above=Math.min(above,c.eye.y-ground(c.eye.x,c.eye.z))
+      prior.copy(c.eye);look.copy(c.forward)
+      if(move.progress===1)assert(c.eye.distanceTo(target)<1e-8)
+    }
+    assert.equal(move.progress,1)
+    assert(peak<22,'peak speed '+peak)
+    if(!redirect)assert(Number.isFinite(above)&&above>7.1,'height over Eagle '+above)
+  }
+})

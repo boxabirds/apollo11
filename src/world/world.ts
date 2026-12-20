@@ -1,3 +1,5 @@
+import {CrewViews,followsOne,helmetView,pilotView,view} from '../flight/crewViews.ts'
+import {bearing,eyes,FollowSuit,gaze,MoonMove,together} from './crewCamera.ts'
 import {farthest,lensRange,nearest} from './lensLimits.ts'
 import {neutral,type Held,type View} from './leash.ts'
 import {siteEarth,ascentEarth,arrivalEarth,moonEclipse,lunarEarth,returnEarth} from './earthrise.ts'
@@ -56,9 +58,8 @@ import {bayView} from './mesaRelease.ts'
 import {television,televisionView} from './television.ts'
 import {nextView,tvAvailable,tvTurned} from '../flight/television.ts'
 import {approachView,DustTrail} from './approach.ts'
-import {dust,lead,surfaceMission,equipment,storedPayload} from './moonwalk.ts'
+import {dust,lead,seismicStation,surfaceMission,equipment,storedPayload} from './moonwalk.ts'
 import {LooseScene} from './loose.ts'
-import {solvePose} from './body.ts'
 import {tasks,boardTime} from '../flight/eva.ts'
 import {CrewMember} from './astronaut.ts'
 import {grid} from '../cloth/grid.ts'
@@ -86,6 +87,9 @@ export class World{
   panX=0
   panY=0
   mode=0
+  readonly views=new CrewViews()
+  readonly moonMove=new MoonMove()
+  private readonly followSuit=new FollowSuit()
   /** The player is dragging, pinching or scrolling the camera. */
   holding=false
   /** The point the director chose to look at, before the player's offsets. */
@@ -131,7 +135,22 @@ export class World{
     this.dockingGuard=0;this.approachOrigin=undefined;this.hardDockAt=-1e4
     this.panX=this.panY=0
     this.visorHeading=undefined
-    if(full)this.mode=0
+    if(full){this.mode=0;this.views?.reset();this.moonMove?.reset()}
+    this.followSuit?.reset()
+  }
+  changeMoonView(mode:number,f:Frame){
+    this.moonMove.begin(f.cam,f.clock)
+    this.reset(false)
+    this.mode=mode
+  }
+  syncMoonView(s:State,f:Frame){
+    const from=this.views.group,mode=this.views.sync(s,this.mode)
+    if(s.phase!=='eva'){
+      this.moonMove.reset()
+      if(mode!==this.mode)this.reset()
+      return
+    }
+    if(mode!==this.mode||mode===view.together&&from!==this.views.group)this.changeMoonView(mode,f)
   }
   next(tv=false){this.reset(false);this.mode=nextView(this.mode,tv)}
   // No limit while the player holds the camera. The director takes it back.
@@ -146,7 +165,7 @@ export class World{
    * helmet the way the suit faces. */
   held(s:State,sight?:View):Held[]{
     const helmet=s.phase==='eva'&&this.visorHeading!=null?{...neutral,yaw:angle(this.visorHeading-Math.PI)}:undefined
-    const own=this.mode===2?helmet??sight??neutral:neutral
+    const own=helmetView(this.mode)?helmet??sight??neutral:neutral
     return [{view:this,rest:own},{view:this.lens.work,rest:neutral},{view:this.lens,rest:neutral}]
   }
   // Translate the whole camera in its own image plane. Store the offset
@@ -164,8 +183,8 @@ export class World{
       if(inEagle(s,this.mode))lmParallax(c.eye,offset,this.crew[0]?.skeleton?.chest,this.pitch)
       else if(inCabin(s,this.mode))offset.clampLength(0,.29)
       if(s.phase==='arm'&&this.mode!==1)offset.clampLength(0,.38)
-      if(s.phase==='eva'&&this.mode===2)offset.clampLength(0,.16)
-      if(this.body&&!this.mode){
+      if(s.phase==='eva'&&helmetView(this.mode))offset.clampLength(0,.16)
+      if(this.body&&(!this.mode||followsOne(this.mode))){
         // Recompute from the softly limited pan, which keeps him in the middle part.
         offset.copy(c.right).multiplyScalar(softPan(panX,panReach*this.aspect)*scale).addScaledVector(c.up,softPan(panY)*scale)
       }
@@ -558,6 +577,10 @@ export class World{
     const live=this.livePhysics&&h<240&&(onFloor||ascent)
     if(live)this.loose.begin(s)
     const field=h<240&&(onFloor||ascent)?equipment(s,f,actor,undefined,this.bag?.shape,this.pouch?.shape,this.bulkBag?.shape,ascent?undefined:craft):undefined
+    // Finish the pilot's hand and body poses before locating either eye.
+    if(field)seismicStation(s,f,field.buddy)
+    const helmet=eva&&helmetView(this.mode)
+    const pilot=pilotView(this.mode)&&field?.buddy
     if(a.work===job.bulk&&!a.staging&&field?.bulk&&f.tracks){
       // Reuse the core renderer’s small detail patch for the active
       // blade. Suppress remeshing during accelerated overhead traverses.
@@ -581,37 +604,48 @@ export class World{
         at.addScaledVector(V(Math.sin(a.heading)*reach,a.work===job.flag?.19:-.143,Math.cos(a.heading)*reach),focus)
         eye.lerp(at,close);eye.y+=.484*focus
       }
-      if(this.mode===1)eye=at.clone().add(V(0,16,2))
-      if(this.mode===2){
+      if(this.mode===view.together){
+        if(field?.buddy&&this.views?.group==='together'){
+          const shot=together(actor,field.buddy,this.aspect)
+          at=shot.at;eye=shot.eye;lens=shot.fov
+        }else eye=at.clone().add(V(0,16,2))
+      }
+      if(followsOne(this.mode)){
+        const shot=this.followSuit.shot(pilot||actor,s,f.clock)
+        at=shot.at;eye=shot.eye;lens=shot.fov;this.body=at.clone()
+      }
+      if(helmet){
+        const wearer=pilot||actor
         // Turn the helmet with the suit while preserving the player’s
         // independent look offset. A sidestep leaves both bearings alone.
-        const heading=Math.atan2(actor.frame.elements[8],actor.frame.elements[10])
+        const heading=bearing(wearer)
         if(this.visorHeading==null)this.yaw=angle(heading-Math.PI)
         else this.yaw=angle(this.yaw+angle(heading-this.visorHeading))
         this.visorHeading=heading
-        const rig=solvePose(actor.frame,actor.pose,f.clock)
-        eye=V(0,.179,.034).applyMatrix4(rig.helmet)
-        const angleDown=(a.work===job.bulk?.429+.467*(field?.bulk?.lower??0):a.work===job.flag?.67:a.work===job.basalt?1.073:1.271)*focus
+        eye=eyes(wearer,f.clock)
+        const {down,turn}=gaze(s,wearer,eye,!!pilot)
         // The hatch is below eye level inside the cabin. Follow the
         // pilot's glove as it draws the door in, keeping head turns live.
-        const inboard=a.work===job.board?smooth(.743,.935,(a.workAt-secondPorch)/crawlTime):
+        const inboard=pilot?Number(!!pilot.pose.crawl):a.work===job.board?smooth(.743,.935,(a.workAt-secondPorch)/crawlTime):
           a.ladder<1?1-smooth(.071,.337,a.exitTime/crawlTime):0
-        if(actor.pose.crawl){
+        if(wearer.pose.crawl){
           const electric=Number(s.power.batteryBus>22)
           f.params.set([electric,Number(s.power.cabinLight)*electric,0,2],124)
           f.draw('lunarPanels',child(craft,0,5.318,.922,0,Math.PI),1,0,false)
         }
-        const pitch=clamp(this.pitch-.193-angleDown-.266*(actor.pose.climb??0)-.623*inboard,-1.511,1.43)
-        at=eye.clone().add(V(0,0,-1).applyMatrix4(X(pitch)).applyMatrix4(Y(this.yaw-.396*inboard)))
+        const pitch=clamp(this.pitch-down-.623*inboard,-1.511,1.43)
+        at=eye.clone().add(V(0,0,-1).applyMatrix4(X(pitch)).applyMatrix4(Y(this.yaw+turn-.396*inboard)))
         f.cam.near=.028
       }
       // Meter on the suited subject. The launch ladder is on the west
       // strut, inside the lander's long shadow at the first moonwalk.
-      const shade=(1-smooth(1.35,3.51,Math.abs(a.z)))*(1-smooth(7,17,a.x))*smooth(0,2.3,a.x)
+      const subject=pilot?V().setFromMatrixPosition(pilot.frame):center
+      const sx=subject.x-d.x,sz=subject.z-d.z
+      const shade=(1-smooth(1.35,3.51,Math.abs(sz)))*(1-smooth(7,17,sx))*smooth(0,2.3,sx)
       f.exposure=1.14+1.53*shade
-      f.shadowAt.copy(center)
+      f.shadowAt.copy(this.mode===view.together?at:subject)
       f.shadowWidth=28
-      if(!this.mode||inMacro(s)){
+      if(!this.mode||inMacro(s)&&this.views?.group==='solo'){
         const shot={at,eye,fov:lens}
         if(!this.mode){
           stepCamera(f,s,shot,this.aspect,center)
@@ -622,7 +656,7 @@ export class World{
         lens=shot.fov
       }
     }
-    if(actor&&this.mode!==2){
+    if(actor&&!helmet){
       // Start on the parked Eagle before following the boots down.
       // Pull back to the same shot as the last crew member boards.
       const park=a.work===job.board?smooth(boardTime-3.61,boardTime-.04,a.workAt):1-smooth(0,3.64,a.exitTime)
@@ -653,14 +687,14 @@ export class World{
       lens=view.fov
     }
     if(interior)lmView(f,s,craft,this.crew,this.aspect,this.yaw,this.pitch,this.zoom,this.shake)
-    else this.look(f,at,eye,eva?this.mode===2?mix(79*clamp(this.zoom,...lensRange),lens,f.examine):lens:departure?lens:47,this.mode!==2)
+    else this.look(f,at,eye,eva?helmet?mix(79*clamp(this.zoom,...lensRange),lens,f.examine):lens:departure?lens:47,!helmet&&this.mode!==2)
     if((s.phase==='final'||s.phase==='landed'||departure&&h<36)&&!interior){
       const eye=f.cam.eye
       const bottom=ground(eye.x,eye.z)+.147
       if(eye.y<bottom){eye.y=bottom;f.cam.build(this.aspect)}
     }
-    if(eva&&this.mode!==2){
-      if(!this.mode&&a.ladder>=1)clearEagle(f.cam.eye,f.cam.target,d,1-this.lens.work.amount)
+    if(eva&&!helmet){
+      if((!this.mode||followsOne(this.mode))&&a.ladder>=1)clearEagle(f.cam.eye,f.cam.target,d,1-this.lens.work.amount)
       // Clearing Eagle draws the lens in. Not into the suit (chase.ts).
       standClear(f.cam.eye,this.body,this.zoomed(f),this.own)
       f.cam.eye.y=Math.max(f.cam.eye.y,ground(f.cam.eye.x,f.cam.eye.z)+mix(.17,.006,f.examine))
@@ -677,9 +711,22 @@ export class World{
       this.subject.copy(tv.target)
       f.television=1;f.televisionInverted=tvTurned(s.time)
     }
+    if(eva&&this.moonMove){
+      this.moonMove.update(f.cam,s,f.clock)
+      f.television*=this.moonMove.progress
+    }
     if(h<240){
       if(!interior)television(f,s,ascent?undefined:craft)
-      if(field)surfaceMission(f,s,this.crew,actor,this.mode===2,field.buddy)
+      if(field){
+        let direct=helmet?Number(!!pilot):-1
+        if(actor&&this.moonMove?.progress<1){
+          // The camera is still outside for most of the move. Hide the
+          // shell only as the eye actually passes inside the wearer.
+          const within=(person:typeof actor)=>eyes(person,f.clock).distanceTo(f.cam.eye)<.39
+          direct=within(actor)?0:field.buddy&&within(field.buddy)?1:-1
+        }
+        surfaceMission(f,s,this.crew,actor,direct,field.buddy)
+      }
       if(local&&field){
         const {clock,pivot,hinge,span,extension}=field.flag
         const {bed,elapsed}=field.flag.carrier

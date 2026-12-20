@@ -51,6 +51,7 @@ import {Hud,allowSkip,coastJump,stepAction} from './ui/hud.ts'
 import * as panel from './ui/dialogs.ts'
 import {clamp} from './flight/math.ts'
 import {tvAvailable} from './flight/television.ts'
+import {helmetView,pilotView,viewChoices} from './flight/crewViews.ts'
 
 const localReady=offline()
 const cockpitDirector=new CockpitDirector()
@@ -124,7 +125,7 @@ function command(m:Mission,run:()=>void){
 }
 function syncHud(dt:number,force=false){
   if(!flight||!world)return
-  hud.refresh(flight,world.mode,dt,force,frozen)
+  hud.refresh(flight,world.mode,dt,force,frozen,world.views.group)
   playback.update(flight.s,frozen,!flight.autoPlay&&(!flight.s.running||flight.s.hold)&&!flight.boarding&&!routine(flight))
 }
 function refresh(){syncHud(0,true)}
@@ -472,6 +473,20 @@ async function action(id:string){
   const [name,arg]=id.split(':')
   if(!modal&&!frozen&&!mixing(name)&&!['mute','play','rewind','forward'].includes(name))audio.tone()
   const m=flight
+  if(m&&world&&renderer&&!modal&&m.s.phase==='eva'&&['crew-view','view','cockpit'].includes(name)){
+    const list=document.getElementById('crew-views')
+    if(list?.matches(':popover-open'))list.hidePopover()
+    const {views}=world,tv=tvAvailable(m.s)
+    const now=views.sync(m.s,world.mode)
+    const next=name==='view'?views.next(now,tv):name==='cockpit'?views.toggle(now):Number(arg)
+    if(!viewChoices(views.group,tv).includes(next))return
+    cockpitDirector.manual()
+    exteriorMove.reset()
+    if(world.mode!==next)world.changeMoonView(next,renderer.frame)
+    views.sync(m.s,next)
+    refresh()
+    return
+  }
   switch(name){
     case 'play':
       if(!m||modal)break
@@ -748,7 +763,7 @@ function handover(m:Mission,dt:number){
   if(controls.points.size&&!prefs.looked){prefs.looked=true;settingsChanged()}
   if(control.chime){control.chime=false;if(prefs.tones)audio.tone(handoverTone.hz,handoverTone.seconds,handoverTone.gain)}
   if(control.said){hud.announce(control.said);control.said=''}
-  hud.cue(cue,prefs.looked)
+  hud.cue(cue,prefs.looked,m.s.phase==='eva'&&!!world&&pilotView(world.mode))
   return cue
 }
 // Point out Learn once, a few seconds into the first flight (learnHint.ts).
@@ -917,6 +932,7 @@ function draw(now:number){
           })
         }
       }
+      w.syncMoonView(m.s,f)
       if(cockpitDirector.update(w,m,dt)){
         exteriorMove.reset()
         refresh()
@@ -930,7 +946,7 @@ function draw(now:number){
       }
       if(clock-saved>3){saved=clock;save()}
       finish()
-    }else leash.hold()
+    }else {leash.hold();w.syncMoonView(m.s,f)}
     if(!chart.draw(m,r,w,visual)){
       w.draw(f,m.s,aspect,visual,m.speedFactor)
       w.frameCamera(f,m.s)
@@ -941,7 +957,7 @@ function draw(now:number){
       hud.marker(m.s,f.cam)
       if(w.lens.active)hud.scale(f.cam,w.lens.light)
       // Holding on through a key moment: point to what the director is showing.
-      arrow.update(playing()&&leash.key&&w.holding&&w.mode!==2&&!w.lens.active?f.cam:undefined,w.subject)
+      arrow.update(playing()&&leash.key&&w.holding&&!helmetView(w.mode)&&!w.lens.active?f.cam:undefined,w.subject)
     }else arrow.update(undefined,w.subject)
   }else {w.preview(f,guide?.showcase??showcase,aspect,!!guide);w.frameCamera(f)}
   r.launchWeather(launch&&prefs.quality==='auto'&&sharpness.compactSky)

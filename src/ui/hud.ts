@@ -45,6 +45,7 @@ import {ground} from '../flight/terrain.ts'
 import {V,type Camera} from '../gpu/geometry.ts'
 import {app,$,icon,tool,learnTool,put,markup,duration,levels,prefs,two,esc} from './kit.ts'
 import {cameras} from '../world/world.ts'
+import {viewChoices,viewName,grouping,type Group} from '../flight/crewViews.ts'
 import {tvAvailable,tvViewName,viewTip} from '../flight/television.ts'
 import {tvStage} from '../flight/tvDeploy.ts'
 import {learnHintText} from './learnHint.ts'
@@ -415,6 +416,8 @@ export class Hud{
     <div id="learn-hint" class="coach" role="status" hidden><span class="by-keys">${learnHintText.keys}</span><span class="by-touch">${learnHintText.touch}</span></div>
     <div class="hud-head">
       <div class="phase"><span class="program"></span><b id="phase-name"></b></div>
+      <button class="tool cockpit" id="crew-picker" popovertarget="crew-views" aria-label="Choose moonwalk view" aria-keyshortcuts="Shift+C" hidden>Views ${icon('ChevronDown',15)}</button>
+      <div popover="auto" role="group" aria-label="Moonwalk views" id="crew-views"></div>
       <button id="cockpit" class="tool cockpit" data-do="cockpit" aria-keyshortcuts="V" hidden></button>
       <div class="tools"><button class="tool rate" data-do="rate" title="Time acceleration and orbital views (R)"></button>${tool('skip','Advance to next event (N)','SkipForward')}${tool('view','Change camera (C)','Camera')}${tool('systems','Spacecraft systems (I)','Gauge')}${learnTool()}${tool('sound','Sound settings · M to mute',prefs.audio&&prefs.volume?'Volume2':'VolumeX')}${tool('settings','Settings · Music, sound and graphics (,)','Settings')}${tool('pause','Flight menu (Esc)','Menu')}</div>
     </div>
@@ -536,7 +539,7 @@ export class Hud{
    * it in words and shape as well as colour. */
   private shown?:Cue
   private revealed=false
-  cue(c:Cue,looked:boolean){
+  cue(c:Cue,looked:boolean,watchingPilot=false){
     this.shown=c
     if(c.mode!=='key')this.revealed=false
     const label=$('#control-label')
@@ -548,7 +551,7 @@ export class Hud{
     document.body.classList.toggle('hide-pointer',c.mode==='key'&&!this.revealed)
     label.hidden=!c.label||c.mode==='key'
     label.classList.toggle('yours',c.yours)
-    put(label,c.label)
+    put(label,c.yours&&watchingPilot?'You control the commander':c.label)
     const line=$('#cue-line')
     line.hidden=!c.line
     line.classList.toggle('caption',c.mode==='key')
@@ -658,7 +661,7 @@ export class Hud{
     const box=$('#radio')
     if(box){box.hidden=true;delete box.dataset.markup;box.replaceChildren()}
   }
-  refresh(m:Mission,mode:number,dt:number,force=false,frozen=false){
+  refresh(m:Mission,mode:number,dt:number,force=false,frozen=false,group:Group=grouping(m.s)){
     const s=m.s,e=s.telemetry,p=s.phase
     if(!force&&this.cache===p&&dt<=0)return
     this.captionTime-=dt
@@ -709,7 +712,7 @@ export class Hud{
     const trim=aligning(s)
     app.classList.toggle('aligning',trim)
     const unoccupied=m.autoPlay||p==='eva'&&(field||s.astronaut.ladder<1||firstView(s))&&!trim
-    const token=p+String(s.manualInjection)+String(s.descent.manual)+String(mode)+String(isDock(p)&&!!s.docking.roll)+String(s.docking.contactAge>=0)+String(unoccupied)+Number(trim)+Number(cabinSeats(s).pilot)+Number(prefs.keys)+axes(s).length+(p==='eva'?String(tvAvailable(s))+tvStage(s.astronaut).camera:'')
+    const token=p+String(s.manualInjection)+String(s.descent.manual)+String(mode)+String(isDock(p)&&!!s.docking.roll)+String(s.docking.contactAge>=0)+String(unoccupied)+Number(trim)+Number(cabinSeats(s).pilot)+Number(prefs.keys)+axes(s).length+(p==='eva'?group+String(tvAvailable(s))+tvStage(s.astronaut).camera:'')
     if(this.cache!==token){
       this.cache=token
       put($('.program'),two(chapterIndex(p)+1)+' / '+levels[s.level])
@@ -719,7 +722,17 @@ export class Hud{
       $('.inputs').classList.toggle('tucked',!!keys&&!prefs.keys)
       markup($('.inputs'),keys&&keys+dismissKeys+showKeys+keysHelp)
       const cockpit=$('#cockpit')
-      cockpit.hidden=!hasCockpit(s)
+      const paired=p==='eva'&&group!=='solo'
+      const picker=$('#crew-picker'),list=$('#crew-views')
+      picker.hidden=!paired
+      if(paired){
+        const choices=viewChoices(group,tvAvailable(s))
+        const rows=choices.map(id=>'<button data-do="crew-view:'+id+'" aria-pressed="'+(id===mode)+'">'+
+          '<span>'+viewName(id,group)+'</span>'+icon('Check',17)+'</button>').join('')
+        const status=group==='together'?'Working together':'Working apart'
+        markup(list,'<div>'+status+'</div>'+rows+'<small>C cycles views · V toggles helmet</small>')
+      }else if(list.matches(':popover-open'))list.hidePopover()
+      cockpit.hidden=paired||!hasCockpit(s)
       if(!cockpit.hidden){
         const label=mode===2?'Exterior':p==='eva'?'Helmet':'Cockpit'
         const ship=inEagle(s,2)?'Eagle':'Columbia'
@@ -727,8 +740,8 @@ export class Hud{
         cockpit.setAttribute('aria-label',cockpit.title)
         markup(cockpit,icon(mode===2?'Orbit':'PanelTop',17)+'<span>'+label+'</span>')
       }
-      put($('.view-name'),inCabin(s,mode)?(cabinSeats(s).pilot?'CM pilot seat':'Commander seat'):inEagle(s,mode)?'Eagle · CDR':p==='arm'?['Access arm','Gantry','Crew'][mode]:p==='eva'?['Tracking','Overhead','Helmet',tvViewName(tvStage(s.astronaut).camera)][mode]:cameras[mode])
-      const view=$('[data-do=view]'),tip=viewTip(s)
+      put($('.view-name'),inCabin(s,mode)?(cabinSeats(s).pilot?'CM pilot seat':'Commander seat'):inEagle(s,mode)?'Eagle · CDR':p==='arm'?['Access arm','Gantry','Crew'][mode]:p==='eva'?mode===3?tvViewName(tvStage(s.astronaut).camera):viewName(mode,group):cameras[mode])
+      const view=$('[data-do=view]'),tip=paired?'Change camera (C) · '+viewChoices(group,tvAvailable(s)).map(id=>viewName(id,group)).join(', '):viewTip(s)
       if(view.title!==tip){view.title=tip;view.setAttribute('aria-label',tip)}
       $('#act').classList.toggle('manual',m.hard)
     }
