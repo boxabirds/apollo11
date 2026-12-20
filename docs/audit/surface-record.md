@@ -56,3 +56,13 @@ The separate [35 mm stereoscopic magazine W](https://ntrs.nasa.gov/api/citations
 - A save already beyond the former camera transfer stays beyond it. Earlier saves can play the new activity. No audio clips were added.
 
 [Tests](../../tests/inspection.test.ts) cover the recorded times, single camera, sightlines, speed, clearances, stereo contact, mid-exchange saves and repeated seeks. Both arm poses are also exercised by [the camera test](../../tests/pilot-camera.test.ts) and [the elbow sweep](../../tests/elbows.test.ts). On the assisted route the commander peaked at 0.985 m/s and the pilot at 1.006 m/s. The closest their centres came was 0.949 m. Headless desktop review included the passes, pickup and first stereo exposure at 10 frames per second. The portrait check used touch emulation.
+
+A subsequent headless offline playthrough from landing completed the 13 surface jobs, closed the hatch and entered the return phase. Its 16.19 kg of samples remains below the returned collection's 21.55 kg. See [the sample record](surface.md).
+
+## The first minutes together on 20 December
+
+[Play the descent](http://127.0.0.1:4197/?eva=station) through the equipment station. The commander walks out to photograph the pilot clearing the hatch and descending the ladder. Two exposures look under the vehicle and toward the south footpad. After the pilot tries the bottom rung again, he inspects the landing gear and tries two hops. The commander jumps three times and takes the north pad and ladder pictures. The blanket comes off from 109:47:57 to 109:49:06, before the plaque.
+
+[The journal](https://apollojournals.org/alsj/a11/a11.step.html#1093957) and [the photo map](https://apollojournals.org/alsj/a11/a11photomapVP120124.pdf) inform the [routes, clock and sightlines for 5862–5871](../../src/flight/firstMinutes.ts). The two ground exposures during the exit, the intervening paths and the early jump heights have approximate timings. The last jump uses the reported 1.6 s of flight under lunar gravity. The position for 5871 clears the game's equipment table. The observation captions summarise events. There is no new voice recording.
+
+[The tests](../../tests/first-minutes.test.ts) check the timing, physical jumps, photo targets and mid-air saves. An older save with the pilot already outside keeps its previous clock through the plaque. Headless review covered desktop and portrait touch emulation, including 235 desktop frames around the exposures and jumps at 10 Hz.

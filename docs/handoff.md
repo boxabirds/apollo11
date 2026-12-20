@@ -4,10 +4,11 @@ Start with the first lines and latest feedback rows in [the plan](plan.md), then
 
 ## Surface work on 20 December 2026
 
-Build `d5c5b2b5249b937` is installed on [4196](http://127.0.0.1:4196/) and [4197](http://127.0.0.1:4197/). Both served all 1,514 offline files with matching digests. Continue using headless browsers while the owner uses the browser.
+Build `79c54611750a27f` is installed on [4196](http://127.0.0.1:4196/) and [4197](http://127.0.0.1:4197/). Both served all 1,514 offline files with matching digests. Continue using headless browsers while the owner uses the browser.
 
 - W1(a), `948a039`, adds [Inspect Eagle](http://127.0.0.1:4197/?eva=inspection) between bulk sample collection and the science bay. See [evidence, choices and limits](audit/surface-record.md#playable-inspection-on-20-december). The commander's hand and the pilot's hand both meet the one camera. The return via the table is a reconstruction.
-- TypeScript and 107 focused tests passed. Headless WebGPU checked the inspection through the offline menu, all six stops and the direct URL at desktop and portrait sizes. No physical phone or listening test. W1(b) is next.
+- TypeScript and 107 focused tests passed. Headless WebGPU checked the inspection through the offline menu, all six stops and the direct URL at desktop and portrait sizes. A subsequent offline desktop run completed all 13 tasks and reached return.
+- W1(b), `0a2ee0d`, adds [descent photography and the first minutes together](http://127.0.0.1:4197/?eva=station). [The notes](audit/surface-record.md#the-first-minutes-together-on-20-december) cover estimates and tested behaviour. TypeScript and the final 43 focused tests passed. No physical phone or listening test. W1(c) is next.
 
 ## Headless checks and installation on 20 December 2026
 
