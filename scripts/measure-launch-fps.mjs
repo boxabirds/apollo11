@@ -15,10 +15,12 @@ const slow=+(process.env.SLOW??1)   // draw the cloud's passes this many times: 
 const quality=process.env.QUALITY??'high'   // the player's Graphics setting: high is Native, auto is Adaptive (the default)
 const windows=[['count (T-10 to T0)',-10,0],['T+0 to +5',0,5],['T+5 to +10',5,10],['T+10 to +15',10,15],['T+25 to +35',25,35]]
 const runSeconds=48
-// VISIBLE=1 keeps Chrome's normal frame pacing. TRACE=path.json records
+// PACED=1 keeps normal frame pacing in headless Chrome. VISIBLE=1 opens a
+// visible window with normal pacing. TRACE=path.json records
 // browser, renderer and GPU events with mission-time marks for long frames.
 const visible=process.env.VISIBLE==='1',trace=process.env.TRACE
-const browser=await chromium.launch({channel:'chrome',headless:!visible,args:visible?[]:['--disable-frame-rate-limit','--disable-gpu-vsync']})
+const paced=visible||process.env.PACED==='1'
+const browser=await chromium.launch({channel:'chrome',headless:!visible,args:paced?[]:['--disable-frame-rate-limit','--disable-gpu-vsync']})
 try{
   const context=await browser.newContext({viewport:{width,height},deviceScaleFactor:scale})
   const page=await context.newPage()
@@ -45,7 +47,7 @@ try{
     await new Promise(done=>{
       const tick=now=>{
         if(tracing&&now-last>100)performance.mark('launch gap '+Math.round(now-last)+' ms at T'+flight.s.time.toFixed(2))
-        out.push([now-last,flight.s.time,r.cloud?.governor?.level??-1,r.cloud?.governor?.median??-1,r.internalScale??1])
+        out.push([now-last,flight.s.time,r.cloud?.governor?.level??-1,r.cloud?.governor?.median??-1,r.internalScale??1,r.weather.map.width])
         last=now
         if(now-t0<seconds*1000&&(!tracing||flight.s.time<16))requestAnimationFrame(tick);else done()
       }
@@ -54,12 +56,13 @@ try{
     return out
   },[runSeconds,!!trace])
   if(trace)await browser.stopTracing()
-  console.log(url,width+'x'+height+' @'+scale+'x, quality '+quality+(slow>1?', cloud '+slow+' times slower':'')+', '+samples.length+' frames')
+  console.log(url,visible?'visible':paced?'headless paced':'headless uncapped',width+'x'+height+' @'+scale+'x, quality '+quality+(slow>1?', cloud '+slow+' times slower':'')+', '+samples.length+' frames')
   for(const [name,a,b] of windows){
     const ms=samples.filter(([,t])=>t>=a&&t<b).map(([d])=>d).sort((x,y)=>x-y)
     if(!ms.length){console.log(name.padEnd(20),'no frames');continue}
     const mean=ms.reduce((x,y)=>x+y,0)/ms.length,p95=ms[Math.floor(.95*(ms.length-1))],worst=ms[ms.length-1]
     const levels=[...new Set(samples.filter(([,t])=>t>=a&&t<b).map(([,,l])=>l))]
-    console.log(name.padEnd(20),'frames',String(ms.length).padStart(5),' mean',mean.toFixed(1).padStart(6),'ms =',(1000/mean).toFixed(0).padStart(4),'fps   median',ms[ms.length>>1].toFixed(1).padStart(6),'ms =',(1000/ms[ms.length>>1]).toFixed(0).padStart(4),'fps   p95',p95.toFixed(1).padStart(6),'ms   worst',worst.toFixed(1).padStart(6),'ms   governor level',levels.join(','),' scale',[...new Set(samples.filter(([,t])=>t>=a&&t<b).map(x=>x[4].toFixed(2)))].join(','),' governor interval median',(samples.filter(([,t])=>t>=a&&t<b).map(x=>x[3]).filter(v=>v>=0).sort((x,y)=>x-y)[Math.floor(.5*Math.max(0,samples.filter(([,t])=>t>=a&&t<b).length-1))]??-1).toFixed(1),'ms')
+    const weather=[...new Set(samples.filter(([,t])=>t>=a&&t<b).map(x=>x[5]))]
+    console.log(name.padEnd(20),'weather width',weather.join(','),'frames',String(ms.length).padStart(5),' mean',mean.toFixed(1).padStart(6),'ms =',(1000/mean).toFixed(0).padStart(4),'fps   median',ms[ms.length>>1].toFixed(1).padStart(6),'ms =',(1000/ms[ms.length>>1]).toFixed(0).padStart(4),'fps   p95',p95.toFixed(1).padStart(6),'ms   worst',worst.toFixed(1).padStart(6),'ms   governor level',levels.join(','),' scale',[...new Set(samples.filter(([,t])=>t>=a&&t<b).map(x=>x[4].toFixed(2)))].join(','),' governor interval median',(samples.filter(([,t])=>t>=a&&t<b).map(x=>x[3]).filter(v=>v>=0).sort((x,y)=>x-y)[Math.floor(.5*Math.max(0,samples.filter(([,t])=>t>=a&&t<b).length-1))]??-1).toFixed(1),'ms')
   }
 }finally{await browser.close()}

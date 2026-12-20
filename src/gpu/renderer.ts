@@ -367,6 +367,12 @@ export class Renderer {
       }
     }))
   }
+  launchWeather(compact:boolean){
+    this.cloud.governor.watchMisses=compact
+    if(!this.weather.select(compact))return
+    this.refresh()
+    this.bindTurbulence(this.plumes.getBindGroupLayout(1))
+  }
   private refresh(){
     const t=this.tex
     this.water?.attach(this.shadow.createView(),this.sampler,t.get('noise'),this.repeat,this.weather.view,t.sampler)
@@ -392,6 +398,12 @@ export class Renderer {
     materials[4]=t.get('lmPanel')
     this.lmInterior=group(this.device,this.renderLayout,[...inputs,this.probeCube.createView({dimension:'cube-array'}),...materials])
   }
+  private bindTurbulence(noise:GPUBindGroupLayout){
+    this.turbulence=this.device.createBindGroup({layout:noise,entries:[
+      {binding:0,resource:this.tex.sampler},{binding:1,resource:this.weather.view},
+      {binding:10,resource:this.tex.get('noise')},{binding:11,resource:this.repeat}
+    ]})
+  }
   private async compile(){
     const d=this.device
     const fuel=this.samples>1?exhaust:exhaust.replace('texture_depth_multisampled_2d','texture_depth_2d')
@@ -402,10 +414,7 @@ export class Renderer {
       {binding:10,visibility:GPUShaderStage.FRAGMENT,texture:{}},
       {binding:11,visibility:GPUShaderStage.FRAGMENT,sampler:{}}
     ]})
-    this.turbulence=d.createBindGroup({layout:noise,entries:[
-      {binding:0,resource:this.tex.sampler},{binding:1,resource:this.weather.view},
-      {binding:10,resource:this.tex.get('noise')},{binding:11,resource:this.repeat}
-    ]})
+    this.bindTurbulence(noise)
     const gasGroups=[this.frameLayout,noise,opaque]
     const plumeLayout=d.createPipelineLayout({bindGroupLayouts:gasGroups})
     const field=d.createBindGroupLayout({entries:[{binding:0,visibility:GPUShaderStage.FRAGMENT,texture:{}}]})
@@ -549,12 +558,12 @@ export class Renderer {
     pass.end()
     return t.atmosphere.group
   }
-  // The final jet, if present, is the command module's shock layer.
+  // The last volume can be the shock layer or the combined F-1 plume.
   // Rays crossing the opaque capsule are integrated at output resolution.
   // Only the unoccluded gas in large render targets shares neighbouring rays.
   private shockPass(enc:GPUCommandEncoder,t:Target,commands:GPUBindGroup,world:Frame){
     const last=world.volumeCount-1
-    if(t.width*t.height<=2e6||world.jets[last*16+11]!==5)return
+    if(t.width*t.height<=2e6||!world.sharedVolume(this.weather.compact))return
     if(!t.shock){
       const field=texture(this.device,Math.ceil(t.width/2),Math.ceil(t.height/2),hdr,'Free plasma')
       const view=field.createView()

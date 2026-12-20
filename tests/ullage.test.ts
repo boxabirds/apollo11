@@ -99,3 +99,16 @@ test('two cases leave at the recorded mass step, moving outward as axial separat
   assert.deepEqual(positions(2),last)
   assert.equal(positions(26).length,0)
 })
+
+test('only the combined booster volume can share rays during an adaptive launch',()=>{
+  sample(5)
+  assert.equal(f.sharedVolume(false),false)
+  assert.equal(f.sharedVolume(true),true)
+  sample(205)
+  assert.equal(f.sharedVolume(true),false)
+  f.reset()
+  assert.equal(f.sharedVolume(true),false)
+  f.jetCount=1
+  f.jets[11]=5
+  assert.equal(f.sharedVolume(false),true)
+})

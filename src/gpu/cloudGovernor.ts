@@ -67,6 +67,10 @@ export class CloudGovernor{
   changes=0
   private readonly recent:number[]=[]
   private readonly gpuRecent:number[]=[]
+  // In an adaptive launch, two missed refreshes in every twenty frames
+  // can keep the picture at 54 fps while the median still reads 60.
+  watchMisses=false
+  private underLoad=0
   private calm=0
   private gpuCalm=0
   private wait=patience
@@ -78,7 +82,7 @@ export class CloudGovernor{
     if(level===this.level)return
     this.level=level;this.changes++
     // Frames drawn at the old level say nothing about the new one.
-    this.recent.length=0;this.gpuRecent.length=0;this.calm=0;this.gpuCalm=0
+    this.recent.length=0;this.gpuRecent.length=0;this.underLoad=0;this.calm=0;this.gpuCalm=0
   }
   /** Report the interval since the last frame, ms, while the cloud was in view in both. */
   frame(ms:number){
@@ -90,14 +94,16 @@ export class CloudGovernor{
     const limit=missShare*this.target
     this.median=median(this.recent)
     this.missed=this.recent.filter(x=>x>limit).length
+    // Require a full extra window to exclude an isolated pair of slow frames.
+    this.underLoad=this.watchMisses&&this.missed>=calmMisses?this.underLoad+1:0
     // A level given back must fit, not merely miss less than most frames.
-    if(this.median>limit||this.trying&&this.median>this.target+tolerance){
+    if(this.underLoad>=window_||this.median>limit||this.trying&&this.median>this.target+tolerance){
       // A level given back that cannot be held: wait twice as long before the next try.
       if(this.trying)this.wait=Math.min(longest,this.wait*2)
       this.trying=false
       this.set(this.level+(this.median>farOver*this.target?2:1))
       return this.level
-    }else if(this.missed<=calmMisses&&this.median<=this.target+tolerance){
+    }else if(!this.underLoad&&this.missed<=calmMisses&&this.median<=this.target+tolerance){
       this.calm+=ms
       // Plenty of room by the GPU's own measure, where there is one: no need to wait long.
       const wait=this.gpu>0&&this.gpu<relaxShare*this.target?patience:this.wait
@@ -131,13 +137,13 @@ export class CloudGovernor{
   limit(floor:number){
     if(floor===this.floor)return
     this.floor=floor
-    this.recent.length=0;this.gpuRecent.length=0;this.calm=0;this.gpuCalm=0
+    this.recent.length=0;this.gpuRecent.length=0;this.underLoad=0;this.calm=0;this.gpuCalm=0
     if(this.level<floor){this.level=floor;this.changes++}
   }
   /** Start again from a level. */
   reset(level:number){
     this.floor=Math.min(this.floor,level);this.level=level
-    this.recent.length=0;this.gpuRecent.length=0;this.calm=0;this.gpuCalm=0;this.wait=patience;this.trying=false
+    this.recent.length=0;this.gpuRecent.length=0;this.underLoad=0;this.calm=0;this.gpuCalm=0;this.wait=patience;this.trying=false
   }
   get settings(){return cloudLevels[this.level]}
 }

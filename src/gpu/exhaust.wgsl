@@ -419,7 +419,9 @@ fn applyCloud(v:Volume,uv:vec2f,rgba:vec4f)->vec4f{
   let uv=v.pos.xy/size;
   var full=v;
   full.pos=vec4f(uv*g.screen.xy,v.pos.zw);
-  if(textureLoad(opaqueDepth,vec2i(full.pos.xy),0)>0.){return vec4f(0.,0.,0.,-1.);}
+  // Reversed Z. Terrain behind the exit surface cannot occlude the plume.
+  let exit=select(0.,v.pos.z,v.side.w==2.);
+  if(textureLoad(opaqueDepth,vec2i(full.pos.xy),0)>exit){return vec4f(0.,0.,0.,-1.);}
   return integrateJet(full,ray(uv),8);
 }
 
@@ -430,7 +432,8 @@ fn applyCloud(v:Volume,uv:vec2f,rgba:vec4f)->vec4f{
   let sampleUV=clamp(uv,margin,1.-margin);
   let coverage=textureGather(3,freePlasma,linearS,sampleUV);
   let depth=textureLoad(opaqueDepth,vec2i(v.pos.xy),0);
-  if(depth>0.||any(coverage<vec4f(0.))){
+  let boosterRay=v.side.w==2.;
+  if(depth>select(0.,v.pos.z,boosterRay)||any(coverage<vec4f(0.))){
     // The four taps can straddle either side of the heat shield. March
     // the actual pixel to its own depth, including the surrounding rim.
     return applyCloud(v,uv,integrateJet(v,ray(uv),0));
@@ -439,6 +442,8 @@ fn applyCloud(v:Volume,uv:vec2f,rgba:vec4f)->vec4f{
   // as the eye would over the moving glow, so the jitter does not read as
   // grain. A tap that touched the hull carries a negative mark: use the centre.
   let centre=textureSampleLevel(freePlasma,linearS,sampleUV,0.);
+  // Keep the flame detail without the wider plasma smoothing filter.
+  if(boosterRay){return applyCloud(v,uv,centre);}
   let d=.75/vec2f(textureDimensions(freePlasma));
   var sum=vec4f(0.);
   for(var i=0;i<4;i++){

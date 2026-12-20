@@ -216,6 +216,12 @@ export class Frame {
     while(k<this.jetCount&&this.jets[k*16+11]!==2)k++
     return Math.min(k+1,this.jetCount)
   }
+  // The final volume can share neighbouring rays for entry plasma or
+  // for the clustered F-1 engines. Individual settling motors never do.
+  sharedVolume(launch:boolean){
+    const kind=this.jets[(this.volumeCount-1)*16+11]
+    return kind===5||launch&&kind===2&&this.params[143]>0
+  }
   fabrics=new Float32Array(surfaceBytes/4)
   texels=0
   constructor(readonly meshes: Map<string,Mesh>){this.irradiance([1,1,1],solarRadius,0,1,1)}

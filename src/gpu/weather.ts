@@ -22,16 +22,31 @@ const format:GPUTextureFormat='rgba16float'
 const group=(d:GPUDevice,layout:GPUBindGroupLayout,resources:Record<number,GPUBindingResource>)=>
   d.createBindGroup({layout,entries:Object.entries(resources).map(([id,resource])=>({binding:+id,resource}))})
 
+function weatherTarget(d:GPUDevice,compact:boolean){
+  const size=compact?[416,256,4]:[704,432,4]
+  const map=d.createTexture({label:'Cloud radiance, depth, shadows and environment',size,format,
+    usage:GPUTextureUsage.TEXTURE_BINDING|GPUTextureUsage.RENDER_ATTACHMENT|GPUTextureUsage.COPY_SRC})
+  const view=map.createView({dimension:'2d-array'})
+  const layers:GPUTextureView[]=[]
+  for(let i=0;i<4;i++)layers.push(map.createView({dimension:'2d',baseArrayLayer:i,arrayLayerCount:1}))
+  return {map,view,layers,size}
+}
+
 // Four 3D condensate fields are illuminated once in local north/east
 // coordinates. Wind moves those volumes through the camera's ray bundle.
 // The integrated colour, depth bins, sunlight and reflected hemisphere
 // share one texture slot even on the minimum WebGPU device.
 export class Weather{
-  readonly view:GPUTextureView
-  readonly layers:GPUTextureView[]=[]
-  readonly map:GPUTexture
   readonly field:GPUTexture
-  readonly size:number[]
+  private readonly full:ReturnType<typeof weatherTarget>
+  private small?:ReturnType<typeof weatherTarget>
+  private target:ReturnType<typeof weatherTarget>
+  private grid!:GPUBuffer
+  get compact(){return this.target!==this.full}
+  get view(){return this.target.view}
+  get map(){return this.target.map}
+  get size(){return this.target.size}
+  get layers(){return this.target.layers}
   private readonly basis:GPUTexture
   private readonly sampler:GPUSampler
   private camera!:GPURenderPipeline
@@ -49,11 +64,7 @@ export class Weather{
   private readonly length:number
   private readonly height:number
   constructor(readonly d:GPUDevice,readonly mobile:boolean){
-    const size=this.size=mobile?[416,256,4]:[704,432,4]
-    this.map=d.createTexture({label:'Cloud radiance, depth, shadows and environment',size,format,
-      usage:GPUTextureUsage.TEXTURE_BINDING|GPUTextureUsage.RENDER_ATTACHMENT|GPUTextureUsage.COPY_SRC})
-    this.view=this.map.createView({dimension:'2d-array'})
-    for(let i=0;i<4;i++)this.layers.push(this.map.createView({dimension:'2d',baseArrayLayer:i,arrayLayerCount:1}))
+    this.target=this.full=weatherTarget(d,mobile)
     this.step=mobile?68:96
     this.length=mobile?192:256
     this.height=mobile?96:128
@@ -106,11 +117,21 @@ export class Weather{
     step(light,{0:fieldView,1:this.sampler,3:density},this.length/8,this.height/4)
     d.queue.submit([e.finish()])
     temp.destroy()
-    const buffer=d.createBuffer({size:16,usage:GPUBufferUsage.COPY_DST|GPUBufferUsage.UNIFORM})
+    const buffer=this.grid=d.createBuffer({size:16,usage:GPUBufferUsage.COPY_DST|GPUBufferUsage.UNIFORM})
     d.queue.writeBuffer(buffer,0,new Float32Array([this.size[0],this.size[1],this.mobile?.78:1,0]))
     const clear=d.createTexture({size:[1,1],format:'rgba8unorm',usage:GPUTextureUsage.TEXTURE_BINDING|GPUTextureUsage.COPY_DST})
     this.inputs={21:basis,22:fieldView,23:this.sampler,24:{buffer},25:clear.createView(),26:{buffer:this.placeBuffer}}
     this.input=group(d,volume,this.inputs)
+  }
+  // Only the projected weather changes. Reuse the same lit 3D field.
+  select(compact:boolean){
+    const target=compact&&!this.mobile?(this.small??=weatherTarget(this.d,true)):this.full
+    if(target===this.target)return false
+    this.target=target
+    this.d.queue.writeBuffer(this.grid,0,new Float32Array(this.size.slice(0,2)))
+    this.priorView=undefined
+    this.lastType=-1
+    return true
   }
   /** Build the Pacific clouds on the finished map of the recovery area. */
   recover(map:RecoveryClouds){

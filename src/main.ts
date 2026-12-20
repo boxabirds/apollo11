@@ -866,11 +866,13 @@ function draw(now:number){
   const r=renderer!,w=world!,f=r.frame
   const dt=clamp((now-lastTick)*.001,0,.12)
   lastTick=now
+  const launch=r.samples>1&&!gallery&&!guide&&!timeline.preview&&
+    (flight?.s.phase==='count'||flight?.s.phase==='sic')
   frames++
   if(now-lastStat>=1000){
     const rate=frames*1000/(now-lastStat)
     if(lastStat&&prefs.quality==='auto'&&!document.hidden){
-      sharpness.update(rate,(now-lastStat)*.001)
+      sharpness.update(rate,(now-lastStat)*.001,launch)
     }
     lastStat=now;frames=0
     fps.hidden=!prefs.fps
@@ -941,6 +943,7 @@ function draw(now:number){
       arrow.update(playing()&&leash.key&&w.holding&&w.mode!==2&&!w.lens.active?f.cam:undefined,w.subject)
     }else arrow.update(undefined,w.subject)
   }else {w.preview(f,guide?.showcase??showcase,aspect,!!guide);w.frameCamera(f)}
+  r.launchWeather(launch&&prefs.quality==='auto'&&sharpness.compactSky)
   r.resize(width,height,quality)
   r.render()
   requestAnimationFrame(draw)

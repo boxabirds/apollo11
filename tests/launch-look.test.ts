@@ -180,3 +180,14 @@ test('without frame intervals the governor falls back to the GPU time, and ignor
   for(let i=0;i<100;i++){both.frame(refresh);both.report(3*frameTarget)}
   assert.equal(both.level,0)
 })
+
+test('regular missed refreshes matter even with a 60 Hz median',()=>{
+  const g=new CloudGovernor()
+  g.watchMisses=true
+  for(let i=0;i<120;i++)g.frame(i%10===0&&g.level===0?refresh*2:refresh)
+  assert.equal(g.level,1)
+  const h=new CloudGovernor()
+  h.watchMisses=true
+  for(let i=0;i<120;i++)h.frame(i===33||i===34?refresh*2:refresh)
+  assert.equal(h.level,0)
+})

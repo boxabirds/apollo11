@@ -87,3 +87,20 @@ VISIBLE=1 QUALITY=auto node scripts/measure-launch-fps.mjs http://127.0.0.1:4197
 VISIBLE=1 QUALITY=high node scripts/measure-launch-fps.mjs http://127.0.0.1:4197/
 TRACE=.work/launch.json node scripts/measure-launch-fps.mjs http://127.0.0.1:4197/
 ```
+
+### Adaptive launch follow-up
+
+On the M2 Air, run `PACED=1 QUALITY=auto node scripts/measure-launch-fps.mjs http://127.0.0.1:4197/` with one headless Chrome at a time. The following runs used 1280 × 832 CSS pixels at device scale 2. The first and last runs used the launch changes alone, before the pad rebuild. Each column reports mean frames per second over a mission clock interval after liftoff.
+
+| Run | 0–5 s | 5–10 s | 10–15 s | 25–35 s |
+| --- | ---: | ---: | ---: | ---: |
+| Adaptive launch A | 59 | 60 | 60 | 60 |
+| Baseline A | 52 | 52 | 60 | 60 |
+| Baseline B | 42 | 40 | 44 | 45 |
+| Adaptive launch B | 59 | 60 | 60 | 60 |
+
+Both launch runs had 95th percentile intervals of 16.7–16.8 ms and a worst interval of 33.4 ms. Machine load varied. Scene scale during the opening ten seconds was 0.84–0.92 on the first launch run and 0.58 on the repeat. This measures Adaptive's trade of detail for cadence. Visible performance and sustained Native performance remain open.
+
+On desktop Adaptive the first second below 58 fps in countdown or S-IC switches the weather texture from 704 × 432 to 416 × 256. Staging or selecting Native restores it. The lab shaders stay unchanged. The smaller sky looked slightly softer. Headless comparisons at 2, 5, 10 and 15 seconds showed no obvious plume bleed around the pad or rocket. With smoke fixed at level 2 and scale 0.84, alternating 12-frame blocks with and without shared free plume rays gave estimated GPU times of 18.3 → 17.9, 18.6 → 17.4 and 15.3 → 13.9 ms over the first three intervals. The frame rate difference at fixed settings was small.
+
+Run `node scripts/check-launch-weather.mjs http://127.0.0.1:4197/` for a deterministic headless check of the weather bindings across graphics changes and staging.
