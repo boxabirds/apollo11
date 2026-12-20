@@ -656,8 +656,13 @@ fn lunarSoil(point:vec3f,px:f32,view:vec3f,rock:bool)->vec4f{
   let slope=(detail.xy+gritSlope)*(.76-.32*stamp.y)*bed.z+stamp.xz+bed.xy;
   return vec4f(slope.x,0.,slope.y,mix(1.,mat,.63+bed.z*.37)*stamp.w*bed.w);
 }
-fn groundTex(pt:vec3f,px:f32)->vec4f{
-  let p=pt.xz;
+// Project concrete in pad coordinates. Use height on vertical walls,
+// and put the grain slope back in the same plane as its texture.
+fn groundTex(pt:vec3f,normal:vec3f,px:f32)->vec4f{
+  let axis=abs(normal);
+  let wall=axis.y<max(axis.x,axis.z);
+  let end=axis.x>axis.z;
+  let p=select(pt.xz,select(pt.xy,pt.zy,end),wall);
   let u=grain(p*1.21);
   let m=grain(p*15.4);
   let d=grain(p*102.7);
@@ -666,7 +671,9 @@ fn groundTex(pt:vec3f,px:f32)->vec4f{
   let q=u.zw*.106+a*(m.zw-.5)*.181+b*(d.zw-.5)*.148;
   let high=fbm(pt*.039);
   let c=.76+high*.43+.13*(u.r-.5)+.31*(m.r-.5)*a+.54*(d.r-.5)*b;
-  return vec4f(q.x-.053,0.,q.y-.053,c);
+  let slope=q-.053;
+  let vertical=select(vec3f(slope,0.),vec3f(0.,slope.yx),end);
+  return vec4f(select(vec3f(slope.x,0.,slope.y),vertical,wall),c);
 }
 // Tetrahedral derivative of a creased three-dimensional height field.
 // This has no UV pole or collapsed diagonal on the bottom of a blanket.
@@ -1422,7 +1429,12 @@ fn plaque(p:vec3f,obj:mat4x4f,n0:vec3f,px:f32)->LmFinish{
   }else if(k==9||k==19||k==25){
     rough=.91;spec=.016;
     var detail:vec4f;
-    if(k==9){detail=groundTex(pos,px);}
+    if(k==9){
+      let m=objects[in.instance].world;
+      let basis=mat3x3f(m[0].xyz,m[1].xyz,m[2].xyz);
+      let concrete=groundTex(p,transpose(basis)*n,px);
+      detail=vec4f(basis*concrete.xyz,concrete.w);
+    }
     else{detail=lunarSoil(pos,px,v,k==25);}
     ao*=detail.w;
     n=normalize(n+detail.xyz*select(.54,.89,k==25||k==19));

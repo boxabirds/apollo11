@@ -1,5 +1,7 @@
 # Realism scan, family D: the lunar surface and the kit on it
 
+**20 December 2026 follow-up.** The flag orientation noted below follows the MESA hinge. In [NASA frame AS11-44-6574](https://www.nasa.gov/wp-content/uploads/static/history/alsj/a11/AS11-44-6574.jpg), turn the frame until the ladder runs down from the hatch. The canton is upper left on the stowed shield to the left of the ladder. The model places the flag on this shield. Lowering the carrier turns it 180° about its horizontal hinge (src/world/mesaRelease.ts), putting the canton at lower right in the ground view. Leave the decal unchanged.
+
 17 December 2026. Build: clean `git archive` of HEAD `1d1e290` in `.work/ml-scan-D`, served on quintus (`~/moonlander-scanD`, port 4893, now stopped). Headless Chrome, WebGPU, 1920×1080 or 1080×1080, Easy, Auto play. One Chrome at a time.
 
 Images: `.work/asset-scan/D/`. File names starting `cmp-` put an Apollo photograph (left, from `public/assets/learn/`, 904 px scans) beside a render (right). Files starting `crop-` are 100% crops. Shot scripts and plans: `.work/asset-scan/D/tools/`.

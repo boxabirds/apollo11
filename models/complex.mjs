@@ -207,25 +207,28 @@ function crane(d){
   d.box('caution',[-1.33,3.89,3.68],[3.31,3.6,2.51],.16)
   d.box('glass',[-1.52,4.48,3.78],[3.14,1.71,2.45],.095)
   d.box('caution',[-1.5,5.74,3.68],[3.83,.24,2.87])
+  // Apollo 11 press kit, Mobile Launcher. The 85 ft radius is to the
+  // hook. Keep a short tip beyond it and taper the truss over 11 bays.
+  const reach=85*.3048,bays=11,pitch=(reach+.6)/bays,drop=2.38/bays
   // The jib truss is red like the tower. The cab and counterweight housing stay yellow (KSC-69PC-241, -442).
   for(const k of sides) {
     const z=k*1.78
-    for(let i=0;i<15;i++){
-      const x=-i*2.35,y=3.34*(1-i/21)
-      d.box('gantry',[x-1.18,2,z],[2.4,.27,.27])
-      d.rod('gantry',[x,2+y,z],[x-2.35,2+y-.159,z],.16,6)
-      d.rod('gantry',[x,i%2?2:2+y,z],[x-2.35,i%2?2+y-.159:2,z],.097,4)
+    for(let i=0;i<bays;i++){
+      const x=-i*pitch,y=3.34-i*drop
+      d.box('gantry',[x-pitch/2,2,z],[pitch+.05,.27,.27])
+      d.rod('gantry',[x,2+y,z],[x-pitch,2+y-drop,z],.16,6)
+      d.rod('gantry',[x,i%2?2:2+y,z],[x-pitch,i%2?2+y-drop:2,z],.097,4)
       d.box('gantry',[x,2,0],[.14,.17,3.59])
     }
-    d.rod('iron',[-4,6.2,z],[-33.3,3.3,z],.036)
-    d.rod('black',[-2.77,6.47,z],[-14,4.8,z],.029)
+    d.rod('iron',[-4,6.2,z],[-10*pitch,5.34-10*drop,z],.036)
+    d.rod('black',[-2.77,6.47,z],[-5*pitch,5.34-5*drop,z],.029)
     railing(d,4.1,4.92,z*1.41,11.61)
   }
   d.cyl('chalk',[1.5,7,0],.51,5.02,24)
   d.cone('iron',[1.5,16.9,0],.24,.044,15.98,16)
   d.ball('redLamp',[1.5,24.99,0],[.146,.19,.146],12,8)
-  for(const k of sides)d.rod('iron',[-34.48,2,k*.56],[-34.48,-2.4,0],.033)
-  d.box('dark',[-34.48,-2.6,0],[.56,.79,.52])
+  for(const k of sides)d.rod('iron',[-reach,2,k*.56],[-reach,-2.4,0],.033)
+  d.box('dark',[-reach,-2.6,0],[.56,.79,.52])
 }
 function pad(d){
   // +X points north towards the LUT. The hardstand is 390 ft by 325 ft
@@ -293,7 +296,8 @@ function pad(d){
     d.box('gravel',[-238.6,-23.2,k*15.1],[358,.261,12.224],0,[0,0,2.83])
     for(let j=0;j<15;j++)d.box('iron',[-62-j*21,-15.095-j*1.037,23.4*k],[.133,1.66,.139])
   }
-  // Steel deflector on the trench floor below the mobile launch platform.
-  d.panel('iron',[[-12,floor],[-1,-10.4],[1,-10.4],[12,floor]],0,2*trench-.4)
+  // The press kit gives the trench and deflector the same 42 ft height.
+  // The wedge models the exposed refractory concrete over its steel core.
+  d.panel('concrete',[[-12,floor],[-1,top],[1,top],[12,floor]],0,2*trench-.4)
 }
 export const launchSite={deck,bay,entryBay:d=>bay(d,true),base,umbilical,...ingress,crane,pad}

@@ -25,7 +25,9 @@ function carrier(d) {
   // procedural and generic. No historical person's likeness is used.
   d.cyl('collar',[0,.074,-.012],.059,.103,26)
   d.ball('black',[0,.163,-.021],[.096,.128,.106],34,22)
-  d.ball('cap',[0,.205,-.014],[.098,.096,.119],36,23)
+  // Keep the back at −133 mm and draw the lower shell behind the
+  // recessed sockets. The upper shell still meets the forehead band.
+  d.ball('cap',[0,.205,-.022],[.098,.096,.111],36,23)
   d.ball('cap',[0,.234,-.008],[.087,.067,.124],34,20)
   d.tube('black',arc(24,t=>[.091*Math.sin((t-.5)*3.08),.239-.055*Math.sin((t-.5)*3.08)**2,.113*Math.cos((t-.5)*3.08)+.004]),.005)
   for(const k of sides) {

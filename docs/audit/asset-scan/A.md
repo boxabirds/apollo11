@@ -1,5 +1,7 @@
 # Asset scan A: launch hardware and site
 
+**20 December 2026 follow-up.** A2, A11 and A12. Concrete walls now use their vertical coordinate for texture and normal detail. The packed crane hook reaches 85 ft from the tower centre and the concrete deflector rises 12.79 m from the floor. The measurements use the press kit cited below. The deflector remains a simplified wedge without rails. Headless Chrome checks covered the crane, platform side, trench and deflector.
+
 17 December 2026 · Build: clean `git archive` of HEAD (`1d1e290`) in `.work/ml-scan-A`, served from `quintus:~/moonlander-scanA` (vite 4891, headless Chrome, WebGPU, 1440×900). One Chrome at a time.
 
 Images: `.work/asset-scan/A/shots/` (49 full frames), `.work/asset-scan/A/cmp/` (100% crops `A-*`, side-by-side comparisons with reference photos `C-*`). Shot scripts: `shots.mjs`, `list*.json` (a `world.look` override places the camera exactly, in stack coordinates). Press kit text used for dimensions: `.work/asset-scan/A/src/lc39.txt`, taken from the Apollo 11 press kit PDF (`src/presskit.pdf`, pp. 161–176), which the repository already cites.
