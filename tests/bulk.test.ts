@@ -11,7 +11,7 @@ import {buried} from '../src/sampling/loads.ts'
 import {ground,setTerrain} from '../src/flight/terrain.ts'
 import {fieldClock} from '../src/flight/operations.ts'
 import {job,earlyMass,fieldGuide,coreMass,rockMass,nextStop} from '../src/flight/fieldwork.ts'
-import {bladeWidth,sweepLength,loads,meanDepth,grainDensity,shed,depthAt,bulkCount,bulkMass,scoops,openAt,firstCut,firstTip,cycle,sealBulk,bulkSeconds,bulkCrew,delivered,weighed,returnAt,handBack} from '../src/flight/bulk.ts'
+import {bladeWidth,sweepLength,loads,meanDepth,grainDensity,shed,depthAt,bulkCount,bulkMass,scoops,openAt,firstCut,firstTip,cycle,sealBulk,bulkSeconds,bulkCrew,delivered,weighed,returnAt,afterSeal} from '../src/flight/bulk.ts'
 import {boardTime,pilotInside,secondLift,lockFilm,recoverFilm} from '../src/flight/closeout.ts'
 import {carriedSamples,migrateBulk} from '../src/flight/eva.ts'
 import {SampleBag,depth} from '../src/cloth/sampleBag.ts'
@@ -30,9 +30,9 @@ test('22 separate bulk loads, exact action gates and mission times under manual 
   assert.equal(bulkMass.toFixed(1),'14.6')
   near(weighed(bulkSeconds),bulkMass)
   for(const [level,hz,rate,lo,hi] of [
-    // Real-time runs include the 2.6 s camera hand-back after the seal (bulk.ts handBack).
-    ['easy',60,0,75,90],['medium',24,0,95,115],['hard',30,0,448+handBack,453+handBack],
-    ['easy',15,50,9,10],['easy',30,1,448+handBack,452+handBack]
+    // Real-time runs include the 2.6 s release after the seal (bulk.ts afterSeal).
+    ['easy',60,0,75,90],['medium',24,0,95,115],['hard',30,0,448+afterSeal,453+afterSeal],
+    ['easy',15,50,9,10],['easy',30,1,448+afterSeal,452+afterSeal]
   ] as const){
     m.retry()
     m.rate=rate
@@ -155,8 +155,8 @@ test('pre-survey saves keep the documented mass, current task and one transfer w
     Object.assign(copy.astronaut,{done,work,sampleMass:documented,workAt:4})
     migrateBulk(copy)
     const v=copy.astronaut,modern=done===3&&!work
-    assert.equal(v.done,done+Number(!modern))
-    assert.equal(v.work,work?work+1:0)
+    assert.equal(v.done,done+2*Number(!modern))
+    assert.equal(v.work,work?work+2:0)
     assert.equal(v.legacyTransfer,!modern)
     near(v.sampleMass,documented);near(v.bulkMass,0)
   }

@@ -6,7 +6,7 @@ import {setTerrain} from '../src/flight/terrain.ts'
 import {job,windSite} from '../src/flight/fieldwork.ts'
 import {bulkSeconds} from '../src/flight/bulk.ts'
 import {tableSpace} from '../src/flight/crewClearance.ts'
-import {bulkLegs,gaitTrial,giveSpot} from '../src/flight/errands.ts'
+import {bulkLegs,gaitTrial,ladderSpot} from '../src/flight/errands.ts'
 import {tvSite,tvAim,dayField} from '../src/flight/television.ts'
 import {angle} from '../src/flight/math.ts'
 import type {State} from '../src/flight/state.ts'
@@ -69,14 +69,14 @@ test('through the bulk sample the pilot walks, lopes, cuts, hops and is back bes
     top=Math.max(top,h);lope=Math.max(lope,a.partnerFeet!.lope)
     walked+=Math.hypot(a.partnerX-x,a.partnerZ-z);x=a.partnerX;z=a.partnerZ
     // His last stop is at the commander's side, to hand the camera back
-    // (errands.ts giveSpot); before the camera he went back to his mark.
-    if(home===Infinity&&legs.size===bulkLegs.length&&Math.hypot(x-giveSpot.x,z-giveSpot.z)<.2)home=a.workAt
+    // (errands.ts ladderSpot); before the camera he went back to his mark.
+    if(home===Infinity&&legs.size===bulkLegs.length&&Math.hypot(x-ladderSpot.x,z-ladderSpot.z)<.2)home=a.workAt
   }
   assert.equal(legs.size,bulkLegs.length,'legs '+[...legs])
   assert(hops>=3&&top>.1&&top<.5,hops+' hops to '+top)
   assert(lope>.8,'he never lopes: '+lope)
   assert(walked>100,'walked '+walked)
-  assert(home<bulkSeconds-5,'beside the commander at '+home+' of '+bulkSeconds)
+  assert(home<bulkSeconds-5,'at the ladder at '+home+' of '+bulkSeconds)
   // He runs out of the picture first, as Aldrin did at 110:13:15, and
   // spends most of the trial in it. Every hop is seen.
   assert(unseen>3&&shown>2*unseen,'in the picture for '+shown.toFixed(1)+' s, out of it for '+unseen.toFixed(1)+' s')

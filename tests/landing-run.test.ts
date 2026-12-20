@@ -295,7 +295,7 @@ test('a safe landing short of the site still has its whole moonwalk',()=>{
   }
   assert.equal(s.failure,'')
   assert.equal(phase(),'rise')
-  for(const id of [job.contingency,job.station,job.flag,job.bulk,job.fetch,job.reflector,job.coreA,job.coreB,job.tools,job.basalt,job.seal,job.board])
+  for(const id of [job.contingency,job.station,job.flag,job.bulk,job.inspection,job.fetch,job.reflector,job.coreA,job.coreB,job.tools,job.basalt,job.seal,job.board])
     assert(done.has(id),'activity '+id)
   assert(a.flag&&a.seismic&&a.laser&&a.core&&a.sampleMass>15)
 })

@@ -1,9 +1,9 @@
-// Exercise the normal chapter picker, HUD, input stack and all twelve
+// Exercise the normal chapter picker, HUD, input stack and all thirteen
 // operations. Defaults to the offline bundle. For a local Vite preview use
 // LIVE=1 PORT=5173. FAST=1 integrates extra fixed steps between browser
 // frames. SCIENCE_ONLY=1 starts at the bay and TOUCH=1 uses phone controls.
 import assert from 'node:assert/strict'
-import {padAt} from '../src/flight/firstStep.ts'
+import {padAt,testAt} from '../src/flight/firstStep.ts'
 import {job,earlyMass,rockMass,coreMass} from '../src/flight/fieldwork.ts'
 import {deployStops,unloadStops} from '../src/flight/science.ts'
 import {bulkMass} from '../src/flight/bulk.ts'
@@ -13,6 +13,7 @@ import {directStart} from './flight-start.mjs'
 import {mkdirSync} from 'node:fs'
 
 const env=process.env,phone=!!env.TOUCH,science=!!env.SCIENCE_ONLY
+const inspection=!!env.INSPECTION_ONLY
 const output=env.CHECK_DIR||'artifacts/checks'
 mkdirSync(output,{recursive:true})
 const browser=await chromium.launch({channel:'chrome',headless:true})
@@ -77,18 +78,22 @@ async function run(){
     console.log('Offline',await page.evaluate(()=>document.documentElement.dataset.bundle))
   }
   await press('flags');await press('flag:gb')
-  await press('chapters');await press(science?'field:science':'chapter:landed');await press('start')
-  if(science)await wait(id=>window.flight?.s.phase==='eva'&&flight.s.astronaut.done===id,job.bulk)
+  await press('chapters');await press(inspection?'field:inspection':science?'field:science':'chapter:landed');await press('start')
+  if(inspection)await wait(id=>window.flight?.s.phase==='eva'&&flight.s.astronaut.done===id,job.bulk)
+  else if(science)await wait(id=>window.flight?.s.phase==='eva'&&flight.s.astronaut.done===id,job.inspection)
   else{
-    await wait(()=>window.flight?.s.phase==='landed')
-    await press('act')
-    await wait(()=>flight.s.hold,null,90000)
+    // The crew fast-forwards the coast from touchdown. Wait for the
+    // actual handover. An optional action can be hidden during the coast.
+    await wait(()=>window.flight?.s.phase==='eva'||window.flight?.s.phase==='landed'&&
+      !flight.s.order&&document.querySelector('#act')?.getClientRects().length,null,90000)
+    if(await page.evaluate(()=>flight.s.phase==='landed'))await action()
+    await wait(t=>flight.s.phase==='eva'&&flight.s.hold&&flight.s.astronaut.exitTime===t,padAt,90000)
     assert.equal(await page.evaluate(()=>flight.s.astronaut.prints.length),0)
     await shot('footpad')
-    await action()
+    // The crew tests the rung. Only the first step itself needs input.
     await wait(t=>flight.s.astronaut.exitTime>=t,padAt+1.89)
     await shot('rung-check')
-    await wait(()=>flight.s.hold)
+    await wait(t=>flight.s.hold&&flight.s.astronaut.exitTime===t,testAt)
     await action()
     await wait(()=>flight.s.astronaut.prints.length===1)
     await shot('step-down')
@@ -116,7 +121,7 @@ async function run(){
       const stopped=()=>s.astronaut.work===window.gate?.id&&s.astronaut.workAt>=window.gate.t
       if(stopped())return
       advance(dt,controls)
-      for(let i=0;fast&&i<6&&s.running&&s.phase==='eva'&&!s.hold&&!s.failure&&!stopped();i++)flight.step(1/60,controls)
+      for(let i=0;fast&&i<24&&s.running&&s.phase==='eva'&&!s.hold&&!s.failure&&!stopped();i++)flight.step(1/60,controls)
     }
   },!!env.FAST)
   const trail=async(id,scenes)=>{
@@ -131,6 +136,7 @@ async function run(){
     [job.contingency]:['scoop','detach','pocket-open'],[job.station]:['solar-wind','flag-kit'],
     [job.flag]:['hinge','crossbar','staff'],
     [job.bulk]:['attach-scoop','first-cut','first-tip','last-cut','last-tip','seal-bulk'],
+    [job.inspection]:['plaque-pass','sample-area','return-camera','take-gold','stereo','east-pass'],
     [job.fetch]:['science-bay','seismic-unload','laser-unload','manual-pin','carry-handles'],
     [job.reflector]:['boom','cover','tilt','handle','compass','antenna','solar-panels'],
     [job.coreA]:['tap-1','drive-1','recover-1'],[job.coreB]:['tap-2','drive-2','recover-2'],
@@ -138,23 +144,23 @@ async function run(){
   }
   assert.equal(stops[job.fetch].length,unloadStops.length)
   assert.equal(stops[job.reflector].length,deployStops.length)
-  for(let id=science?job.fetch:job.contingency;id<=(science?job.reflector:job.board);id++){
-    await action()
-    await wait(id=>!flight.s.astronaut.move||flight.s.astronaut.work===id,id)
-    if(await page.evaluate(()=>!flight.s.astronaut.work)){
-      await page.waitForTimeout(122)
-      await action()
-    }
+  for(let id=inspection?job.inspection:science?job.fetch:job.contingency;id<=(inspection?job.inspection:science?job.reflector:job.board);id++){
+    // A walk, a crew-initiated task at the player's feet and a user
+    // decision all start differently. Act only while this step is offered.
+    await wait(id=>flight.s.astronaut.work===id||flight.s.astronaut.move||document.querySelector('#act')?.getClientRects().length,id)
+    if(await page.evaluate(()=>!flight.s.astronaut.work&&!flight.s.astronaut.move))await action()
+    await wait(id=>flight.s.astronaut.work===id||!flight.s.astronaut.move&&document.querySelector('#act')?.getClientRects().length,id,90000)
+    if(await page.evaluate(()=>!flight.s.astronaut.work))await action()
     await wait(id=>flight.s.astronaut.work===id&&!flight.s.astronaut.staging,id)
     if(id===job.board){
       await trail(id,[[4,'pilot-boarding'],[pilotPorch+3.54,'pilot-ingress'],[magazineOff-.32,'equipment-conveyor']])
     }
     for(const name of stops[id]??[]){
-      await wait(()=>flight.s.hold,undefined,id===job.bulk?540000:45000)
+      await wait(()=>flight.s.hold,undefined,id===job.bulk?540000:id===job.station?240000:id===job.inspection?120000:45000)
+      const time=await page.evaluate(()=>flight.s.astronaut.workAt)
       if(name==='compass')await align()
       else await shot(name)
-      const time=await page.evaluate(()=>flight.s.astronaut.workAt)
-      await action()
+      if(await page.evaluate(t=>flight.s.hold&&flight.s.astronaut.workAt===t&&document.querySelector('#act')?.getClientRects().length,time))await action()
       await wait(t=>!flight.s.hold||flight.s.astronaut.workAt!==t,time)
     }
     if(id===job.reflector){
@@ -169,6 +175,7 @@ async function run(){
     }
     await wait(id=>flight.s.astronaut.done>=id,id,60000)
   }
+  if(inspection){assert.equal(await page.evaluate(()=>flight.s.astronaut.done),job.inspection);return}
   if(!science)await wait(()=>flight.s.phase==='return')
   const result=await page.evaluate(()=>{
     const {astronaut:a,stats}=flight.s

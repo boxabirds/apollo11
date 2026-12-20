@@ -228,7 +228,7 @@ test('glove contact, anvil impact, gear retention, both boarding climbs',()=>{
     }
   }
   assert.deepEqual(strikes,[strokeCount,strokeCount])
-  for(const id of [job.tools,job.basalt,job.coreA,job.coreB,job.seal,job.flag,job.bulk,job.reflector,job.board])assert(touched.has(id))
+  for(const id of [job.tools,job.basalt,job.coreA,job.coreB,job.seal,job.flag,job.bulk,job.inspection,job.reflector,job.board])assert(touched.has(id))
   assert.deepEqual(stops.slice(-4),[closeAt,inspectAt,recoverFilm,lockFilm])
   const cut=stops.indexOf(openAt)
   assert.deepEqual(stops.slice(cut,cut+6),[openAt,firstCut,firstTip,finalCut,finalTip,sealBulk])

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {advanceStep,stance} from '../src/flight/steps.ts'
 import {neutral,type Print} from '../src/flight/state.ts'
-import {Mission} from '../src/flight/mission.ts'
+import {Mission,evaTicks} from '../src/flight/mission.ts'
 import {setTerrain} from '../src/flight/terrain.ts'
 import {EVA_LOPE} from '../src/flight/locomotion.ts'
 import {job,buddyReturn} from '../src/flight/fieldwork.ts'
@@ -111,9 +111,9 @@ test('both actors keep their space through the assisted EVA, including the final
   let closest=100,wait=8*60,rest=0,footSpeed=0
   let commander=Infinity,buddy=Infinity,handover=Infinity
   const last:(ReturnType<typeof V>[]|undefined)[]=[]
-  // 84000: the plaque and the salute and call at the flag add 90 s (17 December);
-  // the television camera's setting up another 113 s (tvDeploy.ts).
-  for(let j=0;j<84000+113*60&&s.phase==='eva';j++){
+  // Use the complete assisted route plus the deliberate wait at the box.
+  const limit=evaTicks+wait
+  for(let j=0;j<limit&&s.phase==='eva';j++){
     const pause=a.done===job.seal&&wait>0
     if(pause){
       // He may take a short walk of his own (errands.ts), but on his

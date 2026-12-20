@@ -60,7 +60,7 @@ export const sceneTension:Record<Phase,Tension>={
 export const jobTension:Record<number,Tension>={
   [job.idle]:'free',
   [job.contingency]:'task',[job.station]:'task',[job.flag]:'task',[job.bulk]:'task',
-  [job.fetch]:'task',[job.reflector]:'task',[job.coreA]:'task',[job.coreB]:'task',
+  [job.inspection]:'task',[job.fetch]:'task',[job.reflector]:'task',[job.coreA]:'task',[job.coreB]:'task',
   [job.tools]:'task',[job.basalt]:'task',[job.seal]:'task',[job.board]:'task',
 }
 /** Scenes whose first instant is a key moment. */

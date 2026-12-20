@@ -26,6 +26,7 @@ import {flagAssembly} from './flagKit.ts'
 import {solarWind} from './solarWind.ts'
 import {contingency,kick} from './contingency.ts'
 import {tether} from './tether.ts'
+import {stereoCamera} from './closeupCamera.ts'
 import {standingLife} from './idle.ts'
 import {jettisonBag} from './jettison.ts'
 import type {Pouch} from '../cloth/pouch.ts'
@@ -299,7 +300,7 @@ export function lead(s:State):Actor{
   const stroke=jumpStroke(a.jumpDelay,a.h,a.landedAgo,Math.hypot(a.dx,a.dz))
   const crouch=stroke?.crouch??0
   const frame=M(d.x+a.x,ground(d.x+a.x,d.z+a.z)+(a.feet?.relief??0)+a.h,d.z+a.z).multiply(Y(a.heading))
-  const speed=(a.work===job.contingency||a.work===job.station||a.work===job.fetch||a.work===job.reflector||a.work===job.bulk||a.work===job.seal||a.work===job.board)&&!a.staging?a.sweepSpeed:Math.hypot(a.dx,a.dz)
+  const speed=(a.work===job.contingency||a.work===job.station||a.work===job.inspection||a.work===job.fetch||a.work===job.reflector||a.work===job.bulk||a.work===job.seal||a.work===job.board)&&!a.staging?a.sweepSpeed:Math.hypot(a.dx,a.dz)
   const pose:Pose={step:a.step,move:speed,eva:true,stride:a.feet??undefined,work:!!a.work&&!a.staging,treads:walkingTreads(s,false),contacts:{marks:a.prints,id:0,x:d.x,z:d.z},crouch,stroke,airborne:jump}
   pose.taskSway=taskSway(a,false)
   return {frame,pose,gait:{...pose},clock:s.age}
@@ -315,6 +316,7 @@ function handle(pose:Pose,right:boolean,grip:Vector3,axis:Vector3){
 function workshop(s:State,f:Frame,delta:Matrix4|undefined,actor?:Actor,buddy?:Actor,bag?:SampleBag,bulkBag?:SampleBag){
   const start=f.count
   const station=showStation(s,f,actor,buddy)
+  stereoCamera(f,s,station.table,actor)
   const sample=collect(s,f,station.table,station.box,actor,bag)
   const core=cores(s,f,station.table,station.box,actor,buddy)
   const bulk=bulkCollection(s,f,station.table,core.handle,station.bulkBox,actor,bulkBag)

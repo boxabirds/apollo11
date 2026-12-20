@@ -6,6 +6,7 @@ import {deployingTv,tvClock,tvEnd,tvPlayed,tvTime} from './tvTimes.ts'
 import {staff} from '../data/flagKit.ts'
 import {ladderTime,exitCrawl,firstPad,repeatAt} from './ladder.ts'
 import {collectorPlanted,collectorReleased,stationDelay,stationSite} from './mesa.ts'
+import {inspectionClock} from './inspection.ts'
 import {openAt,firstCut,sealBulk,bulkSeconds} from './bulk.ts'
 import {magazineOff,lockFilm,secondLift,sealSeconds} from './closeout.ts'
 import {fieldPath} from './tableRoute.ts'
@@ -97,6 +98,7 @@ const events:Record<number,number[][]>={
     [collectorReleased,met(110,3,36)],[kickAt,met(110,4,40)],[kitGate+5.105,met(110,5,22)],[kitGate+10.573+unpackDelay,met(110,6,29)],[tableEnd,met(110,7,1)]],
   [job.flag]:[[5.137,met(110,7,30)],[8.116,met(110,8,0)],[15.88,met(110,8,30)],[flagSeconds,met(110,11,0)],...ceremonyClock.map(([t,at])=>[t,at])],
   [job.bulk]:[[openAt,met(110,12,32)],[firstCut,met(110,22,40)],[sealBulk,met(110,35,56)],[bulkSeconds,met(110,36,7)]],
+  [job.inspection]:inspectionClock,
   [job.fetch]:[[2.835,met(110,52,57)],[5.62,met(110,53,38)],[9.07,met(110,54,4)],[13.19,met(110,55,42)],
     [17.93,met(110,56,30)],[24.62,met(110,57,39)],[30.72,met(110,57,53)]],
   [job.reflector]:[[1.87,met(110,59,28)],[7.846,met(111,1,16)],[18.271,met(111,3,57)],[23.318,met(111,4,48)],
@@ -176,7 +178,7 @@ export function fieldClock(s:State){
     if(p<end){
       // The 22 actual collection trips span several minutes. A smoothstep
       // flattens below real time at the ends and delays closure by ~21 s.
-      return mix(time,to,id===job.bulk?(p-at)/(end-at):smooth(at,end,p))
+      return mix(time,to,id===job.bulk||id===job.inspection?(p-at)/(end-at):smooth(at,end,p))
     }
     at=end;time=to
   }

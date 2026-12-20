@@ -8,7 +8,7 @@ import {migrateTransfer} from './flight/transferSave.ts'
 import {transferOrbit} from './flight/transferFrame.ts'
 import {firstView,offAt} from './flight/firstStep.ts'
 import {restoreSuits} from './flight/lifeSupport.ts'
-import {migrateBulk,migrateScience,migratePocket,migrateStation,migrateUnload,migrateLadder} from './flight/eva.ts'
+import {migrateInspection,migrateBulk,migrateScience,migratePocket,migrateStation,migrateUnload,migrateLadder} from './flight/eva.ts'
 import {canWalk,isBriefing,showBriefing,rememberBriefing} from './ui/briefings.ts'
 import {EarthGallery} from './ui/marble.ts'
 import {FlightChart} from './ui/chart.ts'
@@ -284,7 +284,7 @@ async function start(resume=false){
         const oldScience=state.astronaut.carryTime==null
         const oldRoute=state.astronaut.done==null
         // Missing version fields identify earlier save formats.
-        const defaults={...surfaceCrew(),ladderVersion:0,stationVersion:0,unloadVersion:0,pocketVersion:0,flagVersion:0}
+        const defaults={...surfaceCrew(),inspectionVersion:0,ladderVersion:0,stationVersion:0,unloadVersion:0,pocketVersion:0,flagVersion:0}
         state.astronaut={...defaults,...state.astronaut}
         if(legacy){
           const a=state.astronaut
@@ -299,6 +299,7 @@ async function start(resume=false){
           if(a.work){a.work=a.workAt=0;a.staging=false;if(a.ladder===1)state.hold=false}
           a.move=false
         }
+        if(!oldBulk)migrateInspection(state.astronaut)
         migrateLadder(state,oldBulk)
         if(oldBulk)migrateBulk(state)
         if(oldScience)migrateScience(state)

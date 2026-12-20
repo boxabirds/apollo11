@@ -190,6 +190,34 @@ export function fieldCamera(f:Frame,s:State,view:Tracking,aspect:number,actor:Ac
     const aim=pos(station.table,side*.359,.299,-.302)
     stage(aim,station.table,side*1.324,.591,-.066,46,q)
   }
+  if(id===job.inspection&&buddy&&!manual){
+    // Track the pair from outside the struts. Move alongside the MESA
+    // to see the gloves change places. Let the commander fill the frame
+    // for the first stereo pair, then draw back to see the turning pan.
+    const lead=origin(actor.frame),pilot=origin(buddy.frame)
+    const tableSide=now(t,30,35,48,54)
+    const hood=now(t,49,54,57.3,61.7)
+    const pan=now(t,55,62,79,89)
+    const pass=now(t,13,16.5,21,24)+now(t,119,123,127.8,130)
+    const plaque=now(t,1,6,12,16)
+    const aim=lead.clone().lerp(pilot,.5+.35*plaque-.39*hood-.26*tableSide+.045*pan)
+    const radial=aim.clone().sub(V(s.descent.x,aim.y,s.descent.z)).normalize()
+    const bearing=Math.atan2(radial.x,radial.z)+.55*tableSide-.59*plaque-.73*hood-.92*pan
+    const gap=lead.distanceTo(pilot)
+    const margin=1-.91*hood-.76*plaque-.57*tableSide
+    const scale=clamp(.88/aspect,1,1.56)
+    const range=(2.48+Math.max(0,gap-1)*(.91*margin+.2*pan)-.44*pass+.31*hood)*scale
+    const offset=V(Math.sin(bearing),.32+.13*margin-.27*pass,Math.cos(bearing)).multiplyScalar(range)
+    aim.y+=1.01+.055*pass-.44*hood-.31*pan
+    composeView(view,aim,offset,49,focus)
+    // Look along the front rail, clear of the backpacks. Follow the
+    // gloves to the second camera at the other end of the bench.
+    const onTable=now(t,31.7,34,36.4,38.7)+now(t,39.3,42.5,48.7,51.5)
+    const across=smooth(44.8,47.25,t)
+    const target=pos(station.table,mix(-.576,.399,across),mix(.194,.474,across),-.26)
+    stage(target,station.table,mix(-1.37,1.54,across),.73+.7*Math.sin(across*Math.PI),-.314-.68*Math.sin(across*Math.PI),48,onTable)
+    return
+  }
   if(id===job.bulk&&field.bulk){
     const b=field.bulk,tour=b.local
     const begin=1-smooth(2.887,4.881,t)

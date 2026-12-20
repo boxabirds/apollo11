@@ -1,9 +1,9 @@
-// Trace the actual fieldwork camera through all 12 tasks, including
+// Trace the actual fieldwork camera through all surface tasks, including
 // walks and changes of speed. Use REALTIME=1 for unaccelerated motion.
 // ASPECT=.462 and HZ=30 test a tall, lower-cadence display.
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
-import {Mission} from '../src/flight/mission.ts'
+import {Mission,evaTicks} from '../src/flight/mission.ts'
 import {setTerrain} from '../src/flight/terrain.ts'
 import {job} from '../src/flight/fieldwork.ts'
 import {neutral} from '../src/flight/state.ts'
@@ -26,7 +26,7 @@ if(!REALTIME)mission.setAutoPlay(true)
 const names=Object.fromEntries(Object.entries(job).map(([name,id])=>[id,name]))
 const shots={}
 let prev,frames=0
-for(;frames<hz*1500&&s.phase==='eva';frames++){
+for(;frames<hz*evaTicks/60&&s.phase==='eva';frames++){
   if(!REALTIME)mission.advance(dt,neutral())
   else {
     if(s.hold||!(frames%Math.round(hz/2))&&a.ladder>=1&&!a.move&&!a.work)mission.act()

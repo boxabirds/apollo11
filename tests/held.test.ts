@@ -220,7 +220,7 @@ test('the data camera is worn on the chest, set on the table for the bulk sample
       carried++
     }
   }
-  for(const key of ['ladder:cabin','job1:chest','job2:chest','job3:chest','job4:table*','job4:table','job4:chest*','job5:chest','job6:chest','job10:chest','job11:table*','job11:table'])
+  for(const key of ['ladder:cabin','job1:chest','job2:chest','job3:chest','job4:table*','job4:table','job4:pilot','job5:chest*','job5:table*','job5:pilot','job6:chest','job7:chest','job11:chest','job12:table*','job12:table'])
     assert(seen.has(key),'missing '+key+' in '+[...seen].join(' '))
   assert(worn>1500&&free>1000&&carried>60,[worn,free,carried].join())
 })

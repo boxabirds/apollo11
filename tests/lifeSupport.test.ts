@@ -80,7 +80,7 @@ test('a compressed task costs its full mission interval and excess effort only d
 })
 test('chapter starts and old saves reproduce the packs, holds suspend elapsed time and live saves retain effort',()=>{
   const m=Mission.field('science','hard'),s=m.s,a=s.astronaut
-  assert.equal(a.done,job.bulk)
+  assert.equal(a.done,job.inspection)
   assert.equal(a.support!.time,s.time)
   const saved=JSON.stringify(a.support)
   s.hold=true

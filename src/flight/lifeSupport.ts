@@ -124,7 +124,7 @@ function taskRate(a:State['astronaut'],pilot:boolean){
   if(!id||a.staging)return resting
   if(id===job.board||id===job.seal)return (pilot?1650:1450)*watt
   if(id>=job.coreA)return (pilot?1450:1250)*watt
-  if(id>=job.fetch)return (pilot?1200:775)*watt
+  if(id>=job.inspection)return (pilot?1200:775)*watt
   if(id===job.bulk)return 850*watt
   if(id===job.flag)return (pilot?1350:825)*watt
   if(id===job.station)return (pilot?1275:750)*watt

@@ -5,6 +5,7 @@ import {plaque,plaqueTime,unveiling} from './plaque.ts'
 import {deployingTv,tvGuide,tvTime} from './tvDeploy.ts'
 import {exitCrawl,firstPad,pilotStep,repeatAt} from './ladder.ts'
 import {sealSeconds,boardTime,closeoutGuide,recoverFilm,lockFilm} from './closeout.ts'
+import {inspectionEnd,nearTable,surveyStops,surveyGuide} from './inspection.ts'
 import {bulkGuide,bulkStops,bulkSeconds} from './bulk.ts'
 import {bulkStation,boardSite,cdrStation,lmpStation,tableYaw,windSite,stationSite} from './mesa.ts'
 export {buddyReturn,boardSite,cdrStation,lmpStation,tableYaw,stationSite,windSite} from './mesa.ts'
@@ -17,7 +18,7 @@ import {bayObserver,laserObserver,levelAt,unloadGuide,deployGuide,unloadStops,de
 
 export {job}
 export const isCore=(id:number)=>id===job.coreA||id===job.coreB
-export const isMesa=(id:number)=>id===job.station||id===job.bulk||id===job.tools||isCore(id)||id===job.seal
+export const isMesa=(id:number)=>id===job.station||id===job.bulk||id===job.inspection||id===job.tools||isCore(id)||id===job.seal
 // Pustynski, Apollo 11 photogrammetric map (24 January 2012).
 // Digitised in Eagle’s frame using the 20 m scale and +Z/+Y struts.
 // Game +x points toward the ladder and +z toward the north strut.
@@ -80,6 +81,7 @@ export const tasks=[
   {name:'Equipment bay',icon:'PanelTop',...cdrStation,reach:1.24,action:'Prepare the table',walk:'equipment bay',seconds:tableEnd,hint:'Lift the thermal cover while the pilot climbs down.'},
   {name:'Mission flag',icon:'Flag',...flagSite,reach:1.3,action:'Plant flag',walk:'flag site',seconds:ceremonyEnd,hint:'Join the pilot and unfold the flag clear of Eagle.'},
   {name:'Bulk collection',icon:'Layers3',...bulkStation,reach:1.31,action:'Prepare the scoop',walk:'large scoop',seconds:bulkSeconds,hint:'Collect the first box of rock and soil in sunlight.'},
+  {name:'Inspect Eagle',icon:'Camera',...nearTable,reach:1.24,action:'Begin inspection',walk:'equipment table',seconds:inspectionEnd,hint:'Meet the pilot to photograph the sample area, then use the stereo camera.'},
   {name:'Science package',icon:'Layers3',...bayObserver,reach:1.33,action:'Inspect science bay',walk:'science bay',seconds:unloadSeconds,hint:'Help the pilot unload two experiments from Eagle’s rear bay.'},
   {name:'Laser reflector',icon:'Satellite',...laserObserver,reach:1.38,action:'Deploy reflector',walk:'reflector site',seconds:deploySeconds,hint:'Aim the laser array while the pilot deploys the seismometer.'},
   {name:'First core',icon:'Layers3',...cdrStation,reach:1.24,action:'Start first core',walk:'sample table',seconds:coreSeconds,hint:'Send the pilot out with the first drive tube.'},
@@ -99,6 +101,7 @@ export const inMacro=(s:State)=>sampling(s)&&s.astronaut.workAt>inspectAt-2.49&&
 // Catch every gate on the exact simulated instant even with time compression.
 export function nextStop(s:State){
   const {work,workAt:t}=s.astronaut
+  if(work===job.inspection)return surveyStops.find(h=>t<h)??Infinity
   if(work===job.bulk)return bulkStops(s,t)
   if(work===job.board&&!s.astronaut.legacyTransfer)return [recoverFilm,lockFilm].find(h=>t<h)??Infinity
   if(work===job.fetch)return unloadStops.find(h=>t<h)??Infinity
@@ -121,6 +124,7 @@ export function fieldGuide(s:State):[string,string,boolean?]{
   const target=tasks[work-1]
   if(staging&&work===job.reflector&&s.astronaut.carryTime<traverseSeconds)return ['','Waiting for the pilot to bring the instruments.']
   if(staging)return ['',work===job.board?'Gather at the ladder.':'Getting into position.']
+  if(work===job.inspection)return surveyGuide(t,s.hold)
   if(work===job.bulk)return bulkGuide(s)
   if(work===job.fetch)return unloadGuide(s)
   if(work===job.reflector)return deployGuide(s)

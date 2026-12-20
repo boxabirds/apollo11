@@ -28,7 +28,7 @@ const gentle=2.2 // m/s for a glove or an elbow, half of what the jobs ask of th
 const steady=1 // m/s for the helmet, chest, hips and knees
 // The jobs in which a script places him: getting the table ready as he
 // comes down, the flag, the instruments, the cores and the climb.
-const ownJobs=new Set<number>([job.station,job.flag,job.fetch,job.reflector,job.coreA,job.coreB,job.board])
+const ownJobs=new Set<number>([job.station,job.flag,job.inspection,job.fetch,job.reflector,job.coreA,job.coreB,job.board])
 
 test('the pilot is never motionless for long, through the whole walk and a three minute wait at every job',()=>{
   const m=Mission.field('contingency','easy'),s=m.s,a=s.astronaut,f=new Frame(meshes as never)

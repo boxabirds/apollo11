@@ -1,3 +1,4 @@
+import {inspectionEnd} from './inspection.ts'
 import {headingOut} from './crater.ts'
 import {crewAlignment,crewCommand,dwell,hearOut,routine,sequenced,stageWindow} from './checklist.ts'
 export {sequenced,stageWindow} from './checklist.ts'
@@ -71,9 +72,8 @@ const heard={
   apsAfterLiftoff:met(124,22,9)-GET.liftoff
 }
 /** Steps of 1/60 s enough for the whole moonwalk on auto play, with
- * room to spare. 78000 until the television camera's setting up added
- * 113 s of it (tvDeploy.ts, 17 December). */
-export const evaTicks=86000
+ * room for the inspection, the approach to the east leg and holds. */
+export const evaTicks=92000+60*(inspectionEnd+12)
 const crossed=(from:number,to:number,at:number)=>from<at&&to>=at
 // The scripted lines that describe these phase changes, for a flight
 // without tapes. Their tapes belong to the times above.
@@ -142,9 +142,9 @@ export const inputFree = ['count','tli','capture','doi','low','brake','approach'
 
 /** Mission director. All velocities/positions evolve in simulation time.
  * Checklist holds stop the clock. Accelerated coasts use the same force law. */
-export const fieldNames={contingency:'Contingency sample',station:'Equipment bay',flag:'Mission flag',bulk:'Bulk sample',science:'Science package',crater:'Little West crater',cores:'Soil cores',basalt:'Basalt sample',boarding:'Board Eagle'} as const
+export const fieldNames={contingency:'Contingency sample',station:'Equipment bay',flag:'Mission flag',bulk:'Bulk sample',inspection:'Inspect Eagle',science:'Science package',crater:'Little West crater',cores:'Soil cores',basalt:'Basalt sample',boarding:'Board Eagle'} as const
 export type FieldStart=keyof typeof fieldNames
-const fieldJob:Record<FieldStart,number>={contingency:job.contingency,station:job.station,flag:job.flag,bulk:job.bulk,science:job.fetch,crater:job.coreA,cores:job.coreA,boarding:job.board,basalt:job.tools}
+const fieldJob:Record<FieldStart,number>={contingency:job.contingency,station:job.station,flag:job.flag,bulk:job.bulk,inspection:job.inspection,science:job.fetch,crater:job.coreA,cores:job.coreA,boarding:job.board,basalt:job.tools}
 export function trainingPoint(point?:string|null):FieldStart|null{
   return point&&Object.hasOwn(fieldNames,point)?point as FieldStart:null
 }

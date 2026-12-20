@@ -8,7 +8,8 @@ import {avoidOverlap,clearTime,keepDistance,navigate,tableSpace,walkingSpace} fr
 import {oxygenFraction} from './lifeSupport.ts'
 import {leap,preload,launchSpeed} from './leap.ts'
 import {bulkLegs,nearby,nextLeg,outings,pick,printPatch,spotOf,type Errand,type Spot} from './errands.ts'
-import {cameraStep,pilotOffer,pilotPrint} from './dataCamera.ts'
+import {inspectionCrew,inspectionStart,inspectingEagle} from './inspection.ts'
+import {cameraStep,pilotPrint} from './dataCamera.ts'
 import {advanceTools} from './toolMotion.ts'
 import {holdClock} from './holding.ts'
 import {leadSpot,pilotSpot,planted} from './ceremony.ts'
@@ -76,7 +77,7 @@ export function migrateLadder(s:State,oldBulk=false){
     const dt=s.age-a.pilotAt
     a.pilotAt=Math.max(0,s.age-map(dt,[[3.48,exitCrawl],[oldPad,ladderTime]]))
   }
-  if(a.work===job.board-Number(oldBulk)){
+  if(a.work===job.board-2*Number(oldBulk)){
     a.workAt=map(a.workAt,[[oldApproach,padApproach],[porch,pilotPorch],[inside,pilotInside],
       [inside+6.87,recoverFilm],[inside+17.09,lockFilm],[second-oldApproach,secondExit-padApproach],
       [second,secondExit],[second+oldPad,secondPorch],[second+oldPad+oldCrawl,secondLanding]])
@@ -136,16 +137,25 @@ export function taskIndex(s:State){
   return Math.min(s.astronaut.done,tasks.length-1)
 }
 const stopDistance=(id:number)=>id===job.basalt?.665:.024
+// Previously the bulk job already gave the camera back. Leave those
+// players en route to the science bay with their acquired equipment.
+export function migrateInspection(a:State['astronaut']){
+  if(a.inspectionVersion)return
+  if(a.done>=job.bulk)a.done++
+  if(a.work>job.bulk)a.work++
+  a.inspectionVersion=1
+}
 // Programs written before the separate bulk survey used task IDs 4–11.
 // Keep the documented sample and its mass. A player already past the flag
 // with tools in hand completes the original single equipment transfer.
 export function migrateBulk(s:State){
   const a=s.astronaut
+  a.inspectionVersion=1
   a.bulkMass=0
   a.legacyTransfer=a.done>=job.bulk||a.work>=job.bulk
   if(a.legacyTransfer){
-    if(a.done>=job.flag)a.done++
-    if(a.work>=job.bulk)a.work++
+    if(a.done>=job.flag)a.done+=2
+    if(a.work>=job.bulk)a.work+=2
     if(a.work===job.board&&a.workAt>=pilotInside)a.workAt+=secondLift-pilotInside
   }
 }
@@ -344,7 +354,7 @@ function work(s:State,dt:number,call:Callout){
     const delta=angle(a.stanceAngle-a.heading)
     a.heading+=clamp(delta,-dt*2.42,dt*2.42)
     const gap=Math.hypot(a.stanceX-a.x,a.stanceZ-a.z)
-    const pinned=id===job.fetch||id===job.bulk||id===job.reflector
+    const pinned=id===job.inspection||id===job.fetch||id===job.bulk||id===job.reflector
     const tolerance=pinned?sharedMark:id===job.seal?.0012:.012
     if(Math.abs(delta)>.013||gap>tolerance||Math.hypot(a.dx,a.dz)>.032)return
     if(id===job.seal&&a.foilTime<collectFoilTime)return
@@ -357,7 +367,7 @@ function work(s:State,dt:number,call:Callout){
     if(id===job.reflector&&a.carryTime<traverseSeconds)return
     // Nobody starts a job half way through something of his own.
     if((a.leadRest??0)>0||(a.pilotRest??0)>0||a.partnerJump)return
-    if(id===job.station&&!onHisMark(s))return
+    if((id===job.station||id===job.inspection)&&!onHisMark(s))return
     if(!onMarks(a.feet,startMarks(a,false))||!onMarks(a.partnerFeet,startMarks(a,true)))return
     // Let a pivot finish before gripping something fixed to the lander.
     // Otherwise the bespoke tool choreography starts on a different foot.
@@ -396,8 +406,8 @@ function work(s:State,dt:number,call:Callout){
   // The flag stands part way through its job. The salute and the call follow.
   if(id===job.flag&&last<planted&&a.workAt>=planted&&!a.flag){a.flag=true;a.flagT=planted;call('flag')}
   const ceremony=id===job.flag&&a.workAt>planted
-  if(id===job.contingency||id===job.station||id===job.reflector||id===job.fetch||id===job.bulk||shipping||ceremony){
-    const p=ceremony?leadSpot(a,a.workAt):id===job.bulk?bulkCrew(a.workAt):id===job.seal?sealCrew(a.workAt):id===job.board?returnCrew(a.workAt):
+  if(id===job.contingency||id===job.station||id===job.reflector||id===job.inspection||id===job.fetch||id===job.bulk||shipping||ceremony){
+    const p=ceremony?leadSpot(a,a.workAt):id===job.inspection?inspectionCrew(false,a.workAt):id===job.bulk?bulkCrew(a.workAt):id===job.seal?sealCrew(a.workAt):id===job.board?returnCrew(a.workAt):
       id===job.station?(deployingTv(a)?tvSpot(tvTime(a)):unveiling(a)?plaqueSpot(setupCrew(false,4.21),plaqueTime(a)):setupCrew(false,a.workAt)):id===job.fetch?bayCrew(false,a.workAt):
       id===job.reflector?scienceCrew(false,a.workAt):samplerPath(scoopTime(a.workAt))
     const step=Math.hypot(p.x-a.x,p.z-a.z)
@@ -413,7 +423,7 @@ function work(s:State,dt:number,call:Callout){
   if(id===job.station&&last<kickAt&&a.workAt>=kickAt)a.knockedAt=s.age-a.workAt+kickAt
   if(id===job.coreA&&last<pullAt&&a.workAt>=pullAt)call('resist')
   if(a.workAt>=target.seconds&&id!==job.board){
-    if(id===job.bulk)a.boxClosedAt=s.age
+    if(id===job.bulk){a.boxClosedAt=s.age;a.pilotCamera=2}
     a.work=0;a.workAt=0;a.done=id
     switch(id){
       case job.contingency:
@@ -423,6 +433,7 @@ function work(s:State,dt:number,call:Callout){
       case job.flag:
         if(!a.flag){a.flag=true;a.flagT=target.seconds;call('flag')}
         break
+      case job.inspection:a.pilotCamera=0;break
       case job.fetch:a.carryTime=0;break
       case job.reflector:a.seismic=true;a.laser=true;call('laserSet','laserSet:script');break
       case job.coreA:a.sampleMass+=coreMass[0];call('secondCore');break
@@ -520,7 +531,8 @@ function waitingPlace(s:State):{x:number,z:number,heading:number}|undefined{
   if(a.work===job.flag)return flagPartner(a,0)
   if(a.done===job.contingency)return setupCrew(true,0)
   if(a.done===job.flag)return bulkObserver
-  if(a.done===job.bulk)return bayPilot
+  if(a.done===job.bulk)return inspectionStart
+  if(a.done===job.inspection)return bayPilot
   // From the start of the seal he waits at the foot of the ladder.
   if(a.done>=job.seal||a.work===job.seal&&!a.staging)return {...buddyReturn,heading:facingEagle}
   // From the instruments he comes back around the seismometer first.
@@ -682,11 +694,18 @@ function partner(s:State,dt:number){
   const mark=go?{...go,heading:go.face}:waitingPlace(s)
   const wanted=!!mark&&(Math.hypot(mark.x-a.partnerX,mark.z-a.partnerZ)>(go?.17:.02)||Math.abs(angle(mark.heading-a.partnerAngle))>.12)
   // At the foot of the ladder too: the climb waits for it to end.
-  // His stops with the camera are work of his own: no other business
-  // there, except while he waits for the commander to take it back.
-  const unasked=!reel&&!wanted&&!a.staging&&!a.partnerJump&&(!go?.camera||go.camera==='give'&&a.workAt<pilotOffer[0])&&(!a.work||a.work===job.bulk||a.work===job.seal)
+  // His stops with the camera are work of his own.
+  const unasked=!reel&&!wanted&&!a.staging&&!a.partnerJump&&!go?.camera&&(!a.work||a.work===job.bulk||a.work===job.seal)
   a.pilotRest=unasked&&a.partnerSpeed<pilotStill?Math.min(pilotEase,(a.pilotRest??0)+dt):Math.max(0,(a.pilotRest??0)-(a.staging?jobCalled:1.5)*dt)
   holdClock(a,dt)
+  if(inspectingEagle(a)){
+    const p=inspectionCrew(true,a.workAt)
+    const step=Math.hypot(p.x-a.partnerX,p.z-a.partnerZ)
+    a.partnerSpeed=step/dt
+    a.partnerX=p.x;a.partnerZ=p.z;a.partnerAngle=p.heading;a.partnerTurn=0
+    gait(s,1,step,.54,a.partnerSpeed)
+    return
+  }
   if(a.done===job.fetch||a.work===job.fetch&&!a.staging){
     const fetch=a.work===job.fetch
     const deploy=a.work===job.reflector&&!a.staging
@@ -735,7 +754,7 @@ function partner(s:State,dt:number){
   // for the command to arrive on the other side of the lander caused a
   // sharp turn with a long swing already committed to the old heading.
   const meet=go?undefined:a.done===job.contingency?setupCrew(true,0):
-    a.done===job.flag?bulkObserver:a.work===job.flag?flagPartner(a,0):a.done===job.bulk?bayPilot:undefined
+    a.done===job.flag?bulkObserver:a.work===job.flag?flagPartner(a,0):a.done===job.bulk?inspectionStart:a.done===job.inspection?bayPilot:undefined
   const clear=station&&a.partnerZ<seismicSite.z+1.63
   const out=a.partnerX>seismicSite.x-1.459
   const assigned=!!meet||board||station

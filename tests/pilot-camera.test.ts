@@ -36,12 +36,12 @@ test('the pilot takes the camera, photographs his bootprints with it in his righ
   f.draw=id=>{counted.set(String(id),(counted.get(String(id))??0)+1)}
   const rigs:(Skeleton|undefined)[]=[undefined,undefined]
   const problems:string[]=[]
-  let taken=Infinity,pristine=true,both=0,pictures:{task:string,at:number,off:number}[]=[]
+  let taken=Infinity,pristine=true,both=[0,0],pictures:{task:string,at:number,off:number}[]=[]
   let lastLeg=-1,lastT=0,mounted=0
-  for(let i=0;i<40000&&a.done<job.bulk;i++){
+  for(let i=0;i<40000&&a.done<job.inspection;i++){
     if(s.hold)m.proceed()
     m.advance(dt,{x:0,y:0,z:0,jump:false,yaw:0})
-    if(a.work!==job.bulk||a.staging)continue
+    if(a.work!==job.bulk&&a.work!==job.inspection||a.staging)continue
     counted.clear()
     const cdr=lead(s),lmp=assistant(s)
     equipment(s,f,cdr,lmp)
@@ -66,9 +66,9 @@ test('the pilot takes the camera, photographs his bootprints with it in his righ
         assert(lmp.pose.right&&(lmp.pose.reachRight??1)>=reachDone,'his right glove is not on the camera')
       }
     }
-    if(spot?.camera==='give'&&cdr.pose.left&&(cdr.pose.reachLeft??0)>.9&&lmp.pose.right&&(lmp.pose.reachRight??0)>.9){
+    if(a.work===job.inspection&&cdr.pose.left&&(cdr.pose.reachLeft??0)>.9&&lmp.pose.right&&(lmp.pose.reachRight??0)>.9){
       const h=origin(handoverFrame(s))
-      if(cdr.pose.left.distanceTo(h)<.15&&lmp.pose.right.distanceTo(h)<.15)both++
+      if(cdr.pose.left.distanceTo(h)<.15&&lmp.pose.right.distanceTo(h)<.15)both[Number(a.workAt>100)]++
     }
     lastLeg=e?.leg??-1;lastT=e?.t??0
   }
@@ -81,7 +81,7 @@ test('the pilot takes the camera, photographs his bootprints with it in his righ
   assert(Math.abs(pictures[2].at-met(110,27,1))<late,'5879 at '+(pictures[2].at-met(110,0,0)).toFixed(0))
   // His right boot made a print on the patch.
   assert(a.prints.some(p=>p.crew===1&&Math.hypot(p.x-printPatch.x,p.z-printPatch.z)<.1),'no print on the patch')
-  assert(both>3,'the two gloves never held it together: '+both)
+  for(const frames of both)assert(frames>3,'the two gloves never held it together: '+both)
   // Back on the commander's chest for the instruments.
   assert(mounted>.99,'on the commander\'s chest at the end: '+mounted)
 })

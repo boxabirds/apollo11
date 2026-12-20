@@ -7,7 +7,7 @@ import {cameraUp,posing} from '../flight/crater.ts'
 import {leadPhoto} from '../flight/ceremony.ts'
 import {dataCamera,handOver} from '../flight/dataCamera.ts'
 import {chestMount,cameraGrip,leftGrip,magazineBehind} from './dataCamera.ts'
-import {handoverFrame,pilotCamera} from './pilotCamera.ts'
+import {handoverFrame,inspectionPhoto,pilotCamera} from './pilotCamera.ts'
 import {cameraOnLine} from './tether.ts'
 import {chestOf} from './carried.ts'
 import {MOON_G} from '../flight/dynamics.ts'
@@ -48,7 +48,7 @@ export function filmFall(s:State,time:number){
 function wearCamera(s:State,table:Matrix4,actor?:Actor){
   const plan=dataCamera(s)
   if(plan.to==='table'&&plan.u>=1)return false
-  if(!actor||plan.to==='cabin'||plan.to==='line')return true
+  if(!actor||plan.to==='pilot'||plan.to==='cabin'||plan.to==='line')return true
   const {x,z,floor}=s.descent
   // From the pilot he takes it with his left glove on its other side.
   const given=plan.from==='pilot'
@@ -67,6 +67,7 @@ function wearCamera(s:State,table:Matrix4,actor?:Actor){
   }
   pose.camera={mount:1,held:0,turn:1,hand:-1,magazine:true}
   const a=s.astronaut
+  inspectionPhoto(s,actor,false)
   const up=posing(s)?cameraUp(a.tripAt):a.work===job.flag&&!a.staging?leadPhoto(a.workAt):0
   if(up>0)for(let pass=0;pass<2;pass++){
     // The trunk yields a little to the raised arms. Solve it again.

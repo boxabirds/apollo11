@@ -21,7 +21,7 @@ const near=(a:number,b:number,e=1e-7)=>assert(Math.abs(a-b)<e,[a,b].join(' vs ')
 
 test('science package holds and legacy saves preserve mission time on both rails',()=>{
   const s=Mission.field('science','easy').s,a=s.astronaut
-  Object.assign(a,{done:job.bulk,work:job.fetch,staging:false})
+  Object.assign(a,{done:job.inspection,work:job.fetch,staging:false})
   assert.equal(unloadSeconds,tasks[job.fetch-1].seconds)
   let prior=0
   for(let i=0;i<=3072;i++){

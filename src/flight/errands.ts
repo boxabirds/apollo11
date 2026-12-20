@@ -1,3 +1,4 @@
+import {inspectionStart} from './inspection.ts'
 import {job} from './jobs.ts'
 import {boardSite} from './mesa.ts'
 import {footWidth} from './locomotion.ts'
@@ -30,8 +31,8 @@ export interface Spot{
 }
 /** take: from the table. shoot: pictures of the soil ahead. print: a boot
  * pressed into it. boot: pictures of his own boot, then onto his chest.
- * give: held out to the commander. */
-export type CameraTask='take'|'shoot'|'print'|'boot'|'give'
+ * The inspection transfers follow separately. */
+export type CameraTask='take'|'shoot'|'print'|'boot'
 /** Seconds of the job: not before, and not worth setting off after. */
 interface Leg extends Spot{from?:number,until:number}
 export interface Errand{leg:number,t:number,stuck:number,spot?:Spot}
@@ -65,8 +66,8 @@ export const lunge=.62
 // Beside the table, clear of the commander's to and fro, looking at the
 // camera where the commander set it down (closeout.ts cameraX).
 const fetchSpot=look(4.05,2.6,3.41,2.53,3.2)
-// At the end he stands at the commander's right as he closes the box.
-export const giveSpot=look(4.34,2.62,3.67,3.29,15)
+// ALSJ 110:35:56, west of the ladder as the box is being sealed.
+export const ladderSpot={...inspectionStart,face:inspectionStart.heading}
 export const bulkLegs:readonly Leg[]=[
   // Round the solar wind foil and the commander's patch, then west.
   leg(.3,8.6,0,0,walk,30),
@@ -114,11 +115,11 @@ export const bulkLegs:readonly Leg[]=[
   leg(1.3,-6.1,strut,7,run,400),
   leg(6.5,.9,-1.95,6,run,418),
   leg(6.8,2.6,west,2,walk,428),
-  // Back to the commander with the camera as he closes the box.
-  leg(giveSpot.x,giveSpot.z,giveSpot.face,15,walk,446,{from:437,camera:'give'})
+  // Approach the plaque before the offer at 110:40:58.
+  leg(ladderSpot.x,ladderSpot.z,ladderSpot.face,20,walk,446,{from:437})
 ]
-/** The legs with the camera: taking it, the last pictures, giving it back. */
-export const cameraLegs={take:bulkLegs.findIndex(l=>l.camera==='take'),boot:bulkLegs.findIndex(l=>l.camera==='boot'),give:bulkLegs.findIndex(l=>l.camera==='give')}
+/** The legs with the camera: taking it, the last boot picture. */
+export const cameraLegs={take:bulkLegs.findIndex(l=>l.camera==='take'),boot:bulkLegs.findIndex(l=>l.camera==='boot')}
 /** The legs of the gait trial, up to the run back to Eagle. */
 export const gaitTrial=11
 /** The next leg there is still time for. */
@@ -141,7 +142,8 @@ export function outings(done:number):readonly Spot[]{
     look(6.35,.7,pad.front.x,pad.front.z,6),look(5.75,2.35,12,9,5),...around]
   if(done===job.flag)return [look(1.1,5.4,pad.north.x,pad.north.z,6),look(.1,7,pad.north.x,pad.north.z,5),
     look(1.5,7.75,4,14,5),look(2.5,6.1,0,0,5),look(-5.9,1.2,pad.rear.x,pad.rear.z,8),look(-3.6,7.6,-1,1,7)]
-  if(done===job.bulk)return [look(-3.4,-4.45,-1.5,-1.5,6),look(-4.95,-2.5,-1.5,-1.5,6),look(-5,-4.1,-9,-12,5),
+  if(done===job.bulk)return [look(6.45,.2,4,0,5),look(6.53,1.68,4.3,0,4),look(6.11,-1.3,4,0,5)]
+  if(done===job.inspection)return [look(-3.4,-4.45,-1.5,-1.5,6),look(-4.95,-2.5,-1.5,-1.5,6),look(-5,-4.1,-9,-12,5),
     look(-5.8,-1.2,pad.rear.x,pad.rear.z,7),look(-1.2,-5.9,pad.south.x,pad.south.z,7)]
   if(done===job.reflector||done===job.coreA)return [look(4.8,2.35,4.1,.2,6),look(4.85,3.75,9,8,5),look(4.4,4.2,0,0,5),...around]
   // At the foot of the ladder: up under Eagle, and its north side. Not

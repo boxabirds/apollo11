@@ -39,7 +39,7 @@ function rig(){
 }
 test('science chapter, laser controls on hold and old checkpoint migration',()=>{
   const m=Mission.field('science','hard','nz'),s=m.s,a=s.astronaut
-  assert.equal(a.done,job.bulk);assert(a.flag)
+  assert.equal(a.done,job.inspection);assert(a.flag)
   a.done=job.fetch;a.work=job.reflector;a.workAt=levelAt;s.hold=true
   setLaser(s)
   const clock=s.time
