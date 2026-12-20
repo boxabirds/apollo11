@@ -1,3 +1,4 @@
+import {meetingEnd,walkOut} from '../src/flight/firstMinutes.ts'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {test} from 'node:test'
@@ -30,9 +31,8 @@ test('the collector to flag move decelerates at the pin and never threads the le
   const craft=surfaceFrame(s.descent.x,s.descent.floor,s.descent.z)
   const last=new Map<number,Vector3>()
   let angles=0,rays=0,peak=0,time=0
-  // 8000: the job now waits 28 s at 4.21 s for the plaque (flight/plaque.ts),
-  // and then for the television camera to be set up (flight/tvDeploy.ts).
-  for(let i=0;i<8000+tvSeconds*60;i++){
+  // Allow for the descent photos, jumps, plaque and the television walk.
+  for(let i=0;i<8000+(tvSeconds+walkOut+meetingEnd)*60;i++){
     if(s.hold||i%30===0&&a.ladder>=1&&!a.move&&!a.work)m.act()
     m.step(1/60)
     if(a.work!==job.station||a.staging||a.workAt<18)continue

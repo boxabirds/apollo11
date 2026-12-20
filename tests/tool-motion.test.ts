@@ -1,3 +1,4 @@
+import {meetingEnd,walkOut} from '../src/flight/firstMinutes.ts'
 import {strict as assert} from 'node:assert'
 import {readFileSync} from 'node:fs'
 import {test} from 'node:test'
@@ -100,8 +101,8 @@ test('the same pole passes through both gloves before the commander releases, an
   const f=new Frame(new Map()),rest:Matrix4[]=[]
   const motion=[0,0],tip=[0,0],y=[0,0],turn=[0,0]
   let carried=0,shared=0,tab=0,peak=0,last:Skeleton|undefined
-  // The job waits at 4.21 s while the television camera is set up (tvDeploy.ts).
-  for(let i=0;i<9000+tvSeconds*60;i++){
+  // Include the first minutes outside and the television walk before the flag.
+  for(let i=0;i<9000+(tvSeconds+walkOut+meetingEnd)*60;i++){
     if(s.hold||i%30===0&&!a.move&&!a.work)m.act()
     m.step(1/60)
     if(a.done===job.station&&a.work===job.flag&&!a.staging)break

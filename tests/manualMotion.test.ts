@@ -23,8 +23,11 @@ function checkpoint(done:number){
   m.s.level='hard'
   return m
 }
-test('a manual run at the pilot cannot cut through the ladder dismount',()=>{
+test('a manual run at the pilot cannot cut through a ladder dismount already in progress in a save',()=>{
   const m=checkpoint(job.contingency),start=structuredClone(m.s)
+  // A new game pairs both men's routes here. Only earlier saves can
+  // still have a freely steered commander while the pilot comes down.
+  start.astronaut.pilotAt=start.age
   let nearest=Infinity
   for(const z of [0,.46,.75,.96,1.12,1.29,1.7]){
     const s=m.s=structuredClone(start),a=s.astronaut
