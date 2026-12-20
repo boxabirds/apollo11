@@ -8,7 +8,7 @@ SHARED FOLDER. Several helpers and I edit this one checkout at the same time. So
 - Stay inside your own files as listed in your task. src/flight/mission.ts, src/ui/hud.ts, src/ui/task.ts and src/flight/state.ts are shared: make small, separate edits with the Edit tool, re-read the spot right before editing, never rewrite or reformat the file.
 - Changes you did not make belong to someone else. Never revert, stash, checkout, reset or "clean up" them. Use no git command that changes the working tree or index. No branches, no worktrees, no commits, no pushes. I review and commit.
 - The tree may briefly fail to type-check or fail a test because of someone else's half-finished edit. Check whether the failing file is yours. If not, wait a little and re-sync. Say so in your report.
-- Do not run `npm run build`, touch dist/, or start or stop servers or browsers on this Mac.
+- Helpers that edit files in the shared checkout (`/Users/julian/expts/moonlander` itself) do not run `npm run build`, touch `dist/`, or start or stop servers or browsers there. This is the lead's arrangement to keep helpers from fighting over one folder: the owner did not set it, and it does not stop anyone working in their own `.work/ml-<name>` tree from building, serving on their own port and running Chrome on this Mac (the owner plays on it, so frame rates measured here are the ones that count). One Chrome at a time, stop what you start by process ID.
 
 REMOTE MACHINE: `ssh -n -o BatchMode=yes quintus` (M5 Max, 18 cores, Chrome, Node). Use your OWN directory there, ~/moonlander-<task>:
   rsync -a --delete --exclude .git --exclude artifacts --exclude .local --exclude dist --exclude node_modules /Users/julian/expts/moonlander/ quintus:moonlander-<task>/
