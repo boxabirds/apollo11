@@ -81,7 +81,7 @@ test('a crossing clears Eagle, remains continuous after a second selection and r
     aim(-9,0,Math.PI/2)
     const prior=c.eye.clone(),look=c.forward.clone()
     move.begin(c,0)
-    assert.equal(move.progress,0)
+    assert.equal(Number(move.progress),0)
     let peak=0,above=Infinity
     for(let i=0;i<hz*6;i++){
       const t=i/hz,again=redirect&&t>=.66
