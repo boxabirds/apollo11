@@ -70,15 +70,21 @@ export function scuff(c:BootContact){
   const v=Math.hypot(c.vx,c.vz),slip=Math.hypot(c.dx,c.dz)
   const press=c.kind==='launch'?c.normalImpulse*MOON_G/Math.max(1,c.load):c.down
   const dynamic=Math.max(0,c.sink-depression(c.load))
-  const layer=Math.min(looseDepth,.32*c.sink)
-  const width=.10
+  // An ordinary step slips over the compacting bed. A deliberate
+  // kick cuts with the toe through the loose top centimetre. Wedge
+  // dimensions and lofted fraction from docs/audit/dust-evidence.md.
+  const kicking=c.kind==='scuff'
+  const layer=kicking?Math.min(.010,c.sink):Math.min(looseDepth,.32*c.sink)
+  const width=kicking?.12:.10
   const wedge=.5*bulkDensity*width*layer*slip
   // No new cut from simply standing still. A landing/launch has an
   // escape perimeter instead of a second independent scraping wedge.
   const squeeze=bulkDensity*.81*.00155*.5*dynamic
   const spread=slip>.0001?clamp(v/(v+press+.0001)):0
   const available=.1*(wedge+(1-spread)*squeeze)
-  const speed=Math.min(1.68,Math.hypot(.807*v,.692*press))
+  // A hard toe scrape throws a coherent leading sheet. Use the
+  // upper launch speed from dust-evidence.md, section 4.
+  const speed=Math.min(kicking?1.56:1.68,Math.hypot(.807*v,.692*press))
   const impulse=.001*(c.shearImpulse+c.normalImpulse)
   const work=.001*c.work
   return {available,speed,impulse,work,spread}
@@ -102,7 +108,8 @@ function sample(f:Fan,bed:Bed){
     for(let i=0;i<count;i++){
       const u=(i+rng())/count-.5
       const rim=rng()>=spread
-      const direction=rim?source.yaw+TAU*u:azimuth+u*(1.63+.31*rng())
+      const kick=c.kind==='scuff'
+      const direction=rim?source.yaw+TAU*u:azimuth+u*((kick?.97:1.63)+.31*rng())
       const ax=Math.sin(direction),az=Math.cos(direction)
       // Support function of the actual 13 x 6 inch stadium-shaped sole.
       // Along the arcs the source is at the toe or heel plus the radius.
@@ -116,7 +123,10 @@ function sample(f:Fan,bed:Bed){
       const bank=Math.atan(slopeX*ax+slopeZ*az)
       const elevation=clamp((30+12*(rng()-.5)-12*u*u)*DEG+bank,.105,1.08)
       const head=rng()<.72
-      const v=speed*(head?.954+.108*rng():.32+.59*rng())*(rim&&spread>.3?.61:1)
+      // ALSJ following 110:21:08. The sides of a kick come down
+      // before the centre. Its front is narrower than in a footfall.
+      const v=kick&&!rim?speed*(1-.95*u*u)*(.96+.08*rng()):
+        speed*(head?.954+.108*rng():.32+.59*rng())*(rim&&spread>.3?.61:1)
       const horizontal=v*Math.cos(elevation)
       const weight=fraction/count
       momentum+=v*weight

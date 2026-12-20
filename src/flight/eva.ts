@@ -1,3 +1,4 @@
+import {prepare,atWork,finishFlag,advanceMobility,callWalk,disturbSoil} from './mobility.ts'
 import {boulderStop,deploymentCrew,offloadCrew,surveyActive,surveyStep,surveyTime,surveyWalkStart,walkingWithLoads} from './scienceSurvey.ts'
 import {elapsedOutside,firstMinutes,highJumps,meetingEnd,outsideCrew,shortHops,sinceLanding,walkOut} from './firstMinutes.ts'
 import {jumpLanding,padStep,plannedContact,pushOff,touchdown,type BootContact} from './bootSoil.ts'
@@ -9,12 +10,12 @@ import access from '../data/egress.json' with {type:'json'}
 import {avoidOverlap,clearTime,keepDistance,navigate,tableSpace,walkingSpace} from './crewClearance.ts'
 import {oxygenFraction} from './lifeSupport.ts'
 import {leap,preload,launchSpeed} from './leap.ts'
-import {bulkLegs,nearby,nextLeg,outings,pick,printPatch,spotOf,type Errand,type Spot} from './errands.ts'
+import {bulkLegs,nearby,nextLeg,lastScuff,surveyLeg,scuffStop,outings,pick,printPatch,spotOf,type Errand,type Spot} from './errands.ts'
 import {inspectionCrew,inspectionStart,inspectingEagle} from './inspection.ts'
 import {cameraStep,pilotPrint} from './dataCamera.ts'
 import {advanceTools} from './toolMotion.ts'
 import {holdClock} from './holding.ts'
-import {leadSpot,pilotSpot,planted} from './ceremony.ts'
+import {leadSpot,pilotSpot,planted,callSites} from './ceremony.ts'
 import {plaqueSeconds,plaqueSpot,plaqueTime,unveiling} from './plaque.ts'
 import {deployingTv,tvHold,tvPilotSpot,tvSeconds,tvSpot,tvTime} from './tvDeploy.ts'
 import {advanceStep,onMarks,stance} from './steps.ts'
@@ -387,11 +388,14 @@ function work(s:State,dt:number,call:Callout){
     // Wait for the photographer before starting a fresh egress. Never
     // send a pilot halfway down the ladder back to the hatch on reload.
     if(id===job.station&&a.pilotAt<0){a.joined=true;a.pilotAt=s.age+walkOut}
+    if(id===job.flag&&!a.legacyTransfer)a.mobility=prepare()
     if(id===job.fetch)a.survey=!a.legacyTransfer
     if(id===job.coreA)call('drive')
     if(id===job.reflector)call('laserReady')
   }
   const last=a.workAt,stop=nextStop(s)
+  const finish=id===job.flag?finishFlag(a):target.seconds
+  if(id===job.bulk)advanceMobility(a,dt,()=>callSites(a))
   // Leave the thermal blanket shut during descent and familiarisation.
   const meeting=firstMinutes(s)&&elapsedOutside(s)<meetingEnd
   // After the blanket the commander unveils the plaque (plaque.ts).
@@ -406,7 +410,7 @@ function work(s:State,dt:number,call:Callout){
   // Advance it once only on the step when the photo pair ends.
   const photographing=walkingWithLoads(a)&&a.carryTime<boulderStop
   if(photographing)a.carryTime=Math.min(boulderStop,a.carryTime+dt)
-  a.workAt=Math.min(target.seconds,stop,meeting?0:waiting?4.21:Infinity,camera&&!(Math.abs(last-tvHold)<1e-9&&a.tvAt>=tvSeconds)?tvHold:Infinity,id===job.contingency?samplerTimeStep(last,dt):isCore(id)?coreTimeStep(id===job.coreB,last,dt):survey?surveyStep(id,last,dt):id===job.reflector?alignTimeStep(last,dt):last+dt)
+  a.workAt=Math.min(finish,stop,meeting||atWork(a)?0:waiting?4.21:Infinity,camera&&!(Math.abs(last-tvHold)<1e-9&&a.tvAt>=tvSeconds)?tvHold:Infinity,id===job.contingency?samplerTimeStep(last,dt):isCore(id)?coreTimeStep(id===job.coreB,last,dt):survey?surveyStep(id,last,dt):id===job.reflector?alignTimeStep(last,dt):last+dt)
   if(a.legacyTransfer&&id===job.board&&last<pilotInside&&a.workAt>=pilotInside)a.workAt+=secondLift-pilotInside
   if(a.workAt===stop)s.hold=true
   if(id===job.board&&last<padApproach)pilotPads(s,last,a.workAt,false)
@@ -422,7 +426,7 @@ function work(s:State,dt:number,call:Callout){
   if(id===job.contingency||id===job.station||id===job.reflector||id===job.inspection||id===job.fetch||id===job.bulk||shipping||ceremony){
     const p=survey&&id===job.fetch?offloadCrew(surveyTime(a)):
       survey?deploymentCrew(a.workAt,scienceCrew(false,Math.min(surveyWalkStart,a.workAt))):
-      meeting?outsideCrew(false,elapsedOutside(s)):ceremony?leadSpot(a,a.workAt):id===job.inspection?inspectionCrew(false,a.workAt):id===job.bulk?bulkCrew(a.workAt):id===job.seal?sealCrew(a.workAt):id===job.board?returnCrew(a.workAt):
+      meeting?outsideCrew(false,elapsedOutside(s)):ceremony?leadSpot(a,a.workAt):id===job.inspection?inspectionCrew(false,a.workAt):id===job.bulk?callWalk(a,false)??bulkCrew(a.workAt):id===job.seal?sealCrew(a.workAt):id===job.board?returnCrew(a.workAt):
       id===job.station?(deployingTv(a)?tvSpot(tvTime(a)):unveiling(a)?plaqueSpot(setupCrew(false,4.21),plaqueTime(a)):setupCrew(false,a.workAt)):id===job.fetch?bayCrew(false,a.workAt):
       id===job.reflector?scienceCrew(false,a.workAt):samplerPath(scoopTime(a.workAt))
     const step=Math.hypot(p.x-a.x,p.z-a.z)
@@ -438,7 +442,7 @@ function work(s:State,dt:number,call:Callout){
   if(id===job.station&&last<kickAt&&a.workAt>=kickAt)a.knockedAt=s.age-a.workAt+kickAt
   if(id===job.coreA&&last<pullAt&&a.workAt>=pullAt)call('resist')
   if(walkingWithLoads(a)&&(photographing||a.carryTime<boulderStop))return
-  if(a.workAt>=target.seconds&&id!==job.board){
+  if(a.workAt>=finish&&id!==job.board){
     if(id===job.bulk){a.boxClosedAt=s.age;a.pilotCamera=2}
     a.work=0;a.workAt=0;a.done=id
     switch(id){
@@ -583,13 +587,15 @@ function errands(s:State,dt:number):Spot|undefined{
     }
     if(!e)return
   }
-  const here=spotOf(e)!
+  const scuff=atWork(a)?.stage==='scuff'
+  const here=scuff?scuffStop(e.leg):spotOf(e)!
   if(e.spot&&!outingHolds(s,here)){a.errand=undefined;return}
   const gap=Math.hypot(here.x-a.partnerX,here.z-a.partnerZ),stopped=a.partnerSpeed<.03&&!a.partnerJump
   const there=stopped&&gap<.17&&Math.abs(angle(here.face-a.partnerAngle))<.13
   // A stone or the other man can keep him from the very spot.
   e.stuck=stopped&&!there&&(a.pilotRest??0)<=0?e.stuck+dt:0
   if(there||e.t>0||e.stuck>3)e.t+=dt
+  if(scuff&&e.t>0)disturbSoil(s,dt)
   cameraStep(a,here,e)
   // The deliberate print: one right boot, set down on the patch.
   if(here.camera==='print'&&e.t>=pilotPrint.out[1]&&e.t-dt<pilotPrint.out[1])
@@ -601,7 +607,11 @@ function errands(s:State,dt:number):Spot|undefined{
     e=a.errand=pick(a.outings??0,7)<.6?outing(s):undefined
     return spotOf(e)
   }
-  const i=nextLeg(a.workAt,e.leg+1),next=bulkLegs[i]
+  if(scuff&&e.leg===lastScuff&&a.mobility){
+    a.mobility.stage='collect';a.mobility.time=0
+  }
+  const i=a.mobility?surveyLeg(a.workAt,e.leg+1):nextLeg(a.workAt,e.leg+1)
+  const next=scuff&&i<=lastScuff?scuffStop(i):bulkLegs[i]
   if(next?.from&&a.workAt<next.from)return here
   a.errand=next&&{leg:i,t:0,stuck:0}
   return next
@@ -698,6 +708,14 @@ function partner(s:State,dt:number){
     a.partnerFeet=stance({...buddyReturn,yaw:facingEagle})
     // Finish the last foot plant before integrating a free step or turn.
     a.partnerTurn=0;a.partnerSpeed=0
+    return
+  }
+  const call=callWalk(a,true)
+  if(call){
+    const step=Math.hypot(call.x-a.partnerX,call.z-a.partnerZ)
+    a.partnerSpeed=step/dt
+    a.partnerX=call.x;a.partnerZ=call.z;a.partnerAngle=call.heading;a.partnerTurn=0
+    gait(s,1,step,.54,a.partnerSpeed)
     return
   }
   const reel=a.done>=job.coreB&&a.foilTime<collectFoilTime

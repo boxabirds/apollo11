@@ -1,10 +1,10 @@
 import {flagSeconds} from './flagProgram.ts'
 
-// Seconds of the flag job after the flag stands: the photographed salute
-// and the President's call (ceremony.ts has the record).
+// Time within the two ceremonies. On new walks mobility.ts leaves room
+// for the gait trial between the photographs and the President's call.
 export const planted=flagSeconds
 export const photoAt=[34.6,41.4] as const // AS11-40-5874, 5875
-const pictureEnd=42.5
+export const pictureEnd=42.5
 export const calledAt=43.5 // 110:16:02
 export const presidentAt=53 // 110:16:30
 export const honorAt=65 // 110:17:44

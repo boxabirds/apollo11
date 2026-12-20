@@ -11,11 +11,10 @@ import {footWidth} from './locomotion.ts'
 // sustained pace out to the television camera and a run back to Eagle.
 // Then he stands where Aldrin kicked soil from 110:18:31: part way to the
 // flag facing Eagle, the same place facing west, and past the flag facing
-// north. The kicks are not played. Then the places where Aldrin spoke
+// north. See mobility.ts for his forward swings. Then the places where he spoke
 // about the light (110:21:24, 110:28:40), took a panorama "about 30 to 40
 // feet out" from the plus-Z strut (110:31:28) and looked over the minus-Y
-// (south) strut (110:34:13). The game plays the first ten minutes of the
-// sample in ten seconds, so all of this comes later than it did. Places,
+// (south) strut (110:34:13). Earlier saves use the original order. Places,
 // lengths and the walks between the other jobs are ours, see
 // docs/audit/surface.md. Positions are in Eagle's frame: x out from the
 // ladder (west), z to the north leg.
@@ -92,7 +91,8 @@ export const bulkLegs:readonly Leg[]=[
   leg(printPatch.x+.25,printPatch.z-.8,west,0,.5,165),
   leg(printPatch.x+.48,printPatch.z-sideStep,west,8,.5,175,{camera:'boot'}),
   leg(printPatch.x+1,printPatch.z-1,west,0,.5,180),
-  // Where he kicked the soil, before the camera in fact (110:18:31).
+  // Keep the old leg numbers for saves. New walks visit these three
+  // after the call, before fetching the camera (ALSJ 110:18:31).
   leg(6.9,6.4,kick,6,walk,195),
   leg(6.9,6.4,dueWest,5,walk,205),
   leg(10.6,10.2,dueNorth,6,walk,220),
@@ -122,6 +122,23 @@ export const bulkLegs:readonly Leg[]=[
 export const cameraLegs={take:bulkLegs.findIndex(l=>l.camera==='take'),boot:bulkLegs.findIndex(l=>l.camera==='boot')}
 /** The legs of the gait trial, up to the run back to Eagle. */
 export const gaitTrial=11
+export const firstScuff=18,northScuff=20,lastScuff=21
+const trialLegs:Record<number,Leg>={
+  [firstScuff]:{...bulkLegs[firstScuff],face:dueNorth+Math.PI,stay:2.72},
+  [firstScuff+1]:{...bulkLegs[firstScuff+1],stay:2.55},
+  [northScuff]:{...bulkLegs[northScuff],stay:10.8},
+  // ALSJ commentary before 110:20:06. About halfway from the flag
+  // to the tripod, just outside the 35 degree television picture.
+  [lastScuff]:leg(10.4,14.9,dueNorth,7.4,walk,230)
+}
+export const scuffStop=(leg:number)=>trialLegs[leg]
+// The stops in the shadow now fill the gap before 110:24:35.
+// Come back to the camera from the same side as on the earlier walk.
+export function surveyLeg(workAt:number,from:number){
+  if(from===firstScuff)return lastScuff+3
+  if(from===lastScuff+3)return gaitTrial-1
+  return nextLeg(workAt,from)
+}
 /** The next leg there is still time for. */
 export function nextLeg(workAt:number,from:number){
   let i=from
@@ -143,7 +160,9 @@ export function outings(done:number):readonly Spot[]{
   if(done===job.flag)return [look(1.1,5.4,pad.north.x,pad.north.z,6),look(.1,7,pad.north.x,pad.north.z,5),
     look(1.5,7.75,4,14,5),look(2.5,6.1,0,0,5),look(-5.9,1.2,pad.rear.x,pad.rear.z,8),look(-3.6,7.6,-1,1,7)]
   if(done===job.bulk)return [look(6.45,.2,4,0,5),look(6.53,1.68,4.3,0,4),look(6.11,-1.3,4,0,5)]
-  if(done===job.inspection)return [look(-3.4,-4.45,-1.5,-1.5,6),look(-4.95,-2.5,-1.5,-1.5,6),look(-5,-4.1,-9,-12,5),
+  // Wait facing the open side of the bay. A half turn just as the
+  // commander arrives could leave a boot turning at the first restraint.
+  if(done===job.inspection)return [look(-3.4,-4.45,-1.5,-1.5,6),look(-4.95,-2.5,-1.5,-1.5,6),look(-5,-4.1,-2.11,-2.11,5),
     look(-5.8,-1.2,pad.rear.x,pad.rear.z,7),look(-1.2,-5.9,pad.south.x,pad.south.z,7)]
   if(done===job.reflector||done===job.coreA)return [look(4.8,2.35,4.1,.2,6),look(4.85,3.75,9,8,5),look(4.4,4.2,0,0,5),...around]
   // At the foot of the ladder: up under Eagle, and its north side. Not

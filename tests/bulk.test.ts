@@ -47,16 +47,18 @@ test('22 separate bulk loads, exact action gates and mission times under manual 
     }
     expected.push(sealBulk)
     let ticks=0,start=-1,last=0
-    while(a.work&&ticks<hz*470&&!s.failure){
-      if(!a.staging&&start<0)start=ticks
+    // Time the same 22 strokes, without counting the new preparation,
+    // gait trial and call now played before the first scoop.
+    while(a.work&&ticks<hz*660&&!s.failure){
+      if(!a.staging&&a.mobility?.stage==='collect'&&start<0)start=ticks
       if(s.hold){
         near(a.workAt,expected.shift()!)
         assert(fieldGuide(s)[0])
         const time=s.time
         m.advance(.11,input)
         near(time,s.time)
-        // The President's call (110:16:30 to 110:18:21) now ends the flag
-        // job, so the scoop is opened after 110:18:31, not at 110:12:32.
+        // The camera is on the table by the call. The blade remains
+        // racked until after the crew return to the work area.
         if(a.workAt===openAt)assert(time>=397111&&time<397360,'opened at '+time)
         if(a.workAt===firstCut)near(time,397360)
         if(a.workAt===sealBulk)near(time,398156)

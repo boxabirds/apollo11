@@ -8,14 +8,18 @@ import {tableSpace,walkingSpace,avoidOverlap} from '../src/flight/crewClearance.
 import {job,ladderTime,buddyReturn,windSite} from '../src/flight/fieldwork.ts'
 import {carryIn,returnFoil,collectFoilTime,secondStaff,staffSite} from '../src/flight/operations.ts'
 import {crossingSpace,traverseSeconds} from '../src/flight/science.ts'
+import {boulderStop} from '../src/flight/scienceSurvey.ts'
 import {blockingPilot} from '../src/flight/eva.ts'
 import {assistant,lead} from '../src/world/moonwalk.ts'
 
 setTerrain(Uint8Array.from(readFileSync('public/assets/world/tranquility.bin')).buffer)
-function checkpoint(done:number){
+function checkpoint(done:number,previous=false){
   const m=Mission.start('eva','easy')
   for(let i=0;i<evaTicks&&m.s.astronaut.done<done;i++){
     const {astronaut:a,hold}=m.s
+    // Loading a save made before the survey starts free movement at
+    // the bay. Keep the five original interception tests on that route.
+    if(previous&&a.work===job.fetch&&!a.staging)a.survey=false
     if(hold||a.ladder===1&&!a.move&&!a.work)m.act()
     m.step(1/60)
   }
@@ -45,8 +49,9 @@ test('a manual run at the pilot cannot cut through a ladder dismount already in 
   assert(nearest>=walkingSpace-1e-7&&nearest<1.16,'closest approach '+nearest)
 })
 test('instruments and foil wait with the carrier during interception and resume after the player moves',()=>{
-  for(const science of [true,false]){
-    const m=checkpoint(science?job.fetch:job.coreB),start=structuredClone(m.s)
+  for(const scenario of ['earlier walk','survey','foil']){
+    const science=scenario!=='foil'
+    const m=checkpoint(science?job.fetch:job.coreB,scenario==='earlier walk'),start=structuredClone(m.s)
     const duration=science?traverseSeconds:collectFoilTime
     const route=science?carryIn:returnFoil
     for(const attack of ['block','walk','lope','jump','wait']){
@@ -56,6 +61,11 @@ test('instruments and foil wait with the carrier during interception and resume 
       // Apollo 11's 1.04 m/s he only overtakes the 0.945 m/s carry near
       // its end (26 to 27 s of 28.32); at 1.4 m/s that was 12 s.
       const block=route(science?26.5:6.19)
+      if(attack==='block'&&scenario==='survey'){
+        // A commander leaving after the stereo pair cannot overtake the
+        // loaded pilot from the photo site. Intercept from the side.
+        Object.assign(a,{x:block.x+3,z:block.z,dx:0,dz:0,feet:null})
+      }
       let nearest=Infinity,walking=true,stall=0
       for(let i=0;i<(duration+4)*60;i++){
         const dx=a.x-(attack==='block'?block.x:a.partnerX),dz=a.z-(attack==='block'?block.z:a.partnerZ)
@@ -76,7 +86,7 @@ test('instruments and foil wait with the carrier during interception and resume 
       assert(nearest>=limit-1e-7,[science,attack,nearest].join(' '))
       if(attack==='wait')assert.equal(clock(),duration)
       if(attack==='block'){
-        assert(stall>60)
+        assert(stall>60,scenario+' '+stall+' blocked ticks')
         // Step aside from the reserved route and let the carrier pass.
         const bearing=science?Math.PI/2:-Math.PI/2
         for(let i=0;i<(duration+6)*60&&clock()<duration;i++){
@@ -88,9 +98,12 @@ test('instruments and foil wait with the carrier during interception and resume 
   }
 })
 test('the pilot says so, then carries the instruments around a commander who never moves',()=>{
-  const start=structuredClone(checkpoint(job.fetch).s)
+  const earlier=checkpoint(job.fetch,true).s,survey=checkpoint(job.fetch).s
+  assert(earlier.astronaut.carryTime<.1)
+  assert.equal(survey.astronaut.carryTime,boulderStop+1/60)
   const m=new Mission('hard')
-  for(const hz of [30,60,120])for(const at of [5,9.24,13]){
+  for(const hz of [30,60,120])for(const at of [5,9.24,13,17,19.8,22]){
+    const start=at<boulderStop?earlier:survey
     const s=m.s=structuredClone(start),a=s.astronaut,spot=carryIn(at)
     a.x=spot.x;a.z=spot.z;a.dx=a.dz=0;a.feet=null
     let nearest=Infinity,fastest=0,slip=0,notice=0,detour=0,resumed=0

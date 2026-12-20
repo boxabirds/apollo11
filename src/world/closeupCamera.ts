@@ -6,7 +6,7 @@ import {job} from '../flight/jobs.ts'
 import {smooth} from '../flight/math.ts'
 import {alsccRock} from '../data/siteMap.ts'
 import {lunarSurface} from '../flight/rocks.ts'
-import {bayElapsed,deploymentElapsed} from '../flight/scienceSurvey.ts'
+import {bayElapsed,deploymentElapsed,rockStance} from '../flight/scienceSurvey.ts'
 import {fromCompass,ground} from '../flight/terrain.ts'
 import type {State} from '../flight/state.ts'
 import {withBody} from './carried.ts'
@@ -44,7 +44,7 @@ const mapped=fromCompass(alsccRock[0],alsccRock[1])
 export function onBoulder(s:State){
   const d=s.descent,p=place(d,mapped)
   if(Math.hypot(d.x,d.z)<.16){p.x=mapped.x;p.z=mapped.z}
-  const stone=poseAt(p).multiply(Y(1.4)),surface=lunarSurface()
+  const stone=poseAt(p).multiply(Y(rockStance.heading)),surface=lunarSurface()
   for(const x of [-half,0,half])for(const z of [-half,0,half]){
     const corner=pos(stone,x,0,z)
     stone.elements[13]=Math.max(stone.elements[13],surface.height(corner.x,corner.z))

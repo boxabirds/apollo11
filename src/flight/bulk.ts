@@ -1,3 +1,4 @@
+import {EVA_LOPE} from './locomotion.ts'
 import records from '../data/collection.json' with {type:'json'}
 import {bite} from '../sampling/loads.ts'
 import {angle,clamp,mix,smooth} from './math.ts'
@@ -88,8 +89,10 @@ export const sweepProgress=(t:number,i=bulkStroke(t))=>{
 }
 export const surveys=(t:number)=>smooth(startBulk+cycle+.32,startBulk+cycle+2.88,t)*(1-smooth(finalCut-8.66,finalCut-5.42,t))
 export const overview=(t:number)=>Math.max(0,Math.min(t-startBulk-cycle-.77,finalCut-8.66-t))
-const smoothWalk=(q:number)=>{
-  const t=clamp(q),r=.193
+const smoothWalk=(q:number,distance:number,duration:number)=>{
+  // Shorten the acceleration ramp on the three longest trips so the
+  // plateau stays within the measured 1.04 m/s without moving a cut.
+  const t=clamp(q),r=Math.min(.193,1-distance/(EVA_LOPE*duration))
   return (t<r?t*t/(2*r):t>1-r?1-r-(1-t)**2/(2*r):t-r*.5)/(1-r)
 }
 const into=(from:number,to:number,q:number)=>from+angle(to-from)*q
@@ -128,8 +131,9 @@ export function bulkCrew(t:number){
   const local=lapTime(t,n)
   const {feet,heading}=scoops[n]
   const bearing=Math.atan2(feet.x-bulkStation.x,feet.z-bulkStation.z)
-  const outbound=smoothWalk((local-1.177)/5.263)
-  const home=smoothWalk((local-10.66)/5.17)
+  const d=Math.hypot(feet.x-bulkStation.x,feet.z-bulkStation.z)
+  const outbound=smoothWalk((local-1.177)/5.263,d,5.263)
+  const home=smoothWalk((local-10.66)/5.17,d,5.17)
   const f=outbound-home
   let yaw=into(tableYaw,bearing,smooth(.1,1.712,local))
   yaw=into(yaw,heading,smooth(5.68,6.537,local))

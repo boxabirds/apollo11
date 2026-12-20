@@ -71,11 +71,14 @@ export const offloadCrew=(u:number)=>surfaceRoute(bay,u)
 // The camera on a boulder is visible behind the reflector in 5952.
 // Stand within reach of the ALSCC rock in siteMap.ts, east of the pallet.
 // The pilot sets down the first package and keeps the other in his hand.
-const rock=mark(3.62,-19.56,1.4)
+// Approach the near edge from the reflector. Going to the far side
+// put both boots over the half-metre boulder during the approach.
+export const rockStance=mark(4.58,-19.46,3.29)
+const rock=rockStance
+const picture=mark(rock.x,rock.z,Math.atan2(reflectorSite.x-rock.x,reflectorSite.z-rock.z))
 const settingDown:Key[]=[
-  [0,laserObserver],[1.6,mark(5.32,-20.38,-.87)],
-  [4,rock],[5.62,rock],[6.55,mark(rock.x,rock.z,1.86)],
-  [7.58,mark(rock.x,rock.z,1.86)],[11.07,laserObserver]
+  [0,laserObserver],[3.38,rock],[5.62,rock],[6.55,picture],
+  [7.58,picture],[11.07,laserObserver]
 ]
 // The survey returns from the far side of the arrays for the last frame,
 // looking down at the level. Respect the small offset of the playable

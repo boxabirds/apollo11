@@ -1,3 +1,4 @@
+import type {Mobility} from './mobility.ts'
 import type {BootContact} from './bootSoil.ts'
 import type {LifeSupport} from './lifeSupport.ts'
 import type {Stride} from './steps.ts'
@@ -95,6 +96,7 @@ export function surfaceCrew(){
     joined:false,
     // Starts with the opening of the SEQ bay. A save partway through
     // the earlier unloading sequence keeps the original crew positions.
+    mobility:undefined as Mobility|undefined,
     survey:false,
     // Seconds into the unveiling of the plaque (flight/plaque.ts).
     plaqueAt:0,

@@ -1,3 +1,4 @@
+import {saluteTime} from '../src/flight/mobility.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
@@ -28,21 +29,23 @@ function flagJob(){
   type Actor=ReturnType<typeof lead>
   let left:Skeleton|undefined,last:Skeleton|undefined
   const bad:string[]=[]
-  for(let i=0;i<400000&&a.done<job.flag;i++){
+  for(let i=0;i<400000&&a.done<job.bulk;i++){
     if(s.hold)m.proceed()
     m.advance(dt,{x:0,y:0,z:0,jump:false,yaw:0})
-    if(a.work!==job.flag||a.staging||a.workAt<planted)continue
+    if(a.work===job.bulk&&a.mobility?.stage==='scuff')break
+    const t=saluteTime(a)
+    if(t<planted)continue
     f.reset();f.clock=s.age
     const cdr=lead(s),lmp=assistant(s)!
     equipment(s,f,cdr,lmp)
-    rows.push({t:a.workAt,time:s.time,work:a.work,flag:a.flag,lead:cdr,pilot:lmp,a:{...a}})
+    rows.push({t,time:s.time,work:a.work,flag:a.flag,lead:cdr,pilot:lmp,a:{...a}})
     // Inside the suit's limits throughout.
     for(const [who,actor,rig] of [['commander',cdr,left=solvePose(cdr.frame,cdr.pose,s.age,left,dt)],['pilot',lmp,last=solvePose(lmp.frame,lmp.pose,s.age,last,dt)]] as const){
       for(const [j,l] of rig.limbs.entries()){
         const q=jointAngles(rig.chest,l)
         let excess=Math.max(q.elevation-Math.acos(shoulderLimit(Math.sin(q.forward))),-47*DEG-q.forward,-35*DEG-q.outward)
         for(const [name,[lo,hi]] of Object.entries(stops))excess=Math.max(excess,q[name as keyof typeof stops]-hi,lo-q[name as keyof typeof stops])
-        if(excess>1e-6)bad.push(who+(j?' left':' right')+' arm at '+a.workAt.toFixed(2))
+        if(excess>1e-6)bad.push(who+(j?' left':' right')+' arm at '+t.toFixed(2))
       }
       void actor
     }
@@ -55,9 +58,10 @@ const local=(a:{flagX:number,flagZ:number,flagYaw:number},p:{x:number,z:number})
 }
 const run=flagJob()
 
-test('the flag job goes on to the salute and the call, and the flag stands before them',()=>{
+test('the salute and the call bracket the first mobility trial, and the flag stands before them',()=>{
   const {rows,a}=run
   assert.equal(a.done,job.flag)
+  assert.equal(a.work,job.bulk)
   assert(rows.length>(ceremonyEnd-planted)/dt*.9,'the ceremony was not played: '+rows.length)
   assert(rows.every(r=>r.flag),'the flag was not standing')
 })
@@ -91,7 +95,7 @@ test('for AS11-40-5874 and 5875 the pilot salutes on the staff side and the comm
 test('through the President’s call both men stand by the flag facing the television camera, the pilot on the left',()=>{
   const {rows}=run
   const call=rows.filter(r=>r.time>=met(110,16,30)&&r.time<=met(110,18,21))
-  assert(call.length>10/dt,'the call is not in the flag job: '+call.length)
+  assert(call.length>10/dt,'the call was too short: '+call.length)
   for(const r of call){
     const flag={x:r.a.flagX,z:r.a.flagZ}
     for(const [who,p,yaw] of [['pilot',{x:r.a.partnerX,z:r.a.partnerZ},r.a.partnerAngle],['commander',{x:r.a.x,z:r.a.z},r.a.heading]] as const){

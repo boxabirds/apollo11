@@ -9,7 +9,7 @@ import {mass} from './locomotion.ts'
  * Existing saves may have only Print.impact.
  */
 export type BootContact={
-  kind:'step'|'launch'|'landing'|'placement'
+  kind:'step'|'launch'|'landing'|'placement'|'scuff'
   touch:number
   /** Horizontal approach velocity (m/s), positive inward speed (m/s). */
   vx:number
@@ -87,11 +87,14 @@ function contact(kind:Kind,touch:number,vx:number,vz:number,down:number,dx:numbe
   // flexing joints lengthen this well beyond a single simulation tick.
   const dt=clamp(duration,.065,.26)
   const force=load+normalImpulse/dt
-  const sink=depression(force)
+  // A deliberate scrape loads the front of the boot. Approximate
+  // the engaged part of the toe as 120 by 45 mm (dust-evidence.md).
+  const area=kind==='scuff'?.12*.045:bootArea
+  const sink=depression(force*(bootArea/area))
   const speed=Math.hypot(vx,vz),run=Math.hypot(dx,dz)
   // Mohr-Coulomb bound for fully mobilised soil. A stationary contact
   // has neither slip nor scrape work, even under a heavy load.
-  const traction=cohesion*bootArea+friction*force
+  const traction=cohesion*area+friction*force
   const shearImpulse=run>1e-6?Math.min(soleMass*speed,traction*dt):0
   const scrape=Math.min(.5*shearImpulse*speed,traction*run)
   const compression=force*sink/(1+exponent)

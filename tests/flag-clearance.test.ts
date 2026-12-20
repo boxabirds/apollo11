@@ -88,8 +88,7 @@ test('the pilot can arrive, back away, salute and leave the staff standing near 
     assert(canPlant(s))
     m.act()
     let wait=0,mark=Infinity
-    // The flag job now goes on to the photographed salute and the
-    // President's call (flight/ceremony.ts): wait after the job instead.
+    // Wait for the photographed salute to finish before timing his return.
     for(let i=0;i<60*140&&wait<1080;i++){
       if(s.hold||wait===120)m.act()
       m.step(1/60)

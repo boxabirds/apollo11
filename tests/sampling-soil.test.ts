@@ -162,7 +162,8 @@ test('altering friction changes the independently integrated first cut and the a
 test('checklist hold, 30–120 Hz play, saved state and GET seek preserve the same physical pour',()=>{
   const ship=Mission.field('bulk','easy')
   ship.act()
-  for(let i=0;i<2300;i++){
+  // Includes the pace trial, call and soil kicks before the scoop.
+  for(let i=0;i<240*60;i++){
     if(ship.s.hold&&ship.s.astronaut.workAt===firstTip)break
     if(ship.s.hold)ship.act()
     ship.step(1/60)

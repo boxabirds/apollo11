@@ -1,3 +1,5 @@
+import {lastScuff} from '../flight/errands.ts'
+import {atWork,finishFlag,type Mobility} from '../flight/mobility.ts'
 import {elapsedOutside,firstMinutes,meetingEnd,walkOut} from '../flight/firstMinutes.ts'
 import {closest,farthest,nearest,widest} from './lensLimits.ts'
 import {staff} from '../data/flagKit.ts'
@@ -59,7 +61,7 @@ class WorkLens{
     const task=s.phase==='eva'&&!mode&&!staging?id:0
     if(this.id!==task){this.reset();this.id=task}
     if(!task)return
-    const duration=tasks[task-1].seconds
+    const duration=task===job.flag?finishFlag(s.astronaut):tasks[task-1].seconds
     this.amount=now(t,0,1.33,duration-1.59,duration)
     this.grip=t<duration/2?1:this.amount
   }
@@ -176,7 +178,7 @@ export function fieldCamera(f:Frame,s:State,view:Tracking,aspect:number,actor:Ac
     }
     return
   }
-  const duration=tasks[id-1].seconds
+  const duration=id===job.flag?finishFlag(s.astronaut):tasks[id-1].seconds
   const {sample,core,station,buddy}=field
   const focus=now(t,0,1.33,duration-1.59,duration)
   // Retain the outline of a held object on narrow portrait displays.
@@ -191,6 +193,11 @@ export function fieldCamera(f:Frame,s:State,view:Tracking,aspect:number,actor:Ac
     const side=isCore(id)||id===job.station?-1:1
     const aim=pos(station.table,side*.359,.299,-.302)
     stage(aim,station.table,side*1.324,.591,-.066,46,q)
+  }
+  const mobility=atWork(s.astronaut)
+  if(mobility&&buddy&&!manual){
+    trialCamera(s,f,view,actor,buddy,aspect,mobility)
+    return
   }
   if(firstMinutes(s)&&!manual){
     // See the photographer clear the ladder. Stay to the north of his
@@ -605,11 +612,12 @@ export function fieldCamera(f:Frame,s:State,view:Tracking,aspect:number,actor:Ac
       const back=lead.clone().sub(subject).setY(0),reach=back.length()
       const across=V(back.z,0,-back.x).normalize()
       const photo=back.normalize().multiplyScalar(reach+1.6).addScaledVector(across,.9).add(V(0,.75,0))
-      composeView(view,subject,photo,40,now(t,planted+2,planted+8.5,calledAt,calledAt+3.5))
+      const early=!!s.astronaut.mobility
+      composeView(view,subject,photo,40,now(t,planted+2,planted+8.5,early?duration-2.67:calledAt,early?duration:calledAt+3.5))
       const both=pilot.clone().add(lead).add(flag).multiplyScalar(1/3).add(V(0,1.05,0))
       const tv=place(s.descent,tvSite)
       const toward=tv.sub(both).setY(0).normalize()
-      composeView(view,both,toward.multiplyScalar(7.4*scale).add(V(0,1.1,0)),44,now(t,calledAt+2,calledAt+6.5,duration-1.6,duration))
+      if(!early)composeView(view,both,toward.multiplyScalar(7.4*scale).add(V(0,1.1,0)),44,now(t,calledAt+2,calledAt+6.5,duration-1.6,duration))
     }
     f.exposure=mix(f.exposure,1.827,focus)
     f.shadowAt.lerp(view.at,focus)
@@ -835,7 +843,7 @@ function documentScience(s:State,f:Frame,view:Tracking,actor:Actor,buddy:Actor,a
     // the suit and the radio captions hide the camera touching the stone.
     const close=1-smooth(5.31,8.5,u)
     const hood=pos(actor.frame,.246,.713,.338)
-    const offset=V(-.39,.57,-1).multiplyScalar(gap*.83+2.77).lerp(V(2.14,1.13,-2.53),close)
+    const offset=V(-.39,.57,-1).multiplyScalar(gap*.83+2.77).lerp(V(.43,1.15,-3.05),close)
     look(aim.clone().lerp(hood,close),offset,now(u,0,3.23,8.52,12.1),1.43)
     look(aim,V(-.73,.48,-.75).multiplyScalar(gap*.76+2.51),now(u,39.14,42.84,46.56,50.25))
     const move=now(u,68.22,72.2,98.95,102.47)
@@ -888,4 +896,51 @@ function tvShots(s:State,view:Tracking,actor:Actor,widen:number){
   const mixShot=(a:typeof bay,b:typeof bay,w:number)=>({aim:a.aim.clone().lerp(b.aim,w),off:a.off.clone().lerp(b.off,w),fov:mix(a.fov,b.fov,w)})
   const shot=mixShot(mixShot(mixShot(side,bay,atBay),stand,walking),back,going)
   composeView(view,shot.aim,shot.off.multiplyScalar(widen),shot.fov,q)
+}
+
+// The gait trial runs while the scoop is still on the equipment table.
+// Start and finish on the ordinary walking view. The bearing stays fixed
+// through the pilot's changes of direction so the ground does not spin.
+function trialCamera(s:State,f:Frame,view:Tracking,actor:Actor,buddy:Actor,aspect:number,m:Mobility){
+  const a=s.astronaut
+  const scale=clamp(.99/aspect,1,2)
+  const lead=pos(actor.frame,0,1.04,0),pilot=pos(buddy.frame,0,.98,0)
+  const kick=m.stage==='scuff'
+  const transfer=m.stage==='trial'?smooth(2.97,7.62,m.time):1
+  const call=m.stage==='call'?smooth(0,m.route!.walk,m.time):kick?1-smooth(0,4.81,m.time):0
+  const home=kick&&a.errand?.leg===lastScuff?smooth(4.83,7.39,a.errand.t):0
+  const travel=m.stage==='trial'?smooth(0,1.97,m.time):1-home
+  const focus=pilot.clone()
+  // Follow the body between hops. Keep the terrain as a visual reference
+  // for their height and leave the landing in the lower half of the shot.
+  focus.y-=a.partnerJump?.h??0
+  const target=lead.clone().lerp(focus,transfer)
+  const close=V(1.72,.93,-1.37),run=V(4.25,1.85,3.52)
+  const offset=close.lerp(run,transfer)
+  offset.y+=4*transfer*(1-transfer)*4.5
+  if(call){
+    const pair=lead.clone().lerp(pilot,.5)
+    const tv=place(s.descent,tvSite).sub(pair).setY(0).normalize()
+    target.lerp(pair,call)
+    offset.lerp(tv.multiplyScalar(7.91).add(V(0,1.06,0)),call)
+  }
+  if(kick){
+    // Look across the path of the dust, from the sunlit side for
+    // the longer northward series. Keep the leading edge and landing.
+    const side=smooth(0,4.81,m.time)
+    const north=smooth(11.7,19.45,m.time)
+    const west=smooth(7.29,9.68,m.time)*(1-north)
+    const walking=smooth(12.47,14.73,m.time)*(1-smooth(17.23,20.15,m.time))
+      +smooth(31,33.82,m.time)*(1-smooth(36.51,39.11,m.time))
+    const turn=mix(1.65,4.39,north)+1.18*west
+    const range=2.56+1.79*walking
+    const arc=V(range*Math.sin(turn),.52+.64*walking,range*Math.cos(turn))
+    const bed=pilot.clone().add(V(.2+.32*west-.35*north,-.803+.542*walking,-.64+.74*west+1.39*north))
+    target.lerp(bed,side)
+    offset.lerp(arc,side)
+  }
+  composeView(view,target,offset.multiplyScalar(scale),48,travel,1.03)
+  f.shadowAt.lerp(view.at,travel)
+  f.shadowWidth=mix(f.shadowWidth,16,travel)
+  f.exposure=mix(f.exposure,1.64,travel)
 }

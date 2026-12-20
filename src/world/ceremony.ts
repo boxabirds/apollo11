@@ -1,5 +1,5 @@
 import type {State} from '../flight/state.ts'
-import {job} from '../flight/jobs.ts'
+import {saluteTime} from '../flight/mobility.ts'
 import {leadSalute,pilotSalute,planted} from '../flight/ceremony.ts'
 import {V} from '../gpu/geometry.ts'
 import {pos,type Actor} from './fieldKit.ts'
@@ -20,7 +20,8 @@ export function salute(actor:Actor,w:number){
 /** The salutes after the flag stands (flight/ceremony.ts). */
 export function ceremonyPoses(s:State,lead?:Actor,pilot?:Actor){
   const a=s.astronaut
-  if(a.work!==job.flag||a.staging||a.workAt<=planted)return
-  if(pilot)salute(pilot,pilotSalute(a.workAt))
-  if(lead)salute(lead,leadSalute(a.workAt))
+  const t=saluteTime(a)
+  if(t<=planted)return
+  if(pilot)salute(pilot,pilotSalute(t))
+  if(lead)salute(lead,leadSalute(t))
 }

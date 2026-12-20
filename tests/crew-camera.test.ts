@@ -101,3 +101,26 @@ test('a crossing clears Eagle, remains continuous after a second selection and r
     if(!redirect)assert(Number.isFinite(above)&&above>7.1,'height over Eagle '+above)
   }
 })
+
+test('the pilot can watch the toe pass and the soil fall from inside the helmet',()=>{
+  const s=new Mission('easy').s,a=s.astronaut
+  s.phase='eva';s.age=200
+  Object.assign(a,{work:job.bulk,done:job.flag,staging:false,ladder:1,pilotAt:15,
+    mobility:{stage:'scuff',time:22},partnerX:10,partnerZ:10,partnerAngle:-.231})
+  const f=new Frame(new Map())
+  f.draw=()=>{}
+  for(const [kick,side] of [[1.26,0],[9.45,1]]){
+    for(const dt of [0,.12,.23,.38]){
+      a.errand={leg:20,t:kick+dt,stuck:0}
+      const me=lead(s),pilot=assistant(s)!
+      equipment(s,f,me,pilot)
+      const eye=eyes(pilot,s.age)
+      const {turn,down}=gaze(s,pilot,eye,true)
+      const ray=V(0,0,-1).applyMatrix4(X(-down)).applyMatrix4(Y(bearing(pilot)-Math.PI+turn))
+      const toe=V(0,.067,.21).applyMatrix4(pilot.pose.treads![side])
+      const groundAhead=V(0,0,1.62).applyMatrix4(pilot.frame)
+      assert(ray.angleTo(toe.sub(eye))<.353,'toe missed at '+(kick+dt))
+      assert(ray.angleTo(groundAhead.sub(eye))<.59,'ground missed at '+(kick+dt))
+    }
+  }
+})

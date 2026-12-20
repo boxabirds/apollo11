@@ -1,3 +1,5 @@
+import {scuffStop} from '../flight/errands.ts'
+import {scuffPose,atWork} from '../flight/mobility.ts'
 import {type Matrix4} from 'three'
 import {M,V,X,Y,Z,child,type Frame} from '../gpu/geometry.ts'
 import {kickAt} from '../flight/operations.ts'
@@ -125,6 +127,24 @@ function loosen(stake:Matrix4,age:number){
 }
 export function kick(s:State,pilot:Actor){
   const a=s.astronaut
+  if(atWork(a)?.stage==='scuff'&&a.errand){
+    const e=a.errand,span=scuffStop(e.leg).stay
+    pilot.pose.watchGround=smooth(0,1.08,e.t)*(1-smooth(span-.91,span,e.t))
+  }
+  const scuff=scuffPose(a)
+  if(scuff){
+    const {foot,lift,load,reach}=scuff
+    const {pose}=pilot
+    const soles=pose.treads?.slice()??solvePose(pilot.frame,pose,s.age).limbs.map(q=>q.sole)
+    // Transfer weight to the other boot and brush through the soil.
+    // The spray is released at the bottom of this swing (mobility.ts).
+    const side=Number(foot>0)
+    soles[side]=child(soles[side],foot*.011*load,lift,reach,-.74*lift)
+    pose.treads=soles
+    pose.shift=-foot*.103*load
+    pose.trunkYaw=foot*.102*load
+    return
+  }
   if(a.work!==job.station||a.staging)return
   const dt=a.workAt-kickAt
   if(dt<-.47||dt>.664)return

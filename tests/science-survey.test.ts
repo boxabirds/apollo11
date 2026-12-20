@@ -13,7 +13,7 @@ import {deploySeconds,unloadSeconds,seismicDeployment} from '../src/flight/scien
 import {offloadPhotos,deploymentPhotos,serviceTime,surveyStep,surveyTime,offloadCrew,deploymentCrew,surveyWalkStart,boulderStop} from '../src/flight/scienceSurvey.ts'
 import {angle} from '../src/flight/math.ts'
 import {Frame,M,V} from '../src/gpu/geometry.ts'
-import {stereoCamera} from '../src/world/closeupCamera.ts'
+import {stereoCamera,onBoulder} from '../src/world/closeupCamera.ts'
 import {inspectionPhoto} from '../src/world/pilotCamera.ts'
 import {pos,origin} from '../src/world/fieldKit.ts'
 import {lead} from '../src/world/moonwalk.ts'
@@ -164,5 +164,23 @@ test('play, a mid-traverse save and scrub in either direction agree through unlo
     let q=it.next()
     while(!q.done)q=it.next()
     assert.deepEqual(q.value.astronaut,s.astronaut)
+  }
+})
+
+test('the commander stays on the near side of the ALSCC boulder while lowering the camera',()=>{
+  const m=Mission.start('eva','easy'),s=m.s,a=s.astronaut
+  Object.assign(a,{done:job.fetch,work:job.reflector,staging:false,survey:true,ladder:1})
+  const stone=origin(onBoulder(s))
+  const previous=[V(),V()]
+  for(let i=0;i<=11*120;i++){
+    a.workAt=serviceTime(job.reflector,i/120)
+    Object.assign(a,spot(a.workAt))
+    const boots=lead(s).pose.treads!
+    for(const k of [0,1]){
+      const place=origin(boots[k])
+      assert(Math.hypot(place.x-stone.x,place.z-stone.z)>.34,'over the rock at '+i)
+      if(i)assert(place.distanceTo(previous[k])*120<5,'abrupt vertical motion at '+i)
+      previous[k]=place
+    }
   }
 })

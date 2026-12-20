@@ -42,7 +42,11 @@ export function dataCamera(s:State):CameraMove{
     if(since<lineDown[1])return move('cabin','line',since,lineDown)
     return move('line','chest',since,mountAfter)
   }
-  if(a.work===job.bulk&&working)return a.pilotCamera?rest('pilot'):move('chest','table',t,setDown)
+  if(a.work===job.bulk&&working){
+    if(a.pilotCamera)return rest('pilot')
+    const m=a.mobility
+    return m&&m.stage!=='trial'?rest('table'):move('chest','table',m?m.time:t,setDown)
+  }
   if(a.done===job.bulk){
     if(!inspectingEagle(a))return rest('pilot')
     const [first,last]=exchanges

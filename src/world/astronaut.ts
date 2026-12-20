@@ -77,6 +77,9 @@ export class CrewMember{
       // Keep the pilot's silhouette in the shadow map and in the other
       // visor, even when the main camera is inside this helmet.
       f.draw('helmet',helmet,1,0,true,0,true)
+      // The EVA cover ends at the neck ring. Close its 137 mm radius
+      // aperture under the chin when the wearer looks down at his feet.
+      f.draw('collarCap',child(chest,0,.616-.552*.46,.004).scale(V(1.02,.46,1.08)))
       drawPack(f,chest,pilot,pack,true)
       f.draw('torso',chest,1,0,true,0,true)
     }else if(pose.direct&&pose.controls){

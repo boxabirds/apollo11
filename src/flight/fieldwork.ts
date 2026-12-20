@@ -1,3 +1,4 @@
+import {mobilityGuide} from './mobility.ts'
 import {surveyActive,surveyGuide as documentation} from './scienceSurvey.ts'
 import {elapsedOutside,firstMinutes,outsideGuide} from './firstMinutes.ts'
 import records from '../data/collection.json' with {type:'json'}
@@ -128,7 +129,10 @@ export function fieldGuide(s:State):[string,string,boolean?]{
   if(staging)return ['',work===job.board?'Gather at the ladder.':'Getting into position.']
   if(firstMinutes(s))return ['',outsideGuide(elapsedOutside(s))]
   if(work===job.inspection)return surveyGuide(t,s.hold)
-  if(work===job.bulk)return bulkGuide(s)
+  if(work===job.bulk){
+    const note=mobilityGuide(s.astronaut)
+    return note?['',note]:bulkGuide(s)
+  }
   if(!s.hold&&surveyActive(s.astronaut)){
     const note=documentation(s.astronaut)
     if(note)return ['',note]
@@ -158,7 +162,7 @@ export function fieldGuide(s:State):[string,string,boolean?]{
     if(s.hold)return t<flagHolds[1]?['Raise the crossbar','Swing the support up until the hinge locks.']:t<flagHolds[2]?
       ['Pull the rod','Hold the upper pole as the pilot tries the sliding rod.']:['Plant the flag','Twist and press the lower tube into the soil.']
     return ['',t<2.4?'Taking hold of the hinged support.':t<5.62?'Raising the support past the catch.':t<7.8?'Pulling on the sliding rod.':t<spreadAt?'Trying again. The rod is stuck.':t<13.9?'Lifting the upper staff clear of the socket.':t<16.42?'Joining both sections.':t<20.21?'Twisting the tube into the soil.':t<flagSeconds?'The flag is standing.':
-      t<photoAt[0]+.6?'Stepping back to photograph the pilot’s salute.':t<calledAt?'A second picture from further back.':
+      t<photoAt[0]+.6?'Stepping back to photograph the pilot’s salute.':s.astronaut.mobility||t<calledAt?'A second picture from further back.':
       t<presidentAt?'Houston asks for both of you in the television picture.':t<thanksAt?'The President is on the line from the White House.':
       'The call is over. The bulk sample is next.']
   }

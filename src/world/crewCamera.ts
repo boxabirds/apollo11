@@ -16,7 +16,10 @@ import {arc,capturePose,Handover,place,type Pose} from './cameraPath.ts'
 export const bearing=(actor:Actor)=>Math.atan2(actor.frame.elements[8],actor.frame.elements[10])
 export function eyes(actor:Actor,clock:number){
   const rig=solvePose(actor.frame,actor.pose,clock)
-  return pos(rig.helmet,0,.179,.034)
+  // The head can move inside the fixed EVA helmet. Let the eyes come
+  // forward to see past the neck ring. The bubble ends at z = .179 m.
+  const lean=actor.pose.watchGround??0
+  return pos(rig.helmet,0,.179-.014*lean,.034+.082*lean)
 }
 function lookDown(actor:Actor,eye:ReturnType<typeof V>){
   const p=actor.pose
@@ -45,6 +48,9 @@ export function gaze(s:State,actor:Actor,eye:ReturnType<typeof V>,pilot:boolean)
     const walking=smooth(0,1.31,a.carryTime)*(1-smooth(traverseSeconds-1.31,traverseSeconds,a.carryTime))
     down=mix(down,.34,walking)
   }
+  // Watch the arc leave the toe and land ahead of the suit. Keep the
+  // gaze steady over repeated kicks, then look up before walking on.
+  if(actor.pose.watchGround)down=mix(down,1.376,actor.pose.watchGround)
   if(inspectingEagle(a))for(const {offer,take} of exchanges){
     const q=smooth(offer[0],offer[1],a.workAt)*(1-smooth(take[0]+.93,take[1],a.workAt))
     if(!q)continue

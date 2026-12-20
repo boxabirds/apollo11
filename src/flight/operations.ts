@@ -1,4 +1,6 @@
-import {walkingWithLoads} from './scienceSurvey.ts'
+import {atWork,mobilityClock,finishFlag} from './mobility.ts'
+import {pictureEnd} from './ceremonyTimes.ts'
+import {walkingWithLoads,surveyTime,bayElapsed,boulderStop,deploymentElapsed} from './scienceSurvey.ts'
 import {earlyClock,elapsedOutside} from './firstMinutes.ts'
 import {tripClock} from './crater.ts'
 import {barTravel,flagSeconds,kitGate,tableEnd,unpackDelay} from './flagProgram.ts'
@@ -120,6 +122,12 @@ const surveyEvents=[...events[job.reflector].filter(([t])=>t<24.723),
   [24.15,met(111,5,2)],[24.723,met(111,5,55)],[25.31,met(111,6,20)],
   [27.35,met(111,6,27)],[30.731,met(111,6,37)],[31.98,met(111,7,3)],
   [33.22,met(111,7,40)],[34.24,met(111,9,46)],[34.42,met(111,9,50)]]
+// 110:24:35, the 16 mm frame of the pilot taking the camera from the
+// table. The commander is out with the scoop (ALSJ, Mobility).
+// Times at the middle of the camera stops. The film shows the boot
+// planted just beyond its deliberate print near 110:27:00.
+const collectionEvents=[[firstCut,met(110,22,40)],[111.8,met(110,24,35)],
+  [126.8,met(110,25,49)],[145.5,met(110,27,1)],...events[job.bulk].slice(2)]
 const last=(id:number)=>events[id]?.at(-1)?.[1]??met(109,25,13)
 // Preserve the mission clock in a save crossing the new deployment mark.
 // Previous saves used one 304 s interval from 109:58:32 to 110:03:36.
@@ -150,7 +158,7 @@ export function fieldClock(s:State){
   const arrival=met(110,59,3)
   if(walkingWithLoads(a)||a.done===job.fetch&&(!id||a.staging))return mix(last(job.fetch),arrival,clamp(a.carryTime/traverseSeconds))
   const ran=a.tripTime>0&&(a.done===job.reflector||id===job.coreA)
-  const end=(id:number)=>id===job.reflector&&a.survey?surveyEvents.at(-1)![1]:last(id)
+  const end=(id:number)=>id===job.flag&&a.mobility?met(110,12,0):id===job.reflector&&a.survey?surveyEvents.at(-1)![1]:last(id)
   if(ran&&(!id||a.staging))return tripClock(a.tripTime,end(job.reflector))
   if(!id||a.staging)return a.done?end(a.done):s.time
   let at=0,time=id===job.reflector?arrival:end(id-1)
@@ -182,8 +190,13 @@ export function fieldClock(s:State){
     }
     return cue
   }
+  if(id===job.flag&&a.mobility&&a.workAt>=pictureEnd)return end(job.flag)
+  const prep=atWork(a)
+  if(prep)return mobilityClock(prep)
+  const collecting=id===job.bulk&&a.mobility
+  if(collecting)time=met(110,21,8)
   const p=id===job.fetch?unloadClock(a.workAt):a.workAt
-  for(const [end,recorded] of id===job.reflector&&a.survey?surveyEvents:events[id]){
+  for(const [end,recorded] of collecting?collectionEvents:id===job.reflector&&a.survey?surveyEvents:events[id]){
     const to=Math.max(time,recorded)
     if(p<end){
       // The 22 actual collection trips span several minutes. A smoothstep
@@ -193,6 +206,21 @@ export function fieldClock(s:State){
     at=end;time=to
   }
   return time
+}
+
+// The equipment can wait while the crew prepare the sample, take
+// photographs, or leave the table for the call. Show the whole job.
+export function workProgress(s:State,seconds:number){
+  const a=s.astronaut
+  if(a.staging)return 0
+  if(a.work===job.flag)return clamp(a.workAt/finishFlag(a))
+  if(a.work===job.bulk&&a.mobility){
+    const start=met(110,12,0)
+    return clamp((fieldClock(s)-start)/(last(job.bulk)-start))
+  }
+  if(a.work===job.fetch&&a.survey)return clamp(surveyTime(a)/(bayElapsed(unloadSeconds)+boulderStop))
+  if(a.work===job.reflector&&a.survey)return clamp(surveyTime(a)/deploymentElapsed(seconds))
+  return clamp(a.workAt/seconds)
 }
 
 export const collectFoilTime=26.661

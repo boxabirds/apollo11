@@ -1,3 +1,5 @@
+import {atWork,mobilityTask} from '../flight/mobility.ts'
+import {workProgress} from '../flight/operations.ts'
 import {axes} from './axes.ts'
 import {aim,goalSpeed,readout,Trend} from './aim.ts'
 import {asked,isCutoff,launchSteps,lunarOrbit,offered,timed,timedStep,untilMoment} from '../flight/handsOn.ts'
@@ -746,7 +748,8 @@ export class Hud{
       $('#act').classList.toggle('manual',m.hard)
     }
     const deployed=p==='eva'&&s.astronaut.work===job.reflector&&s.astronaut.workAt>=21.43
-    if(p==='eva')put($('#phase-name'),deployed?'Seismic station':field?tasks[s.astronaut.work-1].name:phases[p])
+    const preparing=atWork(s.astronaut)
+    if(p==='eva')put($('#phase-name'),preparing?mobilityTask(preparing):deployed?'Seismic station':field?tasks[s.astronaut.work-1].name:phases[p])
     const clock=$('#clock'),elapsed=signedGET(s.time,false)
     put(clock,elapsed)
     clock.setAttribute('aria-label','Mission time '+elapsed+'. Open mission clock')
@@ -807,7 +810,7 @@ export class Hud{
       markup(route,'<div>'+taskList+'</div><strong>'+(deployed?'Seismic station':target.name)+'</strong><progress max="1"></progress>')
       const progress=route.querySelector('progress')!
       progress.hidden=!s.astronaut.work
-      if(!progress.hidden)progress.value=clamp(s.astronaut.workAt/target.seconds)
+      if(!progress.hidden)progress.value=workProgress(s,target.seconds)
     }
     put($('.notice'),s.notice)
     const list=measurements(s)

@@ -8,7 +8,8 @@ export type Save=FlightPoint&{origin?:FlightPoint,frozen?:boolean,paused?:'jump'
 // contacts in one atomic save. The current, unfinished block stays plain
 // JSON, as do old records that predate contact mechanics.
 const blockSize=24
-const kinds=['step','launch','landing','placement'] as const
+// The array index is serialized. Append new contact kinds at the end.
+const kinds=['step','launch','landing','placement','scuff'] as const
 const basic=['x','z','yaw','time','impact','foot','crew','impression'] as const
 const impulse=['touch','vx','vz','down','dx','dz','sink','load','normalImpulse','shearImpulse','work'] as const
 const stride=(basic.length+1+impulse.length)*8

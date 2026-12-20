@@ -44,6 +44,7 @@ export interface Pose{
   reach?:number
   look?:number
   neckPitch?:number
+  watchGround?:number
   trunkYaw?:number
   trunkRoll?:number
   shift?:number

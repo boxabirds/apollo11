@@ -6,7 +6,7 @@ export * from './ceremonyTimes.ts'
 import type {State} from './state.ts'
 
 // What the crew did between the flag standing and the first scoop of the
-// bulk sample, played at the end of the flag job (Lunar Surface Journal,
+// bulk sample, across the flag and bulk tasks (Lunar Surface Journal,
 // "One Small Step" and "Mobility and Photography").
 //
 // The photographed salute. At about 110:11 the commander "backs away
@@ -28,10 +28,9 @@ import type {State} from './state.ts'
 // commander to the right and nearer Eagle, both facing the television
 // camera; after 110:18:21 "Buzz salutes a second time, as does Neil a
 // few seconds later". Then both return to the equipment bay. The
-// commander's preparation of the bulk sample, which began at 110:12:32,
-// comes after the call here, and the pilot's gait tests, from 110:13:15,
-// come during the bulk sample (errands.ts). The paths between the places
-// and every second below are ours.
+// commander starts preparing the bulk sample before the call. Movement
+// to and from the call now belongs to mobility.ts. Earlier saves use
+// the original paths below.
 // Places, in the flag's frame: x along the fly, z across it towards the
 // television camera, metres. From the site map, its scale taken from the
 // 7.5 m in the text.
@@ -55,6 +54,15 @@ function frame(a:Crew){
 }
 const facing=(from:{x:number,z:number},to:{x:number,z:number})=>Math.atan2(to.x-from.x,to.z-from.z)
 const toTv=(p:{x:number,z:number})=>facing(p,tvSite)
+
+// For a flag planted far outside the TV picture the crew still meet
+// in view of the camera, at the corresponding spot from the landing map.
+export function callSites(a:Crew){
+  const visible=Math.hypot(a.flagX-6.03,a.flagZ-8.12)<2.12
+  const {call}=frame(visible?a:{...a,flagX:6.03,flagZ:8.12})
+  const target=(p:typeof leadCall)=>{const q=call(p);return {...q,heading:toTv(q)}}
+  return {commander:target(leadCall),pilot:target(pilotCall)}
+}
 
 /** Where the commander stands and faces through the flag job. */
 export function leadSpot(a:Crew,t:number):Station{
