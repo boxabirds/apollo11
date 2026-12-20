@@ -21,6 +21,8 @@ import {ladderTime} from '../flight/fieldwork.ts'
 import {plaque,plaqueTime,unveiling} from '../flight/plaque.ts'
 import {ladderLeg,plaqueFrame,surfaceFrame} from './lander.ts'
 import {tvSite} from '../flight/television.ts'
+import {aimHeading,along,carried,deployingTv,tv,tvSeconds,tvTime} from '../flight/tvDeploy.ts'
+import {lastRig} from './tvDeploy.ts'
 
 // Walking can leave the camera many turns around the astronaut. A
 // director's view uses its own orbit and pan. Dragging it never changes
@@ -521,6 +523,7 @@ export function fieldCamera(f:Frame,s:State,view:Tracking,aspect:number,actor:Ac
       point.y+=.226*pass
       composeView(view,point,offset.multiplyScalar(radius),44-q,round)
     }
+    if(deployingTv(s.astronaut))tvShots(s,view,actor,widen)
     f.macroFocus+=.32*active*(1-release)+.224*(together+tab)
     f.exposure=mix(f.exposure,mix(2.41,1.08,outside),focus)+5.761*now(clock,26.471,27.943,29.28,30.788)+active*1.932
     f.shadowAt.lerp(view.at,focus)
@@ -748,4 +751,34 @@ export function fieldCamera(f:Frame,s:State,view:Tracking,aspect:number,actor:Ac
     f.shadowAt.lerp(view.at,focus)
     f.shadowDepth=mix(370,13,focus)
   }
+}
+
+// The commander takes the television camera out (flight/tvDeploy.ts). At
+// the bay, from outside it, over the tripod and the camera's bin; on the
+// way out, from beside him and down-Sun, with the cable back to Eagle; at
+// the tripod, from behind it, looking where it looks: at Eagle; then after
+// him on his way back. Each blends into the next; the job's own shots let
+// go as it begins and take over again as it ends.
+function tvShots(s:State,view:Tracking,actor:Actor,widen:number){
+  const u=tvTime(s.astronaut),rig=lastRig(s)
+  if(!rig)return
+  const q=smooth(0,1.5,u)*(1-smooth(tvSeconds-1.5,tvSeconds,u))
+  const me=origin(actor.frame).add(V(0,1.15,0)),cam=origin(rig.camera)
+  const out=(heading:number,r:number,h:number)=>V(Math.sin(heading)*r,h,Math.cos(heading)*r)
+  const way=(d:number)=>{const a=along(d-1.5),b=along(d+1.5);return Math.atan2(b.x-a.x,b.z-a.z)}
+  const atBay=1-smooth(tv.pickUp[0],tv.carry[0]+3,u)
+  const walking=smooth(tv.around[0],tv.down[1],u)
+  const going=smooth(tv.back[0],tv.back[0]+4,u)
+  // Outside the bay, a little north of it, looking in.
+  const bay={aim:me.clone().lerp(cam,.5),off:out(Math.PI/4+.45,3.3,1.05),fov:46}
+  // Ahead of him and east of his line, the Sun behind the lens: his front,
+  // the camera on the mast before him, Eagle and the cable beyond.
+  const side={aim:me.clone().lerp(cam,.5),off:out(way(carried(u))-.9,4.2,.9),fov:46}
+  // Behind the tripod and to its right, low, looking along the lens to Eagle.
+  const stand={aim:cam.clone().lerp(me,.3).add(V(0,.25,0)),off:out(aimHeading+Math.PI-.55,2.9,.45),fov:44}
+  // After him, from behind and to his left.
+  const back={aim:me.clone(),off:out(s.astronaut.heading+Math.PI-.6,3.6,1.2),fov:46}
+  const mixShot=(a:typeof bay,b:typeof bay,w:number)=>({aim:a.aim.clone().lerp(b.aim,w),off:a.off.clone().lerp(b.off,w),fov:mix(a.fov,b.fov,w)})
+  const shot=mixShot(mixShot(mixShot(side,bay,atBay),stand,walking),back,going)
+  composeView(view,shot.aim,shot.off.multiplyScalar(widen),shot.fov,q)
 }

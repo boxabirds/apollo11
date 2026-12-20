@@ -2,6 +2,7 @@ import {tripClock} from './crater.ts'
 import {barTravel,flagSeconds,kitGate,tableEnd,unpackDelay} from './flagProgram.ts'
 import {ceremonyClock} from './ceremonyTimes.ts'
 import {afterPlaque,plaqueClock,plaqueSeconds,plaqueTime,unveiling} from './plaque.ts'
+import {deployingTv,tvClock,tvEnd,tvPlayed,tvTime} from './tvTimes.ts'
 import {staff} from '../data/flagKit.ts'
 import {ladderTime,exitCrawl,firstPad,repeatAt} from './ladder.ts'
 import {collectorPlanted,collectorReleased,stationDelay,stationSite} from './mesa.ts'
@@ -121,6 +122,16 @@ export function retimeCollector(t:number){
   return elapsed<288?mix(start,collectorPlanted,inverse(elapsed/288)):
     mix(collectorPlanted,collectorReleased,inverse((elapsed-288)/16))
 }
+/** The station job's own clock from its recorded events. */
+function stationClock(p:number){
+  let at=0,time=last(job.contingency)
+  for(const [end,recorded] of events[job.station]){
+    const to=Math.max(time,recorded)
+    if(p<end)return mix(time,to,smooth(at,end,p))
+    at=end;time=to
+  }
+  return time
+}
 export function fieldClock(s:State){
   const a=s.astronaut,id=a.work
   // ALSJ 110:57:53 to 110:59:03, from choosing the rise to first
@@ -135,8 +146,14 @@ export function fieldClock(s:State){
   // The pilot began the first core during the run. Here the commander is
   // back for it, so carry on from the return without winding back.
   if(ran)time=tripClock(a.tripTime,time)
+  // Then the commander takes the television camera out while the job
+  // still waits at 4.21 s (tvDeploy.ts).
+  if(deployingTv(a))return tvClock(tvTime(a))
   // The unveiling of the plaque, while the job waits at 4.21 s (plaque.ts).
   if(unveiling(a))return Math.max(plaqueClock(0),plaqueClock(plaqueTime(a)))
+  // The pilot's solar wind collector, 109:58:32 to 110:03:20, comes after
+  // the camera: the clock runs on from its end.
+  if(id===job.station&&tvPlayed(a)&&a.workAt>4.21)return Math.max(tvEnd,stationClock(a.workAt))
   if(id===job.station&&a.plaqueAt===plaqueSeconds&&a.workAt>4.21&&a.workAt<8.18)
     return mix(afterPlaque,met(109,58,32),smooth(4.21,8.18,a.workAt))
   if(id===job.station&&a.pilotAt>=0&&a.workAt<=4.21){

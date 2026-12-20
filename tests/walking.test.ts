@@ -111,8 +111,9 @@ test('both actors keep their space through the assisted EVA, including the final
   let closest=100,wait=8*60,rest=0,footSpeed=0
   let commander=Infinity,buddy=Infinity,handover=Infinity
   const last:(ReturnType<typeof V>[]|undefined)[]=[]
-  // 84000: the plaque and the salute and call at the flag add 90 s (17 December).
-  for(let j=0;j<84000&&s.phase==='eva';j++){
+  // 84000: the plaque and the salute and call at the flag add 90 s (17 December);
+  // the television camera's setting up another 113 s (tvDeploy.ts).
+  for(let j=0;j<84000+113*60&&s.phase==='eva';j++){
     const pause=a.done===job.seal&&wait>0
     if(pause){
       // He may take a short walk of his own (errands.ts), but on his

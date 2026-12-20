@@ -4,6 +4,7 @@ import {boxContacts} from './boxContact.ts'
 import {holdingLife} from './holding.ts'
 import {ceremonyPoses} from './ceremony.ts'
 import {padActor,plaqueScene} from './plaque.ts'
+import {televisionCrew} from './television.ts'
 import {bulkCollection} from './bulk.ts'
 import access from '../data/egress.json' with {type:'json'}
 import {plantedFeet} from '../flight/experimentSteps.ts'
@@ -345,6 +346,8 @@ export function equipment(s:State,f:Frame,actor?:Actor,buddy=actor?assistant(s):
   if(buddy)kick(s,buddy)
   const flag=flagAssembly(s,f,actor,buddy)
   plaqueScene(s,f,actor)
+  // The television camera, its tripod and cable, and the hands on them.
+  if(s.phase==='eva')televisionCrew(s,actor,buddy,craft)
   const science=instruments(s,f,actor,buddy)
   boxContacts(s,station,bulk?.lid,core.hammer,core.handle,sample.holder,actor,buddy)
   // Last of all: a hand left resting on the table is spoken for too.

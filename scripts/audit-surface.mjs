@@ -127,7 +127,7 @@ function surface(){
   const one=k=>parts.get(k)[0]
   let closest=Infinity,grip=0,projection=0,closed=0,samples=0,holds=0,maxRate=0,accelError=0
   const last=new Map(),cover=[]
-  for(let k=0;k<78000&&s.phase==='eva';k++){
+  for(let k=0;k<86000&&s.phase==='eva';k++){
     if(s.hold)holds++
     if(s.hold||a.ladder>=1&&!a.move&&!a.work)m.act()
     m.step(dt)

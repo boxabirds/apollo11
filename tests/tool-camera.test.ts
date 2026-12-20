@@ -3,6 +3,7 @@ import {readFileSync} from 'node:fs'
 import {test} from 'node:test'
 import {Ray,type Matrix4,type Vector3} from 'three'
 import {job} from '../src/flight/fieldwork.ts'
+import {tvSeconds} from '../src/flight/tvDeploy.ts'
 import {Mission} from '../src/flight/mission.ts'
 import {DEG} from '../src/flight/math.ts'
 import {setTerrain} from '../src/flight/terrain.ts'
@@ -29,8 +30,9 @@ test('the collector to flag move decelerates at the pin and never threads the le
   const craft=surfaceFrame(s.descent.x,s.descent.floor,s.descent.z)
   const last=new Map<number,Vector3>()
   let angles=0,rays=0,peak=0,time=0
-  // 8000: the job now waits 28 s at 4.21 s for the plaque (flight/plaque.ts).
-  for(let i=0;i<8000;i++){
+  // 8000: the job now waits 28 s at 4.21 s for the plaque (flight/plaque.ts),
+  // and then for the television camera to be set up (flight/tvDeploy.ts).
+  for(let i=0;i<8000+tvSeconds*60;i++){
     if(s.hold||i%30===0&&a.ladder>=1&&!a.move&&!a.work)m.act()
     m.step(1/60)
     if(a.work!==job.station||a.staging||a.workAt<18)continue

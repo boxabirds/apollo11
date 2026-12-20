@@ -54,7 +54,7 @@ import {ground,SITE,footprint} from '../flight/terrain.ts'
 import {EARTH_WALK} from '../flight/locomotion.ts'
 import {bayView} from './mesaRelease.ts'
 import {television,televisionView} from './television.ts'
-import {nextView,tvAvailable,tvInverted} from '../flight/television.ts'
+import {nextView,tvAvailable,tvTurned} from '../flight/television.ts'
 import {approachView,DustTrail} from './approach.ts'
 import {dust,lead,surfaceMission,equipment,storedPayload} from './moonwalk.ts'
 import {LooseScene} from './loose.ts'
@@ -670,10 +670,12 @@ export class World{
       // The broadcast picture, a view the player chose: the camera's own
       // place, aim and lens. The renderer gives it the slow-scan look.
       const tv=televisionView(s,this.aspect)
-      f.cam.eye.copy(tv.eye);f.cam.target.copy(tv.target);f.cam.fov=tv.fov
+      // Rendered the way the camera stands, upside down in the bay; the
+      // stations turned that picture over until it came out (tvTurned).
+      f.cam.eye.copy(tv.eye);f.cam.target.copy(tv.target);f.cam.fov=tv.fov;f.cam.vertical.copy(tv.up)
       f.cam.build(this.aspect)
       this.subject.copy(tv.target)
-      f.television=1;f.televisionInverted=tvInverted(s.time)
+      f.television=1;f.televisionInverted=tvTurned(s.time)
     }
     if(h<240){
       if(!interior)television(f,s,ascent?undefined:craft)

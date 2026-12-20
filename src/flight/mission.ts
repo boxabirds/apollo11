@@ -70,6 +70,10 @@ const heard={
   // The ascent call is tied to the liftoff, which the player's start can shift.
   apsAfterLiftoff:met(124,22,9)-GET.liftoff
 }
+/** Steps of 1/60 s enough for the whole moonwalk on auto play, with
+ * room to spare. 78000 until the television camera's setting up added
+ * 113 s of it (tvDeploy.ts, 17 December). */
+export const evaTicks=86000
 const crossed=(from:number,to:number,at:number)=>from<at&&to>=at
 // The scripted lines that describe these phase changes, for a flight
 // without tapes. Their tapes belong to the times above.
@@ -1352,7 +1356,7 @@ export class Mission {
   private walkTo(start:FieldStart,firstTick=0,record?:(id:number,tick:number)=>void){
     const a=this.s.astronaut,id=fieldJob[start]
     let last=-1
-    for(let i=firstTick;i<78000;i++){
+    for(let i=firstTick;i<evaTicks;i++){
       if(record&&last!==a.done){last=a.done;record(last+1,i)}
       // Let the last assisted step decelerate before taking the checkpoint.
       // A prompt falling on this frame must not start the requested job.
@@ -1387,7 +1391,7 @@ export class Mission {
         if(s.hold)m.act()
         for(let i=0;i<27000&&m.s.phase==='final'&&!s.failure;i++)m.step(physicsStep)
       }else if(p==='eva'){
-        for(let i=0;i<78000&&m.s.phase==='eva';i++){
+        for(let i=0;i<evaTicks&&m.s.phase==='eva';i++){
           if(i%60===0&&(s.hold||s.astronaut.ladder>=1&&!s.astronaut.move))m.act()
           m.step(1/60)
         }

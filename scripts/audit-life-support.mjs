@@ -35,7 +35,7 @@ const checks=reports.map(([met,id,reported])=>{
 function rms(key){return fixed(Math.sqrt(checks.reduce((a,r)=>a+r[key]**2,0)/checks.length))}
 const m=Mission.start('eva','easy'),s=m.s,a=s.astronaut
 const start=s.time
-for(let i=0;i<78000&&s.phase==='eva'&&!s.failure;i++){
+for(let i=0;i<86000&&s.phase==='eva'&&!s.failure;i++){
   if(s.hold||a.ladder>=1&&!a.move&&!a.work&&i%30===0)m.act()
   m.step(1/60)
 }

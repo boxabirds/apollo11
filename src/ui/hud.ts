@@ -45,7 +45,8 @@ import {ground} from '../flight/terrain.ts'
 import {V,type Camera} from '../gpu/geometry.ts'
 import {app,$,icon,tool,learnTool,put,markup,duration,levels,prefs,two,esc} from './kit.ts'
 import {cameras} from '../world/world.ts'
-import {tvAvailable,tvMount,tvViewName,viewTip} from '../flight/television.ts'
+import {tvAvailable,tvViewName,viewTip} from '../flight/television.ts'
+import {tvStage} from '../flight/tvDeploy.ts'
 import {learnHintText} from './learnHint.ts'
 import {originLabel,type Transmission} from '../sound/missionVoices.ts'
 import './radio.css'
@@ -708,7 +709,7 @@ export class Hud{
     const trim=aligning(s)
     app.classList.toggle('aligning',trim)
     const unoccupied=m.autoPlay||p==='eva'&&(field||s.astronaut.ladder<1||firstView(s))&&!trim
-    const token=p+String(s.manualInjection)+String(s.descent.manual)+String(mode)+String(isDock(p)&&!!s.docking.roll)+String(s.docking.contactAge>=0)+String(unoccupied)+Number(trim)+Number(cabinSeats(s).pilot)+Number(prefs.keys)+axes(s).length+(p==='eva'?String(tvAvailable(s))+tvMount(s.time):'')
+    const token=p+String(s.manualInjection)+String(s.descent.manual)+String(mode)+String(isDock(p)&&!!s.docking.roll)+String(s.docking.contactAge>=0)+String(unoccupied)+Number(trim)+Number(cabinSeats(s).pilot)+Number(prefs.keys)+axes(s).length+(p==='eva'?String(tvAvailable(s))+tvStage(s.astronaut).camera:'')
     if(this.cache!==token){
       this.cache=token
       put($('.program'),two(chapterIndex(p)+1)+' / '+levels[s.level])
@@ -726,7 +727,7 @@ export class Hud{
         cockpit.setAttribute('aria-label',cockpit.title)
         markup(cockpit,icon(mode===2?'Orbit':'PanelTop',17)+'<span>'+label+'</span>')
       }
-      put($('.view-name'),inCabin(s,mode)?(cabinSeats(s).pilot?'CM pilot seat':'Commander seat'):inEagle(s,mode)?'Eagle · CDR':p==='arm'?['Access arm','Gantry','Crew'][mode]:p==='eva'?['Tracking','Overhead','Helmet',tvViewName(s.time)][mode]:cameras[mode])
+      put($('.view-name'),inCabin(s,mode)?(cabinSeats(s).pilot?'CM pilot seat':'Commander seat'):inEagle(s,mode)?'Eagle · CDR':p==='arm'?['Access arm','Gantry','Crew'][mode]:p==='eva'?['Tracking','Overhead','Helmet',tvViewName(tvStage(s.astronaut).camera)][mode]:cameras[mode])
       const view=$('[data-do=view]'),tip=viewTip(s)
       if(view.title!==tip){view.title=tip;view.setAttribute('aria-label',tip)}
       $('#act').classList.toggle('manual',m.hard)

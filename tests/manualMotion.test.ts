@@ -1,7 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
-import {Mission} from '../src/flight/mission.ts'
+import {Mission,evaTicks} from '../src/flight/mission.ts'
 import {neutral} from '../src/flight/state.ts'
 import {setTerrain} from '../src/flight/terrain.ts'
 import {tableSpace,walkingSpace,avoidOverlap} from '../src/flight/crewClearance.ts'
@@ -14,7 +14,7 @@ import {assistant,lead} from '../src/world/moonwalk.ts'
 setTerrain(Uint8Array.from(readFileSync('public/assets/world/tranquility.bin')).buffer)
 function checkpoint(done:number){
   const m=Mission.start('eva','easy')
-  for(let i=0;i<78000&&m.s.astronaut.done<done;i++){
+  for(let i=0;i<evaTicks&&m.s.astronaut.done<done;i++){
     const {astronaut:a,hold}=m.s
     if(hold||a.ladder===1&&!a.move&&!a.work)m.act()
     m.step(1/60)

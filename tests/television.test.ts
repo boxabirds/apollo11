@@ -3,8 +3,10 @@ import assert from 'node:assert/strict'
 import {compass} from '../src/flight/terrain.ts'
 import {DEG} from '../src/flight/math.ts'
 import {stationSite} from '../src/flight/mesa.ts'
+import {job} from '../src/flight/jobs.ts'
+import {tvStage,tvEnd} from '../src/flight/tvDeploy.ts'
 import {reflectorSite} from '../src/flight/science.ts'
-import {tvPicture,tvUpright,tvLifted,tvSite,tvMount,tvField,tvInverted,tvFrame,nextView,closeupPlace,closeupRock,
+import {tvPicture,tvUpright,tvSite,tvField,tvInverted,tvFrame,nextView,closeupPlace,closeupRock,
   tvAvailable,dayField,wideField} from '../src/flight/television.ts'
 
 const met=(h:number,m:number,s:number)=>h*3600+m*60+s
@@ -22,9 +24,10 @@ test('E07: the camera on the equipment bay sends its first picture upside down',
   assert.equal(tvField(met(109,52,0)),dayField)
   assert.equal(wideField,80)
   assert.equal(dayField,35)
-  assert.equal(tvMount(met(109,40,0)),'mesa')
-  assert.equal(tvMount(tvLifted+1),'tripod')
-  assert.equal(tvField(tvLifted+1),dayField)
+  // In the bay until the commander takes it out (tvDeploy.ts), on the tripod after.
+  assert.equal(tvStage({done:job.contingency,work:job.station,workAt:4,staging:false,tvAt:0}).camera,'bay')
+  assert.equal(tvStage({done:job.flag,work:0,workAt:0,staging:false,tvAt:0}).camera,'tripod')
+  assert.equal(tvField(tvEnd),dayField)
 })
 
 test('E24: the tripod stands 14.3 m from the flag, north-west of Eagle',()=>{

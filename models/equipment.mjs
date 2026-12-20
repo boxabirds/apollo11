@@ -250,19 +250,24 @@ export function tvCamera(d){
   d.cyl('glass',[0,-.004,tvLength/2+.054],.024,.004,24,[90,0,0])
   d.cyl('iron',[0,-.01,-tvLength/2-.01],.013,.022,16,[90,0,0])
 }
-// Folding tripod. Its build is not documented: the head height of
-// about one metre is read from the window panorama AS11-37-5510 to 5517,
-// against the flag in the same frames. Legs and head are estimates.
-const tripodHead=1
+// Television tripod: a mast with three short legs hinged near its foot,
+// as it stands in AS11-40-5907 and in training photograph S69-33922. The
+// legs fold up along the mast for stowage in the equipment bay (S69-31569).
+// Its build is not documented: the head height of about one metre is read
+// from the window panorama AS11-37-5510 to 5517, against the flag in the
+// same frames; the rest are estimates. Feet at y=0; legs drawn apart
+// (tvTripodLeg) so that they can fold (src/world/tvDeploy.ts).
+const tripodHead=1,legHinge=.22,legLength=.4
 export function tvTripod(d){
-  const foot=.42
-  for(let i=0;i<3;i++){
-    const a=i*2*Math.PI/3
-    d.rod('aluminium',[.03*Math.sin(a),tripodHead-.05,.03*Math.cos(a)],[foot*Math.sin(a),.01,foot*Math.cos(a)],.009,10)
-    d.cyl('iron',[foot*Math.sin(a),.008,foot*Math.cos(a)],.02,.016,12)
-  }
-  d.cyl('aluminium',[0,tripodHead-.045,0],.035,.05,20)
-  d.cyl('iron',[0,tripodHead-.01,0],.045,.02,20)
+  d.cyl('aluminium',[0,(.17+tripodHead-.015)/2,0],.012,tripodHead-.015-.17,16)
+  d.cyl('aluminium',[0,legHinge,0],.03,.04,20)
+  d.cyl('aluminium',[0,tripodHead-.03,0],.02,.03,16)
+  d.cyl('iron',[0,tripodHead-.0075,0],.045,.015,24)
+}
+/** One leg, from its hinge along +y. */
+export function tvTripodLeg(d){
+  d.rod('aluminium',[0,.005,0],[0,legLength-.01,0],.008,10)
+  d.cyl('iron',[0,legLength-.006,0],.016,.012,12)
 }
 // Apollo Lunar Surface Close-up (Gold) Camera standing on its hood.
 // Proportions are scaled from AS11-40-5952, where it stands beyond the

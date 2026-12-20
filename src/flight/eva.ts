@@ -13,6 +13,7 @@ import {advanceTools} from './toolMotion.ts'
 import {holdClock} from './holding.ts'
 import {leadSpot,pilotSpot,planted} from './ceremony.ts'
 import {plaqueSeconds,plaqueSpot,plaqueTime,unveiling} from './plaque.ts'
+import {deployingTv,tvHold,tvPilotSpot,tvSeconds,tvSpot,tvTime} from './tvDeploy.ts'
 import {advanceStep,onMarks,stance} from './steps.ts'
 import {carryMarks,experimentPrints,plantedFeet,startMarks} from './experimentSteps.ts'
 import {unloadTime,bayPilot,bayObserver,laserObserver,observerHold,crossingSpace,loadedClearance,traverseSeconds,waitNotice,waitPatience,reflectorSite,setLaser,registered,levelAt,alignTimeStep,seismicFlipAt,unturned} from './science.ts'
@@ -379,7 +380,10 @@ function work(s:State,dt:number,call:Callout){
   const atPlaque=id===job.station&&Math.abs(last-4.21)<1e-9&&s.age>=a.pilotAt+ladderTime&&plaqueTime(a)<plaqueSeconds
   if(atPlaque)a.plaqueAt=Math.min(plaqueSeconds,(a.plaqueAt??0)+dt)
   const waiting=id===job.station&&(s.age<a.pilotAt+ladderTime||atPlaque)
-  a.workAt=Math.min(target.seconds,stop,waiting?4.21:Infinity,id===job.contingency?samplerTimeStep(last,dt):isCore(id)?coreTimeStep(id===job.coreB,last,dt):id===job.reflector?alignTimeStep(last,dt):last+dt)
+  // Then, with the pilot at the bay, he sets up the television camera (tvDeploy.ts).
+  const camera=id===job.station&&last<=tvHold+1e-9&&tvTime(a)<tvSeconds
+  if(camera&&!waiting&&Math.abs(last-tvHold)<1e-9&&plaqueTime(a)>=plaqueSeconds)a.tvAt=Math.min(tvSeconds,(a.tvAt??0)+dt)
+  a.workAt=Math.min(target.seconds,stop,waiting?4.21:Infinity,camera&&!(Math.abs(last-tvHold)<1e-9&&a.tvAt>=tvSeconds)?tvHold:Infinity,id===job.contingency?samplerTimeStep(last,dt):isCore(id)?coreTimeStep(id===job.coreB,last,dt):id===job.reflector?alignTimeStep(last,dt):last+dt)
   if(a.legacyTransfer&&id===job.board&&last<pilotInside&&a.workAt>=pilotInside)a.workAt+=secondLift-pilotInside
   if(a.workAt===stop)s.hold=true
   if(id===job.board&&last<padApproach)pilotPads(s,last,a.workAt,false)
@@ -394,7 +398,7 @@ function work(s:State,dt:number,call:Callout){
   const ceremony=id===job.flag&&a.workAt>planted
   if(id===job.contingency||id===job.station||id===job.reflector||id===job.fetch||id===job.bulk||shipping||ceremony){
     const p=ceremony?leadSpot(a,a.workAt):id===job.bulk?bulkCrew(a.workAt):id===job.seal?sealCrew(a.workAt):id===job.board?returnCrew(a.workAt):
-      id===job.station?(unveiling(a)?plaqueSpot(setupCrew(false,4.21),plaqueTime(a)):setupCrew(false,a.workAt)):id===job.fetch?bayCrew(false,a.workAt):
+      id===job.station?(deployingTv(a)?tvSpot(tvTime(a)):unveiling(a)?plaqueSpot(setupCrew(false,4.21),plaqueTime(a)):setupCrew(false,a.workAt)):id===job.fetch?bayCrew(false,a.workAt):
       id===job.reflector?scienceCrew(false,a.workAt):samplerPath(scoopTime(a.workAt))
     const step=Math.hypot(p.x-a.x,p.z-a.z)
     a.heading=p.heading;a.x=p.x;a.z=p.z
@@ -713,7 +717,7 @@ function partner(s:State,dt:number){
       a.foilTime=clearTime(a,returnFoil,clock,Math.min(collectFoilTime,clock+dt),sharing?tableSpace:walkingSpace)
       heldUp(a,a.foilTime-clock,clock<collectFoilTime,dt)
     }
-    const p=a.work===job.flag?pilotSpot(a,a.workAt):roll?returnFoil(a.foilTime):a.done===job.contingency?setupCrew(true,a.workAt):pilotRoute(a.work===job.coreB,a.workAt)
+    const p=a.work===job.flag?pilotSpot(a,a.workAt):roll?returnFoil(a.foilTime):a.done===job.contingency?(deployingTv(a)?tvPilotSpot(tvTime(a)):setupCrew(true,a.workAt)):pilotRoute(a.work===job.coreB,a.workAt)
     const step=Math.hypot(p.x-a.partnerX,p.z-a.partnerZ)
     a.partnerSpeed=Math.min(routeTop,step/dt)
     a.partnerX=p.x;a.partnerZ=p.z;a.partnerAngle=p.heading;a.partnerTurn=0

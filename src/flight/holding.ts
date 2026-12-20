@@ -23,8 +23,11 @@ export function heldFor(a:Crew):Holding|undefined{
   if(now||!(a.holdRest>0))return now
   return a.done>=job.coreB?'table':a.done===job.station?'staff':undefined
 }
-/** Seconds to ease in, and in about two thirds of that out again. */
-export const holdEase=1.5
+/** Seconds to ease in, and in about two thirds of that out again. 1.5 s
+ * let a gesture already under way come in fast enough to jerk the helmet
+ * at 1.01 m/s as he came to rest at the flag site (holding.test.ts), once
+ * the television camera's setting up moved the clock on (17 December). */
+export const holdEase=2
 const still=.01 // m/s
 export function holdClock(a:Crew,dt:number){
   const resting=!!holding(a)&&a.partnerSpeed<still&&Math.abs(a.partnerTurn??0)<still&&!a.partnerJump

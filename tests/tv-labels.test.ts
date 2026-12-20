@@ -2,7 +2,7 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {landmarks,eventAt,readGET} from '../src/flight/missionTime.ts'
 import {egressGuide,pullAt,deployedAt,resumeAt,initialClock} from '../src/flight/firstStep.ts'
-import {tvPicture,tvLifted,tvViewName,viewTip} from '../src/flight/television.ts'
+import {tvPicture,tvViewName,viewTip} from '../src/flight/television.ts'
 import type {State} from '../src/flight/state.ts'
 
 const get=(s:string)=>readGET(s)!
@@ -42,8 +42,11 @@ test('report 7: the ladder prompts say where the TV picture comes from',()=>{
 })
 
 test('report 7: the TV view says what it is, and the camera button says when it is offered',()=>{
-  assert.match(tvViewName(tvPicture+60),/equipment bay.*what Houston saw/)
-  assert.match(tvViewName(tvLifted+600),/tripod.*what Houston saw/)
+  // Named for where the camera is (tvDeploy.ts tvStage): in the bay, in the
+  // commander's hands as he turns it over, on its tripod.
+  assert.match(tvViewName('bay'),/equipment bay.*what Houston saw/)
+  assert.match(tvViewName('hand'),/commander’s hands.*what Houston saw/)
+  assert.match(tvViewName('tripod'),/tripod.*what Houston saw/)
   const before=viewTip({phase:'eva',time:tvPicture-30} as State)
   const after=viewTip({phase:'eva',time:tvPicture+30} as State)
   assert.match(before,/TV camera.*once/)

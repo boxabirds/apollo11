@@ -271,7 +271,8 @@ export function advanceStep(g:Stride,c:Placement,dt:number,now:number,id:number,
     const bend=.055*lift*k*(1+p.stepSide*.63)
     const progress=mix(smooth(0,1,u),ease(u),.24)
     b.x=mix(a0.x,d.x,progress)+co*bend;b.z=mix(a0.z,d.z,progress)-si*bend
-    d.yaw=a0.yaw+clamp(d.yaw-a0.yaw,-2.53,2.53)
+    // The shorter way round: a heading may come in a whole turn apart.
+    d.yaw=a0.yaw+clamp(angle(d.yaw-a0.yaw),-2.53,2.53)
     b.yaw=mix(a0.yaw,d.yaw,progress)+k*lift*.046
     b.pitch=forward*(.21*Math.sin(TAU*u)+.101*lift)*swing
     b.bank=k*lift*.061

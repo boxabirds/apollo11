@@ -3,8 +3,9 @@ import {reflectorSite} from './science.ts'
 import type {State} from './state.ts'
 
 // The lunar surface television camera and the close-up camera, as the
-// record places them. Nobody is shown carrying either: each stands at
-// one documented place and then at the next.
+// record places them. The commander takes the television camera from the
+// equipment bay to its tripod in tvDeploy.ts. Nobody is shown carrying the
+// close-up camera: it stands at one documented place and then at the next.
 const met=(h:number,m:number,s:number)=>h*3600+m*60+s
 // SP-4029 timeline: a clear picture at 109:22:00. ALSJ 109:22:11, the
 // picture is "upside-down on our monitor"; it is turned upright just
@@ -14,10 +15,10 @@ export const tvUpright=met(109,22,34)
 // ALSJ 109:50:59 "I'm going to change (TV) lenses", 109:51:35 "You can
 // tell it's a longer focal length lens".
 export const tvLensChange=met(109,51,35)
-// ALSJ 109:53:40 the commander takes the camera out; 110:02:53 "That
-// looks good there, Neil" on its tripod.
-export const tvLifted=met(109,53,40)
-export const tvSet=met(110,2,53)
+// ALSJ note after 109:55:02: "Sometime between 109:55:19 and 109:55:25, the
+// inverter switch at Parkes is changed in anticipation of Neil setting the
+// camera upright on the surface." Here as he turns it over (tvDeploy.ts).
+export const tvSwitchBack=met(109,55,19)
 // The two lenses, as marked on the camera's top cover: 80° wide angle
 // and 35° lunar day. Taken here as the horizontal field of the 4:3 picture.
 export const wideField=80,dayField=35
@@ -31,13 +32,15 @@ export const tvSite=fromCompass(15.7,18.9)
 export const tvAim={x:2.6,y:1.2,z:2.2}
 
 export const tvAvailable=(s:Pick<State,'phase'|'time'>)=>s.phase==='eva'&&s.time>=tvPicture
-export const tvMount=(time:number)=>time<tvLifted?'mesa':'tripod'
 export const tvField=(time:number)=>time<tvLensChange?wideField:dayField
 export const tvInverted=(time:number)=>time>=tvPicture&&time<tvUpright
+/** The stations turn the picture over: from 109:22:34, for the camera
+ * upside down in the bay, until it is turned upright to go on its tripod. */
+export const tvTurned=(time:number)=>time>=tvUpright&&time<tvSwitchBack
 /** What the television view is, for its label: the camera's place and
  * that this was the picture Houston received. */
-export const tvViewName=(time:number)=>
-  'TV camera '+(tvMount(time)==='mesa'?'on the equipment bay':'on its tripod')+' · what Houston saw'
+export const tvViewName=(place:'bay'|'hand'|'tripod')=>
+  'TV camera '+(place==='bay'?'on the equipment bay':place==='hand'?'in the commander’s hands':'on its tripod')+' · what Houston saw'
 /** The camera button's tooltip. On the Moon it lists the views, and says
  * the TV camera joins them once its picture reaches Houston. */
 export function viewTip(s:Pick<State,'phase'|'time'>){

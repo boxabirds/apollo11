@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {recoverFilm,lockFilm} from '../src/flight/closeout.ts'
 import {bulkMass,openAt,firstCut,firstTip,finalCut,finalTip,sealBulk} from '../src/flight/bulk.ts'
-import {Mission} from '../src/flight/mission.ts'
+import {Mission,evaTicks} from '../src/flight/mission.ts'
 import {neutral} from '../src/flight/state.ts'
 import {setTerrain,ground} from '../src/flight/terrain.ts'
 import {sampleBounds,skinOffset} from '../src/flight/specimen.ts'
@@ -91,7 +91,7 @@ test('lunar gear, sample mass, seismic deployment and assisted walk back to Eagl
   const m=Mission.start('eva','medium','fr'),s=m.s,a=s.astronaut
   descend(m)
   let task=0
-  for(let frame=0;frame<78000&&s.phase==='eva';frame++){
+  for(let frame=0;frame<evaTicks&&s.phase==='eva';frame++){
     const next=taskIndex(s)
     if(s.hold)m.act()
     else if(a.ladder>=1&&!a.move&&!a.work){
@@ -153,7 +153,7 @@ test('glove contact, anvil impact, gear retention, both boarding climbs',()=>{
   let high=false,peak=0,boarded=false,leadClimbed=false,phase=0
   let prior:Matrix4|undefined
   const strikes=[0,0]
-  for(let j=0;j<78000&&s.phase==='eva';j++){
+  for(let j=0;j<evaTicks&&s.phase==='eva';j++){
     if(s.hold){stops.push(a.workAt);m.act()}
     else if(!a.move&&!a.work)m.act()
     m.step(1/60)
