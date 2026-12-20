@@ -236,7 +236,7 @@ export class Renderer {
     this.tex.blank()
     this.weather=new Weather(d,this.samples===1)
     this.recoveryClouds=new RecoveryClouds(d,this.samples===1?1024:2048)
-    this.cloud=new LaunchCloud(d,this.samples===1)
+    this.cloud=new LaunchCloud(d,this.samples===1,this.samples>1)
     this.tracks=new Tracks(d)
     this.detail=new EarthDetail(d)
     this.scour=new ScourPass(d)
@@ -419,7 +419,7 @@ export class Renderer {
     ]})
     const granular=this.samples>1?regolith:regolith.replace('texture_depth_multisampled_2d','texture_depth_2d')
     const ejecta=this.samples>1?sheet:sheet.replace('texture_depth_multisampled_2d','texture_depth_2d')
-    const cloud=this.cloud.compile(common,gasGroups,this.samples>1)
+    const cloud=this.cloud.compile(common,gasGroups)
     const [dust,spray,fg,bg,fx,pp,gas]=await Promise.all([moduleFor(d,'Lunar erosion',common+ejecta),moduleFor(d,'Airborne soil',common+granular),moduleFor(d,'Surfaces',common+twilight+lunar+cabin+glove+surface),moduleFor(d,'Sky',common+twilight+lunar+globe+marble+sky+identifySky),moduleFor(d,'Particles',common+(this.samples>1?effects:effects.replace('texture_depth_multisampled_2d','texture_depth_2d'))),moduleFor(d,'Post',post),moduleFor(d,'Exhaust',common+fuel)])
     this.shaders={fg,fx,bg,noise}
     const depthStencil:GPUDepthStencilState={format:zformat,depthWriteEnabled:true,depthCompare:'greater'}
@@ -678,7 +678,7 @@ export class Renderer {
     scene.end()
     // Exhaust, launch cloud and the vapour in front of them share one pass:
     // each pass of its own loads and stores the whole target again.
-    if(smoke)this.cloud.integrate(enc,t.width,t.height,commands,this.turbulence,t.depthGroup)
+    if(smoke)this.cloud.integrate(enc,t.width,t.height,t.depth)
     if(world.jetCount||smoke||late){
       const shock=world.jetCount?this.shockPass(enc,t,commands,world):null
       const pass=enc.beginRenderPass({label:'Volume integration',colorAttachments:[{view:t.hdr.createView(),loadOp:'load',storeOp:'store'}]})
@@ -725,5 +725,7 @@ export class Renderer {
     }
     filter(this.context.getCurrentTexture(),this.toScreen,t.present)
     q.submit([enc.finish()])
+    // While the launch cloud is drawn, its quality follows the frame's GPU time.
+    if(smoke)this.cloud.measure(q)
   }
 }

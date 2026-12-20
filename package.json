@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build --outDir .local/publish && node --import tsx scripts/rehearsal.mjs && node scripts/offline.mjs",
+    "build": "tsc --noEmit && vite build --outDir .local/publish && node --import tsx scripts/rehearsal.mjs && node scripts/offline.mjs && vite build --config lab/vite.config.ts",
     "preview": "vite preview",
     "test": "node --import tsx --test tests/*.test.ts",
     "check": "tsc --noEmit",

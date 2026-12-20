@@ -189,11 +189,39 @@ Hot smoke does not sink. The gas stays lighter than air however much it is dilut
 
 [The packer](../../scripts/launch-smoke-pack.py) keeps 84 frames up to 48 s (0.2 s apart at first, 0.4 s to 14 s, then up to 2 s) of 128 × 48 × 64 cells: smoke, fire, and at half size velocity and the share of steam, each frame in its own box, as grey WebP images in one file. It also traces each frame from the default camera and records how much smoke stands before the engines and the open flame, and whether any piece of smoke hangs alone in the picture. The tests hold the flame and the engines in view from release to 10 s.
 
-At a given mission time [the grid pass](../../src/gpu/launchCloudBake.wgsl) takes the frame before and the frame after and carries each along its own velocity to now, then blends them, so fronts move and do not fade from place to place. It folds the result on two scales (12 m and 7 m, carried by the flow) where the solver's cells leave smooth caps. A second pass marches the grid towards the Sun, the sky, two points of the engine column and the fire at the nearer end of the trench. The fires fall off with the square of the distance and with the smoke in between, so near billows blaze and put the ones behind them in shade. The density grid is 160 × 80 × 56 cells (96 × 48 × 36 on phones and at Low), the light grid half that along each side. The stored value is the logarithm of the exhaust share, which is close to a distance from the edge of the cloud.
+Since 17 December the cloud is the cloud lab's. The lab is a testbed in which the owner tuned the light by eye on 17 December ("Owner v1", [src/data/owner-lighting-v1.json](../../src/data/owner-lighting-v1.json), also kept in docs/research/). The owner's values only mean something on the code they were tuned with, so the game does not re-implement that code: it runs it. The lab's shader as approved was cut, with no other change, into the pieces the game also needs, in [src/gpu/cloudLook/](../../src/gpu/cloudLook/). The lab ([lab/shader.ts](../../lab/shader.ts)) puts its own stand-in scene, path tracer and image passes back between them, and the rebuilt text is the approved file byte for byte. [tests/cloud-shared.test.ts](../../tests/cloud-shared.test.ts) holds every shared piece to its SHA-256, so a change to one needs the owner's approval again. The lab's parameter list and defaults ([src/world/cloudParams.ts](../../src/world/cloudParams.ts)) and its light tables ([src/world/cloudLight.ts](../../src/world/cloudLight.ts)) moved to src unchanged. The lab's opening preset and the game both read the owner's values from that one file.
 
-[The image pass](../../src/gpu/launchCloud.wgsl) integrates the grid at a third of the output size (a half on desktop targets below two million pixels) as a soft volume. Detail is taken out of the grid value, billows where it is high and wisps where it is low, then what is left is steepened. The detail rides the flow in two copies, half a period apart, that fade into each other. Each billow is brighter on the side that faces a fire, thin smoke in front of one glows, and light that has come far or through much smoke is redder. The fires follow the thrust and flicker by mission time, and the column's light climbs with the vehicle. They also light the launcher, the tower, the hardstand and the vehicle ([surfaces](../../src/gpu/surface.wgsl)). `r.cloud.show` set to `[1,0]` or `[0,1]` draws the smoke by daylight or by firelight alone. The glow around the flame is drawn with the plume. Ice, mist and that glow are hidden by the smoke in front of them. Smoke thins within 48 m of the eye, so a camera inside the cloud sees through a veil. Each ray records the mean distance and spread of its opacity, and the output pass cuts the result at the depth of each full-size pixel. The frames hold about 83 MB of GPU memory, 10 MB on phones, and are given back once the launch is behind.
+What is shared, from the lab's cloud.wgsl and detail.wgsl:
 
-Sources for the method. Used: Schneider, "Nubis Cubed" (SIGGRAPH Advances in Real-Time Rendering, 2023), for eroding a soft profile by value, for the crease and sky terms, and for shadows summed on a coarse grid. Grant, Anderson, Ortiz and Tessendorf, "A Simple Improvement of Gas Simulation Quality", for advecting stored fields by their own velocity at render time. The game does it between frames and, in two copies that fade into each other, for the detail. Not used: "Real-time volumetric explosion" in WebGPU (WSCG 2025, CSRN.2025-34), which holds 32-cubed frames, switches between them without interpolation and takes 128 to 256 steps a ray. Its bloom was not copied because the game already has one. Also rejected: storing density alone (no motion between frames), and cross-fading frames.
+- the input block (`struct U`) and its bindings;
+- `blend`: the two frames carried along their flow into steam and soot density, temperature and heat;
+- `bakeDetail`: the cubic B-spline, with the optional erosion and fine noise, baked into a volume twice the grid;
+- `illuminate`: the optical depth from every cell to the Sun, up, down and up to eight fires;
+- `fastPass`, the march with its sources: albedo per medium, two Henyey-Greenstein lobes, Wrenninge octaves, Beer-powder on steam, the fires at Planck radiance falling off as I/(d² + r²), and the glow of the hot gas, in kcd/m².
+
+The lab's Supercell options and its empty-space grid come along too, switched off as the owner left them.
+
+What is the game's own ([src/world/cloudHost.ts](../../src/world/cloudHost.ts), [src/gpu/launchCloud.ts](../../src/gpu/launchCloud.ts), [launchCloudHost.wgsl](../../src/gpu/launchCloudHost.wgsl), [launchCloud.wgsl](../../src/gpu/launchCloud.wgsl)), and how it fills the input block the way the lab's page does:
+
+| Input | Lab | Game |
+|---|---|---|
+| Camera | its presets | the game's camera, in site axes |
+| Sun | the game's direction and beam at T0; measured 318 W/m² direct at 100 lm/W, times 1.09 | the same quantities at this mission time: the game's Sun direction and beam colour, AS-506 table A-2 through src/flight/daylight.ts |
+| Sky and ground | CIE type-13 sky from 227 W/m² diffuse at 125 lm/W, blueness 1, ground albedo 0.25 | the same, from the game's diffuse light at this time |
+| Engine column | from the vehicle's base to 20 m below the deck, at the thrust | from the game's engine exits along the jet to where the game ends its flame (about 8 m below the deck), at the engines' level, the plume's visibility and the game's flicker |
+| Trench fires | at the two mouths, fed by the trench feed | the same, with the game's flicker |
+| Scene | its stand-in pad, tower, vehicle and flame capsule stop each ray | the game's depth buffer and the lab's flame capsule stop each ray |
+| Late cloud | the stored frames to 48 s | the same; after 48 s the game's thinning and fade scale the extinction |
+| Image | a jittered frame at a time, averaged over 64 when still; AgX at 0 EV | one unjittered frame in the game's unit, so that a white surface under the same Sun and sky has the game's own white value; then the game's depth cut, bloom, ACES and exposure |
+| Quality | its governor while the view moves | `CloudGovernor`: first the lab's still image at the owner's settings (a quarter-size cloud, 512 steps, both volumes full), then the lab's moving levels (48, 32 and 24 steps; a sixth, an eighth) and its Low volumes, chosen by frame time. It never changes a look value |
+
+Parity ([scripts/check-cloud-parity.mjs](../../scripts/check-cloud-parity.mjs), quintus, 17 December): with the lab's own inputs (its Sun and sky, fires, camera and scene distance) and an unjittered ray start, the game's input block equals the lab's field for field. Its cloud image equals the lab's pixel for pixel, at the film and KSC-69PC-442 cameras, at T+2, 5 and 10 s: the 95th percentile of the absolute difference over the cloud's pixels is 0 in every channel and in transmission. The lab on the shared files draws its own page exactly as the approved copy does. Unjittered, no channel differs. At the owner's settings, with jitter, at most 1/255 differs in fewer than 0.05% of channels, from the frame count the jitter follows.
+
+With the game's own inputs, at the same camera and time, the cloud (in kcd/m², over the lab's white) is dimmer where fire lights it. Red is 0.81 to 0.90 of the lab's at the film camera and 0.73 to 0.87 at KSC-69PC-442; blue is 0.92 to 0.96. The changed inputs account for it. The column ends at −8 m, not −20 m, so its three lights are 0.25 (T+2 s) and 0.61 (T+5 s) of the lab's, and both fires flicker (0.84 to 0.95 at these instants). The Sun changes by less than 1.5% by T+10 s. Transmission is 2 to 6% higher, because the game's scene stops rays where the lab's stand-in scene does not.
+
+In the game's picture the cloud is lighter and yellower than on the lab's page. The game's tone map is ACES where the lab's is AgX, and the game stops down 0.3 while the flame is near. Rendered through ACES at that exposure, the lab's own cloud measures 11 to 13% brighter where the cloud is than the lab as the owner saw it, and its fire-lit parts turn from cream to yellow. scripts/check-launch-look.mjs measures the game 12 to 17% above the lab there.
+
+Sources for the method: the cloud lab and the report it follows (docs/research/, "Real-Time Fire-Lit Smoke for a Saturn V Launch on WebGPU"): Wrenninge's octaves of multiple scattering, Hillaire's two-lobe phase, Schneider's Beer-powder, and Sigg and Hadwiger's cubic filtering (GPU Gems 2, chapter 20). Also Grant, Anderson, Ortiz and Tessendorf, "A Simple Improvement of Gas Simulation Quality", for advecting the stored fields by their own velocity at render time. Not used since 17 December: Schneider, "Nubis Cubed" (SIGGRAPH 2023), for eroding a soft profile by value (the lab has it as an option, off).
 
 The cloud, the ice, the spray, the collar, the retrorockets, the frost and the exposure all take mission time. The grid is brought up to date every frame for 70 s, then every 0.1 s, then every 0.25 s. The flame and the weather clouds still flicker on the render clock, which also stops in a pause but does not speed up in fast-forward.
 
@@ -230,6 +258,17 @@ Fourth pass, the solved cloud, High at 2560 × 1664, tracking view with time hel
 
 Fifth pass, grey smoke lit by two fires, same method, medians of three alternating runs against the parcel cloud, machine busy: 1.77 and 1.97 ms at 9 s into the final count, 2.23 and 2.36 at 5 s, 2.36 and 2.23 at 9 s, 1.90 and 1.90 at 12 s. A version with eight more march steps gave 1.90 and 1.90 at 5 s into the count and 2.16 and 2.16 at 3 s. Late in the count the parcel cloud covered much less of the picture. The phone profile was not measured again.
 
+Sixth pass, the cloud lab's code (17 December), quintus at 2560 × 1664, High, the default launch camera with time held, GPU otherwise idle. The cloud alone was measured by encoding its passes 40 times in one command buffer and timing that by wall clock, less an empty one, minimum of 11 rounds, in milliseconds:
+
+| T | Before: grid + march | Lab's full quality (level 0) | Lab's moving level (48 steps) | A sixth, 32 steps (level 3) |
+|---|---:|---:|---:|---:|
+| +2 s | 0.16 + 0.45 = 0.61 | 0.43 + 1.29 = 1.72 | 0.45 + 0.50 = 0.94 | 0.44 + 0.18 = 0.62 |
+| +5 s | 0.16 + 0.59 = 0.75 | 0.44 + 1.78 = 2.22 | 0.46 + 0.52 = 0.98 | 0.44 + 0.18 = 0.62 |
+| +10 s | 0.16 + 0.39 = 0.55 | 0.43 + 1.19 = 1.62 | 0.43 + 0.33 = 0.76 | 0.43 + 0.13 = 0.56 |
+| +30 s | 0.14 + 0.05 = 0.19 | 0.37 + 0.05 = 0.41 | 0.37 + 0.05 = 0.42 | 0.37 + 0.02 = 0.39 |
+
+The whole frame's GPU span (10th percentile, scripts/profile-flight.mjs instrumentation), before and at the lab's full quality: 1.97 and 2.95 ms at T+2 s, 2.23 and 3.60 at T+5 s, 1.97 and 2.95 at T+10 s, 1.84 and 2.10 at T+30 s; at the lab's moving level 2.16, 2.36, 2.10 and 2.10. At full quality the cloud costs about three times what it did, and more than the budget of the renderer it replaces. Its grid passes alone (2× bake, full light volume) cost more than the old cloud at T+30 s. The governor gives the lab's lower levels only when frames run over 13.3 ms, which the M5 Max never reaches here, so on this machine the game stays at full quality. Making full quality cheaper would change its pixels, which needs the owner's approval: see the report of 17 December.
+
 An M2 was not available. The budget of 60 fps on an M2 is therefore not verified.
 
 ### What still differs from the photographs
@@ -239,9 +278,9 @@ An M2 was not available. The budget of 60 fps on an M2 is therefore not verified
 - From the film's own camera the banks at 6 and 10 s stand half to two thirds as high as the tower. In the film they are a third to a half.
 - The glow around the flame is a soft disc fitted to the film. It is not scattered light that was calculated.
 - The first front beside the launcher is still a smooth dome at −5 s. The film shows a ragged one.
-- The solver's cells are 4 m. Everything smaller is invented detail.
-- The smoke is thinned within 48 m of any camera, so it never hides the vehicle completely.
-- At phone and Low settings the cloud is softer and its edges less broken.
+- The solver's cells are 4 m and the stored frames coarser, about 7 × 4 × 4 m. Nothing smaller is drawn, so the cloud is smooth where the film shows broken edges.
+- Smoke near a camera is not thinned any more (the lab does not), and the jet no longer keeps a clear column: the flame capsule stops the rays, as in the lab. A camera inside the cloud sees a wall of smoke.
+- At phone and Low settings, and when the governor lowers it, the cloud is drawn with fewer pixels, steps and baked cells, and is softer.
 - The cloud casts a shadow on the ground and the pad, but not on the vehicle, and the vehicle casts none on it. Ice and spray are not lit by the scene's Sun.
 - The service arms are parked by 20 m of climb, but each hinge is on the centre line of the tower face, so a parked arm still stands about 3 m out towards the vehicle. The real arms hinged at a corner and folded along the side.
 - The launcher still stands on solid blocks. The real one stood on open pedestals with flame visible beneath.

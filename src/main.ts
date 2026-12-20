@@ -874,7 +874,7 @@ function draw(now:number){
     }
     lastStat=now;frames=0
     fps.hidden=!prefs.fps
-    if(prefs.fps)put(fps,rate.toFixed(0)+' FPS · '+r.target?.width+' × '+r.target?.height)
+    if(prefs.fps)put(fps,rate.toFixed(0)+' FPS · '+r.target?.width+' × '+r.target?.height+(r.cloud.active?' · smoke level '+r.cloud.governor.level:''))
   }
   if(!modal&&!frozen){clock+=dt;visual+=dt}
   const width=(timeline.preview||guide?canvas.clientWidth:innerWidth)*devicePixelRatio

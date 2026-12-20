@@ -1,0 +1,103 @@
+{
+ "name": "Owner v1 (17 Dec)",
+ "note": "tuned by the owner by hand in the lab, 'passable'",
+ "source": "lab/cloud.html (cloud lighting lab), values passed on by the coordinator on 17 December 2026",
+ "values": {
+  "time": 8.7998,
+  "playRate": 1,
+  "steamGain": 2.5,
+  "steamAlbedo": 0.995,
+  "sootAlbedo": 0.4,
+  "steamExt": 0.2,
+  "sootExt": 0.08,
+  "octaves": 4,
+  "msA": 0.6,
+  "msB": 0.4,
+  "powder": 0.53,
+  "sunScale": 1.09,
+  "skyBlue": 1,
+  "fireScale": 0.94,
+  "coreT": 2595,
+  "flameRadius": 5.3,
+  "trenchT": 2266,
+  "trenchArea": 2274,
+  "trenchEmissivity": 0.68,
+  "gasT": 2739,
+  "heatPower": 0.97,
+  "emission": 2.1
+ },
+ "unsetValues": "Every parameter not listed kept its default in lab/params.ts at the time.",
+ "camera": {
+  "preset": "default (moved by hand)",
+  "siteAxes": "+X north, +Y up from the launcher deck, +Z east, metres",
+  "eye": [
+   -54.01792,
+   29.149361999999762,
+   131.731833
+  ],
+  "target": [
+   -23.217919999999996,
+   79.74966199999977,
+   51.13203299999999
+  ],
+  "fovDegrees": 59
+ },
+ "parametersAddedSince": {
+  "note": "Added to the lab after the first version the owner used; all off or at the values below unless stated. lab/params.ts holds each one's range, hint and source.",
+  "groups": {
+   "Supercell tricks": [
+    "fireTaps",
+    "litSide",
+    "litReach",
+    "litSlope",
+    "sharpen",
+    "msModel",
+    "skip"
+   ],
+   "Detail": [
+    "cubic",
+    "gameDetail",
+    "detailErosion",
+    "detailSharpen",
+    "profileFloor",
+    "fineStrength",
+    "fineScale",
+    "fineWarp"
+   ],
+   "Render": [
+    "quality",
+    "governor",
+    "targetMs",
+    "bakeRes"
+   ]
+  },
+  "defaults": {
+   "fireTaps": 0,
+   "litSide": 0,
+   "litReach": 10,
+   "litSlope": 2,
+   "sharpen": 0,
+   "msModel": 0,
+   "skip": 0,
+   "cubic": 1,
+   "gameDetail": 0,
+   "detailErosion": 0.6,
+   "detailSharpen": 0.36,
+   "profileFloor": 0.2,
+   "fineStrength": 0,
+   "fineScale": 6,
+   "fineWarp": 4,
+   "quality": 0,
+   "governor": 1,
+   "targetMs": 33,
+   "bakeRes": 1
+  },
+  "caution": "cubic (tricubic sampling) is now on by default; the owner tuned with trilinear sampling, so edges are softer than what the owner saw.",
+  "renderNotes": "The render scale choice gained quarter (index 3). Tricubic and erosion are baked into a volume (bakeRes 1 = twice the grid) when the time or detail settings change."
+ },
+ "openingSettings": {
+  "scale": 3,
+  "governor": 1,
+  "note": "The lab opens this preset with a quarter-size still image (scale 3 = quarter) and the frame-time governor on; these are lab display settings, not lighting."
+ }
+}

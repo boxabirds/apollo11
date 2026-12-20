@@ -113,12 +113,8 @@ test('hot smoke rises: nothing the size of a billow sinks, anywhere or at any ti
   assert(solver.includes("u[1]+=DT*gravity*(1-1/(1+hotness*temp))"))
 })
 
-test('the smoke is grey: its colour comes from the fires that light it',()=>{
-  const image=readFileSync('src/gpu/launchCloud.wgsl','utf8')
-  const colour=(name:string)=>image.match(new RegExp('const '+name+'=vec3f\\(([^)]*)\\)'))![1].split(',').map(Number)
-  const tinge=(c:number[])=>(Math.max(...c)-Math.min(...c))/Math.max(...c)
-  assert(tinge(colour('greySmoke'))<.02&&tinge(colour('whiteSteam'))<.02)
-  assert(tinge(colour('freshSoot'))<.25)
+test('the fires that light the smoke flicker by mission time',()=>{
+  // The smoke's own colour is the cloud lab's, one albedo each for steam and soot (tests/cloud-shared.test.ts).
   // Both fires follow the engines, unsteadily, as a function of mission time.
   for(let t=-6;t<20;t+=.037){const k=flameFlicker(t);assert(k>.75&&k<1.25&&k===flameFlicker(t))}
 })
