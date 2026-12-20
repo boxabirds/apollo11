@@ -8,7 +8,7 @@
 // node --import tsx scripts/check-flight.mjs http://127.0.0.1:4197/
 import {chromium} from 'playwright'
 import assert from 'node:assert/strict'
-import {mkdirSync,writeFileSync} from 'node:fs'
+import {mkdirSync,writeFileSync,readFileSync} from 'node:fs'
 import {join} from 'node:path'
 import {GET} from '../src/flight/transfer.ts'
 import {job,earlyMass,rockMass,coreMass} from '../src/flight/fieldwork.ts'
@@ -21,6 +21,16 @@ mkdirSync(out,{recursive:true})
 const path=n=>join(out,n)
 const required='arm hatch ready count sic sii sivb park tli separate transpose extract outward loi capture orbit undock doi low pdi brake approach final landed eva return rise rendezvous dock link tei depart inward service orient entry drogue mains splash complete'.split(' ')
 const base=new URL('?diagnostics',process.argv[2]||'http://127.0.0.1:4197/')
+// Recheck a completed recording with the original profile flags, without opening Chrome.
+if(env.RECHECK){
+  const report=JSON.parse(readFileSync(env.RECHECK,'utf8'))
+  assert.equal(report.offline,!online)
+  assert.equal(report.autoPlay,auto)
+  assert.deepEqual(report.physical,phone?[824,1784]:[2560,1664])
+  verify(report)
+  console.log(report.version,profile,auto?'Auto':'manual','recording passed')
+  process.exit(0)
+}
 const browser=await chromium.launch({channel:'chrome',headless:true})
 const viewport=phone?{width:412,height:892}:{width:1280,height:832}
 const ctx=await browser.newContext({viewport,screen:viewport,deviceScaleFactor:2,isMobile:phone,hasTouch:phone})
@@ -101,14 +111,18 @@ async function setup(){
   return version
 }
 async function state(){
-  return pg.evaluate(automatic=>{
-    const s=flight.s,a=s.astronaut,d=s.docking,b=s.sea
-    const button=document.getElementById('act')
+  return pg.evaluate(([automatic,board])=>{
+    const s=flight.s,a=s.astronaut,b=s.sea
+    // Docking and the heat shield turn wait for steering or an explicit handover.
+    const handover=['transpose','dock','orient'].includes(s.phase)&&!flight.autoPlay&&
+      !!document.getElementById('hand-over')?.getClientRects().length
+    const button=document.getElementById(handover?'hand-over':'act')
     const enabled=button&&!button.disabled&&!button.hidden&&button.getClientRects().length>0
     const label=enabled?button.firstChild?.textContent:''
     // When an automatic sequence is active, wait for the next decision.
     const next=()=>{
-      if(!enabled||!label)return false
+      if(handover)return true
+      if(!enabled||!label||button.dataset.do==='accept')return false
       switch(s.phase){
         case 'arm':return !s.walk
         case 'hatch':case 'ready':case 'loi':case 'pdi':case 'service':return true
@@ -116,23 +130,22 @@ async function state(){
           return !s.leg&&!s.order
         case 'separate':case 'extract':case 'landed':case 'return':case 'link':case 'tei':
           return !s.order
-        case 'transpose':case 'dock':return d.roll<=0&&d.contactAge<0&&!d.auto
+        case 'transpose':case 'dock':return false
         case 'undock':return !s.order&&s.leg===0
         case 'final':return s.hold
         case 'eva':
           if(a.ladder<1||a.work)return s.hold
-          return !a.move&&!a.staging&&a.done<12
-        // Flown by hand. Left alone, the crew does it.
+          return !a.move&&!a.staging&&a.done<board
         case 'orient':return false
         case 'splash':return b.stableAt>=0||!automatic&&(b.released<0||b.inverted&&b.pumpAt<0)
         default:return false
       }
     }
     return {phase:s.phase,autoPlay:flight.autoPlay,age:s.age,t:s.time,leg:s.leg,rate:flight.speedFactor,
-      hold:s.hold,label,act:next(),failure:s.failure,done:a.done,work:a.work,workAt:a.workAt,
+      hold:s.hold,label,handover,act:next(),failure:s.failure,done:a.done,work:a.work,workAt:a.workAt,
       progress:[a.x,a.z,a.move,a.staging,a.ladder],frames:stampRun.rows.length,
       busy:document.getElementById('overlay')?.innerText.slice(0,80)}
-  },!!env.AUTOMATIC_RECOVERY)
+  },[!!env.AUTOMATIC_RECOVERY,job.board])
 }
 const short=s=>[s.phase,s.leg,s.t.toFixed(2),s.done,s.work,s.workAt.toFixed(2),s.label]
 async function run(){
@@ -160,13 +173,22 @@ async function run(){
       await shot(String(s.frames).padStart(3,'0')+'-'+phase)
     }
     if(!auto&&s.act&&now-lastAction>690&&now-at>(s.hold?260:s.phase==='splash'?1120:820)){
-      // Recheck after captures. The HUD may have changed in the meantime.
+      // The HUD can briefly show a step that the crew has already taken.
+      // Wait through a HUD refresh and require the same control and task.
+      await wait(250)
       const check=await state()
-      if(!check.act||check.label!==s.label||check.phase!==s.phase)continue
+      const same=q=>q.act&&q.handover===s.handover&&q.label===s.label&&q.phase===s.phase&&q.work===s.work&&q.done===s.done
+      if(!same(check))continue
+      if(phone){
+        const button=pg.locator(s.handover?'#hand-over':'#act').filter({hasText:s.label})
+        try{await button.tap({timeout:1200})}
+        catch(e){
+          if(e.name==='TimeoutError'&&!same(await state()))continue
+          throw e
+        }
+      }else await pg.keyboard.press(s.handover?'Escape':'Enter')
       console.log(stamp(),'press',s.label,...short(s).slice(0,6))
       commands.push(short(s))
-      if(phone)await tap('#act')
-      else await pg.keyboard.press(s.phase==='eva'?'Enter':'Space')
       lastAction=Date.now()
     }
     await wait(247)
@@ -210,9 +232,11 @@ function verify(report){
     assert.deepEqual(report.commands,[])
     assert.deepEqual(report.stops,[])
   }
-  assert.deepEqual(report.cabins,['park','approach','rise'])
+  // Both directed transfer departures now begin inside Columbia.
+  assert.deepEqual(report.cabins,['park','outward','approach','rise','inward'])
+  // The moonwalk loops and has no one-shot flag (sound/score.ts).
   assert.deepEqual(report.scores.map(n=>[n.key,n.phase]),[
-    ['touchdown-score','landed'],['moonwalk-score','eva'],['splashdown-score','splash']
+    ['touchdown-score','landed'],['splashdown-score','splash']
   ])
   if(!phone)assert.deepEqual(geometry,['2560x1664'])
   assert(a.done===job.board&&a.station&&a.array&&a.rock&&a.flag&&a.printed>90)
@@ -226,7 +250,7 @@ function verify(report){
     assert(b.filled>.6&&b.stableTime>160)
   }
   assert(Math.abs(s.waterAt-GET.splash)<15&&Math.abs(s.splash-9)<.5)
-  assert.deepEqual(issues,[])
+  assert.deepEqual(report.issues,[])
 }
 try{
   const meta=await setup()

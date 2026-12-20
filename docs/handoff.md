@@ -2,6 +2,15 @@
 
 Start with the first lines and latest feedback rows in [the plan](plan.md), then check `git status --short` and `git log --oneline -20`. The baseline `9fa7b1c` is the whole pre-existing game including original music, offline assets and procedural model recipes. The repository is local. A commit can precede installation on the two local servers.
 
+## Baseline verified on 20 December 2026
+
+Build `1d19a635a4ab45b` is installed on [4196](http://127.0.0.1:4196/) and [4197](http://127.0.0.1:4197/). All 1,514 files in the offline manifest matched over HTTP on both origins. The original live build was `9664e035bf44ca8`, reproduced from `292cf19`. Steps 3 and 4 in [the plan](plan.md#current-work) have new results. The earlier handover below is historical.
+
+- Space now resumes a paused walk and closing the hatch keeps the selected camera. Run `node scripts/check-seated.mjs` against 4197. The Tab hint and C cycle passed in Chrome.
+- All 980 tests and the three online full flights passed. See [flight results and launch measurements](audit/performance.md#20-december-2026). No listening test or physical phone check was done. Extreme camera offsets and the fast transfer spin remain open.
+- Next, profile visible launch performance on the M2 Air. Keep the signed-off lab shaders frozen. Use the visible window for player-facing results and run one browser at a time. The earlier no-browser rule is for helpers sharing the checkout. The M2 profiling runs used a separate export.
+- The approved order after launch performance is the obvious asset faults, W0 and W1 historical groundwork, W2 to W5 two-astronaut play, broader visual realism and finally Hard mode. Keep the owner decisions in the earlier notes open.
+
 ## Handover on 20 December 2026
 
 **Read in this order:** [the plan](plan.md) rows 5m to 5r and the two sections below the table (Hard mode: fly the cabin controls; Moonwalk fidelity and two astronauts), then this section, then [helper-rules.md](helper-rules.md) (how work is done and landed here), then `git log --oneline -40`. Build `a58f50f9c5c1a04` or later is installed on [4196](http://127.0.0.1:4196/) from `dist/`.

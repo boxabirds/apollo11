@@ -77,7 +77,7 @@ const sharpness=new AdaptiveScale()
 const fps=document.createElement('div')
 fps.id='fps';fps.hidden=true;document.body.append(fps)
 const playing=()=>!!flight&&!modal&&!starting&&!frozen&&!playback.seeking
-const controls=new Controls(()=>world,playing,id=>void action(id),()=>flight?.s.phase==='eva',()=>(!modal||modal==='learn')&&!starting)
+const controls=new Controls(()=>world,playing,id=>void action(id),()=>flight?.s.phase==='eva',()=>(!modal||modal==='learn')&&!starting,()=>frozen&&!modal&&!playback.seeking)
 function save(){
   const m=flight
   // A presentation is not the player's flight.
@@ -168,7 +168,7 @@ function changed(){
   exteriorMove.reset()
   const phase=flight?.s.phase??''
   const adjacent=!!phase&&sequence.indexOf(phase)===sequence.indexOf(prior as Phase)+1
-  const continuous=adjacent&&['count','sic','sii','sivb','park','tli','separate','transpose','extract','outward','loi','capture','orbit','undock','doi','low','pdi','brake','approach','final','landed','eva','return','rise','rendezvous','dock','link','tei','depart','inward','service','orient','entry','drogue','mains','splash','complete'].includes(phase)
+  const continuous=adjacent&&['ready','count','sic','sii','sivb','park','tli','separate','transpose','extract','outward','loi','capture','orbit','undock','doi','low','pdi','brake','approach','final','landed','eva','return','rise','rendezvous','dock','link','tei','depart','inward','service','orient','entry','drogue','mains','splash','complete'].includes(phase)
   const joined=prior==='link'&&phase==='tei'||prior==='transpose'&&phase==='extract'||prior==='dock'&&phase==='link'
   const aboard=flight&&world&&inEagle(flight.s,world.mode)&&['doi','low','pdi','brake','approach','final','landed','return','rise'].includes(prior)
   if(playing()&&flight&&(phase==='splash'||phase==='landed'))audio.tick(flight.s)

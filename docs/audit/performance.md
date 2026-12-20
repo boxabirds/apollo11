@@ -49,3 +49,41 @@ CHECK_DIR=artifacts/flight-auto AUTO_PLAY=1 QUIET=1 node --import tsx scripts/ch
 node scripts/check-visibility.mjs http://127.0.0.1:4197/
 PLASMA=1 CHECK_DIR=artifacts/flight-plasma node scripts/check-visibility.mjs http://127.0.0.1:4197/
 ```
+
+## 20 December 2026
+
+Build `1d19a635a4ab45b` passed 980 tests and three continuous Easy flights from the access arm through recovery in fullscreen headless Chrome on quintus. All ran online with fresh profiles, no chapter jumps, and no recorded browser warnings or errors. Touch used emulation. These runs establish mission completion. The remote renderer averaged only 14 fps across each flight.
+
+| Input | Physical pixels | Seconds | Commands | Phases |
+| --- | --- | ---: | ---: | ---: |
+| Keyboard | 2560 × 1664 | 2613.61 | 24 | 40 |
+| Touch | 824 × 1784 | 2627.41 | 23 | 40 |
+| Auto | 2560 × 1664 | 2457.85 | 0 | 40 |
+
+All three recorded 12 surface jobs, 16.190033 kg stowed, a vertical landing speed of −0.513 m/s, docking at 0.031 m/s and splashdown at 8.676 m/s. The interactive checks used the crew handover for docking and the heat shield turn. The touch flight also checked rollover and righting.
+
+The first Auto and keyboard runs reached the end but failed an obsolete camera assertion. Both saved reports passed the updated verifier. It requires the two transfer window views alongside the three previous cabin views. Only touchdown and splashdown set one-shot music flags. The looping moonwalk track has no flag. This check does not establish audible playback. The first touch test tried to tap a transient sampler instruction after the crew had already acted. The check now waits for a second reading and verifies the job and action before tapping. The rerun passed end to end.
+
+To reproduce, use the commands above with `ONLINE=1` and a different CHECK_DIR for each run. To verify a completed report, repeat its environment settings and set `RECHECK` to the path of its result.json. The browser stays closed during verification.
+
+### M2 Air launch trace
+
+The visible Chrome window used 1280 × 832 CSS pixels at 2×, with normal frame pacing. Each entry is mean fps over the stated mission-time interval. The last column covers only the first 15 seconds after liftoff. Adaptive used a render scale of 0.92. Native used 1.00.
+
+| Graphics | T+0–5 | T+5–10 | T+10–15 | Worst interval |
+| --- | ---: | ---: | ---: | ---: |
+| Adaptive | 52 | 54 | 60 | 35.1 ms |
+| Native, first run | 33 | 36 | 45 | 50.8 ms |
+| Native, second run | 43 | 39 | 43 | 34.4 ms |
+
+The countdown had a 1,238 ms gap in the first Native run. The second peaked at 34.4 ms. The first run followed a large trace capture. There is no evidence yet to assign that outlier to a particular cause.
+
+In uncapped headless Chrome, Native showed gaps of 562 ms at T+4.98 and 536 ms at T+5.33. Chrome's renderer spent 543 and 522 ms respectively in `CommandBufferProxyImpl::WaitForGetOffset` while the GPU process waited in `IOSurfaceImageBacking::WaitForCommandsToBeScheduled::Dawn`. The renderer had run out of room to submit GPU commands. That localises the waits without identifying an individual rendering pass. Chrome filled its trace buffer before the 618 ms gap in the T+10–15 window. None of the three visible runs reproduced a half-second gap after liftoff. The sustained frame rate still misses the 60 fps target.
+
+Use a disposable profile with the [launch script](../../scripts/measure-launch-fps.mjs). The trace option starts at T−1.5 and ends at T+16 to avoid filling the buffer during countdown. Allow about 2 GB for a capture. Compare changes under normal frame pacing and keep the signed-off cloud shaders unchanged.
+
+```sh
+VISIBLE=1 QUALITY=auto node scripts/measure-launch-fps.mjs http://127.0.0.1:4197/
+VISIBLE=1 QUALITY=high node scripts/measure-launch-fps.mjs http://127.0.0.1:4197/
+TRACE=.work/launch.json node scripts/measure-launch-fps.mjs http://127.0.0.1:4197/
+```

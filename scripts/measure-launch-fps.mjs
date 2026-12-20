@@ -15,7 +15,10 @@ const slow=+(process.env.SLOW??1)   // draw the cloud's passes this many times: 
 const quality=process.env.QUALITY??'high'   // the player's Graphics setting: high is Native, auto is Adaptive (the default)
 const windows=[['count (T-10 to T0)',-10,0],['T+0 to +5',0,5],['T+5 to +10',5,10],['T+10 to +15',10,15],['T+25 to +35',25,35]]
 const runSeconds=48
-const browser=await chromium.launch({channel:'chrome',headless:true,args:['--disable-frame-rate-limit','--disable-gpu-vsync']})
+// VISIBLE=1 keeps Chrome's normal frame pacing. TRACE=path.json records
+// browser, renderer and GPU events with mission-time marks for long frames.
+const visible=process.env.VISIBLE==='1',trace=process.env.TRACE
+const browser=await chromium.launch({channel:'chrome',headless:!visible,args:visible?[]:['--disable-frame-rate-limit','--disable-gpu-vsync']})
 try{
   const context=await browser.newContext({viewport:{width,height},deviceScaleFactor:scale})
   const page=await context.newPage()
@@ -24,24 +27,33 @@ try{
   await page.waitForFunction(()=>window.r?.ready,null,{timeout:120000})
   await page.locator('[data-do="start"]').click()
   await page.waitForFunction(()=>window.flight?.s.phase==='ready',null,{timeout:60000})
-  const samples=await page.evaluate(async ([seconds,level,slow])=>{
-    const out=[]
+  await page.evaluate(([level,slow])=>{
     // The renderer sets the governor's floor every frame from the player's tier; this holds it lower.
     if(level!==undefined)r.cloud.lowest=level
     if(r.cloud)r.cloud.slow=slow
     flight.act()
+  },[level,slow])
+  // Uncapped Chrome can fill its trace buffer during countdown alone.
+  if(trace){
+    await page.waitForFunction(()=>flight.s.time>=-1.5,null,{timeout:60000})
+    await browser.startTracing(page,{path:trace,categories:['toplevel','blink.user_timing','devtools.timeline','gpu']})
+  }
+  const samples=await page.evaluate(async ([seconds,tracing])=>{
+    const out=[]
     let last=performance.now()
     const t0=last
     await new Promise(done=>{
       const tick=now=>{
+        if(tracing&&now-last>100)performance.mark('launch gap '+Math.round(now-last)+' ms at T'+flight.s.time.toFixed(2))
         out.push([now-last,flight.s.time,r.cloud?.governor?.level??-1,r.cloud?.governor?.median??-1,r.internalScale??1])
         last=now
-        if(now-t0<seconds*1000)requestAnimationFrame(tick);else done()
+        if(now-t0<seconds*1000&&(!tracing||flight.s.time<16))requestAnimationFrame(tick);else done()
       }
       requestAnimationFrame(tick)
     })
     return out
-  },[runSeconds,level,slow])
+  },[runSeconds,!!trace])
+  if(trace)await browser.stopTracing()
   console.log(url,width+'x'+height+' @'+scale+'x, quality '+quality+(slow>1?', cloud '+slow+' times slower':'')+', '+samples.length+' frames')
   for(const [name,a,b] of windows){
     const ms=samples.filter(([,t])=>t>=a&&t<b).map(([d])=>d).sort((x,y)=>x-y)

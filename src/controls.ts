@@ -53,7 +53,7 @@ export class Controls{
   touch(){this.touchedAt=performance.now()}
   consume(){this.jumpPulse=false;this.taps.clear()}
   get steering(){return this.held.size>0||this.touches.size>0||this.stick.id!==-1}
-  constructor(world:()=>World|undefined,playing:()=>boolean,act:(name:string)=>void,eva:()=>boolean,canFrame=playing){
+  constructor(world:()=>World|undefined,playing:()=>boolean,act:(name:string)=>void,eva:()=>boolean,canFrame=playing,paused=()=>false){
     const key=(e:KeyboardEvent)=>e.key===' '&&eva()?'j':keys[e.key]??e.key.toLowerCase()
     const mark=(k:string,state:boolean)=>{
       if(state){
@@ -76,7 +76,8 @@ export class Controls{
       if(k==='b'){e.preventDefault();if(!e.repeat)act('marble');return}
       if(k==='k'&&canFrame()){e.preventDefault();if(!e.repeat)act('learn');return}
       if((k==='v'||k==='c')&&canFrame()){e.preventDefault();if(!e.repeat)act(k==='v'?'cockpit':'view');return}
-      if(!playing())return
+      // A paused flight still needs its resume key. On the Moon Space maps to J.
+      if(!playing()&&!(k===' '&&paused()))return
       this.pointer.key(k);this.showPointer()
       const lens=world()?.lens
       if(lens?.active){
