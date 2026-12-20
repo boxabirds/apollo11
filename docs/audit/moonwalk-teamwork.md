@@ -5,6 +5,8 @@
 CDR = Armstrong (the player). LMP = Aldrin (the "pilot" in the code).
 Mode: **T** together on one task, **‖** in parallel on different tasks, **W** one watches, guides or photographs the other, **·** one waits.
 
+The [20 December source review](surface-record.md) adds the photographic index, mission reports, operations plan, crew debriefing and sample catalog. The game comparison below is historical.
+
 ## 1. Two-lane timeline from the record
 
 | GET | CDR (Armstrong) | LMP (Aldrin) | Mode | Hand-offs, calls between them, talk to Houston |
@@ -21,7 +23,7 @@ Mode: **T** together on one task, **‖** in parallel on different tasks, **W** 
 | 109:30:53 to 109:33:25 | First picture series (from 5850) | Watches; 16 mm | W | Houston prods about the contingency sample (109:31:05, 109:32:19) [ST] |
 | 109:33:25 to 109:37:08 | Contingency sample, throws the handle, stows the bag in the thigh pocket | Commentary from the window; **guides the pocket** ("It's not all the way in. Push it.", 109:36:52) | W (LMP guides) | [ST] |
 | 109:38:36 to 109:39:11 | Moves the LEC over the rail for him | "Are you ready for me to come out?" | T | [ST] |
-| 109:39:43 to 109:43:16 | Guides the PLSS ("Your toes are about to come over the sill"), **photographs AS11-40-5862 to 5869** from south-west of the ladder; "three more steps and then a long one" | Egress; half-closes the hatch (109:41:28); jump test on the bottom rung | W (CDR guides and photographs) | [ST] |
+| 109:39:43 to 109:43:16 | Guides the PLSS ("Your toes are about to come over the sill"), **photographs AS11-40-5862 to 5869**, including two views below Eagle from south-west of the ladder; "three more steps and then a long one" | Egress; half-closes the hatch (109:41:28); jump test on the bottom rung | W (CDR guides and photographs) | [ST] |
 | 109:43:16 to 109:49:06 | Three high jumps (about 1.6 s aloft, commentary 109:44:2x); photos 5870 and 5871; to the MESA at 109:47:52; blankets off by 109:49:06 | "Envir Fam": strut, powder, balance, PLSS inertia, the probe, rocks. CDR: "You're standing on a rock, a big rock there now" (109:45:45) | ‖ with talk | The LMP gives most observations to Houston; the CDR reports the MESA [ST] |
 | 109:49:40 to 109:51:35 | Changes the TV lens | Purple rocks, biotite remark | ‖ | [ST] |
 | 109:52:19 to 109:53:40 | Uncovers and reads the plaque | Describes it to Houston ("Neil is now unveiling the plaque") | W | [ST] |
@@ -44,8 +46,8 @@ Mode: **T** together on one task, **‖** in parallel on different tasks, **W** 
 | 110:57:50 to 110:59:28 | Picks the site ("right out on that rise"), **carries the Gold camera**, photographs the boulders (5943, 5944) and the LMP (5945) | **Carries both packages**; "The edge of that crater is really soft"; "Get a couple of close-ups on these quite rounded, large boulders"; places the LRRR ("how about I put the LR-cubed right about here?") | T | Joint choice of the site [CL] |
 | 110:59:28 to 111:05:28 | Levels and aligns the LRRR ("installed... bubble is level", 111:03:57) | Levels the PSE (111:02:08) | ‖, then T on the BB | "You want to take a look at this BB?" (LMP, 111:04:23) [CL] |
 | 111:05:28 to 111:09:50 | Watches the arrays ("Hey, whoa; stop, stop! Back up", 111:06:20); photographs the PSE (5946 to 5951), the LRRR (5952), the BB (5953) | Deploys the arrays (111:06:34) | W | "I'll do that, Buzz" (111:09:16); "Take a picture before it moves" (LMP, 111:09:50) [CL] |
-| 111:09:1x to 111:12:3x | **Runs to Little West** with the Gold camera, pan 5954 to 5961 | **At the MESA alone**: opens the second SRC, puts a core tube on its handle | ‖ | [CL] |
-| 111:12:3x to 111:15:46 | Photographs the core (5963, 5964); "You got it! Sampled." | Hammers the first core near the SWC | W | LMP to Houston on the hammering (111:15:13) [CL] |
+| 111:09:18 to ~111:14:04 | Finishes 5953, then **runs to Little West** about 111:10:49 with the Gold camera, pan 5954 to 5961, return 5962 | **At the MESA alone**: opens the second SRC, puts a core tube on its handle | ‖ | [CL] |
+| ~111:14 to 111:15:46 | Photographs the core (5963, 5964); "You got it! Sampled." | Hammers the first core near the SWC | W | LMP to Houston on the hammering (111:15:13) [CL] |
 | 111:15:57 to 111:16:11 | **Cable on his boot again** | Flicks it off with the extension handle ("Turn to your right") | T | [CL] |
 | 111:16:51 to 111:20:11 | At the MESA, caps the first core, sees to the box | Second core, 10 to 15 ft away | ‖ | "While I'm getting the next one, maybe you can (garbled) the box" (LMP); "I'll take care of it" [CL] |
 | 111:20:11 to ~111:24 | **Documented samples with the tongs and weigh bag** | Rolls up the SWC into its bag | ‖ | "you want to pick up some stuff, and I'll throw the solar wind in" (LMP, 111:20:07 to 11) [CL] |
@@ -56,14 +58,9 @@ Mode: **T** together on one task, **‖** in parallel on different tasks, **W** 
 | 111:37:22 to 111:39:13 | Jumps onto the ladder, climbs, crawls in | Guides him ("Just keep your head down close... arch your back"), closes the hatch | W (LMP guides) | The LMP reports the hatch closed (111:39:13) [CL] |
 | 111:39:25 to 114:18 | Reads the post-EVA card; jettisons the packages ("heave-ho", debrief at 114:10:3x) | LiOH change, window photography; jettison | T | [CL], [PE] |
 
-### Conflicts and gaps in the sources
+### What the evidence leaves open
 
-- 110:43: whether the CDR handed the Hasselblad back or set it on the MESA is unknown (ALSJ 110:43:3x).
-- The Little West run: "after 111:10:49", 3 min 15 s away, but the return note sits under 111:12:31 (ALSJ 111:10:4x and 111:12:3x).
-- The 6 kg of packing soil: the documented box (ALSJ, original note) or the bulk box (2006 note, sample catalogue).
-- Who planted the lower flag staff first: the ALSJ lines I read do not settle it.
-- The LMP's 110:06:30 "I'll get the hammer" during the flag work: context not explained in what I read.
-- The CDR's activity from 110:36 to 110:41 is not described.
+The [W0 review](surface-record.md#questions-that-affect-the-simulation) identifies the bulk container, places the crater excursion within the radio gap and separates the hammer remark from the flag push. The middle camera exchange, Armstrong's precise movements after the bulk seal, the identity of the photographer for 5923–5924 and the exact first contact of the staff with the soil remain uncertain.
 
 ## 2. What the game does
 
@@ -89,7 +86,7 @@ Mode: **T** together on one task, **‖** in parallel on different tasks, **W** 
 | Carry to the site (g44) | LMP both packages; CDR the Gold camera and photographs | LMP both packages; CDR walks empty-handed; close-up camera appears at the site | Missing carry and photos |
 | LRRR and PSE (g45, g46) | ‖ then T on the BB | ‖ (CDR reflector, LMP seismometer) | Matches; the BB exchange missing |
 | PSE, LRRR, BB photos (g47) | CDR photographs | Absent | CDR has no camera work |
-| Opening SRC 2, core on the handle (g48) | **LMP alone at the MESA while the CDR runs to Little West** | **CDR opens the box** ("Opening the sample box while the pilot takes the first tube") | **Wrong man**; also, in the record, the run comes before the box is opened |
+| Opening SRC 2, core on the handle (g48) | **LMP alone at the MESA while the CDR runs to Little West** | **CDR opens the box** ("Opening the sample box while the pilot takes the first tube") | **Wrong man**; the pilot prepares it independently as the commander leaves |
 | Little West (g49) | CDR alone | Optional CDR run | Matches |
 | Cores (g50, g52) | LMP drives; CDR photographs, then caps | LMP drives; CDR at the table | Photos missing |
 | Cable tangle 2 (g51) | T | Absent | Missing |
@@ -109,7 +106,7 @@ Each line gives the smallest faithful change. "IN-WORK" marks where it must fit 
 5. **Mobility test and bulk start after the call instead of before (g29, g30).** Change: start the bulk job at 110:12:30 and the LMP's gait legs at 110:13:15; break both off at 110:15:47 for the call; resume after 110:18:21. Depends on: interrupting a running job (the flag job currently ends with the call); the bulk weigh-bag state across the break.
 6. **No soil kicks (g32).** Change: at the three existing errand spots, a right-foot kick each, about six to the north at the third, the last with the left foot, using the existing dust spray. Depends on: a kick pose (leg swing within `armature.ts` limits), the tape at 110:20:06.
 7. **Cable tangles missing (g34, g51).** Change: at 110:22:41 the CDR's right toe stops on the cable; the LMP walks over, the CDR lifts the cable with the scoop, the LMP takes it aside; at 111:15:57 the LMP flicks it off with the core extension handle. Depends on: a cable that is a physical rope (the TV helper's cable). **IN-WORK dependency.**
-8. **The wrong man opens SRC 2 and fixes the core tube (g48).** Change: swap the actors in coreA's opening: the LMP opens the box and fixes the tube while the CDR is still out (or on the Little West run). Small change, but it reorders the run before the box opening.
+8. **The wrong man opens SRC 2 and fixes the core tube (g48).** Change: swap the actors in coreA's opening: the LMP opens the box and fixes the tube while the CDR is finishing his documentation and away at Little West.
 9. **The CDR's first minutes off the ladder and the LMP's (g18).** Change: three standing high jumps by the CDR near the ladder at about 109:44:20 (the `leap.ts` physics, 1.6 s aloft), two frames of the north footpad; the LMP's spoken familiarisation lines from the reel. Depends on: tape cuts (reel 1091545 covers it).
 10. **The Gold camera magazine into the LMP's pocket (g55), and the hand-out of the jettison bag (g4).** Change: at 111:22:34 the CDR lifts the close-up camera with the tongs, takes out the magazine, kneels on his right knee and puts it in the LMP's left-thigh pocket (no strap-on pocket: ALSJ 111:24:1x). At 109:18:51 the LMP passes the bag out through the hatch. Depends on: two-man contact poses.
 
@@ -133,7 +130,7 @@ The flag kit carry split and the flag (T); the SWC by the LMP; the LMP taking th
 | 110:43:33 | 5905–5916 | Aldrin makes the north panorama, turning right. Armstrong crosses in front by 5916. Allow Armstrong to use the separate close-up camera. |
 | 110:47:18 | 5917–5918 | Aldrin examines the north footpad. |
 | 110:48:05 | 5919–5922 | North strut, footpad, underside and ascent stage, in order. |
-| 110:50:26 | 5923–5924 | Two views of Earth above Eagle. |
+| 110:50:26 | 5923–5924 | Two views of Earth above Eagle. The photographer is uncertain. |
 | 110:51:29 | 5925–5926 | East footpad pair. The [next frame](https://www.nasa.gov/wp-content/uploads/static/history/alsj/a11/images11.html#5927) belongs to the next interval. |
 
-Keep the Hasselblad with a single astronaut at a time. For the second exchange the record constrains possession on either side of the transfer but leaves the exact gesture open. The [1970 frame index, magazine S, sheets 4–6](https://ntrs.nasa.gov/api/citations/19700025193/downloads/19700025193.pdf#page=68) covers this sequence on printed pages 62–64. It lists 5904 as a poorly focused close-up of the portable support system. The time fields are blank and there is no indication of who pressed the shutter. The index supports the order of the plaque, panorama and inspection groups. Its subject labels for 5901–5903 describe the strut and astronaut, while the later journal supplies the bulk sampling context. The mission documents still need checking.
+Keep the Hasselblad with a single astronaut at a time. For the second exchange the record constrains possession on either side of the transfer but leaves the exact gesture open. The [1970 frame index, magazine S, sheets 4–6](https://ntrs.nasa.gov/api/citations/19700025193/downloads/19700025193.pdf#page=68) covers this sequence on printed pages 62–64. It lists 5904 as a poorly focused close-up of the portable support system. The time fields are blank and there is no indication of who pressed the shutter. The index supports the order of the plaque, panorama and inspection groups. Its subject labels for 5901–5903 describe the strut and astronaut, while the later journal supplies the bulk sampling context. See [the full source review](surface-record.md) for the mission documents and other frames.

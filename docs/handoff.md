@@ -8,7 +8,7 @@ Build `4a19359798759d2` is installed on [4196](http://127.0.0.1:4196/) and [4197
 
 - `154b065` adjusts Adaptive launch weather and exhaust. All 985 tests passed on that revision. See the [headless measurements](audit/performance.md#adaptive-launch-follow-up) for frame times and resolution. Visible pacing remains unverified.
 - `d887212` fixes the cap, crane, deflector and concrete. The combined build passed TypeScript, 34 focused tests and a second overlapping selection of 78 tests. Headless Chrome checked the cockpit and pad against the previous models, then switched Adaptive to Native and back and reached S-II without WebGPU errors. The full flight results below apply to the baseline. The flag follows the deployed equipment panel as described in [scan D](audit/asset-scan/D.md).
-- Next, continue W0 from the [magazine S cross-check](audit/moonwalk-teamwork.md#w0-camera-sequence-for-the-first-schedule-change). Verify the remaining sources in the plan before changing the schedule. The exact second camera transfer remains unclear.
+- The [surface record](audit/surface-record.md) covers W0 including the sample containers, Little West timing, flag and all magazine S exposures. Next is W1(a), the inspection and two cameras. The middle exchange can use the MESA as a reconstruction. The film leaves the precise gesture unclear.
 
 ## Baseline verified on 20 December 2026
 
