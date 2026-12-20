@@ -92,6 +92,11 @@ test('in a long wait he goes for short walks, and comes back without keeping the
     const waiting=a.ladder>=1&&!a.move&&!a.work
     if(s.hold)m.proceed()
     else if(waiting&&i%15===0&&waited>=60)m.act()
+    if(waiting&&done===job.contingency){
+      // The pilot waits in the cabin until the commander can photograph the exit.
+      assert.equal(a.pilotAt,-1)
+      assert.equal(a.errand,undefined)
+    }
     if(waiting)waited+=dt
     const was=a.errand
     m.step(dt);watch()
@@ -105,10 +110,32 @@ test('in a long wait he goes for short walks, and comes back without keeping the
     }
   }
   assert.equal(a.work,job.board)
-  for(const id of [job.contingency,job.flag,job.bulk,job.reflector,job.coreA,job.seal])
-    // The first minute after the contingency sample goes on his way down.
-    assert((out.get(id)??0)>=(id===job.contingency?2:3),'after job '+id+' he went out '+out.get(id)+' times')
+  assert(!out.has(job.contingency))
+  // After station he is holding the lower flag staff.
+  assert(!out.has(job.station))
+  for(const id of [job.flag,job.bulk,job.reflector,job.coreA,job.seal])
+    assert((out.get(id)??0)>=3,'after job '+id+' he went out '+out.get(id)+' times')
   assert.deepEqual(late,[])
+})
+
+test('a pilot already leaving the cabin in an earlier save can still take walks before the blanket',()=>{
+  const m=Mission.field('contingency','easy'),s=m.s,a=s.astronaut
+  for(let i=0;i<9000&&a.done<job.contingency;i++){
+    if(s.hold)m.proceed()
+    else if(!a.move&&!a.work&&i%15===0)m.act()
+    m.step(dt)
+  }
+  assert.equal(a.done,job.contingency)
+  a.pilotAt=s.age
+  const watch=watcher(s)
+  let out=0
+  for(let i=0;i<60/dt;i++){
+    const was=a.errand
+    m.step(dt);watch()
+    if(a.errand&&a.errand!==was)out++
+  }
+  assert(out>=2)
+  assert.equal(a.joined,false)
 })
 
 test('a save in the middle of a hop resumes exactly, and one from before errands loads',()=>{
