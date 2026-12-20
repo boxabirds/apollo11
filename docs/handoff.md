@@ -2,13 +2,21 @@
 
 Start with the first lines and latest feedback rows in [the plan](plan.md), then check `git status --short` and `git log --oneline -20`. The baseline `9fa7b1c` is the whole pre-existing game including original music, offline assets and procedural model recipes. The repository is local. A commit can precede installation on the two local servers.
 
+## Headless checks and installation on 20 December 2026
+
+Build `4a19359798759d2` is installed on [4196](http://127.0.0.1:4196/) and [4197](http://127.0.0.1:4197/). All 1,514 offline files matched on each port. Keep browser testing headless while the owner uses the browser.
+
+- `154b065` adjusts Adaptive launch weather and exhaust. All 985 tests passed on that revision. See the [headless measurements](audit/performance.md#adaptive-launch-follow-up) for frame times and resolution. Visible pacing remains unverified.
+- `d887212` fixes the cap, crane, deflector and concrete. The combined build passed TypeScript, 34 focused tests and a second overlapping selection of 78 tests. Headless Chrome checked the cockpit and pad against the previous models, then switched Adaptive to Native and back and reached S-II without WebGPU errors. The full flight results below apply to the baseline. The flag follows the deployed equipment panel as described in [scan D](audit/asset-scan/D.md).
+- Next, continue W0 from the [magazine S cross-check](audit/moonwalk-teamwork.md#w0-camera-sequence-for-the-first-schedule-change). Verify the remaining sources in the plan before changing the schedule. The exact second camera transfer remains unclear.
+
 ## Baseline verified on 20 December 2026
 
-Build `1d19a635a4ab45b` is installed on [4196](http://127.0.0.1:4196/) and [4197](http://127.0.0.1:4197/). All 1,514 files in the offline manifest matched over HTTP on both origins. The original live build was `9664e035bf44ca8`, reproduced from `292cf19`. Steps 3 and 4 in [the plan](plan.md#current-work) have new results. The earlier handover below is historical.
+Build `1d19a635a4ab45b` was installed on [4196](http://127.0.0.1:4196/) and [4197](http://127.0.0.1:4197/). All 1,514 files in the offline manifest matched over HTTP on both origins. The original live build was `9664e035bf44ca8`, reproduced from `292cf19`. Steps 3 and 4 in [the plan](plan.md#current-work) have new results. The earlier handover below is historical.
 
 - Space now resumes a paused walk and closing the hatch keeps the selected camera. Run `node scripts/check-seated.mjs` against 4197. The Tab hint and C cycle passed in Chrome.
 - All 980 tests and the three online full flights passed. See [flight results and launch measurements](audit/performance.md#20-december-2026). No listening test or physical phone check was done. Extreme camera offsets and the fast transfer spin remain open.
-- Next, profile visible launch performance on the M2 Air. Keep the signed-off lab shaders frozen. Use the visible window for player-facing results and run one browser at a time. The earlier no-browser rule is for helpers sharing the checkout. The M2 profiling runs used a separate export.
+- At baseline the next step was visible launch profiling on the M2 Air. Keep the signed-off lab shaders frozen. Use the visible window for player-facing results and run one browser at a time. The earlier no-browser rule is for helpers sharing the checkout. The M2 profiling runs used a separate export.
 - The approved order after launch performance is the obvious asset faults, W0 and W1 historical groundwork, W2 to W5 two-astronaut play, broader visual realism and finally Hard mode. Keep the owner decisions in the earlier notes open.
 
 ## Handover on 20 December 2026

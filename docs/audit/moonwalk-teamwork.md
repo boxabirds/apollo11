@@ -118,3 +118,22 @@ Lower: the pre-EVA and post-EVA cabin work (g1 to g3, g63 to g65), the LMP's win
 ### What already matches
 
 The flag kit carry split and the flag (T); the SWC by the LMP; the LMP taking the camera from the MESA for the bootprints; the LMP carrying both EASEP packages; CDR reflector and LMP seismometer in parallel; the LMP driving both cores; the LMP retrieving the foil while the CDR samples; the LEC transfers with the LMP inside; the LMP guiding the CDR into the hatch.
+
+## W0 camera sequence for the first schedule change
+
+20 December 2026. This cross-check covers rows 38–41 of [the gaps table](moonwalk-gaps.md). NASA's [magazine 40 image library](https://www.nasa.gov/wp-content/uploads/static/history/alsj/a11/images11.html#5892) links groups of photographs to nearby transcript passages. Several frames share a link time. Use the order within each group and keep the exposure times approximate.
+
+| GET reference | AS11-40 frames | Camera and action |
+| --- | --- | --- |
+| 110:34:13 | 5892–5896 | Aldrin photographs the underside, ascent stage and ladder footpad. The reference precedes the proposed start at 110:36. |
+| Before 110:40:58 | 5897–5899, 5900 | Aldrin raises the camera above the footpad for the plaque, then steps left for the ladder strut. The catalog points to 110:41:07, but the [transcript commentary](https://www.nasa.gov/wp-content/uploads/static/history/alsj/a11/a11.mobility.html#1104107) puts all four before the offer. |
+| 110:40:58–110:41:07 | Between 5900 and 5901 | Aldrin offers the Hasselblad. The journal identifies a direct transfer to Armstrong in enhanced 16 mm film. Armstrong mounts it on his chest. |
+| 110:42:14 | 5901–5903 | Armstrong photographs the bulk sample area from north of the ladder and moves to the MESA for 5903. Aldrin appears in 5902. |
+| 110:43:18–110:43:33 | 5904 | Aldrin asks about the panorama and confirms possession. The accidental suit image may belong to this exchange. Neither the [caption](https://www.nasa.gov/wp-content/uploads/static/history/alsj/a11/images11.html#5904) nor the [film commentary](https://www.nasa.gov/wp-content/uploads/static/history/alsj/a11/a11.mobility.html#1104333) establishes whether he took the camera from Armstrong or picked it up from the MESA. |
+| 110:43:33 | 5905–5916 | Aldrin makes the north panorama, turning right. Armstrong crosses in front by 5916. Allow Armstrong to use the separate close-up camera. |
+| 110:47:18 | 5917–5918 | Aldrin examines the north footpad. |
+| 110:48:05 | 5919–5922 | North strut, footpad, underside and ascent stage, in order. |
+| 110:50:26 | 5923–5924 | Two views of Earth above Eagle. |
+| 110:51:29 | 5925–5926 | East footpad pair. The [next frame](https://www.nasa.gov/wp-content/uploads/static/history/alsj/a11/images11.html#5927) belongs to the next interval. |
+
+Keep the Hasselblad with a single astronaut at a time. For the second exchange the record constrains possession on either side of the transfer but leaves the exact gesture open. The [1970 frame index, magazine S, sheets 4–6](https://ntrs.nasa.gov/api/citations/19700025193/downloads/19700025193.pdf#page=68) covers this sequence on printed pages 62–64. It lists 5904 as a poorly focused close-up of the portable support system. The time fields are blank and there is no indication of who pressed the shutter. The index supports the order of the plaque, panorama and inspection groups. Its subject labels for 5901–5903 describe the strut and astronaut, while the later journal supplies the bulk sampling context. The mission documents still need checking.
