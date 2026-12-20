@@ -2,6 +2,13 @@
 
 Start with the first lines and latest feedback rows in [the plan](plan.md), then check `git status --short` and `git log --oneline -20`. The baseline `9fa7b1c` is the whole pre-existing game including original music, offline assets and procedural model recipes. The repository is local. A commit can precede installation on the two local servers.
 
+## Surface work on 20 December 2026
+
+Build `d5c5b2b5249b937` is installed on [4196](http://127.0.0.1:4196/) and [4197](http://127.0.0.1:4197/). Both served all 1,514 offline files with matching digests. Continue using headless browsers while the owner uses the browser.
+
+- W1(a), `948a039`, adds [Inspect Eagle](http://127.0.0.1:4197/?eva=inspection) between bulk sample collection and the science bay. See [evidence, choices and limits](audit/surface-record.md#playable-inspection-on-20-december). The commander's hand and the pilot's hand both meet the one camera. The return via the table is a reconstruction.
+- TypeScript and 107 focused tests passed. Headless WebGPU checked the inspection through the offline menu, all six stops and the direct URL at desktop and portrait sizes. No physical phone or listening test. W1(b) is next.
+
 ## Headless checks and installation on 20 December 2026
 
 Build `4a19359798759d2` is installed on [4196](http://127.0.0.1:4196/) and [4197](http://127.0.0.1:4197/). All 1,514 offline files matched on each port. Keep browser testing headless while the owner uses the browser.
