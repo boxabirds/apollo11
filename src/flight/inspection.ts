@@ -2,13 +2,11 @@
 // share one elapsed time, including through a hold or a saved hand-off.
 // docs/audit/surface-record.md distinguishes reference times from estimates.
 // Eagle coordinates in metres, +x toward the ladder, +z toward the north pad.
-import {angle,clamp,mix,smooth} from './math.ts'
+import {mark,surfaceRoute,type Key} from './surfaceRoute.ts'
 import {boxStation,bulkStation,cdrStation,tableYaw} from './mesa.ts'
 import {job} from './jobs.ts'
 import type {State} from './state.ts'
 
-type Mark={x:number,z:number,heading:number}
-const mark=(x:number,z:number,heading:number):Mark=>({x,z,heading})
 export const inspectionStart=mark(5.58,.82,-1.87)
 export const inspectionEnd=130
 export const nearTable={...boxStation,heading:tableYaw}
@@ -60,7 +58,6 @@ export function surveyGuide(t:number,hold:boolean):[string,string]{
     t<122?'The pilot is photographing Earth and the east footpad.':'Meeting at the east leg before unloading the experiments.']
 }
 
-type Key=[time:number,position:Mark]
 const atBox={...bulkStation,heading:tableYaw}
 const atBay={...cdrStation,heading:tableYaw}
 const commander:Key[]=[
@@ -101,18 +98,7 @@ const pilot:Key[]=[
   [117,mark(-5.62,1.35,2.39)],[118.4,mark(-5.62,1.35,2.39)],
   [120,mark(-5.95,.96,2.08)],[121,mark(-5.95,.96,2.08)],[123,eastOffer]
 ]
-// Accelerate and brake in the first and last fifth of each leg.
-export function inspectionCrew(isPilot:boolean,t:number):Mark{
-  const track=isPilot?pilot:commander
-  for(let i=1;i<track.length;i++){
-    const [end,b]=track[i]
-    if(end<t)continue
-    const [start,a]=track[i-1],u=clamp((t-start)/(end-start))
-    const q=(u<.2?2.5*u*u:u>.8?.8-2.5*(1-u)**2:u-.1)/.8
-    return {x:mix(a.x,b.x,q),z:mix(a.z,b.z,q),heading:a.heading+angle(b.heading-a.heading)*smooth(0,1,u)}
-  }
-  return track.at(-1)![1]
-}
+export const inspectionCrew=(isPilot:boolean,t:number)=>surfaceRoute(isPilot?pilot:commander,t)
 
 // Magazine S. The image library groups frames under transcript passages.
 // Times below distribute them within the gestures, not measured shutter times.

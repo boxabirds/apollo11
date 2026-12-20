@@ -2,6 +2,7 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {Mission} from '../src/flight/mission.ts'
+import {walkOut} from '../src/flight/firstMinutes.ts'
 import {job,ladderTime} from '../src/flight/fieldwork.ts'
 import {offAt} from '../src/flight/firstStep.ts'
 import {setTerrain} from '../src/flight/terrain.ts'
@@ -34,7 +35,8 @@ test('both ladder exits keep the loaded stance through the return to free motion
     const m=Mission.start('eva','easy'),s=m.s,a=s.astronaut,dt=1/hz
     const last:(Rig|undefined)[]=[]
     let changes=0
-    for(let n=0;n<180*hz;n++){
+    // The pilot now waits until the commander reaches the photography station.
+    for(let n=0;n<(180+walkOut+12)*hz;n++){
       if(s.hold||n%Math.round(hz/2)===0&&a.ladder>=1&&!a.move&&!a.work)m.act()
       const before=[a.exitTime>=offAt,a.pilotAt>=0&&s.age>=a.pilotAt+ladderTime]
       m.step(dt)

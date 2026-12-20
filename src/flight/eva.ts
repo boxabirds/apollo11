@@ -1,3 +1,4 @@
+import {elapsedOutside,firstMinutes,highJumps,meetingEnd,outsideCrew,shortHops,sinceLanding,walkOut} from './firstMinutes.ts'
 import {jumpLanding,padStep,plannedContact,pushOff,touchdown,type BootContact} from './bootSoil.ts'
 import {bulkObserver,flagBearing,staffOffset} from './flagAccess.ts'
 import {stationDelay} from './mesa.ts'
@@ -354,7 +355,7 @@ function work(s:State,dt:number,call:Callout){
     const delta=angle(a.stanceAngle-a.heading)
     a.heading+=clamp(delta,-dt*2.42,dt*2.42)
     const gap=Math.hypot(a.stanceX-a.x,a.stanceZ-a.z)
-    const pinned=id===job.inspection||id===job.fetch||id===job.bulk||id===job.reflector
+    const pinned=id===job.station||id===job.inspection||id===job.fetch||id===job.bulk||id===job.reflector
     const tolerance=pinned?sharedMark:id===job.seal?.0012:.012
     if(Math.abs(delta)>.013||gap>tolerance||Math.hypot(a.dx,a.dz)>.032)return
     if(id===job.seal&&a.foilTime<collectFoilTime)return
@@ -382,18 +383,23 @@ function work(s:State,dt:number,call:Callout){
     }
     a.staging=false
     a.dx=a.dz=0
+    // Wait for the photographer before starting a fresh egress. Never
+    // send a pilot halfway down the ladder back to the hatch on reload.
+    if(id===job.station&&a.pilotAt<0){a.joined=true;a.pilotAt=s.age+walkOut}
     if(id===job.coreA)call('drive')
     if(id===job.reflector)call('laserReady')
   }
   const last=a.workAt,stop=nextStop(s)
-  // Once the pilot is down the commander unveils the plaque (plaque.ts).
+  // Leave the thermal blanket shut during descent and familiarisation.
+  const meeting=firstMinutes(s)&&elapsedOutside(s)<meetingEnd
+  // After the blanket the commander unveils the plaque (plaque.ts).
   const atPlaque=id===job.station&&Math.abs(last-4.21)<1e-9&&s.age>=a.pilotAt+ladderTime&&plaqueTime(a)<plaqueSeconds
   if(atPlaque)a.plaqueAt=Math.min(plaqueSeconds,(a.plaqueAt??0)+dt)
   const waiting=id===job.station&&(s.age<a.pilotAt+ladderTime||atPlaque)
   // Then, with the pilot at the bay, he sets up the television camera (tvDeploy.ts).
   const camera=id===job.station&&last<=tvHold+1e-9&&tvTime(a)<tvSeconds
   if(camera&&!waiting&&Math.abs(last-tvHold)<1e-9&&plaqueTime(a)>=plaqueSeconds)a.tvAt=Math.min(tvSeconds,(a.tvAt??0)+dt)
-  a.workAt=Math.min(target.seconds,stop,waiting?4.21:Infinity,camera&&!(Math.abs(last-tvHold)<1e-9&&a.tvAt>=tvSeconds)?tvHold:Infinity,id===job.contingency?samplerTimeStep(last,dt):isCore(id)?coreTimeStep(id===job.coreB,last,dt):id===job.reflector?alignTimeStep(last,dt):last+dt)
+  a.workAt=Math.min(target.seconds,stop,meeting?0:waiting?4.21:Infinity,camera&&!(Math.abs(last-tvHold)<1e-9&&a.tvAt>=tvSeconds)?tvHold:Infinity,id===job.contingency?samplerTimeStep(last,dt):isCore(id)?coreTimeStep(id===job.coreB,last,dt):id===job.reflector?alignTimeStep(last,dt):last+dt)
   if(a.legacyTransfer&&id===job.board&&last<pilotInside&&a.workAt>=pilotInside)a.workAt+=secondLift-pilotInside
   if(a.workAt===stop)s.hold=true
   if(id===job.board&&last<padApproach)pilotPads(s,last,a.workAt,false)
@@ -407,13 +413,13 @@ function work(s:State,dt:number,call:Callout){
   if(id===job.flag&&last<planted&&a.workAt>=planted&&!a.flag){a.flag=true;a.flagT=planted;call('flag')}
   const ceremony=id===job.flag&&a.workAt>planted
   if(id===job.contingency||id===job.station||id===job.reflector||id===job.inspection||id===job.fetch||id===job.bulk||shipping||ceremony){
-    const p=ceremony?leadSpot(a,a.workAt):id===job.inspection?inspectionCrew(false,a.workAt):id===job.bulk?bulkCrew(a.workAt):id===job.seal?sealCrew(a.workAt):id===job.board?returnCrew(a.workAt):
+    const p=meeting?outsideCrew(false,elapsedOutside(s)):ceremony?leadSpot(a,a.workAt):id===job.inspection?inspectionCrew(false,a.workAt):id===job.bulk?bulkCrew(a.workAt):id===job.seal?sealCrew(a.workAt):id===job.board?returnCrew(a.workAt):
       id===job.station?(deployingTv(a)?tvSpot(tvTime(a)):unveiling(a)?plaqueSpot(setupCrew(false,4.21),plaqueTime(a)):setupCrew(false,a.workAt)):id===job.fetch?bayCrew(false,a.workAt):
       id===job.reflector?scienceCrew(false,a.workAt):samplerPath(scoopTime(a.workAt))
     const step=Math.hypot(p.x-a.x,p.z-a.z)
     a.heading=p.heading;a.x=p.x;a.z=p.z
     a.sweepSpeed=step/dt
-    gait(s,0,step,.45,a.sweepSpeed,a.workAt-last)
+    gait(s,0,step,.45,a.sweepSpeed,meeting?dt:a.workAt-last)
     s.stats.walked+=step
   }
   if(id===job.reflector&&last<seismicFlipAt&&a.workAt>=seismicFlipAt)call('seismic','seismic:tape')
@@ -428,7 +434,6 @@ function work(s:State,dt:number,call:Callout){
     switch(id){
       case job.contingency:
         a.sampleMass+=earlyMass
-        a.pilotAt=s.age+1.82
         call('contingency');break
       case job.flag:
         if(!a.flag){a.flag=true;a.flagT=target.seconds;call('flag')}
@@ -698,8 +703,13 @@ function partner(s:State,dt:number){
   const unasked=!reel&&!wanted&&!a.staging&&!a.partnerJump&&!go?.camera&&(!a.work||a.work===job.bulk||a.work===job.seal)
   a.pilotRest=unasked&&a.partnerSpeed<pilotStill?Math.min(pilotEase,(a.pilotRest??0)+dt):Math.max(0,(a.pilotRest??0)-(a.staging?jobCalled:1.5)*dt)
   holdClock(a,dt)
-  if(inspectingEagle(a)){
-    const p=inspectionCrew(true,a.workAt)
+  if(firstMinutes(s)||inspectingEagle(a)){
+    const meeting=firstMinutes(s),u=sinceLanding(s)
+    if(meeting){
+      if(shortHops.some(t=>u>=t&&u-dt<t))a.partnerJump={h:0,dy:0,delay:preload,ago:preload,speed:0}
+      if(a.partnerJump&&hop(s,undefined,dt))return
+    }
+    const p=meeting?outsideCrew(true,elapsedOutside(s)):inspectionCrew(true,a.workAt)
     const step=Math.hypot(p.x-a.partnerX,p.z-a.partnerZ)
     a.partnerSpeed=step/dt
     a.partnerX=p.x;a.partnerZ=p.z;a.partnerAngle=p.heading;a.partnerTurn=0
@@ -984,6 +994,10 @@ export function walk(s:State,i:Input,dt:number,call:Callout) {
     }
   }
   const m=Math.max(1,Math.hypot(x,z))
+  // ALSJ 109:44:28. Use the same preload, impulse, support surfaces and
+  // regolith contacts as for a manual jump. No movement command in flight.
+  const trial=firstMinutes(s),elapsed=trial?sinceLanding(s):0
+  if(trial&&highJumps.some(t=>elapsed>=t&&elapsed-dt<t))a.jumpDelay=preload
   // A second press while he crouches or is in the air does nothing.
   if(i.jump&&!a.jumpHeld&&a.h===0&&!a.dy&&a.jumpDelay<=0&&a.landedAgo>.28&&!working)a.jumpDelay=preload
   a.jumpHeld=i.jump
@@ -993,7 +1007,11 @@ export function walk(s:State,i:Input,dt:number,call:Callout) {
     const unsupported=a.feet?.pads.every(b=>b.moving)
     if(!unsupported||a.jumpDelay>preload*.55)a.jumpDelay-=dt
     if(a.jumpDelay<1e-9){
-      a.jumpDelay=0;a.dy=launchSpeed;a.jumps++
+      const velocity=trial?MOON_G*.5*(elapsed<highJumps[1]?1.23:elapsed<highJumps[2]?1.41:1.6):launchSpeed
+      a.jumpDelay=0;a.dy=velocity
+      // The checklist activity is already in the measured work schedule.
+      // Only a player's extra jumps spend extra oxygen and trigger radio.
+      if(!trial)a.jumps++
       // Pushed up against a rock there is no run-up left. Lean into the
       // jump, so that it goes forward as well as up.
       const push=Math.hypot(x,z)
@@ -1004,10 +1022,10 @@ export function walk(s:State,i:Input,dt:number,call:Callout) {
       for(const [i,pad] of a.feet?.pads.entries()??[]){
         if(pad.moving)continue
         const {x,z,yaw}=pad.sole
-        const contact=pushOff(s.age-dt,count,launchSpeed,preload)
+        const contact=pushOff(s.age-dt,count,velocity,preload)
         a.prints.push({x,z,yaw,time:s.age,foot:2*i-1,crew:0,impact:1.12,contact})
       }
-      if(a.jumps===2)call('jump')
+      if(!trial&&a.jumps===2)call('jump')
     }
   }
   if(!a.h&&a.dy===0){

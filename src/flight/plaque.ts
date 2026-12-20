@@ -1,3 +1,4 @@
+import {blanketsOff} from './firstMinutes.ts'
 import {job} from './jobs.ts'
 import {walkPath,type Station} from './operations.ts'
 import {footSite,facingEagle} from './firstStep.ts'
@@ -29,12 +30,14 @@ export const plaque={
   back:[24.7,plaqueSeconds] as const
 }
 const met=(h:number,m:number,s:number)=>h*3600+m*60+s
-/** Mission clock across the scene, from the pilot standing at the foot of the ladder. */
-const clock=[[0,met(109,43,16)],[plaque.open[0],met(109,52,19)],[10,met(109,52,57)],[plaque.read[1]+.5,met(109,53,40)],[plaqueSeconds,met(109,53,50)]] as const
+/** Mission clock across the scene, from the removal of the MESA blankets. */
+const clock=[[0,blanketsOff],[plaque.open[0],met(109,52,19)],[10,met(109,52,57)],[plaque.read[1]+.5,met(109,53,40)],[plaqueSeconds,met(109,53,50)]] as const
 export const afterPlaque=met(109,53,50)
-export function plaqueClock(t:number){
+// On old saves the pilot descended during the blanket operation. Keep
+// the earlier start time until the two routes meet at the unveiling.
+export function plaqueClock(t:number,joined=true){
   for(let i=1;i<clock.length;i++)if(t<=clock[i][0])
-    return mix(clock[i-1][1],clock[i][1],smooth(clock[i-1][0],clock[i][0],t))
+    return mix(!joined&&i===1?met(109,43,16):clock[i-1][1],clock[i][1],smooth(clock[i-1][0],clock[i][0],t))
   return afterPlaque
 }
 type Crew=State['astronaut']

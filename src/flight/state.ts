@@ -90,6 +90,9 @@ export function surfaceCrew(){
     // taken, 1 in his right glove, 2 on his chest. During the inspection
     // dataCamera derives possession from the current pass instead.
     pilotCamera:0,
+    // True when the pilot waited for the commander before coming down.
+    // An earlier save can already have him on the ladder or at its foot.
+    joined:false,
     // Seconds into the unveiling of the plaque (flight/plaque.ts).
     plaqueAt:0,
     // Seconds into setting up the television camera (flight/tvDeploy.ts).

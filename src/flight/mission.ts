@@ -1,3 +1,4 @@
+import {meetingEnd,walkOut} from './firstMinutes.ts'
 import {inspectionEnd} from './inspection.ts'
 import {headingOut} from './crater.ts'
 import {crewAlignment,crewCommand,dwell,hearOut,routine,sequenced,stageWindow} from './checklist.ts'
@@ -73,7 +74,7 @@ const heard={
 }
 /** Steps of 1/60 s enough for the whole moonwalk on auto play, with
  * room for the inspection, the approach to the east leg and holds. */
-export const evaTicks=92000+60*(inspectionEnd+12)
+export const evaTicks=92000+Math.ceil(60*(inspectionEnd+12+meetingEnd+walkOut))
 const crossed=(from:number,to:number,at:number)=>from<at&&to>=at
 // The scripted lines that describe these phase changes, for a flight
 // without tapes. Their tapes belong to the times above.

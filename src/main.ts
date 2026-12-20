@@ -905,7 +905,7 @@ function draw(now:number){
       // Until the player's first input after a handover, the mission waits.
       if(!cue.holding)recording.advance(m,dt,controls.input(m.s,w))
       if(m.s.phase==='eva'&&m.s.astronaut===crew){
-        if(!loading&&crew.jumpDelay>0)audio.prepareJump(jumps+1)
+        if(!loading&&crew.jumpDelay>0&&!crew.work)audio.prepareJump(jumps+1)
         if(crew.jumps>jumps){
           const s=m.s,entry:RadioEntry={line:'jump',time:s.time}
           audio.jump(crew.jumps,(call,seconds)=>{

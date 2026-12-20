@@ -41,7 +41,7 @@ export function chooseChapter(){
     if(p==='tei')row+=item('chapter:inward','10a','Leaving the Moon','Watch the Moon recede through Columbia’s window as the crew heads home.',selected==='inward')
     if(p==='landed'){
       row+=item('field:contingency','08a','Contingency sample','Unfold the sampler, make five sweeps and secure the bag in your thigh pocket.',fieldStart==='contingency')
-      row+=item('field:station','08b','Equipment bay','Release the work table, unload the equipment and prepare the flag kit.',fieldStart==='station')
+      row+=item('field:station','08b','Equipment bay','Photograph the pilot’s descent, try the lunar gravity and unpack the equipment.',fieldStart==='station')
       row+=item('field:flag','08c','Mission flag','Join your crewmate to assemble and plant the flag.',fieldStart==='flag')
       row+=item('field:bulk','08d','Bulk sample','Fill the first return box with 22 scoop loads and seal it.',fieldStart==='bulk')
       row+=item('field:inspection','08e','Inspect Eagle','Photograph the sample area and the soil while the pilot inspects the lander.',fieldStart==='inspection')

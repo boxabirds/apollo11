@@ -4,6 +4,7 @@ import {smooth} from '../flight/math.ts'
 import {job} from '../flight/jobs.ts'
 import {dataCamera,handOver,pilotMount,pilotPrint,pilotShoot,pilotTake} from '../flight/dataCamera.ts'
 import {bulkLegs,printPatch} from '../flight/errands.ts'
+import {descentPhotos,elapsedOutside,firstMinutes} from '../flight/firstMinutes.ts'
 import {exchanges,exposures,inspectingEagle,takeCamera} from '../flight/inspection.ts'
 import type {State} from '../flight/state.ts'
 import {cameraGrip,chestMount} from './dataCamera.ts'
@@ -44,21 +45,24 @@ export function handoverFrame(s:State){
 // The same exposure drives the lens and the trigger hand. The turn for a
 // panorama belongs to the feet, with the camera level on each stop.
 export function inspectionPhoto(s:State,actor:Actor,pilot:boolean){
-  const t=s.astronaut.workAt
-  if(!inspectingEagle(s.astronaut))return
-  const shot=exposures.find(e=>e.pilot===pilot&&Math.abs(t-e.t)<.58)
+  const early=!pilot&&firstMinutes(s)
+  const t=early?elapsedOutside(s):s.astronaut.workAt
+  if(!early&&!inspectingEagle(s.astronaut))return
+  const shot=early?descentPhotos.find(e=>Math.abs(t-e.t)<.58):
+    exposures.find(e=>e.pilot===pilot&&Math.abs(t-e.t)<.58)
   if(!shot)return
   const q=1-smooth(.095,.58,Math.abs(t-shot.t))
   const {pose,frame}=actor
   const worn=chestMount(chestOf(actor))
   const earth=shot.frame===5923||shot.frame===5924
+  const high=shot.target&&shot.target.y>2.5
   const down=shot.target&&shot.target.y<.5
   const eye=pos(frame,-.145,earth?1.69:down?1.07:1.32,.455)
   const target=shot.target?place(s.descent,shot.target):pos(frame,-.145,1.32,10)
   if(shot.target)target.y+=shot.target.y
   const camera=between(worn,aimed(eye,target),q)
   grasp(actor,true,camera,[...cameraGrip],V(0,1,0),q,.03)
-  pose.neckPitch=(earth?-.44:down?.38:-.04)*q
+  pose.neckPitch=(earth?-.44:high?-.31:down?.38:-.04)*q
   pose.camera={mount:1-q,held:1,turn:0,hand:-1,other:camera,magazine:true}
 }
 function inspectPilot(s:State,holder:Matrix4,pilot:Actor){

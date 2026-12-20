@@ -1,3 +1,4 @@
+import {earlyClock,elapsedOutside} from './firstMinutes.ts'
 import {tripClock} from './crater.ts'
 import {barTravel,flagSeconds,kitGate,tableEnd,unpackDelay} from './flagProgram.ts'
 import {ceremonyClock} from './ceremonyTimes.ts'
@@ -152,14 +153,15 @@ export function fieldClock(s:State){
   // still waits at 4.21 s (tvDeploy.ts).
   if(deployingTv(a))return tvClock(tvTime(a))
   // The unveiling of the plaque, while the job waits at 4.21 s (plaque.ts).
-  if(unveiling(a))return Math.max(plaqueClock(0),plaqueClock(plaqueTime(a)))
+  if(unveiling(a))return plaqueClock(plaqueTime(a),!!a.joined)
   // The pilot's solar wind collector, 109:58:32 to 110:03:20, comes after
   // the camera: the clock runs on from its end.
   if(id===job.station&&tvPlayed(a)&&a.workAt>4.21)return Math.max(tvEnd,stationClock(a.workAt))
   if(id===job.station&&a.plaqueAt===plaqueSeconds&&a.workAt>4.21&&a.workAt<8.18)
     return mix(afterPlaque,met(109,58,32),smooth(4.21,8.18,a.workAt))
   if(id===job.station&&a.pilotAt>=0&&a.workAt<=4.21){
-    // The commander opens the thermal blanket while the pilot backs
+    if(a.joined)return earlyClock(elapsedOutside(s),a.workAt)
+    // Legacy route. The commander opens the thermal blanket while the pilot backs
     // out of the hatch. The equipment waits until both are outside.
     // SP-4029, Apollo 11 timeline, and the Journal at 109:41–109:43.
     const t=s.age-a.pilotAt

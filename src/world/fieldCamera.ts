@@ -1,3 +1,4 @@
+import {elapsedOutside,firstMinutes,meetingEnd,walkOut} from '../flight/firstMinutes.ts'
 import {closest,farthest,nearest,widest} from './lensLimits.ts'
 import {staff} from '../data/flagKit.ts'
 import {windStance} from '../flight/operations.ts'
@@ -189,6 +190,24 @@ export function fieldCamera(f:Frame,s:State,view:Tracking,aspect:number,actor:Ac
     const side=isCore(id)||id===job.station?-1:1
     const aim=pos(station.table,side*.359,.299,-.302)
     stage(aim,station.table,side*1.324,.591,-.066,46,q)
+  }
+  if(firstMinutes(s)&&!manual){
+    // See the photographer clear the ladder. Stay to the north of his
+    // line of sight on the way down. Leave headroom for the high jumps.
+    const u=elapsedOutside(s),p=origin(actor.frame),d=s.descent
+    const hatch=V(d.x+2.93,d.floor+3.78,d.z)
+    const climb=now(u,-5,.1,22,30)
+    const up=smooth(ladderTime+16,meetingEnd,u)
+    const other=buddy?origin(buddy.frame).add(V(0,.95-(s.astronaut.partnerJump?.h??0),0)):hatch
+    // Keep the horizon steady during the three high jumps.
+    p.y+=.96-s.astronaut.h
+    const separation=p.distanceTo(other)
+    const aim=p.lerp(other,.58)
+    const scale=clamp(.91/aspect,1,1.65)
+    const turn=.17+.28*climb+.67*up
+    const offset=V(Math.cos(turn),.19-.18*climb,Math.sin(turn)).multiplyScalar((3.38+.84*separation)*scale)
+    composeView(view,aim,offset,50,now(u,-walkOut,-walkOut+2.74,meetingEnd-2.13,meetingEnd))
+    return
   }
   if(id===job.inspection&&buddy&&!manual){
     // Track the pair from outside the struts. Move alongside the MESA
@@ -422,7 +441,8 @@ export function fieldCamera(f:Frame,s:State,view:Tracking,aspect:number,actor:Ac
     // It starts to let go in the last second and a half of the pilot's
     // descent, before the commander moves off.
     const a0=s.astronaut,held=id===job.station&&!a0.staging&&Math.abs(t-4.21)<1e-9&&plaqueTime(a0)<plaque.back[1]
-    const away=held?smooth(-1.5,0,s.age-a0.pilotAt-ladderTime)*(1-smooth(plaque.back[1]-1.5,plaque.back[1],plaqueTime(a0))):0
+    const leaving=a0.joined&&t<=4.21?smooth(2.71,4.21,t):held?smooth(-1.5,0,s.age-a0.pilotAt-ladderTime):0
+    const away=leaving*(1-smooth(plaque.back[1]-1.5,plaque.back[1],plaqueTime(a0)))
     stage(thermal,bench,.611-.318*uncover,.127+.071*uncover,-.312-.033*uncover,42+7*uncover,peel*(1-away),close)
     if(unveiling(s.astronaut)){
       // Over the commander's right shoulder and above it, looking down

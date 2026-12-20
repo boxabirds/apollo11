@@ -1,3 +1,4 @@
+import {elapsedOutside,firstMinutes,outsideGuide} from './firstMinutes.ts'
 import records from '../data/collection.json' with {type:'json'}
 import {tableEnd,kitGate,flagSeconds,flagHolds,spreadAt} from './flagProgram.ts'
 import {ceremonyEnd,photoAt,calledAt,presidentAt,thanksAt} from './ceremonyTimes.ts'
@@ -78,7 +79,7 @@ export const rockSeconds=17.83
 
 export const tasks=[
   {name:'Contingency sample',icon:'Layers3',...fieldSite,reach:1.24,action:'Unfold sampler',walk:'first sample',seconds:samplerTime,hint:'Use the folding sampler before the pilot comes down.'},
-  {name:'Equipment bay',icon:'PanelTop',...cdrStation,reach:1.24,action:'Prepare the table',walk:'equipment bay',seconds:tableEnd,hint:'Lift the thermal cover while the pilot climbs down.'},
+  {name:'Equipment bay',icon:'PanelTop',...cdrStation,reach:1.24,action:'Photograph the descent',walk:'equipment bay',seconds:tableEnd,hint:'Lift the thermal cover while the pilot climbs down.'},
   {name:'Mission flag',icon:'Flag',...flagSite,reach:1.3,action:'Plant flag',walk:'flag site',seconds:ceremonyEnd,hint:'Join the pilot and unfold the flag clear of Eagle.'},
   {name:'Bulk collection',icon:'Layers3',...bulkStation,reach:1.31,action:'Prepare the scoop',walk:'large scoop',seconds:bulkSeconds,hint:'Collect the first box of rock and soil in sunlight.'},
   {name:'Inspect Eagle',icon:'Camera',...nearTable,reach:1.24,action:'Begin inspection',walk:'equipment table',seconds:inspectionEnd,hint:'Meet the pilot to photograph the sample area, then use the stereo camera.'},
@@ -124,6 +125,7 @@ export function fieldGuide(s:State):[string,string,boolean?]{
   const target=tasks[work-1]
   if(staging&&work===job.reflector&&s.astronaut.carryTime<traverseSeconds)return ['','Waiting for the pilot to bring the instruments.']
   if(staging)return ['',work===job.board?'Gather at the ladder.':'Getting into position.']
+  if(firstMinutes(s))return ['',outsideGuide(elapsedOutside(s))]
   if(work===job.inspection)return surveyGuide(t,s.hold)
   if(work===job.bulk)return bulkGuide(s)
   if(work===job.fetch)return unloadGuide(s)
