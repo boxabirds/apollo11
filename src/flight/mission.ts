@@ -1,3 +1,4 @@
+import {wireSeconds} from './cableSnags.ts'
 import {filmEnd} from './goldFilm.ts'
 import {mobilityAllowance} from './mobility.ts'
 import {meetingEnd,walkOut} from './firstMinutes.ts'
@@ -76,7 +77,7 @@ const heard={
 }
 /** Steps of 1/60 s enough for the whole moonwalk on auto play, with
  * room for the first minutes together, mobility, inspection and holds. */
-export const evaTicks=92000+Math.ceil(60*(inspectionEnd+12+meetingEnd+walkOut+mobilityAllowance+putDown+pickUp+getCamera+photoOnWayBack+filmEnd))
+export const evaTicks=92000+Math.ceil(60*(inspectionEnd+12+meetingEnd+walkOut+mobilityAllowance+putDown+pickUp+getCamera+photoOnWayBack+filmEnd+wireSeconds))
 const crossed=(from:number,to:number,at:number)=>from<at&&to>=at
 // The scripted lines that describe these phase changes, for a flight
 // without tapes. Their tapes belong to the times above.

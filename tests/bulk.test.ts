@@ -1,3 +1,4 @@
+import {pullAside} from '../src/flight/cableSnags.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
@@ -46,9 +47,9 @@ test('22 separate bulk loads, exact action gates and mission times under manual 
         expected.push(firstCut+i*cycle,firstTip+i*cycle)
     }
     expected.push(sealBulk)
-    let ticks=0,start=-1,last=0
+    let ticks=0,start=-1,last=0,interrupted=0
     // Time the same 22 strokes, without counting the new preparation,
-    // gait trial and call now played before the first scoop.
+    // gait trial, call and cable clearance before the first scoop.
     while(a.work&&ticks<hz*660&&!s.failure){
       if(!a.staging&&a.mobility?.stage==='collect'&&start<0)start=ticks
       if(s.hold){
@@ -60,10 +61,11 @@ test('22 separate bulk loads, exact action gates and mission times under manual 
         // The camera is on the table by the call. The blade remains
         // racked until after the crew return to the work area.
         if(a.workAt===openAt)assert(time>=397111&&time<397360,'opened at '+time)
-        if(a.workAt===firstCut)near(time,397360)
+        if(a.workAt===firstCut)near(time,397412)
         if(a.workAt===sealBulk)near(time,398156)
         m.act()
       }
+      if(a.wire&&a.wire.scoop>0&&a.wire.scoop<pullAside)interrupted++
       m.advance(1/hz,input)
       const t=a.work?a.workAt:bulkSeconds
       near(a.bulkMass,weighed(t))
@@ -76,7 +78,8 @@ test('22 separate bulk loads, exact action gates and mission times under manual 
     assert.equal(a.done,job.bulk)
     assert.equal(expected.length,0)
     assert.equal(last,22)
-    const elapsed=(ticks-start)/hz
+    assert(interrupted>0)
+    const elapsed=(ticks-start-interrupted)/hz
     assert(elapsed>lo&&elapsed<hi,'bulk elapsed '+[level,rate,elapsed])
     near(fieldClock(s),398167)
   }

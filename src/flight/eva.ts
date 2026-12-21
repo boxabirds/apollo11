@@ -1,3 +1,5 @@
+import {advanceCable} from './cableMotion.ts'
+import {helpWithCable,cableStop,stepToBoot,faceCore,facingPilot} from './cableSnags.ts'
 import {exchangingFilm,filmEnd,filmRoute,filmStart,onFilm} from './goldFilm.ts'
 import {departAt,readyAt,takeAt,rackAt,toolBeat,stepAcross,settingUp,tubeTime} from './coreSetup.ts'
 import {prepare,atWork,finishFlag,advanceMobility,callWalk,disturbSoil} from './mobility.ts'
@@ -6,7 +8,7 @@ import {elapsedOutside,firstMinutes,highJumps,meetingEnd,outsideCrew,shortHops,s
 import {jumpLanding,padStep,plannedContact,pushOff,touchdown,type BootContact} from './bootSoil.ts'
 import {bulkObserver,flagBearing,staffOffset} from './flagAccess.ts'
 import {stationDelay} from './mesa.ts'
-import {awayFromTools,bulkCrew,weighed} from './bulk.ts'
+import {awayFromTools,bulkCrew,weighed,cycle} from './bulk.ts'
 import {sealCrew,returnCrew,pilotInside,secondLift,padApproach,lockFilm,pilotPorch,recoverFilm,secondPorch,secondLanding} from './closeout.ts'
 import access from '../data/egress.json' with {type:'json'}
 import {avoidOverlap,clearTime,keepDistance,navigate,tableSpace,walkingSpace} from './crewClearance.ts'
@@ -428,7 +430,7 @@ function work(s:State,dt:number,call:Callout){
   if(photographing)a.carryTime=Math.min(boulderStop,a.carryTime+dt)
   const closeup=onFilm(a)
   if(exchangingFilm(a))a.filmAt=Math.min(filmEnd,a.filmAt!+dt)
-  a.workAt=Math.min(finish,stop,closeup?filmStart:Infinity,meeting||atWork(a)?0:waiting?4.21:Infinity,camera&&!(Math.abs(last-tvHold)<1e-9&&a.tvAt>=tvSeconds)?tvHold:Infinity,id===job.contingency?samplerTimeStep(last,dt):isCore(id)?coreTimeStep(id===job.coreB,last,dt):survey?surveyStep(id,last,dt):id===job.reflector?alignTimeStep(last,dt):last+dt)
+  a.workAt=Math.min(finish,stop,cableStop(a,dt),closeup?filmStart:Infinity,meeting||atWork(a)?0:waiting?4.21:Infinity,camera&&!(Math.abs(last-tvHold)<1e-9&&a.tvAt>=tvSeconds)?tvHold:Infinity,id===job.contingency?samplerTimeStep(last,dt):isCore(id)?coreTimeStep(id===job.coreB,last,dt):survey?surveyStep(id,last,dt):id===job.reflector?alignTimeStep(last,dt):last+dt)
   if(a.legacyTransfer&&id===job.board&&last<pilotInside&&a.workAt>=pilotInside)a.workAt+=secondLift-pilotInside
   if(a.workAt===stop)s.hold=true
   if(id===job.board&&last<padApproach)pilotPads(s,last,a.workAt,false)
@@ -448,7 +450,7 @@ function work(s:State,dt:number,call:Callout){
       id===job.station?(deployingTv(a)?tvSpot(tvTime(a)):unveiling(a)?plaqueSpot(setupCrew(false,4.21),plaqueTime(a)):setupCrew(false,a.workAt)):id===job.fetch?bayCrew(false,a.workAt):
       id===job.reflector?scienceCrew(false,a.workAt):samplerPath(scoopTime(a.workAt))
     const step=Math.hypot(p.x-a.x,p.z-a.z)
-    a.heading=p.heading;a.x=p.x;a.z=p.z
+    a.heading=p.heading+facingPilot(a);a.x=p.x;a.z=p.z
     a.sweepSpeed=step/dt
     gait(s,0,step,.45,a.sweepSpeed,meeting||survey||closeup?dt:a.workAt-last)
     s.stats.walked+=step
@@ -458,10 +460,10 @@ function work(s:State,dt:number,call:Callout){
   if(id===job.reflector&&last<=levelAt&&a.workAt>levelAt)call('laserSet','laserSet:tape')
   if(id===job.reflector&&last<30.731&&a.workAt>=30.731){a.seismic=true;call('seismic','seismic:script');call('arrays','arrays:tape')}
   if(id===job.station&&last<kickAt&&a.workAt>=kickAt)a.knockedAt=s.age-a.workAt+kickAt
-  if(id===job.coreA&&a.gold){
+  if(id===job.coreA&&(a.gold||a.wire)){
     const h=Math.atan2(coreSites[0].x-cdrStation.x,coreSites[0].z-cdrStation.z)
     const face=smooth(a.boxPrep==null?5.44:3.07,7.13,a.workAt)*(1-smooth(17.86,20.41,a.workAt))
-    a.heading=tableYaw+angle(h-tableYaw)*face
+    a.heading=faceCore(a,tableYaw+angle(h-tableYaw)*face)
   }
   if(id===job.coreA&&last<pullAt&&a.workAt>=pullAt)call('resist')
   if(walkingWithLoads(a)&&(photographing||a.carryTime<boulderStop))return
@@ -636,10 +638,13 @@ function errands(s:State,dt:number):Spot|undefined{
   }
   if(scuff&&e.leg===lastScuff&&a.mobility){
     a.mobility.stage='collect';a.mobility.time=0
+    a.wire={scoop:0,core:0,from:{x:a.partnerX,z:a.partnerZ,heading:a.partnerAngle}}
   }
   const i=a.mobility?surveyLeg(a.workAt,e.leg+1):nextLeg(a.workAt,e.leg+1)
   const next=scuff&&i<=lastScuff?scuffStop(i):bulkLegs[i]
-  if(next?.from&&a.workAt<next.from)return here
+  // Time spent clearing the TV cable moves the camera errand to
+  // the fourth excursion. The commander is again clear of the table.
+  if(next?.from&&a.workAt<next.from-(a.wire&&next.camera==='take'?2*cycle:0))return here
   a.errand=next&&{leg:i,t:0,stuck:0}
   return next
 }
@@ -737,11 +742,12 @@ function partner(s:State,dt:number){
     a.partnerTurn=0;a.partnerSpeed=0
     return
   }
-  const call=onFilm(a)?filmRoute(true,a.filmAt!):callWalk(a,true)
+  const call=helpWithCable(a)??(onFilm(a)?filmRoute(true,a.filmAt!):callWalk(a,true))
   if(call){
     // Let go of the bench before crossing to the other side. A
     // frozen hold clock would keep turning him toward the commander
     // throughout the walk and even during the cassette transfer.
+    if(a.work===job.bulk&&a.wire)a.pilotRest=Math.max(0,(a.pilotRest??0)-1.5*dt)
     if(onFilm(a)){
       // Waiting for the commander to clear the table, or back at the
       // foot of the ladder while he returns to the sample container.
@@ -841,7 +847,7 @@ function partner(s:State,dt:number){
       a.foilTime=clearTime(a,returnFoil,clock,Math.min(collectFoilTime,clock+dt),sharing?tableSpace:walkingSpace)
       heldUp(a,a.foilTime-clock,clock<collectFoilTime,dt)
     }
-    const p=a.work===job.flag?pilotSpot(a,a.workAt):roll?returnFoil(a.foilTime):a.done===job.contingency?(deployingTv(a)?tvPilotSpot(tvTime(a)):setupCrew(true,a.workAt)):pilotRoute(a.work===job.coreB,tubeTime(a))
+    const p=a.work===job.flag?pilotSpot(a,a.workAt):roll?returnFoil(a.foilTime):a.done===job.contingency?(deployingTv(a)?tvPilotSpot(tvTime(a)):setupCrew(true,a.workAt)):stepToBoot(a,pilotRoute(a.work===job.coreB,tubeTime(a)))
     const step=Math.hypot(p.x-a.partnerX,p.z-a.partnerZ)
     a.partnerSpeed=Math.min(routeTop,step/dt)
     a.partnerX=p.x;a.partnerZ=p.z;a.partnerAngle=p.heading;a.partnerTurn=0
@@ -1249,4 +1255,5 @@ export function walk(s:State,i:Input,dt:number,call:Callout) {
   footprints(s,1,dt)
   soilMarks(s,first)
   advanceTools(s,dt)
+  advanceCable(s,dt)
 }

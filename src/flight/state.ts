@@ -1,3 +1,4 @@
+import type {Snags} from './cableSnags.ts'
 import type {Mobility} from './mobility.ts'
 import type {BootContact} from './bootSoil.ts'
 import type {LifeSupport} from './lifeSupport.ts'
@@ -107,6 +108,8 @@ export function surfaceCrew(){
     // Elapsed pilot time at box 1004 during the Little West excursion.
     // Present on new closeouts after the pilot has rolled up the foil.
     filmAt:undefined as number|undefined,
+    // New walks carry the two TV cable interruptions across every save.
+    wire:undefined as Snags|undefined,
     boxPrep:undefined as number|undefined,
     // Seconds on the return for the ALSCC and while stopping for 5962.
     // Absent on earlier saves after the experiments.

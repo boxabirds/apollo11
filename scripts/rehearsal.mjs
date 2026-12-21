@@ -22,9 +22,9 @@ const cache='.local/rehearsal'
 mkdirSync(cache,{recursive:true})
 const source=cache+'/source',packed=cache+'/route.gz'
 function pack(route){
-  // Intern repeated impressions and the immutable descent-engine record
-  // across hundreds of full-state checkpoints. The loader restores both.
-  const prints=[],beds=[]
+  // Intern repeated impressions, landing records and slack cable shapes
+  // across hundreds of full-state checkpoints. The loader restores each.
+  const prints=[],beds=[],lines=[]
   function registry(records){
     const seen=new Map()
     return p=>{
@@ -33,12 +33,13 @@ function pack(route){
       return seen.get(key)
     }
   }
-  const store=registry(prints),soil=registry(beds)
+  const store=registry(prints),soil=registry(beds),cable=registry(lines)
   const record=s=>({...s,
     descent:s.descent.scour?{...s.descent,scour:soil(s.descent.scour)}:s.descent,
-    astronaut:{...s.astronaut,prints:s.astronaut.prints.map(store)}})
+    astronaut:{...s.astronaut,prints:s.astronaut.prints.map(store),
+      wire:s.astronaut.wire?.line?{...s.astronaut.wire,line:cable(s.astronaut.wire.line)}:s.astronaut.wire}})
   const map=items=>Object.fromEntries(Object.entries(items).map(([k,v])=>[k,record(v)]))
-  const data={chapters:map(route.chapters),field:map(route.field),clock:route.clock.map(record),prints,beds}
+  const data={chapters:map(route.chapters),field:map(route.field),clock:route.clock.map(record),prints,beds,lines}
   return gzipSync(JSON.stringify(data,(_,v)=>{
     if(typeof v==='number'&&!Number.isFinite(v))throw Error('Non-finite flight checkpoint')
     return v

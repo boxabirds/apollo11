@@ -1,3 +1,4 @@
+import {snagGuide} from './cableSnags.ts'
 import {exchangingFilm,filmGuide} from './goldFilm.ts'
 import {mobilityGuide} from './mobility.ts'
 import {surveyActive,surveyGuide as documentation} from './scienceSurvey.ts'
@@ -128,6 +129,8 @@ export function fieldGuide(s:State):[string,string,boolean?]{
   const target=tasks[work-1]
   if(staging&&work===job.reflector&&s.astronaut.carryTime<traverseSeconds)return ['','Waiting for the pilot to bring the instruments.']
   if(staging)return ['',work===job.board?'Gather at the ladder.':'Getting into position.']
+  const snag=snagGuide(s.astronaut)
+  if(snag)return ['',snag]
   if(firstMinutes(s))return ['',outsideGuide(elapsedOutside(s))]
   if(work===job.reflector&&s.astronaut.gold)return ['','Returning for the close-up camera while the pilot walks back to Eagle.']
   if(work===job.inspection)return surveyGuide(t,s.hold)

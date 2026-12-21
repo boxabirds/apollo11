@@ -73,7 +73,8 @@ test('prepare the bulk sample and try the gaits, break for the call, kick the so
   within(west,13,15)
   assert(hop>west&&hop<get(15,47),'hops before the call')
   assert(seconds>10)
-  within(first,22,40)
+  // The 22:40 call is before the cable clearance.
+  within(first,23,32)
   within(camera,24,35)
   assert.equal(kicks.length,11)
   within(kicks[0].t,18,31)

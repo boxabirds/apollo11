@@ -1,3 +1,4 @@
+import {onScoop,onHandle} from '../flight/cableSnags.ts'
 import {exchangingFilm} from '../flight/goldFilm.ts'
 import {angle,clamp,DEG,mix,smooth,smoother} from '../flight/math.ts'
 import type {State} from '../flight/state.ts'
@@ -75,6 +76,24 @@ export function gaze(s:State,actor:Actor,eye:ReturnType<typeof V>,pilot:boolean)
     const bench=smooth(0,1.14,t)*(1-smooth(takeAt+1.43,takeAt+2.75,t))
     down=mix(down,Math.max(.641,down),bench)
     down=mix(down,.328,smooth(takeAt+1.7,takeAt+3.73,t))
+  }
+  // The journals describe the pilot directing both releases. The
+  // commander could not see his own feet through the front of the suit.
+  if(onScoop(a)){
+    const t=a.wire!.scoop
+    const watch=smooth(0,1.29,t)*(1-smooth(13.4,16.74,t))
+    const lift=smooth(7.96,10.691,t)
+    const focus=pilot?smooth(5.481,8.508,t)*(1-smooth(11.14,12.86,t)):watch
+    const take=smooth(9.064,10.669,t)
+    down=mix(down,pilot?1.107+.217*take:1.08-.297*lift,focus)
+    turn=(pilot?.331+.326*take:-.36)*focus
+  }
+  if(onHandle(a)){
+    const t=a.wire!.core
+    const watch=smooth(.294,2.614,t)*(1-smooth(12.902,14.6,t))
+    const bend=smooth(8.814,11.147,t)
+    down=mix(down,pilot?.858+.434*bend:.84,watch)
+    turn=watch*(pilot?.016+.156*bend+.29*smooth(12.178,12.762,t):-.446)
   }
   if(exchangingFilm(a)){
     const t=a.filmAt!

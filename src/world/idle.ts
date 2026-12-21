@@ -18,7 +18,7 @@ import {chestOf} from './carried.ts'
 // described the light across and down Sun (110:28:40) and inspected Eagle
 // and its footpads (110:34:13, 110:51:29). Which of these he does at which
 // moment, and every angle below, is ours. Where he walks meanwhile is in
-// flight/errands.ts. The soil he kicked and his photographs are not played.
+// flight/errands.ts. The deliberate kicks and photographs have their own scripts.
 //
 // Everything is a function of the mission state and its clock, so a
 // rewind, a saved game or a replay shows the same thing. On the Moon the
@@ -106,10 +106,14 @@ export function standingLife(s:State,actor:Actor,pilot:boolean){
     case 1: // the soil and his own bootprints
       life.lean=.42*much*e;life.bend=.12*e;life.twist=side*.08*e;break
     case 2: // the checklist on the left glove
-      if(reading>0){life.left=front(.04,.14,.46);life.grip=e*reading;life.lean=.12*e;life.twist=.06*e}
-      // He reads it only on his mark in the bulk sample. Otherwise a slow
-      // shift of weight, large enough to see: at half this he stood still.
-      else{life.shift=side*.06*e;life.roll=side*.045*e}
+      // As he puts the cuff down, transfer his weight at the same rate.
+      // Otherwise both knees shift on the frame the glove is free.
+      if(reading>0)life.left=front(.04,.14,.46)
+      life.grip=e*reading
+      life.lean=.12*life.grip
+      life.twist=.06*life.grip
+      life.shift=side*.06*e*(1-reading)
+      life.roll=side*.045*e*(1-reading)
       break
     case 3:{ // Eagle and its footpads: round to it, or down at the pad in front
       const round=toward(0,0)

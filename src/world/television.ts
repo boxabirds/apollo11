@@ -1,3 +1,4 @@
+import {baySocket as cableExit} from '../flight/tvLine.ts'
 import {drawStereo} from './stereoParts.ts'
 import {type Matrix4,type Vector3} from 'three'
 import {type Frame,type Camera,V,M,Z} from '../gpu/geometry.ts'
@@ -24,7 +25,7 @@ const ladderFoot=V(4.3,.85,0)
 const lensReach=.19
 // The cable leaves the bay's right-hand side, where it was stowed
 // (ALSJ 109:54:40). From there the pilot pulls it out (tvDeploy.ts).
-const cableExit=V(.66,-.25,-.1)
+
 // The close-up camera left standing under the bay, clear of the boots
 // of a man working at the table (ALSJ 111:22:34). Place estimated.
 const closeupUnder=V(.45,-.84,.15)

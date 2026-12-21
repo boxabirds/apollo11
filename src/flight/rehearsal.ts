@@ -15,7 +15,7 @@ export const rehearsal=()=>revision===terrainRevision?ready:undefined
 // Repeated impressions dominate large EVA checkpoints. Share the immutable
 // source records in memory and restore an ordinary array before simulation.
 export function unpackRehearsal(text:string):Rehearsal{
-  const {prints,beds,chapters,field,clock}=JSON.parse(text)
+  const {prints,beds,lines,chapters,field,clock}=JSON.parse(text)
   if(!Array.isArray(prints)||!Array.isArray(clock)||clock.length<2||!chapters||!field)throw Error('Empty rehearsal')
   let time=-Infinity
   for(const s of clock){
@@ -28,6 +28,13 @@ export function unpackRehearsal(text:string):Rehearsal{
     if(typeof id==='number'){
       if(!Number.isInteger(id)||!Array.isArray(beds?.[id]?.pulses))throw Error('Missing landing record')
       s.descent.scour=beds[id]
+    }
+    const w=s.astronaut.wire
+    if(w&&typeof w.line==='number'){
+      const line=lines?.[w.line]
+      if(!Number.isInteger(w.line)||!Array.isArray(line?.p)||line.p.length!==line.previous?.length||
+        line.p.length!==3*(line.lengths?.length+1))throw Error('Missing cable')
+      w.line=line
     }
     s.astronaut.prints=s.astronaut.prints.map((i:number)=>{
       if(!Number.isInteger(i)||!prints[i])throw Error('Missing impression')

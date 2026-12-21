@@ -1,3 +1,5 @@
+import {hookedBoot,pull} from '../flight/cableTools.ts'
+import {onScoop} from '../flight/cableSnags.ts'
 import {settingUp} from '../flight/coreSetup.ts'
 import {collectFoilTime} from '../flight/operations.ts'
 import {equipmentDust} from './soil.ts'
@@ -32,7 +34,7 @@ import {stereoCamera} from './closeupCamera.ts'
 import {standingLife} from './idle.ts'
 import {jettisonBag} from './jettison.ts'
 import type {Pouch} from '../cloth/pouch.ts'
-import {station as bench,showStation,type Actor} from './fieldKit.ts'
+import {grasp,station as bench,showStation,type Actor} from './fieldKit.ts'
 import {collect} from './rockSample.ts'
 import {cores} from './driveTube.ts'
 import type {SampleBag} from '../cloth/sampleBag.ts'
@@ -276,7 +278,10 @@ function walkingTreads(s:State,pilot:boolean,scripted=plantedFeet(s.astronaut,pi
   const gait=pilot?s.astronaut.partnerFeet:s.astronaut.feet
   const feet=scripted??gait?.pads.map(p=>p.sole)
   const a=s.astronaut,air=pilot?a.partnerJump?.h??0:a.h
-  return feet?.map((p,i)=>bootContact(s,p,i,scripted?undefined:gait??undefined,air,pilot?{x:a.partnerX,z:a.partnerZ,dy:a.partnerJump?.dy??0}:a))
+  return feet?.map((p,i)=>{
+    const m=bootContact(s,p,i,scripted?undefined:gait??undefined,air,pilot?{x:a.partnerX,z:a.partnerZ,dy:a.partnerJump?.dy??0}:a)
+    return pilot||i?m:hookedBoot(s,m)
+  })
 }
 function taskSway(a:State['astronaut'],pilot:boolean){
   // During recovery the pilot reaches the table on a separate clock.
@@ -344,6 +349,18 @@ export function equipment(s:State,f:Frame,actor?:Actor,buddy=actor?assistant(s):
   const clock=s.phase==='landed'?0:s.phase==='eva'&&a.ladder<1?a.exitTime:resumeAt
   const base=mesaRig(f,cabin,target,clock)
   const {station,sample,core,bulk,wind}=workshop(s,f,clock<resumeAt?base.multiply(target.invert()):undefined,actor,buddy,bag,bulkBag)
+  if(buddy&&onScoop(a)){
+    const {grip,hand,throwing}=pull(s)
+    const p=buddy.pose
+    p.reach=.24*grip
+    p.leanForward=.814*grip
+    p.neckPitch=.29*grip
+    p.trunkYaw=-.09*grip
+    p.shift=.03*grip
+    p.crouch=.085*grip
+    p.gripLeft=1-.76*throwing
+    grasp(buddy,false,M().setPosition(hand).multiply(Y(a.partnerAngle)),[0,0,0],V(1,0,0),grip,.006)
+  }
   const early=contingency(s,f,actor,pouch)
   tether(s,f,actor)
   // Cabin crew have no surface task, waypoint, or exterior camera.

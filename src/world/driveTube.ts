@@ -1,3 +1,5 @@
+import {onHandle} from '../flight/cableSnags.ts'
+import {flick} from '../flight/cableTools.ts'
 import {preparingTube,tubeTime,settingUp,takeAt,readyAt} from '../flight/coreSetup.ts'
 import {type Matrix4} from 'three'
 import {toolGrip} from './toolGrip.ts'
@@ -285,7 +287,11 @@ export function cores(s:State,f:Frame,table:Matrix4,box:Matrix4,actor?:Actor,pil
       const hand=child(frame,.449-.082*step,.987+.353*step,.389+.162*step,-.079*step,.141-.155*step,1.998+.653*step)
       const turn=toolGrip(pilot,hand,1,{mass:loaded,length:tubeTop,offset:returnY-centre},bring)
       const tip=between(child(upright,0,returnY,0),turn,flip,.086)
-      const carrier=tip.multiply(M(0,-returnY,0))
+      const hitched=onHandle(a)?flick(s):undefined
+      const crouch=hitched?.bend??0,slide=hitched?.slide??0
+      const gripAt=returnY-.522*slide
+      const lowered=hitched?between(tip,child(hitched.frame,0,gripAt-tubeTop,0),crouch,.018):tip
+      const carrier=lowered.multiply(M(0,-gripAt,0))
       const stage=transfer(actor,t,carrier,table,box,id)
       tube=stage.tube;bit=stage.bit;coupling=stage.coupling;plug=stage.plug;handle=stage.handle
       if(!id&&a.boxPrep==null&&t<1.404){
@@ -295,7 +301,7 @@ export function cores(s:State,f:Frame,table:Matrix4,box:Matrix4,actor?:Actor,pil
       }
       current=tube
       // Keep the hammer in the pilot's right hand for the walk back.
-      const holdingFrame=child(frame,-.375+.054*shift,.968+.058*shift,.344+.039*test,.527-.108*shift,.483)
+      const holdingFrame=child(frame,-.375+.054*shift,.968+.058*shift-.292*crouch,.344+.039*test+.105*crouch,.527-.108*shift,.483)
       const hang=toolGrip(pilot,holdingFrame,-1,{mass:coreTools.hammer,length:.391,offset:0},walk+bring)
         .multiply(M(0,-holding,0))
       const swing=pilotHammer(pilot,driveFrame,drive)
@@ -342,7 +348,13 @@ export function cores(s:State,f:Frame,table:Matrix4,box:Matrix4,actor?:Actor,pil
       // Lower the right hand away from the extension while settling
       // forward over the shaft for extraction.
       pose.reach+=.111*smooth(pullAt-.087,pullAt+.287,t)*(1-smooth(pullAt+.594,pullAt+1.074,t))
-      const left=[0,gripY+.012*deep,0]
+      pose.reach+=.68*crouch
+      pose.crouch+=.35*crouch
+      pose.trunkYaw-=.117*crouch
+      pose.shift-=.072*crouch
+      pose.neckPitch+=.59*crouch
+      if(crouch)pose.leanForward=.814*crouch
+      const left=[0,gripAt-extensionBase+.012*deep,0]
       pose.signedLeft=true
       pose.signedRight=true
       if(t<1.075)pose.handArc={x:-.057,y:.15,z:.028}
@@ -352,7 +364,7 @@ export function cores(s:State,f:Frame,table:Matrix4,box:Matrix4,actor?:Actor,pil
         pose.handArc={x:.08,z:-.084,y:.045}
         pose.gripLeft=1-.908*smooth(29.665,29.816,t)+.501*smooth(30.128,30.69,t)
       }
-      pose.shaftLeft={a:pos(handle,0,.049,0),b:pos(handle,0,.554,0),r:.01143,
+      pose.shaftLeft={a:pos(handle,0,.049-.293*slide,0),b:pos(handle,0,.554,0),r:.01143,
         collar:true,section:d=>d>=.414?.0159:.01143}
       pose.shaftRight={a:pos(hammer,0,0,0),b:pos(hammer,0,.376,0),r:.015}
       grasp(pilot,false,handle,left,Yaxis(),smooth(.07,1.075,t)*(1-smooth(29.789,30.69,t)),.0152)

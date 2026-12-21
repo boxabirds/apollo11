@@ -1,3 +1,4 @@
+import {beforeCut,afterPull,pullAside,turnRight} from '../flight/cableSnags.ts'
 import {exchangingFilm,filmEnd} from '../flight/goldFilm.ts'
 import {lastScuff} from '../flight/errands.ts'
 import {atWork,finishFlag,type Mobility} from '../flight/mobility.ts'
@@ -199,6 +200,41 @@ export function fieldCamera(f:Frame,s:State,view:Tracking,aspect:number,actor:Ac
     offset.transformDirection(relative).multiplyScalar(dist*scale)
     composeView(view,at,offset,fov,q)
   }
+  function watchWire(){
+    if(manual||!buddy||!s.astronaut.wire)return
+    const w=s.astronaut.wire,first=id===job.bulk
+    const u=first?t-beforeCut+w.scoop:2*(t-afterPull)+w.core
+    const q=first?now(u,-1.81,1.153,17.294,pullAside):now(u,-2.25,2.064,12.742,turnRight)
+    if(q){
+      // Off the path of the approaching pilot, looking across the
+      // cable. Stay on this side until it is out of both men's hands.
+      const scale=clamp(.83/aspect,1,1.81)
+      const boot=origin(actor.frame)
+      if(first){
+        const join=smooth(3.403,6.637,u),away=smooth(11.332,14.72,u)
+        const detail=now(u,7.036,9.673,11.021,12.854)
+        const aim=boot.add(V(-.197,.111,.199)).lerp(origin(actor.frame).add(V(.188,.653,.658)),join)
+        const offset=V(.423,.424,1.045).lerp(V(2.643,.726,-.536),join)
+        aim.lerp(origin(buddy.frame).add(V(-.231,.747,.059)),.52*away)
+        offset.lerp(V(2.023,3.143,-2.547),away)
+        if(field.bulk)aim.lerp(pos(field.bulk.pan,0,-.028,0),detail)
+        offset.lerp(V(1.031,.143,-.447),detail)
+        composeView(view,aim,offset.multiplyScalar(scale),46,q,1.196)
+      }else{
+        const toe=smooth(2.34,4.763,u)
+        const bend=smooth(6.11,9.338,u)
+        const close=smooth(9.537,11.406,u)
+        const aim=boot.add(V(.477,.79,-.041)).lerp(origin(actor.frame).add(V(-.187,.182,.047)),toe)
+        aim.lerp(origin(actor.frame).add(V(.46,.572,-.038)),bend)
+        aim.lerp(origin(actor.frame).add(V(.278,.112,.049)),close)
+        const offset=V(.839,.562,2.783).lerp(V(.189,.531,1.309),toe)
+        offset.lerp(V(.126,.578,1.911),bend).lerp(V(.404,.509,.838),close)
+        composeView(view,aim,offset.multiplyScalar(scale),47,q,1.22)
+      }
+      f.shadowAt.lerp(view.at,q)
+      f.shadowWidth=mix(f.shadowWidth,5.67,q)
+    }
+  }
   function table(q:number){
     const side=isCore(id)||id===job.station?-1:1
     const aim=pos(station.table,side*.359,.299,-.302)
@@ -298,6 +334,7 @@ export function fieldCamera(f:Frame,s:State,view:Tracking,aspect:number,actor:Ac
     f.shadowWidth=mix(23,mix(9.17,2.017,Math.max(cut,pouring,begin*.66,finish*.71)),focus*(1-wide))
     f.shadowDepth=mix(76,mix(18,5.91,Math.max(cut,pouring)),focus*(1-wide))
     f.exposure=mix(f.exposure,mix(mix(2.37+.409*finish,1.16,swing)+.862*cut,1.287,wide),focus)
+    watchWire()
     return
   }
   if(id===job.contingency){
@@ -445,6 +482,7 @@ export function fieldCamera(f:Frame,s:State,view:Tracking,aspect:number,actor:Ac
     // in Eagle’s shadow, then adjust again for the equipment table.
     const reach=now(t,1.69,5.78,20.12,24.23)
     const across=Math.abs((tip.z-s.descent.z)-(tip.x-s.descent.x)*f.sun.z/f.sun.x)
+    if(!second)watchWire()
     const shade=(1-smooth(2.47,3.19,across))*(1-smooth(16.754,17.813,t))
     const exposure=mix(2.48,mix(1.07,1.89,shade),reach)
     f.exposure=mix(f.exposure,exposure,focus)+mix(.45,8.78,shade)*Math.max(soil**1.5,lower)+2.26*cap

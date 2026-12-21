@@ -1,8 +1,9 @@
+import {cableRadius,trackOnSoil} from '../flight/tvLine.ts'
 import {Quaternion,type Matrix4,type Vector3} from 'three'
 import type {State} from '../flight/state.ts'
 import {ground} from '../flight/terrain.ts'
 import {clamp,mix,smooth} from '../flight/math.ts'
-import {along,atCable,carried,carryLift,deployingTv,offBay,onHead,pilotTv,pulling,tripodPlace,tripodStart,tv,tvSeconds,tvStage,tvTime} from '../flight/tvDeploy.ts'
+import {atCable,carryLift,deployingTv,offBay,onHead,pilotTv,pulling,tripodPlace,tv,tvSeconds,tvStage,tvTime} from '../flight/tvDeploy.ts'
 import {M,V,X,Y,Z,child} from '../gpu/geometry.ts'
 import {between,grasp,origin,pos,type Actor} from './fieldKit.ts'
 import {holdStaff} from './flagCarrier.ts'
@@ -25,9 +26,6 @@ const stowed={x:-.42,y:.15,z:-.32}
 const heldCamera={y:1.18,z:.4}
 const pinPull=.05 // m
 const followShoulders=.5
-// The cable: its radius, how far its loops wander from the line it lies
-// along, and their length along it (AS11-40-5872 shows loops; sizes ours).
-const cableRadius=.005,loopSide=.06,loopLength=1.3,laid=.25
 const hold=(t:number,a:number,b:number,c:number,d:number)=>smooth(a,b,t)*(1-smooth(c,d,t))
 
 export type TvRig={camera:Matrix4,tripod:Matrix4,legs:number[],cable:Vector3[],at:number}
@@ -179,48 +177,19 @@ function release(actor:Actor|undefined,u:number){
 /** The cable from its stowage on the bay to the camera: the pilot's hands,
  * the slack on the soil, the track of the carry and up to the camera. */
 function cablePath(s:State,u:number,exit:Vector3,camera:Matrix4,where:string,buddy?:Actor):Vector3[]{
-  const d=s.descent
-  const lay=(x:number,z:number)=>V(x,ground(x,z)+cableRadius,z)
-  // Where the slack lies: on the soil beside him, on the way out.
-  const out=V(d.x+tripodStart.x-exit.x,0,d.z+tripodStart.z-exit.z).multiplyScalar(.3)
-  const pile=lay(exit.x+out.x,exit.z+out.z)
   const plug=pos(camera,0,0,-caseEnd-.015)
-  const nodes:Vector3[]=[]
-  const reached=u>=tv.carry[0]?carried(u):0
-  const track=[tripodStart]
-  for(let q=laid;q<reached;q+=laid)track.push(along(q))
-  if(u>=tv.carry[0])track.push(along(reached))
-  const local=track.map(p=>lay(d.x+p.x,d.z+p.z))
-  // Until the camera is on the tripod it lies from the slack to below it,
-  // and comes to the tripod's foot as he sets the camera on the head.
-  if(u<onHead){
-    const under=lay(plug.x,plug.z).lerp(local[0],smooth(tv.mount[0],onHead,u))
-    local.splice(0,local.length,lay(under.x,under.z))
-  }else{
-    const foot=tripodPlace(u)
-    local.push(lay(d.x+foot.x,d.z+foot.z))
-  }
-  // Slack along the ground in gentle loops, fixed to the cable's length.
-  const line=[pile,...local]
-  let run=0
-  nodes.push(line[0])
-  for(let i=1;i<line.length;i++){
-    const a=line[i-1],b=line[i],span=a.distanceTo(b),n=Math.max(1,Math.ceil(span/laid))
-    const side=V(b.z-a.z,0,a.x-b.x).normalize()
-    for(let k=1;k<=n;k++){
-      const p=a.clone().lerp(b,k/n),r=run+span*k/n
-      // The end at the camera is lifted off the soil, without loops.
-      const free=i===line.length-1&&k===n?0:1
-      p.addScaledVector(side,free*loopSide*Math.sin(2*Math.PI*r/loopLength))
-      p.y=ground(p.x,p.z)+cableRadius
-      nodes.push(p)
-    }
-    run+=span
-  }
+  const nodes=trackOnSoil(s,u,exit,plug)
+  const pile=nodes[0]
   nodes.push(plug)
   const hands=buddy?pilotHands(u,buddy,exit):[]
   const held=hands.filter(h=>h.w>0).sort((a,b)=>a.p.distanceTo(exit)-b.p.distanceTo(exit))
   const path=[exit,...held.map(h=>exit.clone().lerp(pile,clamp(h.p.distanceTo(exit)/exit.distanceTo(pile))).lerp(h.p,h.w)),...nodes]
+  const line=s.astronaut.wire?.line
+  if(line){
+    const moving=[]
+    for(let j=3;j<line.p.length;j+=3)moving.push(V().fromArray(line.p,j))
+    return [exit,...moving,...path.slice(line.join+1)]
+  }
   void atCable
   // It comes out of its stowage as the pilot first pulls on it.
   const grow=smooth(pilotTv.pull[0],pilotTv.pull[0]+1.2,u)

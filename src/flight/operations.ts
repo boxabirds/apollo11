@@ -1,3 +1,4 @@
+import {afterPull,beforeCut,snagClock,turnRight} from './cableSnags.ts'
 import {filmEvents,filmStart} from './goldFilm.ts'
 import {atWork,mobilityClock,finishFlag} from './mobility.ts'
 import {pictureEnd} from './ceremonyTimes.ts'
@@ -12,7 +13,7 @@ import {staff} from '../data/flagKit.ts'
 import {ladderTime,exitCrawl,firstPad,repeatAt} from './ladder.ts'
 import {collectorPlanted,collectorReleased,stationDelay,stationSite} from './mesa.ts'
 import {inspectionClock} from './inspection.ts'
-import {openAt,firstCut,sealBulk,bulkSeconds} from './bulk.ts'
+import {openAt,firstCut,sealBulk,bulkSeconds,cycle} from './bulk.ts'
 import {magazineOff,lockFilm,secondLift,sealSeconds} from './closeout.ts'
 import {fieldPath} from './tableRoute.ts'
 import {angle,clamp,mix,smooth} from './math.ts'
@@ -129,6 +130,15 @@ const surveyEvents=[...events[job.reflector].filter(([t])=>t<24.723),
 // planted just beyond its deliberate print near 110:27:00.
 const collectionEvents=[[firstCut,met(110,22,40)],[111.8,met(110,24,35)],
   [126.8,met(110,25,49)],[145.5,met(110,27,1)],...events[job.bulk].slice(2)]
+// 110:22:40 is the snag on the way to the first sample. Wait
+// until the pilot has moved the slack before cutting the soil.
+// The two interruptions use their own clocks at a fixed tool time.
+const freeScoop=[[beforeCut,met(110,22,38)],[beforeCut,met(110,23,28)],
+  [firstCut,met(110,23,32)],...collectionEvents.slice(1,4).map(([t,get])=>[t-2*cycle,get]),
+  ...collectionEvents.slice(4)]
+const freeTube=[events[job.coreA][0],[16.47,met(111,15,46)],
+  [20.1,met(111,15,50)],[afterPull,met(111,15,57)],
+  [afterPull,met(111,16,15)],[24.2,met(111,16,25)],events[job.coreA][3]]
 const last=(id:number)=>events[id]?.at(-1)?.[1]??met(109,25,13)
 // Preserve the mission clock in a save crossing the new deployment mark.
 // Previous saves used one 304 s interval from 109:58:32 to 110:03:36.
@@ -195,6 +205,8 @@ export function fieldClock(s:State){
   if(id===job.flag&&a.mobility&&a.workAt>=pictureEnd)return end(job.flag)
   const prep=atWork(a)
   if(prep)return mobilityClock(prep)
+  const snag=snagClock(a)
+  if(snag!=null)return snag
   const collecting=id===job.bulk&&a.mobility
   if(collecting)time=met(110,21,8)
   const p=id===job.fetch?unloadClock(a.workAt):a.workAt
@@ -208,12 +220,12 @@ export function fieldClock(s:State){
     }
     return mix(base+start,last(job.seal),clamp((p-filmStart)/(sealSeconds-filmStart)))
   }
-  for(const [end,recorded] of collecting?collectionEvents:id===job.reflector&&a.survey?surveyEvents:events[id]){
+  for(const [end,recorded] of collecting?a.wire?freeScoop:collectionEvents:id===job.coreA&&a.wire?freeTube:id===job.reflector&&a.survey?surveyEvents:events[id]){
     const to=Math.max(time,recorded)
     if(p<end){
       // The 22 actual collection trips span several minutes. A smoothstep
       // flattens below real time at the ends and delays closure by ~21 s.
-      return mix(time,to,id===job.bulk||id===job.inspection?(p-at)/(end-at):smooth(at,end,p))
+      return mix(time,to,id===job.bulk||id===job.inspection||id===job.coreA&&a.wire?(p-at)/(end-at):smooth(at,end,p))
     }
     at=end;time=to
   }
@@ -230,6 +242,7 @@ export function workProgress(s:State,seconds:number){
     const start=met(110,12,0)
     return clamp((fieldClock(s)-start)/(last(job.bulk)-start))
   }
+  if(a.work===job.coreA&&a.wire)return clamp((a.workAt+a.wire.core)/(seconds+turnRight))
   if(a.work===job.fetch&&a.survey)return clamp(surveyTime(a)/(bayElapsed(unloadSeconds)+boulderStop))
   if(a.work===job.reflector&&a.survey){
     const extra=craterInReach(s)?getCamera:0

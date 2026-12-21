@@ -1,3 +1,5 @@
+import {onScoop} from '../flight/cableSnags.ts'
+import {offer} from '../flight/cableTools.ts'
 import type {Matrix4} from 'three'
 import {M,V,X,Y,Z,child,type Frame} from '../gpu/geometry.ts'
 import {clamp,mix,smooth,DEG} from '../flight/math.ts'
@@ -138,6 +140,15 @@ export function sampling(s:State,at:number,table:Matrix4,extension:Matrix4,actor
     pose.shift+=turn.shoulder*brace
     pose.reach+=turn.reach*brace
     pose.axisWeight=19+255*opening+133*tip+133*brace
+  }
+  if(handling&&onScoop(s.astronaut)){
+    const {frame,bend,raise}=offer(s)
+    pan=aboutPalm(pan,frame,bend,.035)
+    const p=actor.pose
+    p.reach=(p.reach??0)+bend*mix(.344,.127,raise)
+    p.crouch=(p.crouch??0)+.065*bend*(1-raise)
+    p.neckPitch=.34*bend
+    p.trunkYaw=(p.trunkYaw??0)+.07*bend
   }
   const couple=around(at,.913,2.039,returnAt+1.471,returnAt+2.608)
   const tool=between(extension,dock(pan),couple,.094)
