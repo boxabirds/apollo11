@@ -313,7 +313,7 @@ export class Renderer {
     return r
   }
   private async loadSpace(code:string){
-    await Promise.all([this.scour.compile(scourShader),Water.compile(this.device,this.samples,this.frameLayout).then(r=>{this.water=r}),this.models(rest),this.tex.load('panel','models/console.png',true,this.samples===1?2048:0),
+    await Promise.all([this.scour.compile(scourShader),Water.compile(this.device,this.samples,this.frameLayout).then(r=>{this.water=r}),this.models(rest),this.tex.load('panel','models/console.png',true,this.samples===1?3200:0),
       this.tex.load('lmPanel','models/lander-console.png',true,this.samples===1?2048:0),
       this.tex.load('pad','world/pad.webp',true,this.samples===1?1536:0),
       this.tex.load('coast','world/coast.webp',true,this.samples===1?1024:0),

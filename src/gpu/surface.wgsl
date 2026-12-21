@@ -1862,7 +1862,10 @@ fn plaque(p:vec3f,obj:mat4x4f,n0:vec3f,px:f32)->LmFinish{
     rough=.48;
   }else if(k==35||k==45){
     let uv=select(vec2f(.5+p.x/2.12,.5-p.y/.92),vec2f(.5+p.x/1.56,(.195-p.y)/.89),k==45);
-    color=textureSampleLevel(panelMap,linearS,uv,max(0.,log2(px*select(2700.,1750.,k==45)))).rgb;
+    // Mobile uses a smaller console texture. Base the mip on the actual
+    // lettering density so a close view keeps the finest readable strokes.
+    let density=f32(textureDimensions(panelMap).x)/select(2.12,1.56,k==45);
+    color=textureSampleLevel(panelMap,linearS,uv,max(0.,log2(px*density*.84))).rgb;
     let text=smoothstep(.59,.94,color.g);
     emit=text*vec3f(.36,.389,.284)*g.systems.x;
     rough=.68;

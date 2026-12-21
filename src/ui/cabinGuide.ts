@@ -17,6 +17,15 @@ export function nextSkill(j:CabinJob,p:Choices){
   return p.cabinSkill
 }
 
+// Index zero on each thumbwheel is the most positive trim. Only light
+// the Set button after the operator has selected the requested value.
+export function trimAction(wheel:CabinControl,position:string,want?:string){
+  if(wheel.kind!=='wheel'||!want)return
+  const p=wheel.positions.indexOf(position),target=wheel.positions.indexOf(want)
+  if(p<0||target<0)return
+  return p===target?'act':target<p?'panel:up':'panel:down'
+}
+
 export const directions:Record<string,number[]>={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,1],ArrowDown:[0,-1]}
 export function neighbour(v:CabinControl,dir:string){
   const [a,b]=directions[dir]

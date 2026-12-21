@@ -1,5 +1,5 @@
 import {canChangeWalker,chooseWalker} from './flight/crewWalk.ts'
-import {AdaptiveScale} from './gpu/adaptive.ts'
+import {AdaptiveScale,panelScale} from './gpu/adaptive.ts'
 import {upgradeFlag} from './flight/flagProgram.ts'
 import {contact,recoveryState} from './flight/flotation.ts'
 import {migrateLaunch} from './flight/launchSave.ts'
@@ -1072,7 +1072,9 @@ function draw(now:number){
   if(!modal&&!frozen){clock+=dt;visual+=dt}
   const width=(timeline.preview||guide?canvas.clientWidth:innerWidth)*devicePixelRatio
   const height=(timeline.preview||guide?canvas.clientHeight:innerHeight)*devicePixelRatio
-  const quality=prefs.quality==='auto'?sharpness.scale:prefs.quality==='low'?.54:prefs.quality==='balanced'?.76:1
+  const panel=w.mode===2&&flight&&activeCabin(flight.s)&&!timeline.preview&&!guide
+  const auto=panel?panelScale(sharpness.scale,width,height):sharpness.scale
+  const quality=prefs.quality==='auto'?auto:prefs.quality==='low'?.54:prefs.quality==='balanced'?.76:1
   r.quality=quality
   f.reset();f.clock=clock;f.cameraClock=now*.001
   const aspect=width/height

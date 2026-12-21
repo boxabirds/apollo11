@@ -56,19 +56,30 @@ const canvasTarget=async(id)=>{
     const t=document.querySelector('#cab-focus')
     return !t.hidden&&t.dataset.controlId===id
   },id,5000)
-  const p=await page.evaluate(()=>{
+  return settled(id,()=>page.evaluate(()=>{
     const rect=document.querySelector('#cab-focus').getBoundingClientRect()
     const x=rect.x+rect.width/2,y=rect.y+rect.height/2,el=document.elementFromPoint(x,y)
     return {x,y,width:rect.width,tag:el?.tagName,top:el?.outerHTML.slice(0,96)}
-  })
-  assert.equal(p.tag,'CANVAS',id+' is obscured at '+JSON.stringify(p))
-  return p
+  }))
+}
+// On the cut back from the exterior the switch travels up through the
+// bottom card. Test a stationary target, and fail if the card stays on top.
+async function settled(id,read){
+  const start=Date.now()
+  let p=await read()
+  while(Date.now()-start<4200){
+    await delay(110)
+    const last=p
+    p=await read()
+    if(p.tag==='CANVAS'&&last.tag==='CANVAS'&&Math.hypot(p.x-last.x,p.y-last.y)<2)return p
+  }
+  assert.fail(id+' never settled clear of the controls at '+JSON.stringify(p))
 }
 // Compute the contact from the actual view-projection matrix. This
 // also works when a checklist leaves the target unmarked.
 async function projected(id){
   const v=controlById.get(id)
-  const p=await page.evaluate(([a,b,c])=>{
+  return settled(id,()=>page.evaluate(([a,b,c])=>{
     const d=r.frame.cam.vp.elements
     const row=i=>a*d[i]+b*d[i+4]+c*d[i+8]+d[i+12]
     const rect=document.querySelector('#viewport').getBoundingClientRect()
@@ -76,9 +87,7 @@ async function projected(id){
     const y=rect.top+rect.height*.5*(1-row(1)/row(3))
     const el=document.elementFromPoint(x,y)
     return {x,y,tag:el?.tagName,top:el?.outerHTML.slice(0,146)}
-  },panelPoint(v.x,v.y,v.key?.007:.022).toArray())
-  assert.equal(p.tag,'CANVAS',id+' hidden at '+JSON.stringify(p))
-  return p
+  },panelPoint(v.x,v.y,v.key?.007:.022).toArray()))
 }
 async function arrows(id){
   if(!(await current()).id){
@@ -256,10 +265,15 @@ async function operate(id,to,j){
     }
   }
   const n=to==='OPEN'?0:v.positions.indexOf(to)-v.positions.indexOf(j.control.position[id])
+  const due=async action=>{
+    if(!manual&&v.kind==='wheel')await page.locator('#insert-keys .due[data-do="'+action+'"]').waitFor({timeout:1500})
+  }
   for(let k=0;k<Math.abs(n);k++){
+    await due(n<0?'panel:up':'panel:down')
     if(pointer)await action(n<0?'panel:up':'panel:down','#insert-keys')
     else await press(n<0?'Shift+ArrowUp':'Shift+ArrowDown')
   }
+  await due('act')
   await enter()
 }
 async function hardJob(){
@@ -278,7 +292,7 @@ async function hardJob(){
   }
   const seen=new Set()
   let last='',since=Date.now(),count=0
-  while(Date.now()-since<235000){
+  while(Date.now()-since<345000){
     const state=await current()
     assert(!state.failure,JSON.stringify(state))
     assert(!await page.evaluate(()=>flight.s.cabin.wrongEntry),'unexpected rejected entry at '+state.stage)
@@ -310,12 +324,13 @@ async function hardJob(){
       const next=flight.s.cabin
       return next?.stage===stage&&next.line===line&&next.cursor===cursor
     },[j.stage,j.line,j.cursor]))continue
+    if(manual&&!pointer)await arrows(id)
+    else if(!manual)await canvasTarget(id)
+    else await projected(id)
     if(e.EACH||!seen.has(j.stage)||[cm.trimP,cm.he1,cm.bankA,cm.bankB].includes(id)){
       await snap(j.stage+'-'+j.line+'-'+(to==='OPEN'?'guard':'step'))
       seen.add(j.stage)
     }
-    if(manual&&!pointer)await arrows(id)
-    else if(!manual)await canvasTarget(id)
     if(v.key==='PRO'&&['secure','residuals'].includes(j.stage)){
       for(let n=0;n<20;n++){
         const display=await dsky()

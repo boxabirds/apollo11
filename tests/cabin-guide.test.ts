@@ -2,13 +2,21 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {library} from '../src/learn/library.ts'
 import {Mission} from '../src/flight/mission.ts'
-import {assistance,CabinFocus,directions,neighbour,neighbours,nextSkill,type CabinHelp} from '../src/ui/cabinGuide.ts'
+import {assistance,CabinFocus,directions,neighbour,neighbours,nextSkill,trimAction,type CabinHelp} from '../src/ui/cabinGuide.ts'
 import {cm,interactive,keyId} from '../src/flight/cabinControls.ts'
 import {needsPlayer,computerKey,targetControl,type Stage} from '../src/flight/cabinJob.ts'
 import {operation} from '../src/agc/lessons.ts'
 import {GET} from '../src/flight/transfer.ts'
 import type {State} from '../src/flight/state.ts'
 
+test('guided trim points to the adjustment first, including after an overshoot',()=>{
+  const wheel=interactive.find(v=>v.id===cm.trimP)!
+  assert.equal(trimAction(wheel,'+0.0°','+1.0°'),'panel:up')
+  assert.equal(trimAction(wheel,'+1.1°','+1.0°'),'panel:down')
+  assert.equal(trimAction(wheel,'−0.9°','−1.0°'),'panel:down')
+  assert.equal(trimAction(wheel,'−1.0°','−1.0°'),'act')
+  assert.equal(trimAction(wheel,'+0.0°'),undefined)
+})
 function start(){
   const m=Mission.start('loi','hard')
   m.configureCabin()

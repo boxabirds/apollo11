@@ -1,6 +1,14 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {AdaptiveScale} from '../src/gpu/adaptive.ts'
+import {AdaptiveScale,panelScale} from '../src/gpu/adaptive.ts'
+
+test('retain panel lettering on small screens without enlarging a large render target',()=>{
+  assert.equal(panelScale(.58,390,844),1)
+  assert.equal(panelScale(.58,844,390),1)
+  assert.equal(panelScale(.58,780,1688),.58)
+  assert.equal(panelScale(1,3840,2160),1)
+  assert.equal(panelScale(.58,1000,900),Math.sqrt(.4))
+})
 
 // A machine whose frame time follows the number of pixels.
 const run=(a:AdaptiveScale,seconds:number,capacity:number)=>{

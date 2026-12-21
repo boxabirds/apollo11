@@ -45,6 +45,7 @@ function aim(j:CabinJob,focus?:string):Point{
   return {x:v.x,y:v.y,height:v.kind==='wheel'?.24:.31}
 }
 type Look={from:Point,point:Point,to:Point,start:number,seconds:number}
+const reduced=typeof matchMedia==='function'?matchMedia('(prefers-reduced-motion: reduce)'):undefined
 const moves=new WeakMap<CabinJob,Look>()
 const focusOn=new WeakMap<CabinJob,string>()
 export function focusControl(j:CabinJob,id?:string){
@@ -63,11 +64,11 @@ export function aimCabin(cam:Camera,j:CabinJob,clock:number,aspect:number,yaw:nu
   if(move.to.x!==to.x||move.to.y!==to.y||move.to.height!==to.height){
     const from=move.point
     const distance=Math.hypot(to.x-from.x,to.y-from.y)
-    move={from,point:from,to,start:clock,seconds:.29+.87*clamp(distance/1240)}
+    move={from,point:from,to,start:clock,seconds:reduced?.matches ? .12 : .29+.87*clamp(distance/1240)}
     moves.set(j,move)
   }
   const {from}=move,t=smoother(0,1,(clock-move.start)/move.seconds)
-  const sweep=Math.hypot(to.x-from.x,to.y-from.y)*.0004
+  const sweep=reduced?.matches?0:Math.hypot(to.x-from.x,to.y-from.y)*.0004
   const x=mix(from.x,to.x,t),y=mix(from.y,to.y,t)
   const height=mix(from.height,to.height,t)+sweep*4*t*(1-t)
   move.point={x,y,height}

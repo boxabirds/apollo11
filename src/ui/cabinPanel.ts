@@ -1,4 +1,4 @@
-import {assistance,CabinFocus,directions,neighbour,nextSkill} from './cabinGuide.ts'
+import {assistance,CabinFocus,directions,neighbour,nextSkill,trimAction} from './cabinGuide.ts'
 import {app,canvas,$,esc,markup,put,prefs,settingsChanged} from './kit.ts'
 import type {Camera} from '../gpu/geometry.ts'
 import {activeCabin} from '../flight/cabinFlight.ts'
@@ -238,7 +238,9 @@ class CabinPanel{
         const pos=this.position||j.control.position[v.id]
         const wheel=v.kind==='wheel'
         if(wheel){
-          buttons=button('panel:down','− 0.1°')+button('act','Set '+pos,'Enter',highlight)+button('panel:up','+ 0.1°')
+          const next=highlight?trimAction(v,pos,want):undefined
+          buttons=button('panel:down','− 0.1°','⇧↓',next==='panel:down')+
+            button('act','Set '+pos,'Enter',next==='act')+button('panel:up','+ 0.1°','⇧↑',next==='panel:up')
         }else buttons=list.map((p,i)=>button('panel:choose.'+i,p==='OPEN'?'Lift guard':p,'',this.position?p===this.position:p===want&&highlight)).join('')
         message=display||(this.focus.manual&&v.id!==targetControl(j)?v.name+' · '+pos:
           wheel?'Trim · '+j.control.position[v.id]:'Now '+(list[0]==='OPEN'?'guarded':j.control.position[v.id])+(this.position?' → '+this.position:''))

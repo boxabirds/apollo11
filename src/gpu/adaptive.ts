@@ -1,3 +1,9 @@
+// Tiny canvases quickly drop below the resolution of panel lettering.
+// For automatic quality in the interactive cabin, retain up to 360k
+// pixels. Larger targets and explicit quality settings stay unchanged.
+export const panelScale=(scale:number,w:number,h:number)=>
+  Math.max(scale,Math.min(1,Math.sqrt(360000/Math.max(1,w*h))))
+
 const lowest=.58,step=.08
 // Frames per second that count as too slow, and as having room to spare.
 const slow=50,smooth=58

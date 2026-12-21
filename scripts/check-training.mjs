@@ -124,7 +124,12 @@ try{
         await snap('descent-missed')
         await action('retry')
         await wait(()=>document.querySelector('#agc-mode').innerText!=='Missed')
-        assert.equal((await state()).panel[1],'99')
+        // Retry restores the computer to the request, including its
+        // half-cycle of blank digits. Catch the next lit interval.
+        await wait(()=>document.querySelector('#agc-verb').dataset.value==='99'&&
+          document.querySelector('#agc-noun').dataset.value==='62',null,1500)
+        assert.match((await state()).panel[4],/^−00 0[345]$/)
+        await snap('descent-retry')
       }
       await send(step.keys)
     }
