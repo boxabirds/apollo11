@@ -2,7 +2,7 @@
 
 [Decisions 4, 5 and 12](decisions.md) · [Cabin plan](roadmap-cabin-controls.md)
 
-The player can ask for help while doing the job, make a consequential mistake and try the same action again. A demonstration counts as crew work. Fly the same step yourself to practise it. These are design targets. The implementation record belongs in the [plan](plan.md).
+The player can ask for help while doing the job, make a consequential mistake and try the same action again. A demonstration counts as crew work. Fly the same step yourself to practise it. The [first job and practice exercises](audit/guidance-computer.md) cover part of this design. The [plan](plan.md#hard-mode-fly-the-cabin-controls) tracks the remaining work.
 
 ## Medium at lunar orbit insertion
 
@@ -15,7 +15,7 @@ The crew has turned Columbia around to slow it into orbit. The Moon fills the wi
 | Countdown | The crew handles the remaining switch calls. The display briefly goes blank 35 seconds before ignition. | Explain in advance that this is expected. Skip uneventful waiting at the normal adaptive rate. Give the player time to read the display at normal speed. |
 | Authorisation | The player waits for **99 40** to flash five seconds before ignition, then presses **PRO** on the computer or uses its labelled shortcut. | The computer fires at the planned instant. An early press cannot pre-authorise a future request. A missed window fails the task. |
 | Burn and result | The Director shows the engine firing and then the captured orbit. The crew monitors thrust. | Show the computed low and high points of this orbit and what the next burn needs to change. The computer performs the normal cutoff as it did on the flight. |
-| Another try | “Ignition missed. The computer needed PRO while 99 flashed.” **Retry ignition** returns just before the request. | Keep the successful test. No coast, repeated briefing or menu trip. **Retry test** remains available to repeat the whole exercise. |
+| Another try | “Ignition missed. The computer needed PRO while 99 flashed.” **Retry** returns just before the request. | Keep the successful test. No coast, repeated briefing or menu trip. **Repeat test** remains available to repeat the whole exercise. |
 
 The real procedure is in the [CSM Operations Checklist F5-4](https://apollojournals.org/afj/ap11fj/a11csmoc/a11-csmoc-f5-04.jpg) and [F5-5](https://apollojournals.org/afj/ap11fj/a11csmoc/a11-csmoc-f5-05.jpg). The [Flight Journal](https://www.apollojournals.org/afj/ap11fj/12day4-loi1.html) records the calls at 075:46, 075:49 and 075:55. Assigning these calls to one player, choosing a shorter teaching interval and scoring a missed window are training choices.
 

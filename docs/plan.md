@@ -14,6 +14,10 @@ Each new request goes here when received. A development feature stays open until
 
 | Received in UTC | Request | Status and next verification |
 | --- | --- | --- |
+| 21 Dec, 07:05 | [12. Medium trial](decisions.md#12-medium--playable-trial-approved) | [Lunar orbit insertion](audit/guidance-computer.md) now gives the player the steering test and ignition, with a single handover. |
+| 21 Dec, 07:03 | [4. Late ignition and repeatable tasks](decisions.md#4-timing-and-retry--decided-by-the-owner) | The deadline stays fixed. [Retry](audit/flight.md#tasks-timed-or-flown-by-hand) restores the last opportunity. Pause opens the list of earlier actions for practice. |
+| 21 Dec, 07:03 | [5. Full computer training](decisions.md#5-guidance-computer-in-hard--decided-by-the-owner) | [First 22 exercises and the first live job](audit/guidance-computer.md). The full curriculum and links to the other live jobs remain open. |
+| 21 Dec | [1–3. Start with Columbia in Hard and use C for the moonwalk views](decisions.md) | Optional Cabin controls start with panels 1–3. [C cycles the available views](audit/surface-record.md#five-moonwalk-views-on-20-december). |
 | 20 Dec, 22:06 | Both helmet views, one overhead view together, two separate views apart | [Installed and checked headlessly](audit/surface-record.md#five-moonwalk-views-on-20-december). Use Views or Shift+C. |
 | 15 Dec, before 18:53 | Keep playing and updating on an intermittent network | **Verified.** [Offline tests](../scripts/check-offline.mjs) interrupted an update, rejected a damaged file, restored the previous build offline and resumed without fetching unchanged media. The current build checks for missing files. Settings shows when the local copy is ready. |
 | 15 Dec, 18:53 | Account for the seven original feedback items | Tracked below by number. The pass numbers further down describe the release schedule. |
@@ -113,6 +117,8 @@ Each new request goes here when received. A development feature stays open until
 
 ## Current work
 
+[Fly Columbia into lunar orbit](audit/guidance-computer.md). The [cabin plan](#hard-mode-fly-the-cabin-controls) tracks the playable Medium trial, the first Hard job, the guidance computer lessons and the remaining work.
+
 Open [Inspect Eagle](http://127.0.0.1:4197/?eva=inspection) and choose **Views** or press **Shift+C**. Compare [both helmets and the view from above](audit/moonwalk-views.jpg) during the [camera exchange](audit/asset-scan/D.md#lunar-data-camera-on-21-december). When the astronauts split up, choose who to follow. **C** cycles views. **V** toggles a helmet.
 
 The [three offline flights](audit/performance.md#21-december-2026) in step 4 passed on 21 December. See [the handover](handoff.md) for the builds and test results.
@@ -192,16 +198,16 @@ Row 5q. In Hard, each job the player owns is done with the real controls in the 
 | Phase | Work | Needs | Status |
 | --- | --- | --- | --- |
 | H0 | [Numbered decisions](decisions.md) | Nothing | 1–5 and 12 settled. H5 remains optional. |
-| H1 | Control model: every control by id with its position, in the save and the seek snapshots, each with its real function through the existing models, drawn from that state at every level; Columbia's hand controllers | 1, 2 | In progress for Columbia |
-| H2 | Interaction: pick one control by pointer in the same frame, keyboard focus, highlight (orange only when it is the player's), tooltip with name, function and position, touch chooser, a head glide to look at a control | H1 | Not started |
-| H3 | One call sets a control for the player, the crew, Auto play, Present and the scripts (`flight.cabin` under `?diagnostics`); the crew's hands reach the controls they set | H1 | Not started |
-| H4 | Guidance: checklist card with the real wording and its page, the target lit in the cabin, challenge and response, help levels that follow how the player is doing and never a timer, Show me, mistakes caught by the crew with their cost, each job's checklist as a data file with its sources | H1 to H3, 4, 5 | Not started |
+| H1 | Control model: every control by id with its position, in the save and the seek snapshots, each with its real function through the existing models, drawn from that state at every level; Columbia's hand controllers | 1, 2 | [First job](audit/guidance-computer.md#which-calls-are-yours) uses saved control state. Full circuit behaviour remains open. |
+| H2 | Interaction: pick one control by pointer in the same frame, keyboard focus, highlight (orange only when it is the player's), tooltip with name, function and position, touch chooser, a head glide to look at a control | H1 | In use on panels 1–3. Guided, Hints and Checklist are selectable. |
+| H3 | One call sets a control for the player, the crew, Auto play, Present and the scripts (`flight.cabin` under `?diagnostics`); the crew's hands reach the controls they set | H1 | Shared command path in use. Individual crew reaches remain open. |
+| H4 | Guidance: checklist card with the real wording and its page, the target lit in the cabin, challenge and response, help levels that follow how the player is doing and never a timer, Show me, mistakes caught by the crew with their cost, each job's checklist as a data file with its sources | H1 to H3, 4, 5 | The card shows the source page, current and adjacent calls, hints and the result. Spoken challenges and a line-by-line source test remain open. |
 | H5 | Split screen: cabin and exterior both live, landscape and portrait, swap without a jump, open and close as 3D moves, the director frames what the last switch did, measured against a budget | 6 | Optional prototype awaiting decision |
-| H6 | First slice: the burn into lunar orbit, Operations Checklist F5-3 to the residuals | H1 to H4, 1, 4 and 5 | Not started |
-| H7 | Playtest and tune: length, wording, help levels, how mistakes feel | H6 | Not started |
+| H6 | First slice: the burn into lunar orbit, Operations Checklist F5-3 to the residuals | H1 to H4, 1, 4 and 5 | [First job implemented](audit/guidance-computer.md). Offline desktop and touch checks under way. Owner playtest remains open. |
+| H7 | Playtest and tune: length, wording, help levels, how mistakes feel | H6 | Tune the first job from playtest observations before extending it to other jobs. |
 | H8 | The rest of Columbia's jobs, and the panels outside 1 to 3 they need, circuit breakers first | H7 | Not started |
 | H9 | Eagle's panels rebuilt from the LM handbooks, then the LM jobs from activation to rendezvous | H7; the rebuild can start after H1 | Not started |
-| H10 | Full guidance computer training with contextual help in Columbia and Eagle | 5 | Checking the original programs |
+| H10 | Full guidance computer training with contextual help in Columbia and Eagle | 5 | [Both original programs](audit/guidance-computer.md#what-runs) run offline. The initial 22 exercises and two P40 crew traces agreed with yaAGC. Full training remains open. |
 
 Throughout: every job finishable by keyboard alone and tested twice, through the UI and through `flight.cabin`; the card readable by a screen reader; colour never the only cue; nothing allocated per frame for picking or highlight; the split screen measured at launch and entry on the M5 Max and a slower machine.
 

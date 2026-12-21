@@ -2,6 +2,12 @@
 
 Roadmap for row 5q of [the plan](plan.md#hard-mode-fly-the-cabin-controls). Written 17 December 2026 from the owner's request: “in advanced (the Hard level), I'd like the challenge to actually use the controls in the cabins. That will require some guidance though; big job. Might need a split screen so you can admire progress from an external view.” The inventory is the 17 December baseline. Follow the [live plan](plan.md#hard-mode-fly-the-cabin-controls) and [numbered decisions](decisions.md) for current status.
 
+## First playable job on 21 December
+
+[Flight instructions, software and evidence](audit/guidance-computer.md) · [Current phase statuses](plan.md#hard-mode-fly-the-cabin-controls)
+
+Columbia now has a working P40 job. In Hard, select **Cabin controls**. The crew handles the three off-panel calls. **Medium** uses the same computer with two player actions. **Computer training** opens from Hard on the start or pause screen. Use the original analysis below as a design reference. It describes the inventory before this work.
+
 ## The challenge
 
 In Hard, each job the player owns is done with the real controls in the cabin, in the order of the real checklist for that job: switches and their guard covers, circuit breakers, rotary knobs and thumbwheels, the DSKY keys with verbs and nouns, the hand controllers, and in Eagle the engine arm and start, the ACA and TTCA, the abort guidance, the landing radar and the propellant valves. The game checks the result against the real procedure, line by line. The crew does the lines that the record gives to someone else, reads the challenge for the player's lines, and helps when asked. A control set wrong has its real effect on the flight model, and the crew says what it cost.
@@ -75,7 +81,9 @@ The owner settled 1–5 and 12. The first cabin job and Medium trial can proceed
 - Rendering: the second view at lower resolution or lower rate, sharing what it can (shadow maps, cloud solve, terrain streaming). Measured against D4's budget.
 - `scripts/check-cuts.mjs` extended to both panes, for opening, closing and swapping.
 
-### H6. First vertical slice: lunar orbit insertion — needs: H1 to H4, D1 to D3; H5 for the exterior pane.
+### H6. First vertical slice: lunar orbit insertion — needs: H1 to H4, D1 to D3.
+
+The [approved version](decisions.md) uses the existing Director to move between the instruments and the exterior. H5 is optional.
 
 The first SPS burn into lunar orbit, from the Operations Checklist page F5-3 to the residuals. See [the slice](#first-slice-lunar-orbit-insertion). Done when a player in Hard can do the whole job with keyboard, mouse or touch at each help level, the crew can do any line on request, the flight checks pass with the crew doing it in Auto play, and the owner has played it.
 

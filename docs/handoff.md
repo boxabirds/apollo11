@@ -6,6 +6,10 @@ Start with the first lines and latest feedback rows in [the plan](plan.md), then
 
 ## Cabin training on 21 December 2026
 
+[How to fly the first job](audit/guidance-computer.md) · [Check the original programs](audit/guidance-computer.md#reproduce-the-comparison) · [Remaining cabin work](plan.md#hard-mode-fly-the-cabin-controls)
+
+The development build has a playable Medium trial and the first Hard job. Hard also has **Computer training** on the start and pause screens. The initial 22 exercises cover 110 steps. For the complete comparison with yaAGC run `node --import tsx scripts/check-computer.mjs --native`. The older WebAssembly reference lacks the radar interrupt for P63 ignition. Follow the installed build number below when trying a development feature.
+
 The owner settled [1–5 and 12](decisions.md). Start with Columbia entering lunar orbit. **Cabin controls** is opt-in under Hard. Teach the full guidance computer with in-flight help. A late burn fails the task. Keep the deadline fixed and retry from just before the action. Every task must be repeatable. [Medium](training.md) gives the player the engine steering test and ignition with one handover. The split screen remains a separate optional prototype. For every owner choice assign a stable number and give **Problem**, **Solution** and **Proposed actions** in the decisions file.
 
 ## Surface work on 21 December 2026

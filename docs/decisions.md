@@ -2,6 +2,8 @@
 
 Updated 21 December 2026. **1–5 and 12 are settled. No answer is needed to continue.** The next optional choice is [6, two views at once](#6-how-should-the-cabin-and-outside-views-share-the-screen). [7](#7-cabin-keys--only-if-you-want-a-different-layout) has a default. [8–11](#later-moonwalk-choices) can wait. The numbers stay with the decisions.
 
+[Try the first job and check the computer coverage](audit/guidance-computer.md) · [Medium design](training.md)
+
 ## Settled
 
 ### 1. First cabin job · Approved
