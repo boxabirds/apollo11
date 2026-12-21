@@ -1,5 +1,6 @@
 // PORT=4197 node scripts/check-thermal-skin.mjs
-// Compare fixed viewpoints in Columbia's frame across Earth and lunar orbit.
+// Inspect the reflective covering on each spacecraft and on the foil
+// collector. ONLY=earth,detail,moon,skin,pass,service PAN=1 for a slow pan.
 import assert from 'node:assert/strict'
 import {mkdirSync} from 'node:fs'
 import {chromium} from 'playwright'
@@ -11,11 +12,16 @@ const browser=await chromium.launch({channel:'chrome',headless:true})
 try{
   const page=await browser.newPage({viewport:{width:1440,height:900}})
   const issues=[]
-  page.on('pageerror',e=>issues.push(e.message))
-  page.on('console',m=>{if(['warning','error'].includes(m.type()))issues.push(m.text())})
+  const issue=text=>{
+    if(!issues.length)console.error(text)
+    issues.push(text)
+  }
+  page.on('pageerror',e=>issue(e.message))
+  page.on('console',m=>{if(['warning','error'].includes(m.type()))issue(m.text())})
   await directStart(page,{quality:'high',captions:false})
   await page.goto('http://127.0.0.1:'+(env.PORT||4197)+'/?diagnostics&chapter=park')
-  await page.waitForFunction(()=>window.r?.ready&&document.documentElement.dataset.offline==='ready',null,{timeout:90000})
+  await page.waitForFunction(()=>!!document.querySelector('.broken')||window.r?.ready&&document.documentElement.dataset.offline==='ready',null,{timeout:90000})
+  assert.deepEqual(issues,[])
   await page.context().setOffline(true)
   await page.locator('[data-do=start]').click()
   await page.waitForFunction(()=>window.flight?.s.phase==='park')
@@ -42,7 +48,7 @@ try{
       draw()
     }
   })
-  // The crop contains the cone but excludes sky beyond its shoulders.
+  // Use a fixed centre crop, inside the cone in the two frontal views.
   const levels={}
   const measure=async (png,pan=0)=>page.evaluate(async ([data,pan])=>{
     const img=await createImageBitmap(new Blob([Uint8Array.from(atob(data),c=>c.charCodeAt(0))]))
@@ -77,16 +83,52 @@ try{
     ['separate',{separate:front}],
     ['undock',{moon:front,slant:side,far:aft,latch:hatch,skin:close,eagle:[[0,11.84,2.35],[0,1.02,0],24],pass:[[0,8.1,4.4],[0,1.16,0],32]}],
     ['service',{service:front}],
-    ['splash',{recovered:front}]
+    ['splash',{recovered:front}],
+    ['eva',{
+      bay:[[-.15,1.9,3.4],[-.15,1.9,2.45],40],
+      strut:[[3.4,1.2,3.4],[2.4,1,2.4],40],
+      gold:[[-.51,2.23,-3.01],[-.54,2.15,-2.1],28],
+      copper:[[.37,2.22,-3.05],[.34,2.18,-2.22],31],
+      rear:[[0,2.2,-3.9],[0,2.2,-2.2],40],
+      leg:[[1.7,1.35,3.93],[.22,1.4,3.74],48],
+      blanket:[[2.28,2.2,2.28],[1.7,2.2,1.7],46],
+      stage:[[-1,3.1,12.4],[0,3,0],42],
+      sheet:[[-1.53,-.65,.12],[0,-.65,0],54,'windFoil'],
+      reverse:[[1.53,-.65,.12],[0,-.65,0],54,'windFoil'],
+      sun:[[-.43,-1.2,0],[0,-1.2,0],42,'windFoil'],
+      shade:[[.43,-1.2,0],[0,-1.2,0],42,'windFoil'],
+      deployment:[[2.79,.08,2.55],[0,-.65,0],23,'windFoil'],
+      diagonal:[[2.14,.04,3.14],[0,-.65,0],23,'windFoil'],
+      glint:[[-.36,-.72,.12],[0,-.73,0],38,'windFoil'],
+      crease:[[.35,-.315,.12],[0,-.380,0],38,'windFoil'],
+      low:[[.81,-1.4,.41],[0,-.78,0],58,'windFoil'],
+      high:[[-.79,-.3,.36],[0,-.78,0],58,'windFoil'],
+      hook:[[-1.1,-.56,1.15],[0,-.59,0],55,'windFoil',8.2],
+      reeling:[[-.77,-.29,.7],[0,-.28,0],49,'windFoil',9.26],
+      rolled:[[-.37,.05,.32],[0,-.02,0],46,'windFoil',10.59]
+    }]
   ]){
-    for(const [name,[eye,at,fov]] of Object.entries(shots)){
+    for(const [name,[eye,at,fov,body,wind]] of Object.entries(shots)){
       if(env.ONLY&&!env.ONLY.split(',').includes(name))continue
       const data=await page.evaluate(async shot=>{
         const m=flight
         window.drawn=false
         window.shot=shot
+        if(shot.wind&&!window.winding){
+          window.winding=true
+          m.s=m.constructor.field('basalt','easy','us').s
+          m.onPhase(m.s)
+          world.reset()
+          world.mode=0
+        }
+        if(shot.wind){
+          m.s.running=true
+          for(let i=0;i<1200&&m.s.astronaut.foilTime<shot.wind;i++)m.step(1/60)
+          if(Math.abs(m.s.astronaut.foilTime-shot.wind)>.017)throw Error('foil recovery timing '+m.s.astronaut.foilTime+' vs '+shot.wind)
+          m.s.running=false
+        }
         if(m.s.phase!==shot.phase){
-          m.s=m.constructor.start(shot.phase,'easy','us').s
+          m.s=shot.phase==='eva'?m.constructor.field('bulk','easy','us').s:m.constructor.start(shot.phase,'easy','us').s
           m.onPhase(m.s)
           world.reset()
           m.s.running=false
@@ -98,11 +140,18 @@ try{
           m.s.running=false
           if(!m.s.gear||m.s.age<120)throw Error('Eagle did not separate')
         }
-        for(let i=0;i<8;i++)await new Promise(requestAnimationFrame)
-        const f=r.frame
-        return {ok:window.drawn,light:f.light,sun:f.sun.toArray(),mode:f.mode,objects:[...new Set(f.names.slice(0,f.count))].slice(0,14)}
-      },{phase,eye,at,fov,released:name==='eagle'||name==='pass',body:name==='recovered'?'recovered':'command'})
-      assert(data.ok,name+' cannot locate '+JSON.stringify(data.objects))
+        for(let i=0;i<8||(shot.phase==='eva'&&r.land.pending);i++){
+          if(i>240)throw Error('terrain did not settle')
+          await new Promise(requestAnimationFrame)
+        }
+        if(shot.wind){
+          const {p,w,h}=world.collector.shape
+          const y=-p[3*w*(h-1)+1]
+          if(shot.wind<9?y<1.25:shot.wind<10?y<.58||y>.78:y>.002)throw Error('foil exposed '+y)
+        }
+        return window.drawn
+      },{phase,eye,at,fov,wind,released:name==='eagle'||name==='pass',body:body??(phase==='eva'?'descent':name==='recovered'?'recovered':'command')})
+      assert(data,name+' missing from frame')
       const png=await page.screenshot({path:dir+'/'+name+'.png'})
       const a=levels[name]=await measure(png)
       console.log(name,...[a.mean,a.contrast,a.blue].map(x=>x.toFixed(2)))
@@ -127,6 +176,10 @@ try{
     assert(levels.moon.contrast>45,'lunar reflection missing')
     assert(levels.latch.mean>levels.hatch.mean+32,'the door must reflect different hemispheres')
     assert(levels.detail.blue>24&&Math.abs(levels.skin.blue)<12,'blue Earth reflection in the tape')
+    assert(levels.sun.mean>levels.shade.mean+60,'foil faces are indistinguishable')
+    assert(levels.glint.mean<225&&levels.glint.contrast>23,'lost folds in the foil highlights')
+    assert(levels.crease.mean>56&&levels.crease.contrast>6,'lost folds behind the pole')
+    assert(levels.rear.contrast>44&&levels.rear.blue< -20,'lost colour or contrast in Eagle’s rear bay')
     assert(levels.recovered.blue< -12,'heated capsule must show its burnt side')
   }
 }finally{await browser.close()}

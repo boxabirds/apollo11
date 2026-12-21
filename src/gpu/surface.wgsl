@@ -1057,7 +1057,9 @@ const lmRivetPitch=.038;                // m
 const lmTile=1.8;                       // m, as in models/crumple.mjs
 const lmWrapTile=.62;                   // m: film wound round a strut creases smaller
 const lmWrapStretch=vec2f(1.15,.8);
-const lmFineTile=.37;                   // m: the finest wrinkles, seen only from near
+const lmFineTile=.37;                   // m, secondary folds
+const lmCrimpTile=.103;                 // m, a third scale on the bright film
+const lmCrimpLimit=.00126;              // m across a pixel
 const lmFineGain=.11;              // on film; the blanket takes more
 const lmFineBlack=.8;
 const filmGlintFloor=.006;
@@ -1145,7 +1147,7 @@ fn lmShift(face:f32,tint:vec3f,k:i32)->vec2f{
   let i=(i32(face)+8)%8;
   return vec2f(.37,.61)*f32(i)+select(select(0.,.83,tint.g/tint.r<.55),1.31,k==97);
 }
-fn eagleFinish(k:i32,p:vec3f,obj:mat4x4f,n0:vec3f,tint:vec3f,px:f32)->LmFinish{
+fn eagleFinish(k:i32,p:vec3f,obj:mat4x4f,n0:vec3f,tint:vec3f,px:f32,span:f32)->LmFinish{
   var o:LmFinish;
   o.n=n0;o.color=tint;o.rough=.6;o.metallic=0.;o.ao=1.;o.spec=.034;o.film=false;o.base=n0;
   if(k==93){
@@ -1221,7 +1223,11 @@ fn eagleFinish(k:i32,p:vec3f,obj:mat4x4f,n0:vec3f,tint:vec3f,px:f32)->LmFinish{
   // the spread of slopes that level averaged away (Toksvig), which widens
   // the reflection instead of letting it sparkle.
   let texels=f32(textureDimensions(detailMap).x);
-  let level=log2(max(px*texels/scale,.001))+lmFoilBias;
+  // Work in metres on both the hanging blankets and the wound film.
+  // A grazing ray covers a wider patch along the cylinder than straight on.
+  let metres=uv*select(1.,lmTile,sheet);
+  let foot=max(px,min(4.*px,.81*span));
+  let level=log2(max(foot*texels/scale,.001))+lmFoilBias;
   let a=textureSampleLevel(detailMap,repeatS,uv/size,lmFoilLayer,level);
   let loaded=step(.004,a.g); // the layer is empty until the file arrives
   let xa=a.rg*2.-1.;
@@ -1229,11 +1235,21 @@ fn eagleFinish(k:i32,p:vec3f,obj:mat4x4f,n0:vec3f,tint:vec3f,px:f32)->LmFinish{
   let baked=clamp(level-log2(texels/lmFoilTexels),0.,7.99);
   let at=i32(baked);
   let lost=mix(lmFoilLost[at],lmFoilLost[at+1],fract(baked))*loaded;
-  if(px<lmFineLimit&&k!=91){
-    let st=vec2f(.82*uv.x-.57*uv.y,.82*uv.y+.57*uv.x)*scale/lmFineTile;
-    let b=textureSampleLevel(detailMap,repeatS,st,lmFoilLayer,log2(max(px*texels/lmFineTile,.001))).rg*2.-1.;
-    let gain=select(lmFineGain,lmFineBlack,k==90||k==97)*(1.-smoothstep(.4*lmFineLimit,lmFineLimit,px))*loaded;
+  if(foot<lmFineLimit&&k!=91){
+    let st=vec2f(.82*metres.x-.57*metres.y,.82*metres.y+.57*metres.x)/lmFineTile;
+    let b=textureSampleLevel(detailMap,repeatS,st,lmFoilLayer,log2(max(foot*texels/lmFineTile,.001))).rg*2.-1.;
+    let black=k==90||k==97;
+    let gain=select(lmFineGain,lmFineBlack,black)*(1.-smoothstep(.4*lmFineLimit,lmFineLimit,foot))*loaded;
     fold+=vec2f(.82*b.x+.57*b.y,.82*b.y-.57*b.x)*gain;
+    // A second rotation keeps the small pleats from following their
+    // own parent crease. Filter it away before the ridges become specks.
+    if(!black&&foot<lmCrimpLimit){
+      let q=vec2f(.6*metres.x+.8*metres.y,.6*metres.y-.8*metres.x)/lmCrimpTile;
+      let lod=log2(max(foot*texels/lmCrimpTile,.001))+.56;
+      let c=textureSampleLevel(detailMap,repeatS,q,lmFoilLayer,lod).rg*2.-1.;
+      let weight=1.-smoothstep(.00036,lmCrimpLimit,foot);
+      fold+=vec2f(.6*c.x-.8*c.y,.8*c.x+.6*c.y)*(.065*weight*loaded);
+    }
   }
   var tilt=vec2f(0.);var spread=0.;
   if(k==91){
@@ -1381,6 +1397,36 @@ fn tapeView(ray:vec3f,w:f32)->vec3f{
   return mix(black,light,cover);
 }
 
+// SP-214 pp. 184–185. The aluminium faces the Sun. Its anodised back
+// has a softer reflection (AS11-40-5872/3). Work in the unrolled foil's
+// coordinates so the marks and folds follow the same points on the reel.
+fn collectorFinish(p:vec2f,obj:mat4x4f,normal:vec3f,tint:vec3f,px:f32,sun:bool)->LmFinish{
+  let st=vec2f((p.x-.5)*.30,(1.-p.y)*1.4);
+  let stamp=foilStamp(tint,p,px,sun);
+  let bare=smoothstep(.38,.71,min(stamp.r,stamp.g));
+  let rim=1.-smoothstep(.004-px,.005+px,.15-abs(st.x));
+  let metal=bare*(1.-.91*rim);
+  let crease=grain(vec2f(25.*st.x+3.6*st.y,3.8*st.y)).rg-.5;
+  let pull=grain(vec2f(77.*st.x-11.2*st.y,24.*st.y)).rg-.5;
+  var slope=crease*vec2f(.163,.083)+pull*vec2f(.052,.033)*(1.-smoothstep(.002,.008,px));
+  let fine=1.-smoothstep(.0006,.003,px);
+  if(fine>0.){
+    let uv=vec2f(2.1*st.x-.23*st.y,st.y*.53);
+    let level=log2(max(.001,px*f32(textureDimensions(detailMap).x)/.32));
+    let fineFold=textureSampleLevel(detailMap,repeatS,uv/.32,lmFoilLayer,level);
+    slope+=(fineFold.rg*2.-1.)*vec2f(.081,.056)*fine*step(.004,fineFold.g);
+  }
+  let axis=obj[2].xyz;
+  let across=normalize(axis-normal*dot(normal,axis));
+  let toward=cross(across,normal);
+  let tilt=across*slope.x*select(-1.,1.,sun)+toward*slope.y;
+  let n=normalize(normal+tilt*metal*select(.82,1.,sun));
+  let aluminium=mix(stamp,vec3f(.817,.849,.899),bare);
+  let base=mix(aluminium,vec3f(.805,.796,.764),rim*bare);
+  let rough=mix(.62,select(.318,.213,sun)+.054*(1.-fine),metal);
+  return LmFinish(n,base,rough,metal*select(.63,.872,sun),1.,.021,false,normal);
+}
+
 // The plaque on the front leg, brushed stainless steel bent round the strut.
 // The engraving is NASA's artwork in the blue channel of foil.webp.
 fn plaque(p:vec3f,obj:mat4x4f,n0:vec3f,px:f32)->LmFinish{
@@ -1415,6 +1461,9 @@ fn plaque(p:vec3f,obj:mat4x4f,n0:vec3f,px:f32)->LmFinish{
   let dist=length(view);
   let v=view/dist;
   let px=dist*g.forward.w*2./g.screen.y;
+  // Measure the covered patch before neighbouring pixels can take
+  // different material branches. Both axes are in local mesh metres.
+  let filmSpan=max(length(dpdx(p)),length(dpdy(p)));
   let belt=select(0.,smoothstep(562.,964.,length(pos.xz)),!localMoon&&k==19);
   if(!localMoon&&!launchSite&&(k==43||belt>=1.)){
     return vec4f(lunarSurface(pos,v,px),min(60000.,dot(-view,g.forward.xyz)));
@@ -1438,9 +1487,7 @@ fn plaque(p:vec3f,obj:mat4x4f,n0:vec3f,px:f32)->LmFinish{
     rough=.352;
     if(k==1&&objects[in.instance].more.y>0.){
       if(dot(n,v)<0.){n=-n;}
-      color=foilStamp(color,in.uv,px,front);
-      rough=.364;
-      metallic=select(.23,.81,in.uv.y<.914);
+      rough=.364;metallic=.81;
     }
     if(k==2){rough=.166;metallic=.91;}
     if(!localMoon&&(k==21||(k==20&&in.prop.z>0.))){
@@ -1832,12 +1879,17 @@ fn plaque(p:vec3f,obj:mat4x4f,n0:vec3f,px:f32)->LmFinish{
     emit=select(toLinear(color)*2.,vec3f(0.),scene==3.);
     color*=select(1.,.42,scene==3.);
   }
+  if(k==98){
+    if(dot(n,v)<0.){n=-n;}
+    let metal=collectorFinish(in.uv,objects[in.instance].world,n,color,px/max(.31,dot(n,v)),front);
+    n=metal.n;color=metal.color;rough=metal.rough;metallic=metal.metallic;spec=metal.spec;
+  }
   if(k==96){
     let lm=plaque(p,objects[in.instance].world,n,px);
     n=lm.n;color=lm.color;rough=lm.rough;metallic=lm.metallic;spec=lm.spec;
   }
   if(k==3||k==94||k==97||(k>=90&&k<=93)){
-    let lm=eagleFinish(k,p,objects[in.instance].world,n,color,px);
+    let lm=eagleFinish(k,p,objects[in.instance].world,n,color,px,filmSpan);
     n=lm.n;color=lm.color;rough=lm.rough;metallic=lm.metallic;spec=lm.spec;ao*=lm.ao;
     film=lm.film;filmBase=lm.base;filmTint=lm.color;
   }
@@ -1890,7 +1942,7 @@ fn plaque(p:vec3f,obj:mat4x4f,n0:vec3f,px:f32)->LmFinish{
   // over twice that, so a crease is drawn no sharper than the pixels allow.
   let turn=length(fwidth(n));
   let mirrored=k==8&&in.prop.y>=201.&&g.env.w>0.;
-  if(film||tape>0.){rough=pow(sqr(sqr(rough))+sqr(min(turn,.5)*mix(1.,.72,tape)),.25);}
+  if(film||k==98||tape>0.){rough=pow(sqr(sqr(rough))+sqr(min(turn,.5)*mix(1.,.72,tape)),.25);}
   var albedo=toLinear(color);
   let nl=sat(dot(n,l));let nv=max(.01,abs(dot(n,v)));
   if(film){
@@ -1993,14 +2045,35 @@ fn plaque(p:vec3f,obj:mat4x4f,n0:vec3f,px:f32)->LmFinish{
   if(film){
     // A facet tipped far enough sees the next fold instead of the world. The
     // light then met the film twice, which is why deep folds are dark red.
-    var r=reflect(-v,n);
+    let r=reflect(-v,n);
     var tone=kaptonFilm(albedo,nv);
     let facing=dot(r,filmBase);
-    // The far wall of a fold leans the other way from this one.
-    if(facing<0.){r=reflect(r,normalize(2.*filmBase-n));}
-    tone*=mix(vec3f(1.),filmTint,smoothstep(.2,-.05,facing));
-    let seen=filmScene(pos,r,.003+1.2*rough*rough);
-    radiance=min(radiance,vec3f(lmGlint))+mix(seen.sharp,seen.wide,filmHaze)*tone;
+    // At the fold the pixel can see both the sky and the opposite
+    // face. Blend their light over the unresolved angular width.
+    let opposite=reflect(r,normalize(2.*filmBase-n));
+    let width=.006+1.2*rough*rough;
+    let halfSpan=clamp(width,.018,.18);
+    let across=1.-smoothstep(-halfSpan,halfSpan,facing);
+    tone*=mix(vec3f(1.),filmTint,1.-smoothstep(-.05,.2,facing));
+    let seen=filmScene(pos,select(r,opposite,across>=1.),width);
+    var light=mix(seen.sharp,seen.wide,filmHaze);
+    if(across>0.&&across<1.){
+      let other=filmScene(pos,opposite,width);
+      light=mix(light,mix(other.sharp,other.wide,filmHaze),across);
+    }
+    radiance=min(radiance,vec3f(lmGlint))+light*tone;
+  }else if(k==98&&metallic>.01){
+    let ray=reflect(-v,n);
+    let seen=filmScene(pos,ray,.008+1.44*rough*rough);
+    let fresnel=f0+(1.-f0)*pow5(1.-nv);
+    // The wider lobe sees a swath of soil, including the lit mare
+    // either side of the shadow that lies in the sharp reflection.
+    let soft=lunarDirect(soilAlbedo,sat(l.y),max(.35,-ray.y),-ray,l,1.);
+    let coverage=smoothstep(-.76,.76,-ray.y);
+    let mare=lunarDirect(soilAlbedo,sat(l.y),.37,normalize(vec3f(l.x,.41,l.z)),l,1.);
+    let scatter=soft*(.28+.72*coverage)+mare*select(.51,.04,front);
+    let reflection=mix(seen.sharp,scatter,select(.92,.47,front));
+    radiance=radiance/(1.+radiance/1.38)+reflection*fresnel;
   }else if(metallic>.01){
     let fresnel=f0+(1.-f0)*pow5(1.-nv);
     if(!mirrored){

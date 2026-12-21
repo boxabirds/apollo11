@@ -770,7 +770,8 @@ export class World{
       if(kit){
         if(!this.collector){
           const shape=new Collector()
-          this.collector={shape,mesh:grid(this.device,shape,1,(_,j)=>j===0||j===192?0x939396:0xdad9d3,collectorSlot)}
+          // Only the wind collector carries SUN, SHADE and the test patches.
+          this.collector={shape,mesh:grid(this.device,shape,98,(_,j)=>j===0||j===shape.h-1?0x939396:0xdad9d3,collectorSlot)}
         }
         const {reel,sheet}=kit.wind
         this.collector.shape.unroll(sheet,kit.wind.bow)
