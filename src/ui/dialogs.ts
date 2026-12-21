@@ -136,6 +136,7 @@ function checklist(j:CabinJob){
       helpOptions.map(o=>'<option'+(o===prefs.cabinHelp?' selected':'')+'>'+o+'</option>').join('')+
       '</select></label><p class="check-help">'+(prefs.cabinHelp==='Automatic'?'Fewer hints after a clean burn. More after a mistake. ':'')+mode+'</p>':'')+
     '<p class="check-help">'+keys+' C changes view. Esc in flight gives the job to the crew.</p>'+
+    (v?.key?button('computer',icon('RotateCcw',18)+'Practise this command with flight paused'):'')+
     (v?.topic?button('control-learn',icon('GraduationCap',18)+'How this '+(v.key?'computer':'control')+' works'):'')
 }
 export function task(brief:Brief,j?:CabinJob){

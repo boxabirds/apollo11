@@ -1,12 +1,13 @@
 // Training loads for Luminary 099 and Comanche 055. See
 // docs/audit/guidance-computer.md for the packet and coordinate frames.
 import {Mission} from '../flight/mission.ts'
+import {neutral} from '../flight/state.ts'
 import {GET} from '../flight/transfer.ts'
 import {siteAngle} from '../flight/lunar.ts'
 import {lunarCoast} from '../flight/lunarGravity.ts'
 import {coast,MOON,type Orbit} from '../flight/dynamics.ts'
 import {columbiaAtDocking} from '../flight/rendezvous.ts'
-import {computer,startComputer,advanceComputer,processor,type Computer} from './computer.ts'
+import {displayReady,readDisplay,computer,startComputer,advanceComputer,processor,type Computer} from './computer.ts'
 import type {Craft} from './programs.ts'
 import {bank,put} from './erasable.ts'
 
@@ -89,8 +90,27 @@ function eagle(ascent:boolean){
   r[0o1332]=Math.round(17500/4)
   return c
 }
-export type Load='cold'|'idle'|'insertion'|'descent'|'ascent'|'1201'|'1202'
+// Let an actual crew flight deliver the engine pulses, then keep the
+// computer at its first request after shutdown. Do not patch registers
+// to manufacture residuals or an orbit.
+export function prepareCutoff(){
+  const m=Mission.start('loi','medium')
+  m.configureCabin()
+  m.setAutoPlay(true)
+  const job=m.s.cabin!
+  for(let n=0;n<13000&&!job.cutoff&&!m.s.failure;n++)m.advance(.05,neutral())
+  if(m.s.failure||!job.cutoff)throw Error(m.s.failure||'No P40 cutoff')
+  const c=job.flight.computer
+  for(let i=0;i<200;i++){
+    const d=readDisplay(c)
+    if(d.flash&&d.verb==='16'&&d.noun==='40'&&displayReady(c))return c
+    advanceComputer(c,.05)
+  }
+  throw Error('No P40 cutoff indication')
+}
+export type Load='cutoff'|'cold'|'idle'|'insertion'|'descent'|'ascent'|'1201'|'1202'
 export function load(craft:Craft,which:Load):Computer{
+  if(which==='cutoff')return prepareCutoff()
   if(which==='cold'){
     const c=computer(craft)
     advanceComputer(c,2)

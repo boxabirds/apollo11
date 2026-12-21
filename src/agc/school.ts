@@ -46,15 +46,16 @@ export class School{
   failed=false
   private readonly deadline?:number
   private steady=0
+  // Watching a demonstration does not mark an exercise as flown.
+  // Restore the earliest demonstrated step to let the learner take over.
+  demonstrated?:number
   private nextKey=0
   private idle=0
   private readonly points:Computer[]=[]
   constructor(readonly lesson:Lesson,free=false){
-    if(lesson.countdown){
-      const initial=rehearsal()?.ignitions?.[lesson.id]
-      this.computer=initial?structuredClone(initial):prepareIgnition(lesson)
-      if(!free)this.deadline=this.computer.core.cycles+Math.round(timeToIgnition(this.computer)*cyclesPerSecond)
-    }else this.computer=load(lesson.craft,lesson.load)
+    const initial=lesson.initial??rehearsal()?.computers?.[lesson.id]
+    this.computer=initial?structuredClone(initial):lesson.countdown?prepareIgnition(lesson):load(lesson.craft,lesson.load)
+    if(!free&&lesson.countdown)this.deadline=this.computer.core.cycles+Math.round(timeToIgnition(this.computer)*cyclesPerSecond)
     this.panel=readDisplay(this.computer)
     this.free=free
     this.points.push(structuredClone(this.computer))
@@ -113,6 +114,7 @@ export class School{
     this.computer=structuredClone(snap)
     this.panel=readDisplay(this.computer)
     this.step=i
+    if(this.demonstrated!==undefined&&i<=this.demonstrated)this.demonstrated=undefined
     this.points.length=i+1
     this.typed=[]
     this.message=''
@@ -121,7 +123,7 @@ export class School{
     this.attempts++
     return true
   }
-  retry(){return this.restore(this.complete?this.step-1:this.step)}
+  retry(){return this.restore(this.complete?(this.demonstrated??this.step-1):this.step)}
   show(){
     if(!this.current)return false
     if(this.failed||this.typed.length)this.retry()
@@ -170,6 +172,7 @@ export class School{
     }
     this.steady+=dt
     if(this.steady<.2)return
+    if(this.crew&&step.keys.length)this.demonstrated??=this.step
     this.step++
     this.crew=false
     this.points.push(structuredClone(c))

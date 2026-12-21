@@ -92,6 +92,7 @@ try{
   assert.equal(await page.locator('.agc-key.suggested').count(),0)
   await send('V06N36E')
   await stage('done')
+  assert.equal(await page.locator('#agc-mode').innerText(),'Complete')
   await snap('done')
   const [hours,minutes,centis]=(await state()).panel.slice(3).map(Number)
   assert.equal(hours,0)
@@ -134,6 +135,7 @@ try{
       await send(step.keys)
     }
     await stage('done')
+    assert.equal(await page.locator('#agc-mode').innerText(),'Complete')
     await snap(craft+'-'+id)
   }
   if(e.ALL){

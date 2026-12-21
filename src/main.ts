@@ -460,7 +460,9 @@ function show(name:string,back=''){
   if(name==='computer'){
     overlay.innerHTML='<button class="btn" data-do="close">Preparing the computer…</button>'
     void Promise.all([load,import('./ui/computer.ts')]).then(([,module])=>{
-      if(modal==='computer'&&!trainer)trainer=new module.ComputerTraining(practiceCraft,close)
+      if(modal!=='computer'||trainer)return
+      const copy=parent==='task'&&flight?module.currentCommand(flight):undefined
+      trainer=new module.ComputerTraining(practiceCraft,close,copy)
     }).catch(error)
   }
   if(name==='learn'){
@@ -619,7 +621,10 @@ async function action(id:string){
       }
       break
     case 'computer':
-      if(!modal||modal==='pause'){
+      if(modal==='task'&&m&&activeCabin(m.s)){
+        practiceCraft='cm'
+        show('computer','task')
+      }else if(!modal||modal==='pause'){
         practiceCraft=m&&inEagle(m.s,2)?'lm':'cm'
         show('computer',modal)
       }

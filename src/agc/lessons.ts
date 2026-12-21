@@ -2,6 +2,7 @@ import type {Panel,Key} from './dsky.ts'
 import type {Computer} from './computer.ts'
 import {engineOn} from '../flight/loiComputer.ts'
 import type {Craft} from './programs.ts'
+import type {CabinJob} from '../flight/cabinJob.ts'
 import type {Load} from './trainingLoad.ts'
 
 export type Button=Key|'LR 1'
@@ -18,6 +19,7 @@ export interface Lesson{
   title:string
   craft:Craft
   countdown?:string
+  initial?:Computer
   load:Load
   steps:Exercise[]
   result:string
@@ -81,6 +83,17 @@ const burn=[
   step('40E','Select the main engine program','Flashing 37 is already a program request. Select P40. The three rows under 50 18 are the required platform angles.',all(reading('5018',true,'40'),filled()),'Calculating burn attitude'),
   step('E','Acknowledge the turn','In this exercise the crew has the turn. ENTR acknowledges the attitude. Check for 50 25 and code 00204.',request('00204')),
   step('P','Request the steering test','Look for 06 40 after the test. The velocity required is in the middle register. The flight chapter puts the actual steering indications and ignition under your control.',all(reading('0640',false,'40'),row(1,'+29167')),'Testing engine steering')
+]
+const startEngine=[
+  step('V37E40E','Select program 40','VERB 37 asks for a program. Enter 40 and ENTR. Check for the attitude request, 50 18, with three angles.',all(reading('5018',true,'40'),filled()),'Calculating burn attitude'),
+  ...burn.slice(-2)
+]
+const afterEngine=[
+  step('P','Release the cutoff display','P40 has stopped the engine. At flashing 16 40 press PRO to read the remaining velocity change on the three axes.',all(reading('1685',true,'40'),filled()),'Computing residuals'),
+  step('P','Read the three residuals','Under 16 85, each count is one tenth of a foot per second. These small errors can wait for the next burn. Press PRO and look for a flashing 37.',change),
+  step('V82E','Check the orbit before leaving P40','Use VERB 82 and ENTR while 37 flashes. Look for 16 44. The first two rows show the far and near points above the landing site reference.',all(reading('1644',true,'40'),filled(2)),'Computing the orbit'),
+  step('P','Read the high and low points','Read both heights in tenths of a nautical mile. A positive low point here confirms the path clears the surface. The next burn will lower the high point. Release with PRO.',change),
+  step('00E','Return to idle','37 is already flashing. Enter 00 and press ENTR. Wait for the program number to change to 00.',idle.test,'Returning to idle')
 ]
 const auto=step('E','Confirm automatic guidance','Code 00203 requests the primary guidance system, automatic mode and automatic thrust control. The crew has set them on this training rig. Acknowledge with ENTR.',p=>!p.flash)
 const descent=[
@@ -161,10 +174,33 @@ export function lessons(craft:Craft):Lesson[]{
       result:'The computer sent the start signal for '+engine+'. This exercise ends at ignition. Repeat the last step to practise the five-second decision.'
     })
   }
-  if(craft==='cm')ignition('target','P40','40','lunar orbit insertion')
+  if(craft==='cm'){
+    add('engine','P40 · Request the steering test','insertion',startEngine,'The computer ran the engine steering test. Watch the two indicators in flight to check direction and trim.')
+    ignition('target','P40','40','lunar orbit insertion')
+    add('cutoff','P40 · Verify the orbit after cutoff','cutoff',afterEngine,'The computer measured a captured orbit. You read the residuals, checked the two heights and returned to P00.')
+  }
   else{
     ignition('descent','P63','62','powered descent','ALT means there is no radar height yet. The computer is using the inertial estimate.')
     ignition('ascent','P12','74','liftoff')
   }
   return list
+}
+
+// A practice copy belongs to a single flight command. Start a partial
+// entry again at its checkpoint. Ignition always gets the full approach
+// to the prompt, even if help was opened just before the deadline.
+export function flightExercise(j:CabinJob,checkpoint?:CabinJob):Lesson|undefined{
+  const timed=j.stage==='authorise'
+  const source=(timed||j.cursor||j.wrongEntry)&&checkpoint?.stage===j.stage?checkpoint:j
+  const initial=source.flight.computer
+  if(timed){
+    const l=lessons('cm').find(l=>l.id==='ignite-target')!
+    return {...l,initial}
+  }
+  const commands={program:startEngine[0],align:startEngine[1],test:startEngine[2],
+    secure:afterEngine[0],residuals:afterEngine[1],orbitCheck:afterEngine[2],confirmOrbit:afterEngine[3],idle:afterEngine[4]}
+  if(!(j.stage in commands))return
+  const item=commands[j.stage as keyof typeof commands]
+  return {id:'line',title:item.title,craft:'cm',load:'insertion',initial,steps:[item],
+    result:'You completed the command on a copy. Your flight is paused at the original step.'}
 }

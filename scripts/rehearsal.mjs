@@ -8,6 +8,7 @@ import {Mission,fieldNames} from '../src/flight/mission.ts'
 import {FlightArchive} from '../src/flight/seek.ts'
 import {setTerrain} from '../src/flight/terrain.ts'
 import {lessons} from '../src/agc/lessons.ts'
+import {prepareCutoff} from '../src/agc/trainingLoad.ts'
 import {prepareIgnition} from '../src/agc/school.ts'
 import {unpackRehearsal,installRehearsal} from '../src/flight/rehearsal.ts'
 import {sequence} from '../src/flight/state.ts'
@@ -41,7 +42,7 @@ function pack(route){
     astronaut:{...s.astronaut,prints:s.astronaut.prints.map(store),
       wire:s.astronaut.wire?.line?{...s.astronaut.wire,line:cable(s.astronaut.wire.line)}:s.astronaut.wire}})
   const map=items=>Object.fromEntries(Object.entries(items).map(([k,v])=>[k,record(v)]))
-  const data={chapters:map(route.chapters),field:map(route.field),clock:route.clock.map(record),ignitions:route.ignitions,prints,beds,lines}
+  const data={chapters:map(route.chapters),field:map(route.field),clock:route.clock.map(record),computers:route.computers,prints,beds,lines}
   return gzipSync(JSON.stringify(data,(_,v)=>{
     if(typeof v==='number'&&!Number.isFinite(v))throw Error('Non-finite flight checkpoint')
     return v
@@ -53,9 +54,9 @@ function build(){
   assert.deepEqual(Object.keys(route.chapters),sequence)
   assert.deepEqual(Object.keys(route.field).sort(),Object.keys(fieldNames).sort())
   installRehearsal(route)
-  route.ignitions={}
+  route.computers={cutoff:prepareCutoff()}
   for(const craft of ['cm','lm'])for(const lesson of lessons(craft)){
-    if(lesson.countdown)route.ignitions[lesson.id]=prepareIgnition(lesson)
+    if(lesson.countdown)route.computers[lesson.id]=prepareIgnition(lesson)
   }
   const bytes=pack(route)
   const restored=unpackRehearsal(gunzipSync(bytes).toString())

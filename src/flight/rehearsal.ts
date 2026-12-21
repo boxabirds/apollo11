@@ -9,7 +9,7 @@ export type Rehearsal={
   chapters:Partial<Record<Phase,State>>
   field:Partial<Record<FieldStart,State>>
   clock:State[]
-  ignitions?:Record<string,Computer>
+  computers?:Record<string,Computer>
 }
 let ready:Rehearsal|undefined,revision=-1
 export const rehearsal=()=>revision===terrainRevision?ready:undefined
@@ -17,7 +17,7 @@ export const rehearsal=()=>revision===terrainRevision?ready:undefined
 // Repeated impressions dominate large EVA checkpoints. Share the immutable
 // source records in memory and restore an ordinary array before simulation.
 export function unpackRehearsal(text:string):Rehearsal{
-  const {prints,beds,lines,chapters,field,clock,ignitions}=JSON.parse(text)
+  const {prints,beds,lines,chapters,field,clock,computers}=JSON.parse(text)
   if(!Array.isArray(prints)||!Array.isArray(clock)||clock.length<2||!chapters||!field)throw Error('Empty rehearsal')
   let time=-Infinity
   for(const s of clock){
@@ -43,7 +43,7 @@ export function unpackRehearsal(text:string):Rehearsal{
       return prints[i]
     })
   }
-  return {chapters,field,clock,...ignitions?{ignitions}:{}}
+  return {chapters,field,clock,...computers?{computers}:{}}
 }
 
 export function installRehearsal(data:Rehearsal){

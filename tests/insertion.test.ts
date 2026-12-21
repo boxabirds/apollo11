@@ -8,8 +8,10 @@ import {GET} from '../src/flight/transfer.ts'
 import {lunarOrbit} from '../src/flight/handsOn.ts'
 import {activeCabin} from '../src/flight/cabinFlight.ts'
 import {needsPlayer,targetAction,targetControl,lead,type Stage} from '../src/flight/cabinJob.ts'
-import {bankReady,cabinControls,cm,interactive,keyId,motorReady,newControls,setControl} from '../src/flight/cabinControls.ts'
+import {bankReady,controlById,cabinControls,cm,interactive,keyId,motorReady,newControls,setControl} from '../src/flight/cabinControls.ts'
 import {engineOn} from '../src/flight/loiComputer.ts'
+import {School} from '../src/agc/school.ts'
+import {flightExercise} from '../src/agc/lessons.ts'
 import {readDisplay} from '../src/agc/computer.ts'
 import {keys} from '../src/agc/dsky.ts'
 import {brief} from '../src/ui/task.ts'
@@ -252,6 +254,7 @@ test('the panel, key contacts and CPU survive a save, a rewind across PRO and a 
 for(const level of ['medium','hard'] as const){
   test(level+' flies P40, measures the orbit and follows the normal second burn, in one handover',()=>{
     const m=start(level),control=new Control(),seen=new Set<Stage>()
+    const practised=new Set<Stage>()
     let chimes=0,steps=0,acted=false
     for(let n=0;n<20000&&activeCabin(m.s)&&!m.s.failure;n++){
       const s=m.s,j=s.cabin!
@@ -263,6 +266,21 @@ for(const level of ['medium','hard'] as const){
       const id=targetControl(j)
       if(id&&needsPlayer(j)&&n%10===0&&(j.stage!=='authorise'||j.handover==='request')){
         if(level==='medium')assert.equal(id,keyId('PRO'))
+        if(controlById.get(id)?.key&&!practised.has(j.stage)){
+          const before=structuredClone([s,m.checkpoint])
+          const lesson=flightExercise(j,m.checkpoint.cabin)!
+          assert.ok(lesson,j.stage)
+          const school=new School(lesson)
+          assert.notEqual(school.computer,j.flight.computer)
+          for(let i=0;i<lesson.steps.length;i++){
+            for(const k of school.current!.keys)assert.ok(school.input(k))
+            for(let t=0;t<600&&school.step===i;t++)school.tick(.05)
+            assert.equal(school.step,i+1,j.stage+' '+school.status+' '+JSON.stringify(school.panel))
+          }
+          assert.ok(school.complete&&school.retry())
+          assert.deepEqual([s,m.checkpoint],before)
+          practised.add(j.stage)
+        }
         acted=m.cabin!.set(id,targetAction(j)!)
         if(acted)steps++
       }
@@ -270,6 +288,7 @@ for(const level of ['medium','hard'] as const){
     }
     assert.equal(chimes,1)
     assert.equal(m.s.cabin!.errors,0)
+    assert.equal(practised.size,level==='medium'?2:9)
     if(level==='medium')assert.equal(steps,2)
     else assert.ok(steps>40)
     for(const stage of ['test','stroke','count','ready','burn','secure','residuals','orbitCheck','confirmOrbit','idle'] as const)assert.ok(seen.has(stage),stage)

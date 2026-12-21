@@ -114,6 +114,29 @@ async function tapControl(id){
   if(touch)await page.touchscreen.tap(x,y)
   else await page.mouse.click(x,y)
 }
+async function commandCopy(){
+  const original=await page.evaluate(()=>JSON.stringify([flight.s,flight.checkpoint]))
+  await action('computer','.task-panel')
+  await page.locator('.computer-panel').waitFor()
+  const stage=n=>wait(n=>document.querySelector('.computer-panel')?.dataset.stage===n,n,40000)
+  const training=key=>click('.computer-panel [data-train="'+key+'"]')
+  await stage('0')
+  assert(await page.locator('#agc-lesson').isHidden())
+  await snap('copy')
+  await training('show')
+  await stage('done')
+  assert.equal(await page.locator('#agc-mode').innerText(),'Demonstrated')
+  await training('retry')
+  await stage('0')
+  const command=hard?['VERB','3','7','ENTR','4','0','ENTR']:['PRO']
+  for(const key of command)await click('.computer-panel [data-key="'+key+'"]')
+  await stage('done')
+  assert.equal(await page.locator('#agc-mode').innerText(),'Complete')
+  await snap('copy-flown')
+  await training('next')
+  await page.locator('.task-panel').waitFor()
+  assert(await page.evaluate(before=>before===JSON.stringify([flight.s,flight.checkpoint]),original),'paused copy changed the flight')
+}
 async function checkHelp(){
   if(touch)await action('task','#insert-tools')
   else await press('?')
@@ -133,6 +156,7 @@ async function checkHelp(){
       await page.locator('.task-panel').waitFor()
     }
   }
+  if(e.COPY)await commandCopy()
   await delay(410)
   await snap('help')
   assert.equal((await current()).time,t)

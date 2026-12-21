@@ -1,6 +1,7 @@
 import {dialog} from './dialogs.ts'
 import {overlay,esc,put} from './kit.ts'
-import {lessons,type Button} from '../agc/lessons.ts'
+import type {Mission} from '../flight/mission.ts'
+import {flightExercise,lessons,type Button,type Lesson} from '../agc/lessons.ts'
 import {School} from '../agc/school.ts'
 import {isKey,type Key,type Panel} from '../agc/dsky.ts'
 import type {Craft} from '../agc/programs.ts'
@@ -61,6 +62,10 @@ function consoleMarkup(){
     </div>
   </div>`
 }
+export function currentCommand(m:Mission){
+  const j=m.s.cabin
+  return j&&flightExercise(j,m.checkpoint.cabin)
+}
 export class ComputerTraining{
   private craft:Craft
   private sim!:School
@@ -69,7 +74,7 @@ export class ComputerTraining{
   private last=0
   private detail=true
   private changed=''
-  constructor(craft:Craft,private onClose:()=>void){
+  constructor(craft:Craft,private onClose:()=>void,private commandCopy?:Lesson){
     this.craft=craft
     dialog('Guidance computer',`<div class="agc-layout">
       <div class="agc-console">${consoleMarkup()}
@@ -97,6 +102,14 @@ export class ComputerTraining{
         <p class="agc-shortcuts">V Verb · N Noun · P Proceed · K Key release · R Reset · Backspace Clear · Enter · Space Pause · Esc Exit</p>
       </section>
     </div>`,'computer-panel')
+    if(commandCopy){
+      get('.agc-ship').hidden=true
+      get('#agc-lesson').hidden=true
+      const copy=document.createElement('div')
+      copy.className='overline'
+      put(copy,'Flight paused · Practice copy')
+      get('.agc-guide').prepend(copy)
+    }
     this.choose(0)
     get('#agc-goal').tabIndex=-1
     get('#agc-goal').focus({preventScroll:true})
@@ -129,7 +142,10 @@ export class ComputerTraining{
       case 'retry':s.retry();break
       case 'back':s.restore(Math.max(0,s.step-1));break
       case 'start':s.restore(0);break
-      case 'next':this.choose((this.index+1)%lessons(this.craft).length);return
+      case 'next':
+        if(this.commandCopy)this.onClose()
+        else this.choose((this.index+1)%lessons(this.craft).length)
+        return
       case 'free':this.choose(this.index,!s.free);return
       case 'freeze':s.paused=!s.paused;break
       case 'detail':this.detail=!this.detail;break
@@ -163,7 +179,7 @@ export class ComputerTraining{
   }
   private choose(n:number,free=false){
     this.index=n
-    this.sim=new School(lessons(this.craft)[n],free)
+    this.sim=new School(this.commandCopy??lessons(this.craft)[n],free)
     this.changed=''
     this.options()
     get('#agc-lamps').innerHTML=lampsFor(this.craft)
@@ -195,21 +211,23 @@ export class ComputerTraining{
     if(state===this.changed)return
     this.changed=state
     const done=s.complete,id=s.lesson.craft+'/'+s.lesson.id
-    if(done&&!this.complete.has(id)){
+    if(done&&!this.commandCopy&&s.demonstrated===undefined&&!this.complete.has(id)){
       this.complete.add(id)
       this.options()
       try{localStorage.setItem(saved,JSON.stringify([...this.complete]))}catch{}
     }
     get('.computer-panel').dataset.stage=done?'done':s.free?'free':String(s.step)
     const button=(name:string)=>get('[data-train="'+name+'"]')
-    put(get('#agc-mode'),s.failed?'Missed':s.paused?'Paused':done?'Complete':s.crew?'Crew':'Training')
-    put(get('#agc-part'),op?'Step '+(s.step+1)+' of '+s.lesson.steps.length:done?'Exercise complete':'Free keypad')
+    put(get('#agc-mode'),s.failed?'Missed':s.paused?'Paused':done&&s.demonstrated!==undefined?'Demonstrated':done?'Complete':s.crew?'Crew':'Training')
+    put(get('#agc-part'),op?'Step '+(s.step+1)+' of '+s.lesson.steps.length:done?s.demonstrated!==undefined?'Crew example':'Exercise complete':'Free keypad')
     put(get('#agc-goal'),op?.title??(done?s.lesson.title:'Try a command'))
     put(get('#agc-note'),op?.detail??(done?s.lesson.result:'This runs the flight software with the starting conditions of the selected exercise. Experiment here without changing a saved flight.'))
     get('#agc-sequence').innerHTML=this.detail&&op?op.keys.map((k,i)=>
       '<kbd class="'+(i===s.typed.length?'due':s.typed[i]===k?'sent':s.typed[i]?'miss':'')+'">'+k+'</kbd>').join(''):''
     get('[data-key="LR 1"]').hidden=s.next!=='LR 1'&&!(s.free&&this.craft==='lm')
-    put(get('#agc-message'),done?'':s.status)
+    const example=done&&s.demonstrated!==undefined
+    put(get('#agc-message'),example?'Crew demonstration. Try the step yourself to complete it.':done?'':s.status)
+    put(button('next'),this.commandCopy?'Back to instructions':'Next exercise')
     button('show').hidden=!op?.keys.length||s.crew
     button('next').hidden=!done
     button('freeze').hidden=done||s.failed
@@ -217,7 +235,7 @@ export class ComputerTraining{
     button('retry').hidden=s.free
     button('back').hidden=s.free||!s.step||done
     put(button('free'),s.free?'Guided exercise':'Free keypad')
-    put(button('retry'),done?'Repeat last step':'Retry step')
+    put(button('retry'),example?'Try it myself':done?'Repeat last step':'Retry step')
     put(button('freeze'),s.paused?'Resume':'Pause')
     put(button('detail'),this.detail?'Hide key hints':'Show key hints')
   }
