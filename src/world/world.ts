@@ -784,6 +784,15 @@ export class World{
     }
     // Step the loose objects with the boots as drawn this frame.
     if(live)this.loose.end([actor&&this.crew[0].skeleton,field?.buddy&&this.crew[1].skeleton].flatMap(k=>k?k.limbs.map(l=>l.sole):[undefined,undefined]))
+    f.fieldLight=local&&onFloor&&!f.erosion
+    if(eva){
+      // Follow the moving lens through a handover. Looking at the
+      // horizon must still keep the nearest ground in the fine map.
+      const a=f.cam.eye,b=f.cam.target
+      f.shadowAt.copy(a).lerp(b,Math.min(1,4.8/Math.max(.01,Math.hypot(a.x-b.x,a.z-b.z))))
+      const floor=ground(f.shadowAt.x,f.shadowAt.z)
+      f.shadowAt.y=clamp(f.shadowAt.y,floor,floor+2.55)
+    }
     descentJets(f,s,craft,this.playback)
     if(s.telemetry.thrust>0)jet(f,V(0,ascent?2.545:.383,0).applyMatrix4(craft),V(0,-1,0).transformDirection(craft),ascent?.478:.764,ascent?6.1:8.4,4,ascent?1:d.throttle,1,1)
   }

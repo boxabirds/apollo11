@@ -42,7 +42,8 @@ const cube=array<u32,36>(
   let world=g.eye.xyz+view*(focus+.5*(hi+lo)*r);
   let light=(g.lightVP*vec4f(world,1.)).xyz;
   var incident=1.;
-  if(all(abs(light.xy)<vec2f(.999))&&light.z>=0.&&light.z<1.){
+  if(siteLight()){incident=siteTap(light);}
+  else if(all(abs(light.xy)<vec2f(.999))&&light.z>=0.&&light.z<1.){
     let scoord=light.xy*vec2f(.5,-.5)+.5;
     incident=textureSampleCompareLevel(sunMap,depthS,scoord,light.z-.00004);
   }

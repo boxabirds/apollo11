@@ -1,3 +1,4 @@
+import {type moonShadows,sunNear} from './moonShadows.ts'
 import type {Bounds} from './visibility.ts'
 import type {BedView} from '../flight/scour.ts'
 import type {Source} from '../flight/erosion.ts'
@@ -158,6 +159,8 @@ export class Frame {
   shadowWidth=155
   shadowDepth=400
   shadowMatrix=new Matrix4()
+  fieldLight=false
+  sunTiles?:ReturnType<typeof moonShadows>
   // Local geometry uses metres. Astronomical bodies are traced on the view
   // sphere with their direction and angular radius, avoiding float cancellation.
   earth=V(0,-1,0); earthSize=1
@@ -285,6 +288,7 @@ export class Frame {
     this.irradiance([1,1,1],solarRadius,0,1,1)
     this.source.set(0,0,0)
     this.fire=this.dust=this.heat=0;this.appearance=0;this.exposure=1
+    this.fieldLight=false;this.sunTiles=undefined
     this.shadowWidth=155;this.shadowDepth=410;this.shadowAt.set(8,46,0)
     this.light=1;this.mode=0;this.altitude=0;this.air=1;this.skyYaw=0
   }
@@ -324,10 +328,19 @@ export class Frame {
   }
   pack(w:number,h:number,quality:number,override?:Camera){
     const camera=override??this.cam, depth=this.shadowDepth, s=this.shadowWidth/2
-    const from=this.shadowAt.clone().addScaledVector(this.sun,depth*.5)
-    const shadowView=new Matrix4().lookAt(from,this.shadowAt,V(0,1,0)).setPosition(from).invert()
-    this.shadowMatrix.makeOrthographic(-s,s,s,-s,.05,depth,WebGPUCoordinateSystem).multiply(shadowView)
     const u=this.params
+    if(this.sunTiles){
+      const [boots,work,site]=this.sunTiles
+      // The first-stage exhaust uniforms are free during the moonwalk.
+      this.shadowMatrix.copy(boots.vp)
+      u.set(work.transform,144)
+      u.set(site.transform,148)
+      u.set([boots.pitch,work.pitch,site.pitch,sunNear-depth],156)
+    }else{
+      const from=this.shadowAt.clone().addScaledVector(this.sun,depth*.5)
+      const shadowView=new Matrix4().lookAt(from,this.shadowAt,V(0,1,0)).setPosition(from).invert()
+      this.shadowMatrix.makeOrthographic(-s,s,s,-s,.05,depth,WebGPUCoordinateSystem).multiply(shadowView)
+    }
     u.set(camera.vp.elements,0)
     u.set(this.shadowMatrix.elements,16)
     u.set([...camera.eye,this.clock,...this.sun,this.light,...camera.forward,Math.tan(.5*DEG*camera.fov),

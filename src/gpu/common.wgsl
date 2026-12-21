@@ -182,3 +182,26 @@ fn grainTransmission(point:vec3f)->f32{
   }
   return exp(-tau);
 }
+
+// At the landing site the S-IC fields hold metres per texel, minus
+// the depth span and the transforms from the near grid to each strip.
+fn siteLight()->bool{return g.geo.x==3.&&g.sic.w<0.;}
+fn siteSlice(p:vec2f,i:u32)->vec2f{
+  if(i==0u){return p;}
+  let t=select(g.spoke,g.outerFlow,i==2u);
+  return p*t.xy+t.zw;
+}
+fn siteUV(p:vec2f,i:u32)->vec2f{
+  let uv=p*vec2f(.5,-.5)+.5;
+  return vec2f(uv.x,select(uv.y*.5,uv.y*.25+.25*f32(i+1u),i>0u));
+}
+// A single comparison suffices for reflections and airborne grains.
+fn siteTap(p:vec3f)->f32{
+  for(var i=0u;i<3u;i++){
+    let q=siteSlice(p.xy,i);
+    if(all(abs(q)<vec2f(.982))){
+      return textureSampleCompareLevel(sunMap,depthS,siteUV(q,i),p.z+g.sic[i]/g.sic.w);
+    }
+  }
+  return 1.;
+}

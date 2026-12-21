@@ -1,3 +1,4 @@
+import {moonShadows} from './moonShadows.ts'
 import {graphics} from './adapter.ts'
 import {Visibility,solidBounds} from './visibility.ts'
 import {ScourPass} from './scour.ts'
@@ -136,6 +137,9 @@ export class Renderer {
   readonly renderLayout:GPUBindGroupLayout
   readonly postLayout:GPUBindGroupLayout
   readonly shadow:GPUTexture
+  private siteShadow?:GPUTexture
+  private siteDust?:GPUBindGroup
+  private tiers:{data:GPUBuffer,bind:GPUBindGroup}[]=[]
   readonly sampler:GPUSampler
   readonly repeat:GPUSampler
   surfaceMoon!:GPUBindGroup
@@ -284,6 +288,10 @@ export class Renderer {
     this.repeat=d.createSampler({minFilter:'linear',magFilter:'linear',mipmapFilter:'linear',addressModeU:'repeat',addressModeV:'repeat'})
     const dim=matchMedia('(pointer: coarse)').matches?1024:2048
     this.shadow=texture(d,dim,dim,zformat,'Sun shadow')
+    for(let i=0;i<2;i++){
+      const data=uniform(d,this.frame.params.byteLength)
+      this.tiers.push({data,bind:group(d,frameLayout,[{buffer:data},{buffer:this.items},{buffer:this.fx},{buffer:this.fabric}])})
+    }
     const n=this.probeSize
     this.probeDepth=texture(d,n,n,zformat,'Probe occlusion')
     const probe=(w:number,layers:number)=>d.createTexture({size:[w,w,layers],format:hdr,usage:GPUTextureUsage.RENDER_ATTACHMENT|GPUTextureUsage.TEXTURE_BINDING})
@@ -392,6 +400,7 @@ export class Renderer {
     this.probeImages=group(this.device,this.renderLayout,[...inputs,this.blankProbe.createView({dimension:'cube-array'}),...materials])
     // Earth launch imagery and lunar WAC reflectance never share a pass.
     // Swap their binding so mobile GPUs stay within the 16-texture limit.
+    if(this.siteShadow)inputs[8]=this.siteShadow.createView()
     materials[5]=t.get('wac')
     materials[6]=this.scour.view
     this.surfaceMoon=group(this.device,this.renderLayout,[...inputs,this.probeCube.createView({dimension:'cube-array'}),...materials])
@@ -581,6 +590,24 @@ export class Renderer {
     pass.end()
     return t.shock.group
   }
+  private siteLight(f:Frame){
+    const d=this.device,dim=this.shadow.width
+    if(f.fieldLight){
+      f.sunTiles=moonShadows(f.shadowAt,f.sun,f.shadowDepth,dim)
+      if(this.siteShadow)return
+      // Same depth binding as the flight map, with two extra strips.
+      this.siteShadow=texture(d,dim,2*dim,zformat,'Moonwalk sunlight')
+      this.siteDust=d.createBindGroup({layout:this.spray.getBindGroupLayout(1),entries:[
+        {binding:8,resource:this.siteShadow.createView()},{binding:9,resource:this.sampler}
+      ]})
+    }else{
+      if(!this.siteShadow)return
+      this.siteShadow.destroy()
+      this.siteShadow=undefined
+      this.siteDust=undefined
+    }
+    this.refresh()
+  }
   render(){
     const f=this.frame,d=this.device,q=d.queue,t=this.target!
     if(this.tracks.update(f.tracks))this.refresh()
@@ -604,6 +631,7 @@ export class Renderer {
     // Pack the exact same rays into the cloud prepass and the sky pass.
     const world=f.outside??f,commands=f.outside?this.exteriorCommands:this.commands
     if(f.outside)f.syncOutside()
+    this.siteLight(world)
     this.detail.update(world)
     this.scour.update(world)
     this.prepareSky(world)
@@ -632,12 +660,23 @@ export class Renderer {
     q.writeBuffer(t.optics,0,optic)
     if(world.mode===4&&world.altitude<42150)this.water?.initialise()
     if(world.water)this.water.run(enc,world)
-    const shadow=enc.beginRenderPass({label:'Sunlight',colorAttachments:[],depthStencilAttachment:{view:this.shadow.createView(),depthLoadOp:'clear',depthClearValue:1,depthStoreOp:'store'}})
+    const shadow=enc.beginRenderPass({label:'Sunlight',colorAttachments:[],depthStencilAttachment:{view:(this.siteShadow??this.shadow).createView(),depthLoadOp:'clear',depthClearValue:1,depthStoreOp:'store'}})
     shadow.setPipeline(this.cast)
-    shadow.setBindGroup(0,commands)
     const clip=this.visibility
-    clip.set(world.shadowMatrix)
-    for(const call of world.draws)if(call.shadow)clip.draw(shadow,world.instances,call)
+    const tiles=world.sunTiles
+    for(let i=0;i<(tiles?.length??1);i++){
+      const tile=tiles?.[i]
+      if(tile)shadow.setViewport(0,tile.y,this.shadow.width,tile.height,0,1)
+      if(tile&&i){
+        const tier=this.tiers[i-1]
+        const data=world.params.slice()
+        data.set(tile.vp.elements,16)
+        q.writeBuffer(tier.data,0,data)
+        shadow.setBindGroup(0,tier.bind)
+      }else shadow.setBindGroup(0,commands)
+      clip.set(tile?.vp??world.shadowMatrix)
+      for(const call of world.draws)if(call.shadow)clip.draw(shadow,world.instances,call)
+    }
     shadow.end()
     this.capture(enc)
     const colorAttachment=(tex:GPUTexture):GPURenderPassColorAttachment=>({view:tex.createView(),loadOp:'clear',storeOp:'store'})
@@ -721,7 +760,7 @@ export class Renderer {
       const pass=enc.beginRenderPass({label:'Regolith volume integral',colorAttachments:[{view:t.hdr.createView(),loadOp:'load',storeOp:'store'}]})
       pass.setPipeline(this.spray)
       pass.setBindGroup(0,commands)
-      pass.setBindGroup(1,this.dustLight)
+      pass.setBindGroup(1,this.siteDust??this.dustLight)
       pass.setBindGroup(2,t.depthGroup)
       pass.setVertexBuffer(0,this.grains)
       pass.draw(36,world.grainCount)

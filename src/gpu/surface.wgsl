@@ -116,7 +116,7 @@ fn bendPart(pos:vec3f,properties:vec4f,normal:bool)->vec3f{
   let world=m*vec4f(pos,1.);
   let a=m[0].xyz;let b=m[1].xyz;let c=m[2].xyz;
   let normal=normalize(mat3x3f(cross(b,c),cross(c,a),cross(a,b))*dir);
-  let light=(g.lightVP*vec4f(world.xyz+normal*g.env.z*.00048,1.)).xyz;
+  let light=(g.lightVP*vec4f(world.xyz+normal*select(g.env.z*.00048,.55*g.sic.x,siteLight()),1.)).xyz;
   return Varyings(g.vp*world,world.xyz,select(pos,in.pos,hand),normal,in.base,in.uv,prop,light,in.id);
 }
 const leeHeating=.06; // share of the windward heating that reaches the cone's lee
@@ -134,7 +134,74 @@ fn heatProfile(p:vec2f,i:u32)->vec4f{
   let disk=mix(heatSample(i),annulus,smoothstep(0.,select(.66,.732,z>0.),arc));
   return mix(disk,heatSample(i+16u),max(z,0.)*max(z,0.)*smoothstep(.732,.9875,arc));
 }
+fn sunDepth(uv:vec2f)->f32{
+  let xy=uv*vec2f(textureDimensions(sunMap))-.5;
+  let ij=vec2i(xy);
+  let w=fract(xy);
+  let a=mix(textureLoad(sunMap,ij,0),textureLoad(sunMap,ij+vec2i(1,0),0),w.x);
+  let b=mix(textureLoad(sunMap,ij+vec2i(0,1),0),textureLoad(sunMap,ij+vec2i(1,1),0),w.x);
+  return mix(a,b,w.y);
+}
+// Estimate the blocker distance along the beam and project the angular
+// solar radius onto the shadow map. Contact stays sharp at the boot.
+fn sunlightDisk(q:vec2f,i:u32,z:f32,nl:f32)->f32{
+  let uv=siteUV(q,i);
+  let pitch=g.sic[i];
+  let span=-g.sic.w;
+  let d=z-pitch*(.39+.66*(1.-nl))/span;
+  let dim=vec2f(textureDimensions(sunMap));
+  // Search either side of the silhouette. Use the filtered depths to
+  // avoid a step in softness as the search crosses a blocker edge.
+  let offset=select(1.25,4.2,i==0u)/dim;
+  let h=vec2f(offset.x,0.);
+  let v=vec2f(0.,offset.y);
+  let nearest=min(min(sunDepth(uv+h),sunDepth(uv-h)),
+      min(sunDepth(uv+v),sunDepth(uv-v)));
+  var blocker=min(nearest,sunDepth(uv));
+  if(i==0u){
+    let a=(h+v)*.79;
+    let b=(h-v)*.79;
+    blocker=min(blocker,min(min(sunDepth(uv+a),sunDepth(uv-a)),
+      min(sunDepth(uv+b),sunDepth(uv-b))));
+  }
+  let reach=max(0.,(d-blocker)*span);
+  let radius=clamp(reach*g.beam.w/pitch,.96,5.3);
+  if(radius<=1.1){
+    let b=radius*vec2f(.818,.347)/dim;
+    let c=radius*vec2f(.347,-.818)/dim;
+    return .25*(textureSampleCompareLevel(sunMap,depthS,uv+b,d)+textureSampleCompareLevel(sunMap,depthS,uv-b,d)+
+      textureSampleCompareLevel(sunMap,depthS,uv+c,d)+textureSampleCompareLevel(sunMap,depthS,uv-c,d));
+  }
+  // Equal-area spiral. Reject nearby terrain under the broad filter.
+  var disk=0.;
+  var dir=vec2f(1.,0.);
+  let count=select(12,24,radius>2.35&&g.screen.z>.62);
+  for(var k=0;k<count;k++){
+    let r=sqrt((f32(k)+.5)/f32(count))*radius;
+    let bias=max(0.,r-.72)*4.*pitch/span;
+    disk+=textureSampleCompareLevel(sunMap,depthS,uv+dir*r/dim,d-bias);
+    dir=mat2x2f(-.737369,.67549,-.67549,-.737369)*dir;
+  }
+  return disk/f32(count);
+}
+fn fieldShadow(p:vec3f,nl:f32)->f32{
+  if(nl<=0.||p.z<0.||p.z>1.){return 1.;}
+  if(g.env.w<0.){return siteTap(p);}
+  var energy=0.;
+  var left=1.;
+  for(var i=0u;i<3u;i++){
+    let q=siteSlice(p.xy,i);
+    let weight=1.-smoothstep(.78,.955,max(abs(q.x),abs(q.y)));
+    if(weight>0.){
+      energy+=left*weight*sunlightDisk(q,i,p.z,nl);
+      if(weight>=1.){return energy;}
+      left*=1.-weight;
+    }
+  }
+  return energy+left;
+}
 fn shadow(p:vec3f,nl:f32)->f32 {
+  if(siteLight()){return fieldShadow(p,nl);}
   let st=p.xy*vec2f(.5,-.5)+.5;
   if(any(abs(p.xy)>vec2f(.999))||p.z>1.||p.z<0.||nl<=0.){return 1.;}
   let d=p.z-.000068-.00023*(1.-nl);
@@ -989,6 +1056,7 @@ fn filmScene(pos:vec3f,r:vec3f,w:f32)->FilmView{
   return FilmView(reflected(r,sqrt(w))*.8,reflected(r,sqrt(filmHazeWidth))*.8);
 }
 fn shade1(p:vec3f,offset:vec2f)->f32{
+  if(siteLight()){return siteTap(p);}
   let q=p.xy+offset;
   if(any(abs(q)>vec2f(.999))||p.z>1.||p.z<0.){return 1.;}
   return textureSampleCompareLevel(sunMap,depthS,q*vec2f(.5,-.5)+.5,p.z);
