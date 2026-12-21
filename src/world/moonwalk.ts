@@ -234,11 +234,14 @@ export function firstDescent(s:State,time:number,pilot=false):Actor{
     const p=onRung.clone().lerp(onPad,along)
     p.y=mix(onRung.y,onPad.y,flight)+arc
     const floor=bootContact(s,{x:footSite,z:k*footWidth,yaw:facingEagle+.075*k,clearance:0},i)
-    p.lerp(V().setFromMatrixPosition(floor),foot)
-    p.y+=lift*(k>0?.125:.114)
+    // Step backwards over the raised lip. Lead with the heel, clear the
+    // rim with the toe, then lower the sole onto its measured footprint.
+    const height=mix(p.y,floor.elements[13],smooth(.48,1,foot))
+    p.lerp(V().setFromMatrixPosition(floor),foot+.136*lift)
+    p.y=height+lift*(k>0?.135:.126)
     p.z+=lift*k*.086
     const sole=blendFrame(blendFrame(face,shoeFrame,along),floor,foot)
-    return sole.setPosition(p).multiply(X(.076*airborne+.111*lift))
+    return sole.setPosition(p).multiply(X(.076*airborne+.123*lift*(1-2*foot)))
   })
   const center=V().setFromMatrixPosition(soles[0]).lerp(V().setFromMatrixPosition(soles[1]),.5)
   // Ease the hips towards the rail. A rigid vertical torso leaves the

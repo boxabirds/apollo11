@@ -1,3 +1,4 @@
+import {boot} from './overshoe.mjs'
 import {banner} from './banner.mjs'
 import {glove} from './gloves.mjs'
 // Generic A7L pressure garment and PLSS. All joints have individual local
@@ -69,51 +70,6 @@ function torso(d,pad=false){
 }
 import {helmet} from './leva.mjs'
 import {lifeSupport,rcu,rcuNeedle} from './backpack.mjs'
-function boot(d){
-  // SD 69-419-4, table 3. Medium lunar overboot 13 x 6 inches.
-  // Both ends of the silicone sole are circular. Clip each transverse
-  // lug to this outline, including the short first and last ribs.
-  const radius=.0762,half=.0889,offset=.05
-  function cap(r,back,front){
-    return sides.flatMap(k=>arc(16,t=>{
-      const a=(t-.5)*Math.PI
-      return [k*r*Math.sin(a),offset+(k===1?front:-back)+k*r*Math.cos(a)]
-    }))
-  }
-  const sole=r=>cap(r,half,half)
-  d.loft('silicone',[[.009,sole(.0732)],[.012,sole(radius)],[.034,sole(radius)],[.042,sole(.0752)],[.052,sole(.071)]])
-  d.loft('darkMetal',[[.036,sole(.0765)],[.038,sole(.0765)],[.040,sole(.0758)]])
-  for(let j=-5;j<=5;j++){
-    const line=j*.0292
-    const rib=(e)=>{
-      const out=[]
-      for(const k of sides)for(let i=0;i<=5;i++){
-        const z=line+(1-i*.4)*k*(.0101-e)
-        const x=Math.sqrt((radius-.0025-e)**2-Math.max(0,Math.abs(z)-half)**2)
-        out.push([k*x,z+offset])
-      }
-      return out
-    }
-    d.loft('silicone',[[0,rib(.0019)],[.002,rib(.0006)],[.012,rib(0)]])
-  }
-  d.loft('boot',[
-    [.041,cap(.074,.088,.087)],[.056,cap(.078,.088,.084)],[.085,cap(.079,.089,.077)],
-    [.108,cap(.077,.089,.054)],[.131,cap(.075,.088,.016)],[.166,cap(.071,.087,-.017)],
-    [.207,cap(.079,.073,-.039)]
-  ])
-  d.ring('blanket',[0,.197,.001],.088,.014,24,8)
-  d.ring('boot',[0,.213,.001],.094,.014,24,8)
-  d.tube('blanket',[[0,.118,.146],[0,.146,.108],[0,.182,.069],[0,.212,.064]],.016,10)
-  for(const k of sides){
-    const x=.077*k
-    d.tube('darkMetal',[[x,.078,.093],[x,.113,.072],[x,.151,.029],[x,.17,-.064]],.009)
-    d.tube('webbing',[[x,.064,.119],[x,.09,.107],[.065*k,.128,.102],[.039*k,.14,.102],[0,.144,.105]],.013,8)
-    d.box('steel',[x,.102,.074],[.012,.028,.045],.004,[-44,0,0])
-    for(const y of [.086,.123])d.cyl('chrome',[x*1.062,y,.183-y],.007,.007,12,[0,0,90])
-    d.tube('blanket',[[.062*k,.059,.176],[.078*k,.067,.117],[.079*k,.078,.013],[.074*k,.069,-.059]],.0037)
-  }
-  d.tube('boot',[[.067,.174,-.041],[.049,.177,-.096],[0,.18,-.107],[-.049,.177,-.096],[-.067,.174,-.041]],.013)
-}
 // Lunar Flag Assembly, NASA S69-38748 and S69-38755. One inch
 // anodised aluminium staff. Offset the red witness band 18 in from
 // the hardened tip. Model each moving part independently.

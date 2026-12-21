@@ -39,7 +39,7 @@ export class Visibility{
   }
   visible(b:Bounds,m:Float32Array,id:number){
     const i=24*id,variant=m[i+17]
-    if(m[i+21]>0||variant>=101&&variant<105)return true
+    if(m[i+21]>0||variant>=101&&variant<=105)return true
     const x=m[i]*b.x+m[i+4]*b.y+m[i+8]*b.z+m[i+12]
     const y=m[i+1]*b.x+m[i+5]*b.y+m[i+9]*b.z+m[i+13]
     const z=m[i+2]*b.x+m[i+6]*b.y+m[i+10]*b.z+m[i+14]

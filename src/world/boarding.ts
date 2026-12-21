@@ -268,16 +268,20 @@ function approach(s:State,t:number,pilot:boolean,base:Matrix4,planted?:Matrix4[]
     const rung=point(base,-k*access.foot,access.bottom+rise,access.bottomZ+access.toe-rise*access.railSlope)
     const local=(j:number)=>smooth(.195*j,.195*(j+1)-.004,pre)
     const onPad=pilot?local(i+2):smooth(.39*i,.39*(i+1)-.005,pre)
-    const clear=(u:number,a:Matrix4,b:Matrix4,lift:number)=>{
-      const boot=blendFrame(a,b,u)
+    const clear=(u:number,a:Matrix4,b:Matrix4,lift:number,sideways=false)=>{
       const bend=Math.sin(Math.PI*u)
-      boot.elements[13]+=lift*bend
-      return boot.multiply(X(.149*bend))
+      // Lift first when sidestepping. The inside foot passes directly
+      // across the rim, in reverse on the way out of the spacecraft.
+      const across=sideways?u-.215*bend:u
+      const boot=blendFrame(a,b,across)
+      const high=sideways?u+.108*bend:u
+      boot.elements[13]=mix(a.elements[13],b.elements[13],high)+lift*Math.sin(Math.PI*high)
+      return boot.multiply(X(.149*bend*(sideways?2*u-1:1)))
     }
     const px=d.x+4.794,pz=d.z+.544+k*footWidth
     const mid=M(px,ground(px,pz),pz).multiply(yaw)
     const first=pilot?clear(local(i),start,mid,.141):start
-    const boot=clear(onPad,first,pad,.184)
+    const boot=clear(onPad,first,pad,.184,pilot&&i===0)
     if(takeoff>0){
       const p=point(boot).lerp(rung,takeoff)
       p.y+=.5*MOON_G*jump*jump*takeoff*(1-takeoff)

@@ -6,6 +6,7 @@ import {clearance,type Panel,type Lift} from './gloveContact.ts'
 import {closeFingers,type Shaft} from './glove.ts'
 import {supportTrunk} from './trunk.ts'
 import type {WornCamera} from './dataCamera.ts'
+import {ankleHeight} from './overshoe.ts'
 import {armFloor} from './access.ts'
 import {adrift,type Drift} from './float.ts'
 import {supportLimit} from '../flight/soleSupport.ts'
@@ -116,7 +117,6 @@ const vOf=(m:Matrix4)=>V().setFromMatrixPosition(m)
 const range=(x:number,key:keyof typeof limits)=>clamp(x,...limits[key] as [number,number])
 const link=(frame:Matrix4,x:number,y:number,z:number)=>V(x,y,z).applyMatrix4(frame)
 const pairs=[-1,1] as const
-const ankleHeight=.128
 const maxLeg=B.thigh+B.shin
 const fullArm=B.humerus+B.forearm
 const palm=.096

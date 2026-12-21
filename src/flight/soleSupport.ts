@@ -11,13 +11,15 @@ type Location={side:number,along:number}
 type Plane={height:number,pitch:number,roll:number,solidRise:number}
 const cos=Math.cos,sin=Math.sin
 
-// The tread, upper with straps and ankle ring have different outlines.
-// Rounded-end prisms enclose the corresponding parts of models/suit.mjs.
+// Rounded-end prisms enclose the neutral tread, moulded rubber, sling
+// hardware and bound collar from models/overshoe.mjs. Keep the fitted
+// width of the tread at ground level, under the wider sides.
 // Each row gives lower and upper heights, cap centres and radius.
 export const overboot=[
-  [0,.054,-.0389,.1389,.0768],
-  [.039,.154,-.0389,.1389,.0905],
-  [.129,.230,-.039,.039,.1085]
+  [0,.024,-.0389,.1389,.0768],
+  [.020,.064,-.039,.139,.082],
+  [.059,.154,-.029,.125,.094],
+  [.129,.254,-.039,.039,.1085]
 ] as const
 const shoe=new SupportVolume(overboot)
 

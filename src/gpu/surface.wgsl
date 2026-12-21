@@ -59,6 +59,35 @@ fn bendPart(pos:vec3f,properties:vec4f,normal:bool)->vec3f{
   let u=vec2f(p.x,p.y*compression);
   return vec3f(pos.x*compression,mix(u,rotate(u,properties.z),t)-axis);
 }
+// An overshoe articulates between a rigid tread and the shin. The sole
+// frame comes from the contact solver. The rotation vector has no twist.
+// Project the same surface in the camera, the Sun and the Learn picker.
+fn bootRotation(v:vec3f,axis:vec3f,s:f32,c:f32)->vec3f{
+  return c*v+s*cross(axis,v)+(1.-c)*axis*dot(axis,v);
+}
+fn bootSkin(rest:vec3f,dir:vec3f,side:f32,swing:vec3f)->mat2x3f{
+  let mirror=vec3f(side,1.,1.);
+  let p=rest*mirror;
+  let n=dir*mirror;
+  let angle=length(swing);
+  if(angle<1.e-6||p.y<=.044||p.z>=.206){return mat2x3f(p,n);}
+  let axis=swing/angle;
+  let pivot=vec3f(0.,.128,0.);
+  let r=p-pivot;
+  let rise=sat((p.y-.044)/.187);
+  let toe=sat((.206-p.z)/.116);
+  let a=rise*rise*(3.-2.*rise);
+  let b=toe*toe*(3.-2.*toe);
+  let t=angle*a*b;
+  let s=sin(t);
+  let c=cos(t);
+  // Inverse-transpose of the bend, including compression of the tongue
+  // and extension over the heel. Constant weights reduce to a rotation.
+  let slope=vec3f(0.,b*6.*rise*(1.-rise)/.187,-a*6.*toe*(1.-toe)/.116);
+  let arc=cross(swing,r);
+  let normal=(1.+dot(arc,slope))*n-dot(arc,n)*slope;
+  return mat2x3f(pivot+bootRotation(r,axis,s,c),bootRotation(normal,axis,s,c));
+}
 // The terrain worker gives a centimetre fragment its height in UV.x.
 // Ease it into its bed before the patch is replaced, also in the light pass.
 fn settleChip(pos:vec3f,rise:f32)->f32{
@@ -68,6 +97,7 @@ fn settleChip(pos:vec3f,rise:f32)->f32{
   let obj=objects[in.id];
   var pos=in.pos;
   if(obj.props.y>=101.&&obj.props.y<=102.){pos=bendPart(pos,obj.props,false);}
+  if(obj.props.y==105.){pos=bootSkin(pos,in.nor.xyz,obj.props.z,obj.more.xyz)[0];}
   if(obj.props.y>=103.&&obj.props.y<105.){
     pos=gloveSkin(obj.props.z,in.uv.x)*vec4f(pos,1.);
   }
@@ -86,6 +116,11 @@ fn settleChip(pos:vec3f,rise:f32)->f32{
   var pos=in.pos;
   if(obj.props.y>=101.&&obj.props.y<=102.){pos=bendPart(pos,obj.props,false);}
   var dir=in.nor.xyz;
+  let overshoe=obj.props.y==105.;
+  if(overshoe){
+    let shoe=bootSkin(pos,dir,obj.props.z,obj.more.xyz);
+    pos=shoe[0];dir=shoe[1];
+  }
   let hand=obj.props.y>=103.&&obj.props.y<105.;
   if(hand){
     let skin=gloveSkin(obj.props.z,in.uv.x);
@@ -122,7 +157,7 @@ fn settleChip(pos:vec3f,rise:f32)->f32{
   let a=m[0].xyz;let b=m[1].xyz;let c=m[2].xyz;
   let normal=normalize(mat3x3f(cross(b,c),cross(c,a),cross(a,b))*dir);
   let light=(g.lightVP*vec4f(world.xyz+normal*select(g.env.z*.00048,.55*g.sic.x,siteLight()),1.)).xyz;
-  return Varyings(g.vp*world,world.xyz,select(pos,in.pos,hand),normal,in.base,in.uv,prop,light,in.id);
+  return Varyings(g.vp*world,world.xyz,select(pos,in.pos,hand||overshoe),normal,in.base,in.uv,prop,light,in.id);
 }
 const leeHeating=.06; // share of the windward heating that reaches the cone's lee
 fn heatSample(i:u32)->vec4f{
@@ -1649,6 +1684,21 @@ fn plaque(p:vec3f,obj:mat4x4f,n0:vec3f,px:f32)->LmFinish{
       }
       metallic=.995;rough=.081;
     }
+  }else if(k==104){
+    // Chromel-R. The wire cloth has broad crushed folds and a finer
+    // woven highlight. Both remain attached to the unstretched pattern.
+    let fold=crinkle(p*27.3+3.7);
+    let crease=crinkle(p*67.+fold.xyz*.058);
+    let near=1.-smoothstep(.0007,.0038,filmSpan);
+    let weave=1.-smoothstep(.00023,.00068,filmSpan);
+    let uv=(p.xy+p.z*vec2f(.83,-.55))*877.;
+    let yarn=sin(6.2831853*uv);
+    let relief=fold.xyz*.136+crease.xyz*(.149*near)+vec3f(yarn,yarn.x*yarn.y)*(.076*weave);
+    let grainNormal=(objects[in.instance].world*vec4f(relief,0.)).xyz;
+    n=normalize(n+grainNormal-n*dot(grainNormal,n));
+    rough=.64-.09*near-.051*weave*yarn.x*yarn.y;
+    metallic=.32;
+    ao*=.9+.32*fold.w+.29*near*crease.w+.05*weave*yarn.y;
   }else if(k==67||k==68||k==69){
     let fold=crinkle(p*19.26+6.2);
     let purl=crinkle(p*73.+fold.xyz*.052);

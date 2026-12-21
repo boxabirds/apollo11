@@ -142,6 +142,12 @@ export class Guide{
         $('output[for=grain-angle]').textContent=this.grainAngle+'°'
       }
       const h=this.equipment
+      if(h?.model==='boot'&&input.id==='boot-angle'){
+        h.ankle=input.valueAsNumber
+        $('output[for=boot-angle]').textContent=h.ankle+'°'
+        this.clearPin()
+        this.viewKey=''
+      }
       if(h?.model==='rock'&&input.id==='lamp-angle'){
         h.lampAngle=input.valueAsNumber
         $('output[for=lamp-angle]').textContent=h.lampAngle+'°'
@@ -521,6 +527,8 @@ export class Guide{
       <label>Close hand<output for="grip-curl">${Math.round(h.curl*100)}%</output><input type="range" id="grip-curl" min="0" max="100" value="${Math.round(h.curl*100)}"></label>
       <label>Test bar diameter<output for="grip-size">${h.diameter.toFixed(1)} mm</output><input type="range" id="grip-size" min="10" max="40" step=".2" value="${h.diameter}"></label>
       <div>Index finger<dl>${indexAngles(h.curl,h.diameter).map((a,i)=>'<div><dt>'+['Base','Middle','Tip'][i]+'</dt><dd id="finger-angle-'+i+'">'+Math.round(a)+'°</dd></div>').join('')}</dl></div>
+    </section>`:h.model==='boot'?`<section class="grain-lab grip-lab" aria-label="Overshoe movement">
+      <label>Ankle bend<output for="boot-angle">${h.ankle}°</output><input type="range" id="boot-angle" min="-20" max="45" value="${h.ankle}"></label>
     </section>`:h.model==='rock'?`<section class="grain-lab grip-lab rock-lab" aria-label="Specimen lighting and length">
       <label>Light angle from camera<output for="lamp-angle">${h.lampAngle}°</output><input type="range" id="lamp-angle" min="0" max="87" value="${h.lampAngle}"></label>
       ${this.ruler?'<div>Straight-line length<output id="measured-length">'+(this.ruler.length===undefined?'…':this.ruler.length.toFixed(1)+' mm')+'</output></div>':''}

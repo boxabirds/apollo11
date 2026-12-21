@@ -1,4 +1,5 @@
 import {M,V,type Frame} from '../gpu/geometry.ts'
+import {drawBoot} from '../world/overshoe.ts'
 import {drawHand,handMatrices} from '../world/glove.ts'
 import shape from '../data/glove.json' with {type:'json'}
 import {drawController,drawPack} from '../world/astronaut.ts'
@@ -90,6 +91,7 @@ export class Hardware{
   pilot=false
   index=0
   lampAngle=46
+  ankle=0
   curl=.81
   diameter=20.8
   private last?:Shot&{yaw:number;pitch:number;at:number}
@@ -155,7 +157,8 @@ export class Hardware{
       drawHand(f,hand,this.pilot)
       const scale=hand.radius/.015
       f.draw('gripGauge',M(...shape.anchor).scale(V(1,scale,scale)))
-    }else if(this.model==='helmet'||this.model==='boot')f.draw(this.model,chest)
+    }else if(this.model==='boot')drawBoot(f,chest,1,V(this.ankle*DEG,0,0))
+    else if(this.model==='helmet')f.draw(this.model,chest)
     else{
       f.draw('torso',chest)
       if(pose.name!=='Ports')drawPack(f,chest,this.pilot,pack)

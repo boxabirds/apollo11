@@ -492,8 +492,11 @@ export const surface:Library={
       tex`$$p\simeq\frac{161\times1.624}{0.0453}\simeq5.77\,\mathrm{kPa}$$`,
       'Each raised rib concentrates pressure into a smaller patch. The force rises and falls during a step, and load shifts between the boots.'
     ],
-    model:'The sole mesh and soil imprint share the same nominal capsule geometry. Individual boot sizes and wear are approximated.',
-    photo:print,sources:[shoes,protection,crewWeight,kit,ref('Lunar Surface Journal, the commander’s flown suit',journal+'A11NAAFlownSuit.html')],
+    model:'Move the ankle slider toward 45° to lean the cuff forward. The tongue folds while the tread stays planted. The sole and footprint use the same dimensions. The fit, fabric folds and range of motion are estimates.',
+    photo:print,sources:[shoes,protection,
+      ntrs('NASA, lunar overshoe construction, figure 6',19870017974,23),
+      ref('ILC, Apollo Space Suit, lunar boots','https://www.asme.org/wwwasmeorg/media/resourcefiles/aboutasme/who%20we%20are/engineering%20history/landmarks/apollobr.pdf#page=8'),
+      crewWeight,kit,ref('Lunar Surface Journal, the commander’s flown suit',journal+'A11NAAFlownSuit.html')],
     related:['footprint','heel','suit','residue']
   },
   suit:{

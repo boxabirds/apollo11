@@ -1,3 +1,4 @@
+import {drawOvershoe,tuckAnkles} from './overshoe.ts'
 import {drawUtility} from './stereoParts.ts'
 import {legDust,coating} from './soil.ts'
 import type {Soil} from '../flight/regolith.ts'
@@ -127,6 +128,7 @@ export class CrewMember{
       }
       const {fabric,mesh}=this.shell
       fabric.update(skeleton,pose.eva,elapsed,gravity,pose.crawl??pose.aperture,pose.controls?base:undefined)
+      if(pose.eva)tuckAnkles(fabric,skeleton)
       if(pose.pocketFrame){
         if(!this.binding){
           const panel=new PocketBinding()
@@ -172,7 +174,8 @@ export class CrewMember{
         cover.shape.update(leg.flex,dt,gravity,Math.atan2(leg.upper.elements[6],leg.upper.elements[5]))
         f.cloth(cover.mesh,leg.upper,cover.shape,1,0,true,'leg')
       }
-      f.draw(pose.eva?'boot':pose.team?'padShoe':light?'bootie':'cabinBoot',sole)
+      if(pose.eva)drawOvershoe(f,hand)
+      else f.draw(pose.team?'padShoe':light?'bootie':'cabinBoot',sole)
       if(soil&&pose.eva)coating(f,first,2*Number(pilot)+Number(k>0),soil)
     }
   }

@@ -19,6 +19,8 @@ import {assistant,lead,equipment} from '../src/world/moonwalk.ts'
 import {hatchFrames,surfaceFrame} from '../src/world/lander.ts'
 import {ingressHatch} from '../src/world/boarding.ts'
 import {handMatrices} from '../src/world/glove.ts'
+import {ankleSwing,tuckAnkles} from '../src/world/overshoe.ts'
+import {skinBoot} from './skinBoot.ts'
 import {solvePose} from '../src/world/body.ts'
 
 setTerrain(readFileSync('public/assets/world/tranquility.bin').buffer as ArrayBuffer)
@@ -214,12 +216,13 @@ test('the suited mesh clears the 32-inch pressure opening on both crew ingress p
       prior=sample(t,prior)
       const b=prior[actor]
       const door=hatchFrames(M(),ingressHatch(s)).door.invert()
-      function check(id:string,m:Matrix4,angle=0,side=1,skin?:Matrix4[]){
+      function check(id:string,m:Matrix4,angle=0,side=1,skin?:Matrix4[],swing?:Vector3){
         const matrix=inv.clone().multiply(m)
         const pivot=id==='leg'?body.thigh:body.humerus
         const c=Math.cos(angle),a=Math.sin(angle)
         for(const [x,y,z,code] of assets.get(id)!){
-          if(skin){
+          if(swing)skinBoot(p.set(x,y,z),side,swing)
+          else if(skin){
             const bone=code>>11,blend=(code&2047)/2048
             p.set(x,y,z).applyMatrix4(skin[bone])
             if(blend)p.lerp(v.set(x,y,z).applyMatrix4(skin[bone+1]),blend)
@@ -240,6 +243,7 @@ test('the suited mesh clears the 32-inch pressure opening on both crew ingress p
           assert.fail(id+' crossed open door at '+t)
       }
       cover.update(b,true,1/30,MOON_G,b.hatch)
+      tuckAnkles(cover,b)
       if(actor){
         assert(b.pocket)
         binding.update(cover.p,b.chest,b.pocket,1/30,MOON_G)
@@ -261,7 +265,7 @@ test('the suited mesh clears the 32-inch pressure opening on both crew ingress p
       for(const l of b.limbs){
         check('leg',l.leg.upper,l.leg.flex)
         check('arm',l.arm.upper,l.arm.flex)
-        check('boot',l.sole)
+        check('boot',l.sole,0,l.k,undefined,ankleSwing(l.sole,l.leg.lower))
         const skin=handMatrices(l)
         check('glove',l.glove,0,l.k,skin)
         check('gripGlove',l.glove,0,l.k,skin)

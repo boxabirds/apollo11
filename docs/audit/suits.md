@@ -8,6 +8,22 @@ Use **K → Learn** or open the [chest controller](http://127.0.0.1:4197/?learn=
 - The outer gold visor uses an ellipsoid with radii 153, 162 and 175 mm. The [surface shader](../../src/gpu/surface.wgsl) derives the normal from its gradient. The reflection uses the local environment, a warm colour response and the visible reflectance reference from [NASA TN D-8093, table V](https://ntrs.nasa.gov/api/citations/19760003073/downloads/19760003073.pdf). It approximates the coating and multiple transparent layers. There is no spectral ray trace or reproduction of the crew's faces.
 - The [flown left glove](https://airandspace.si.edu/collection-objects/glove-left-a7-l-extravehicular-apollo-11-armstrong-flown/nasm_A19730040002) and [EMU handbook, §2.3.1.6](https://www.apollojournals.org/alsj/alsj-EMU1.pdf) inform the [outer glove](../../models/gloves.mjs). The palm, finger coverings, tips, bindings, cuff and lock share a hand frame. The thumb and four fingers follow the same joint pivots at both mesh resolutions. See [hand, wrist and arm checks](arms.md) for the measured range of the constraints and the remaining approximations. Cloth and restraint compliance at the fingertips are simplified.
 
+## Lunar overshoes
+
+[Watch the first step](http://127.0.0.1:4197/?present&t=109:24:13) or [turn the boot in Learn](http://127.0.0.1:4197/?learn=overshoe). Drag **Ankle bend** forward. Look at the folds over the instep and the heel sling, then switch to **Sole**. The tread stays put. The slider illustrates the model’s motion, with no claim to measure an astronaut’s joint limits.
+
+The pressure garment had integral feet. The separate lunar overshoe protected them from abrasion and heat. The [NASA construction drawing, figure 6](https://ntrs.nasa.gov/api/citations/19870017974/downloads/19870017974.pdf#page=23) and [ILC’s side view](https://www.asme.org/wwwasmeorg/media/resourcefiles/aboutasme/who%20we%20are/engineering%20history/landmarks/apollobr.pdf#page=8) guided the ribbed silicone toe, woven Chromel-R shell, pale tongue, sling, outer clasps, closure snaps and donning loop. [SD 69-419-4](https://ntrs.nasa.gov/api/citations/19690028823/downloads/19690028823.pdf#page=131) gives the medium sole as 13 by 6 inches. Both crew members use that size. The last, folds and small fittings are estimates from photographs.
+
+[The model](../../models/overshoe.mjs) has 81 solids and 27,944 triangles. The left and right boots put the clasps on opposite sides. Each [cuff](../../src/world/overshoe.ts) follows the shin about the ankle in the sole’s frame. The pressure cover narrows into the lining. [The vertex shader](../../src/gpu/surface.wgsl) holds the bottom 44 mm fixed and bends the upper with the same transformation in the camera, shadow and inspection passes. The swing limit of 0.92 radians prevents inversion in folded crawl poses. This is a geometric approximation of fabric flexion. The solver uses a neutral boot outline for rock contact.
+
+The commander leads with the heel when stepping backwards off the footpad. The pilot lifts the inside boot before sidestepping. These paths preserve the release cues and the planted positions. The first-step camera follows the transfer until the boot is down. The separate footprint shot uses the original soil mark.
+
+### Check the fit
+
+- [Overshoe tests](../../tests/overshoe.test.ts) read the packed boot, check the eleven tread bars and sample both suits from the hatch to the surface. Across those poses, the centre of the gathered cloth stays within 2 mm of the cuff axis. The pad test checks both directions at 120 Hz against the rim vertices of the actual footpad at the nominal landing site.
+- [Hatch clearance](../../tests/boarding.test.ts) uses the mirrored and bent mesh. [Rock contact](../../tests/rock-contact.test.ts) checks the nominal boot envelope at triangle corners, edge midpoints and face centres, then checks basalt, scoria and breccia.
+- Run `node scripts/check-overshoe.mjs` with the built game on port 4197. It uses a separate headless Chrome profile, goes offline, exercises the slider, checks the heel, toe and cuff against the camera frame and downloads photos at nine mission times.
+
 ## Gas, water and electrical connections
 
 The [flight suit photographs](https://www.nasa.gov/wp-content/uploads/static/history/alsj/a11/A11BA-Flown-Suit.html) and [connection diagram](https://www.apollojournals.org/alsj/EMUConnectors.jpg) establish the fitting positions. Looking **at** the crew reverses the columns in this table.

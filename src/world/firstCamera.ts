@@ -1,5 +1,5 @@
 import {V,type Frame} from '../gpu/geometry.ts'
-import {angle,clamp,DEG,mix,smoother as smooth} from '../flight/math.ts'
+import {angle,clamp,DEG,mix,smooth as transferWeight,smoother as smooth} from '../flight/math.ts'
 import {firstFocus,leftAt,lineAt,offAt,padAt,rightAt,testAt,bothAt} from '../flight/firstStep.ts'
 import type {State} from '../flight/state.ts'
 import {ground} from '../flight/terrain.ts'
@@ -36,8 +36,12 @@ export function stepCamera(f:Frame,s:State,view:Tracking,aspect:number,center:Ve
     const left=smooth(testAt-1.27,leftAt-1.2,t)
     const listen=smooth(leftAt+.35,lineAt+2.9,t)
     const next=smooth(lineAt+2.9,rightAt,t)*(1-smooth(rightAt,rightAt+1.62,t))
-    const aim=V(d.x+4.682,d.floor+.192,d.z+.034)
-    const r=1.24-.19*smooth(leftAt-1,leftAt+1,t)
+    // Follow the transfer from the pad to the soil. A fixed aim between
+    // them loses the cuff over the top edge at the apex of the step.
+    const transfer=transferWeight(testAt+.62,leftAt,t)
+    const lift=Math.sin(Math.PI*transfer)
+    const aim=V(d.x+4.556+.268*transfer,d.floor+.499-.055*transfer+.096*lift,d.z+.112)
+    const r=1.15-.159*smooth(leftAt-1,leftAt+1,t)
     const zoom=left*(1-listen)+.51*next
     composeView(view,aim,V(.60,.501,1.05).multiplyScalar(r*scale**.65),38,zoom)
     f.shadowWidth=mix(16,6.2,zoom)
