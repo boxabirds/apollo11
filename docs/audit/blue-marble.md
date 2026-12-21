@@ -197,7 +197,15 @@ On build `4cecb50999e1364` Earth receded continuously on the same map in all 1,0
 | 390 × 844 touch emulation | 318 | 26.8% | 14.0% | 7.6% | 4.53% | 4.50% |
 | 2304 × 648 ultrawide | 385 | 27.3% | 14.0% | 7.6% | 5.44% | 5.40% |
 
+On desktop the projected diameter was 126.0 px in the last cabin frame and 125.3 px in the first exterior frame. Across the same transition it fell from 54.5 to 54.0 px in touch emulation and from 90.5 to 90.3 px on ultrawide. The field of view across the shorter screen dimension held at 48.20° in all three cases.
+
 On a 32:9 display the old transition could enlarge Earth from 7.6% to about 9.4% by the end of the chart, measured by the diameter of a circle with the same projected area. The chart now keeps its observer at a constant range from Earth while the Moon moves closer. A wider display leaves extra space at the sides. When the flight camera turns towards Columbia it first tracks across the chart. The observer moves slightly farther away to compensate for perspective near the edge. The camera starts closing on Columbia only once Earth is out of frame. [Camera tests](../../tests/journey.test.ts) check the projection at 60 Hz, including a 32:9 screen and a narrow 1:4 window, and check the Moon stays in sight during the approach.
+
+The local recording `artifacts/checks/translunar-coast.mp4` shows the same build at 1920 × 1080. It contains 804 consecutive frames of the offline game with sound muted. The capture advanced the animation clock at 30 Hz and waited for each WebGPU frame to finish. See [the continuous flight](performance.md#flights-with-the-guidance-computer) for real frame times.
+
+Earth stayed on the same map and its projected diameter decreased in all 693 frames where it was visible. To check the picture independently, we identified connected pixels with at least one colour channel at 56 or above on a 0 to 255 scale. We measured the longest span through this group along 72 axes in the 689 source frames with the centre at least 70 px inside the screen. The disc measured about 296 px through the window, 151 px on leaving the cabin, 82 px over Africa and 47 px on the chart. The largest difference from the projection was 1.44 px. On the chart, the diameter measured from lit pixels varied by up to 1.42 px above its previous minimum as Earth rotated.
+
+To check for a sudden change of imagery, we compared the same 9,500 pixels at the centre of Earth in successive source frames. The mean absolute RGB change was 4.79 levels just before the camera passed outside, 4.78 at the change and 4.77 just after, on a scale from 0 to 255.
 
 Run these commands one at a time. The desktop and phone runs follow both transfer windows and arrivals. They open the photograph, zoom, load the original scan, compare it with Apollo 17, and return to the flight. The mission clock stays still while the viewer is open. The wide run stays in the outward flight.
 

@@ -124,7 +124,7 @@ Each new request goes here when received. A development feature stays open until
 
 Open [Inspect Eagle](http://127.0.0.1:4197/?eva=inspection) and choose **Views** or press **Shift+C**. Compare [both helmets and the view from above](audit/moonwalk-views.jpg) during the [camera exchange](audit/asset-scan/D.md#lunar-data-camera-on-21-december). When the astronauts split up, choose who to follow. **C** cycles views. **V** toggles a helmet.
 
-On the previous surface build, the [three offline flights](audit/performance.md#21-december-2026) in step 4 passed on 21 December. See [the handover](handoff.md) for the builds and test results.
+The [Medium and Hard offline flights](audit/performance.md#flights-with-the-guidance-computer) completed all 40 phases and 13 moonwalk tasks. The installed build passed all 1,169 automated tests. The [three Easy flights](audit/performance.md#21-december-2026) in step 4 passed on the previous surface build. See [the handover](handoff.md) for the builds and test results.
 
 | Work | Latest result |
 | --- | --- |

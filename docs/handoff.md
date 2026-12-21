@@ -8,13 +8,19 @@ Start with the first lines and latest feedback rows in [the plan](plan.md), then
 
 [Try the outward coast](http://127.0.0.1:4197/?chapter=outward) and leave the speed on Auto. [Four views from the flight](audit/translunar-coast.jpg) show Earth receding from the window to the chart. Window and exterior share a lens and [one globe assembled from six Apollo 11 frames](audit/blue-marble.md#one-receding-earth-on-21-december). The chart keeps Earth receding even on a 32:9 screen. The camera moves the last edge of Earth out of frame before closing in on Columbia. The photos leave gaps, so the texture includes fixed reconstructed areas. **B** opens the photograph on demand. **Esc** returns to flight.
 
+The 27-second silent clip is on disk at `artifacts/checks/translunar-coast.mp4` in this checkout. The [measurements](audit/blue-marble.md#reproducing-the-flight-checks) cover the full transition.
+
 Both approaches keep the docking keys visible. Tap **E** to close, **Q** to slow down or back away, **A / D** to move left or right, and **W / S** to move up or down. Watch Closing against Target speed. **Esc** gives the task back. The grey handback reads **Computer has control**. The [braking test](../scripts/check-braking.mjs) covers keyboard and simultaneous touch input.
 
 ## Cabin training on 21 December 2026
 
 [How to fly the first job](audit/guidance-computer.md) · [Check the original programs](audit/guidance-computer.md#reproduce-the-comparison) · [Remaining cabin work](plan.md#hard-mode-fly-the-cabin-controls)
 
-Build `4cecb50999e1364` is installed on [4196](http://127.0.0.1:4196/) and [4197](http://127.0.0.1:4197/). All 1,524 manifest files verified on both origins. The [cabin checks](audit/guidance-computer.md#headless-browser-checks-on-21-december) and [offline update test](audit/performance.md#updating-an-installed-flight) identify the build used for each test. Use 4197 to try the chapters without touching a flight on 4196. Starting a new flight replaces the autosave on that origin.
+Build `4cecb50999e1364` is installed on [4196](http://127.0.0.1:4196/) and [4197](http://127.0.0.1:4197/). All 1,524 manifest files verified on both origins. All 1,169 automated tests passed, along with TypeScript and the [Earth and Moon calibration checks](audit/blue-marble.md). The [cabin checks](audit/guidance-computer.md#headless-browser-checks-on-21-december) and [offline update test](audit/performance.md#updating-an-installed-flight) identify the build used for each test.
+
+The [continuous offline flights](audit/performance.md#flights-with-the-guidance-computer) passed on Medium in the installed build and on Hard in `1ce8d2459c6df7f`. Both completed 40 phases and 13 moonwalk tasks in Auto play. The headless runs averaged about 14 fps. Visible playback and a physical phone remain untested.
+
+Use 4197 to try the chapters without touching a flight on 4196. Starting a new flight replaces the autosave on that origin.
 
 [Medium](http://127.0.0.1:4197/?chapter=loi&level=medium) and [Hard with Cabin controls](http://127.0.0.1:4197/?chapter=loi&level=hard&cabin=1) both open at lunar orbit insertion. Hard also has **Computer training** on the start and pause screens. The first 24 exercises cover 118 steps. **Help** during a computer request also offers practice on a copy while the flight stays paused. For the complete comparison with yaAGC run `node --import tsx scripts/check-computer.mjs --native`. The older WebAssembly reference lacks the radar interrupt for P63 ignition.
 

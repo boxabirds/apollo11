@@ -79,8 +79,13 @@ AUTO_PLAY=1 QUIET=1 CHECK_DIR=artifacts/auto node --import tsx scripts/check-fli
 | Build and level | Phases | Surface tasks | Commands | Elapsed | Intervals | Mean fps | Over 100 ms | Longest |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | `1ce8d2459c6df7f` Hard | 40 | 13 | 0 | 3,362.98 s | 49,218 | 14.635 | 10,962 | 150.1 ms |
+| `4cecb50999e1364` Medium | 40 | 13 | 0 | 3,351.97 s | 48,309 | 14.412 | 10,935 | 150.1 ms |
 
-In Hard the computer commanded ignition at GET 272,990.40 s and cutoff at 273,347.95 s. The crew completed all 42 checks. The earlier camera check measured 252 frames from the window to the start of the chart. The [current measurement](blue-marble.md#reproducing-the-flight-checks) also tests the turn at the end of the chart and the long axis of the projected disc.
+In Hard the computer commanded ignition at GET 272,990.40 s and cutoff at 273,347.95 s. The crew completed all 42 checks. The earlier camera check measured 252 frames from the window to the start of the chart.
+
+In Medium the crew completed 24 checks. The computer commanded ignition at GET 272,990.40 s and cutoff at 273,347.93 s. The [outward camera check](blue-marble.md#reproducing-the-flight-checks) followed Earth for 286 frames through the turn at the end of the chart. The long axis of the projected disc decreased from 27.35% to 3.71% of screen height. All frames used the Apollo 11 map.
+
+Both offline flights reached the report without a backward clock step, a player prompt, a browser warning or a remaining flight save. As with the Easy flights, these are fullscreen headless measurements on quintus. The frame rates on a visible display and on a physical phone remain unverified.
 
 ```sh
 LEVEL=hard AUTO_PLAY=1 QUIET=1 CHECK_DIR=artifacts/auto-hard node --import tsx scripts/check-flight.mjs
