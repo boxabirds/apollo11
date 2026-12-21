@@ -69,15 +69,17 @@ A subsequent headless offline playthrough from landing completed the 13 surface 
 
 ## Five moonwalk views on 20 December
 
-[See both helmets, the shared view and both follow views](moonwalk-views.jpg). These headless captures from 21 December show the inspection and the separate instrument carries with the revised soil and lighting. The picker shows the available choices at the inspection.
+[See both helmets, the shared view and both follow views](moonwalk-views.jpg). The two helmets and the overhead camera show the same exchange of the [lunar data camera](asset-scan/D.md#lunar-data-camera-on-21-december), 19.12 s into the inspection. The picker shows the choices at that point. The two follow shots show the separate instrument carries, with the mission paused. The 21 December captures include the revised soil, lighting and hardware.
 
 The [inspection](http://127.0.0.1:4197/?eva=inspection) starts with both astronauts outside. Open **Views** or press **Shift+C** to choose. **C** cycles through the available cameras, including the existing director and television picture. **V** toggles a helmet. From a pilot follow shot it goes into the pilot's helmet.
 
 - Both helmet views use the corresponding suit's eyes. The other crew member remains visible and the wearer still casts a shadow. Each can look at the same camera during an exchange. The pilot looks up from the handles to see the ground ahead on the instrument walk.
 - A shared overhead camera frames both crew members while they work close together. Beyond 7 m it follows one of them. At 5 m or closer it frames them together again. It remembers a chosen follow subject for their next separation. A fresh view starts with a 6 m threshold. These are framing choices for the game. The journal does not supply a camera rule.
-- [The selector](../../src/flight/crewViews.ts) reads the simulation. [The camera](../../src/world/crewCamera.ts) travels through the scene to the moving destination. A second choice mid-flight starts from the current picture. In this revision changing cameras leaves command of the suit where it was. The follow shots change with distance or player selection. Automatic editorial alternation is still open.
+- [The selector](../../src/flight/crewViews.ts) reads the simulation. [The camera](../../src/world/crewCamera.ts) travels through the scene to the moving destination. A second choice mid-flight starts from the current picture. Changing views keeps the same astronaut under your control. Use **Tasks** to [change who walks](#walking-handovers-on-21-december). To let the game choose which astronaut to follow, select a 20 or 30 second interval under **Director switches after a task** in [Views](#optional-director-on-21-december).
 
 [Selector checks](../../tests/crew-views.test.ts), [camera checks](../../tests/crew-camera.test.ts) and [offline browser checks](../../scripts/check-crew-views.mjs) cover availability, frame edges, both camera exchanges, crossings at three frame rates, rapid selections, an unchanged mission, the instrument carry and the automatic return to the shared shot. Headless Chrome on quintus passed at 1224 × 756 and 390 × 844 with touch emulation. The latter is a viewport check, with no physical phone involved.
+
+The [pan and zoom test](../../tests/crew-camera.test.ts) in `9aac04f` starts from each of the five shots. It covers the two zoom limits on two screen shapes, for 20 combinations. On the first frame the position, direction, up vector and view angle must agree with the previous image. The lens must remain above ground and arrive at the selected helmet. These limits apply to the moonwalk. The flight maps have separate transitions.
 
 ## The science photographs on 20 December
 
