@@ -10,7 +10,7 @@ import {sciencePhoto,surveyActive,surveyTime} from '../flight/scienceSurvey.ts'
 import {descentPhotos,elapsedOutside,firstMinutes} from '../flight/firstMinutes.ts'
 import {exchanges,exposures,inspectingEagle,takeCamera} from '../flight/inspection.ts'
 import type {State} from '../flight/state.ts'
-import {cameraGrip,chestMount} from './dataCamera.ts'
+import {railPath,cameraGrip,chestMount} from './dataCamera.ts'
 import {chestOf} from './carried.ts'
 import {between,grasp,place,pos,type Actor} from './fieldKit.ts'
 import {solvePose} from './body.ts'
@@ -85,7 +85,7 @@ function inspectPilot(s:State,holder:Matrix4,pilot:Actor){
   const worn=chestMount(chestOf(pilot))
   const reach=t-takeCamera
   if(inspectingEagle(s.astronaut)&&reach>=0&&reach<=3.35){
-    const lift=smooth(...pilotTake.lift,reach),path=between(holder,worn,lift,.073)
+    const lift=smooth(...pilotTake.lift,reach),path=railPath(holder,worn,lift)
     const grip=hold(reach,...pilotTake.reach,2.69,3.35)
     grasp(pilot,true,path,[...cameraGrip],V(0,1,0),grip,.03)
     pose.reach=.55*grip*(1-lift)
@@ -129,7 +129,7 @@ export function pilotCamera(s:State,holder:Matrix4,pilot?:Actor){
     // Reach over the table, close the glove on it, lift it out to his side.
     const reach=hold(t,...pilotTake.reach,...pilotTake.release)
     const lift=smooth(...pilotTake.lift,t)
-    const path=between(holder,carried,lift)
+    const path=railPath(holder,carried,lift)
     grip(path,reach)
     pose.gripRight=1-.9*(smooth(pilotTake.reach[0],pilotTake.reach[1],t)-smooth(...pilotTake.close,t))
     pose.reach=.55*reach*(1-lift)

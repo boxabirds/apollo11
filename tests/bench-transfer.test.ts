@@ -6,6 +6,7 @@ import {Mission} from '../src/flight/mission.ts'
 import {setTerrain} from '../src/flight/terrain.ts'
 import {cdrStation,tableYaw} from '../src/flight/mesa.ts'
 import {bulkCrew,openDelay,packDelay,returnAt} from '../src/flight/bulk.ts'
+import {lastSetDown} from '../src/flight/dataCamera.ts'
 import {sealCrew} from '../src/flight/closeout.ts'
 import {job,pilotRoute} from '../src/flight/fieldwork.ts'
 import {collectFoilTime,setupCrew} from '../src/flight/operations.ts'
@@ -72,10 +73,10 @@ test('the lifted bag pivots on the hook, with a continuous turn of the loaded ar
   }
 })
 
-test('a closed lever releases both hands gradually before the walk to the camera',()=>{
+test('both wrists move smoothly from closing the lever through setting down the camera',()=>{
   const shot=bench(job.seal,60)
   let speed=0,turn=0
-  for(let i=0;i<112;i++){
+  for(let i=0;i<=Math.ceil((lastSetDown[1]-7)*60);i++){
     const t=7+i/60
     const {old,rig}=shot(t)
     if(!old||t<7.87)continue

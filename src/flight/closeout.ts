@@ -22,7 +22,7 @@ export const boardTime=sealedAt+3.64
 export const firstStand={x:6.411,z:1.569}
 export const pickStand={x:4.276,z:1.298}
 export const firstBoxX=-.267
-export const cameraX=-.617
+export const cameraX=-.704
 export const liftAt=(t:number,legacy=false)=>(legacy?t>=pilotInside:t>=lockFilm)?secondLift:pilotInside
 export const faceLM=-Math.PI/2
 const ease=(t:number,start:number,end:number)=>{

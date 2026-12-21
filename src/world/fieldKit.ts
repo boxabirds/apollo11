@@ -276,6 +276,8 @@ export function lockBox(f:Frame,actor:Actor|undefined,box:Matrix4,lid:Matrix4,gr
     }
   }
 }
+// The wrist carries on along this arc after the lever is shut.
+export const leverRelease={x:.098,y:.024,z:-.036}
 export function showStation(s:State,f:Frame,actor?:Actor,buddy?:Actor){
   const {table,box,lid,bulkBox}=workBox(s,actor)
   const t=phase(s,job.seal),opening=secondLid(s)
@@ -300,7 +302,7 @@ export function showStation(s:State,f:Frame,actor?:Actor,buddy?:Actor){
     if(t>7.881){
       // The lever has bottomed out. Ease both gloves open and pull
       // back toward the wearer before bringing the arms to rest.
-      actor.pose.handArc={x:.098,y:.024,z:-.036}
+      actor.pose.handArc=leverRelease
       actor.pose.axisWeight=24*reach**4
     }
   }

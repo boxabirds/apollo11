@@ -3,13 +3,18 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {gunzipSync} from 'node:zlib'
 import {M,V,Frame} from '../src/gpu/geometry.ts'
-import {cameraHook,cameraOnTable,cameraGrip,chestMount,magazineBehind} from '../src/world/dataCamera.ts'
+import {cameraHook,cameraFrame,cameraOnTable,cameraGrip,chestMount,magazineBehind} from '../src/world/dataCamera.ts'
 import {controller} from '../src/data/rcu.ts'
 import {Box3,Line3,Triangle,type Matrix4} from 'three'
 import {Mission} from '../src/flight/mission.ts'
 import {setTerrain} from '../src/flight/terrain.ts'
-import {lineDown,sinceStepOff} from '../src/flight/dataCamera.ts'
-import {lead} from '../src/world/moonwalk.ts'
+import {lastSetDown,lineDown,sinceStepOff} from '../src/flight/dataCamera.ts'
+import {collectFoilTime} from '../src/flight/operations.ts'
+import {job} from '../src/flight/jobs.ts'
+import {sealCrew} from '../src/flight/closeout.ts'
+import {station} from '../src/world/fieldKit.ts'
+import {solvePose} from '../src/world/body.ts'
+import {equipment,lead} from '../src/world/moonwalk.ts'
 import {tether} from '../src/world/tether.ts'
 
 setTerrain(Uint8Array.from(readFileSync('public/assets/world/tranquility.bin')).buffer)
@@ -83,9 +88,8 @@ test('the camera stays on the webbing without passing it through magazine S',()=
   assert(Number.isFinite(penetration)&&penetration<-.003,'broad edge passes the case by '+penetration+' m')
 })
 
+const rail=new Box3(V(-.95,-.0055,-.151),V(.72,.0255,-.109)) // 31 × 42 mm crossbar in mesa()
 test('the shoe rests on the MESA rail with the handle and brace on opposite sides',()=>{
-  // Same 31 × 42 mm crossbar as mesa() in models/equipment.mjs.
-  const rail=new Box3(V(-.95,-.0055,-.151),V(.72,.0255,-.109))
   const contact=rail.clone().expandByScalar(.00005)
   const solid=rail.clone().expandByScalar(-.00005)
   const placed=cameraOnTable(M())
@@ -101,4 +105,40 @@ test('the shoe rests on the MESA rail with the handle and brace on opposite side
   assert(touches>1,'no support')
   assert(points.some(p=>p.y<0&&p.z>rail.max.z))
   assert(points.some(p=>p.y<0&&p.z<rail.min.z))
+})
+
+test('the trigger handle clears both sample boxes and the rail on the final set-down',()=>{
+  const s=Mission.start('eva','easy').s,a=s.astronaut
+  Object.assign(a,{done:job.basalt,flag:true,work:job.seal,ladder:1,exitTime:40,pilotAt:42,foilTime:collectFoilTime,staging:false})
+  const f=new Frame(new Map()),toTable=station(s).invert()
+  const bar=rail.clone().expandByScalar(-.00005)
+  // Outer bounds of the two cases and their closed lids in boxContact.ts.
+  const cases=new Box3(V(-.51,.049,-.22),V(.475,.251,.058))
+  const [start,end]=lastSetDown
+  const points=[...body.map(v=>v.p),...back.map(v=>v.p.clone().sub(V(0,0,magazineBehind)))]
+  const v=V()
+  let carried=0
+  for(let i=0;i<120;i++){
+    const t=start+(end-start)*i/120
+    s.age=600+t
+    Object.assign(a,sealCrew(t),{workAt:t})
+    const c=lead(s)
+    f.reset()
+    equipment(s,f,c)
+    const camera=c.pose.camera
+    assert(camera)
+    const rig=solvePose(c.frame,c.pose,s.age)
+    const lens=cameraFrame(camera,rig.chest,rig.limbs)
+    if(camera.held===1&&camera.mount===0){
+      carried++
+      const palm=rig.limbs.find(l=>l.k===-1)!.arm.end
+      assert(palm.distanceTo(V(...cameraGrip).applyMatrix4(lens))<.001,'trigger at '+t)
+    }
+    const frame=toTable.clone().multiply(lens)
+    for(const p of points){
+      v.copy(p).applyMatrix4(frame)
+      if(bar.containsPoint(v)||cases.containsPoint(v))assert.fail('camera at '+[t,v.toArray()])
+    }
+  }
+  assert(carried>55)
 })

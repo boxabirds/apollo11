@@ -1,3 +1,4 @@
+import {smooth} from '../flight/math.ts'
 import {Quaternion,type Matrix4} from 'three'
 import {M,V,child,type Frame} from '../gpu/geometry.ts'
 import {cameraX} from '../flight/closeout.ts'
@@ -26,6 +27,23 @@ function blend(a:Matrix4,b:Matrix4,u:number){
   const p=V().setFromMatrixPosition(a).lerp(V().setFromMatrixPosition(b),u)
   const q=new Quaternion().setFromRotationMatrix(a).slerp(new Quaternion().setFromRotationMatrix(b),u)
   return M().makeRotationFromQuaternion(q).setPosition(p)
+}
+// Lift the handle clear of the rail before carrying the camera across
+// the MESA. Both crew use the same path, in reverse to set it down.
+export function railPath(holder:Matrix4,other:Matrix4,u:number,packing=false){
+  const turn=smooth(.22,1,u)
+  const body=blend(holder,other,turn)
+  const point=V().setFromMatrixPosition(body)
+  point.y+=.165*smooth(0,.24,u)*(1-turn)
+  // On the last crossing carry it along the near edge of the cases
+  // until the handle is beyond both lids.
+  if(packing){
+    const edge=V(0,0,1).transformDirection(holder)
+    const z=point.clone().sub(V().setFromMatrixPosition(holder)).dot(edge)
+    const out=smooth(0,.18,turn)*(1-smooth(.68,1,turn))
+    point.addScaledVector(edge,-out*Math.max(0,z+.31))
+  }
+  return body.setPosition(point)
 }
 export function cameraFrame(c:WornCamera,chest:Matrix4,gloves:{k:number,glove:Matrix4}[]){
   const worn=chestMount(chest)

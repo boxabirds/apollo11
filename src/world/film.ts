@@ -6,7 +6,7 @@ import {clamp,mix,smooth} from '../flight/math.ts'
 import {cameraUp,posing} from '../flight/crater.ts'
 import {leadPhoto} from '../flight/ceremony.ts'
 import {dataCamera,handOver} from '../flight/dataCamera.ts'
-import {drawMagazine,cameraOnTable,chestMount,cameraGrip,leftGrip,magazineBehind} from './dataCamera.ts'
+import {drawMagazine,cameraOnTable,railPath,chestMount,cameraGrip,leftGrip,magazineBehind} from './dataCamera.ts'
 import {handoverFrame,inspectionPhoto,pilotCamera} from './pilotCamera.ts'
 import {cameraOnLine} from './tether.ts'
 import {chestOf} from './carried.ts'
@@ -15,7 +15,7 @@ import {ground} from '../flight/terrain.ts'
 import {job,pilotInside} from '../flight/fieldwork.ts'
 import {faceLM,firstStand,magazineOff,recoverFilm,lockFilm} from '../flight/closeout.ts'
 import type {State} from '../flight/state.ts'
-import {between,grasp,phase,place,origin,pos,poseAt,type Actor} from './fieldKit.ts'
+import {between,grasp,leverRelease,phase,place,origin,pos,poseAt,type Actor} from './fieldKit.ts'
 import {transferBox} from './boarding.ts'
 
 // Magazine S rode up beside the bulk sample. The technical debrief
@@ -55,6 +55,25 @@ function wearCamera(s:State,table:Matrix4,actor?:Actor){
   const other=plan.from==='line'?cameraOnLine(s,surfaceFrame(x,floor,z),actor):plan.from===plan.to?undefined:given?handoverFrame(s):table
   const q=plan.to==='chest'?plan.u:1-plan.u
   const {pose}=actor
+  if(plan.to==='table'){
+    const packing=s.astronaut.work===job.seal
+    const reach=at(q,0,.2,packing?.8:.84,1)
+    const turn=clamp((q-.21)/.55)
+    // Follow the trigger handle down with the trunk. While the camera
+    // is still mounted, brace against the load instead of leaning away
+    // from the approaching glove. Step back from the two closed boxes.
+    pose.reach=Math.max(pose.reach??0,.24*reach*(1-turn))
+    pose.poise={weight:reach*smooth(.5,.83,turn),da:0,dz:packing?-.151:0}
+    if(packing){
+      // Continue the wrist arc from the lever until the hand closes.
+      // After set-down withdraw between the case and the extension.
+      pose.handArc=turn>.5?leverRelease:{x:-.095,y:.045,z:-.095}
+    }
+    const path=railPath(table,chestMount(chestOf(actor)),turn,packing)
+    grasp(actor,true,path,[...cameraGrip],V(0,1,0),reach,.03)
+    pose.camera={mount:smooth(.76,.8,q),held:smooth(.2,.21,q),turn:0,hand:-1,other:path,magazine:true}
+    return true
+  }
   if(other){
     const reach=at(q,0,.2,.84,1),turn=smooth(.26,.74,q)
     const path=between(other,chestMount(chestOf(actor)),turn)
