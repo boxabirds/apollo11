@@ -16,7 +16,7 @@ fn fixedSky(v:vec3f)->vec3f{
 @group(1) @binding(21) var<storage,read> skyStars:array<u32>;
 const solarMagnitude=-26.74; // V
 const solarRadius=.004652; // radians, at 1 au
-const spread=.55; // standard deviation of a star's image, in pixels
+const spread=.69; // point image radius in pixels
 const planetCount=5u;
 const starCells=32u; // along a cube face edge, as stars.ts `cells`
 const planetBand=.1564; // sin 9°
@@ -30,16 +30,22 @@ fn starCell(d:vec3f,n:u32)->u32{
   let c=min(vec2u(floor((uv*.5+.5)*f32(n))),vec2u(n-1u));
   return (face*n+c.y)*n+c.x;
 }
-// Irradiance relative to the Sun's, spread over the image of a point.
-fn pointImage(v:vec3f,d:vec3f,magnitude:f32,sigma:f32)->f32{
-  let chord=length(v-d);
-  if(chord>4.*sigma){return 0.;}
-  return exp2(-.4*3.321928*(magnitude-solarMagnitude))*exp(-.5*chord*chord/(sigma*sigma))/(TAU*sigma*sigma);
+// Irradiance relative to the Sun, spread over the image of a point.
+// A compact point image with a level centre and a smooth shoulder.
+// Integrating exp(-u) * (1 + u + u²/2) over the plane yields 3πr².
+fn pointImage(v:vec3f,d:vec3f,magnitude:f32,radius:f32)->f32{
+  let chord=v-d;
+  let rr=radius*radius;
+  let distanceSquared=dot(chord,chord);
+  if(distanceSquared>16.*rr){return 0.;}
+  let u=distanceSquared/rr;
+  let response=exp(-u)*(1.+u*(1.+.5*u));
+  return exp2(-.4*3.321928*(magnitude-solarMagnitude))*response/(3.*PI*rr);
 }
 fn stars(view:vec3f,pixel:f32)->vec3f{
   let v=fixedSky(view);
   // Limit the image to the angle over which each star is listed (stars.ts).
-  let sigma=min(spread*pixel,.0026);
+  let radius=min(spread*pixel,.0026);
   var light=vec3f(0.);
   // The light probes (env.w < 0) need no stars: they light nothing.
   if(arrayLength(&skyStars)>4u&&g.env.w>=0.){
@@ -50,7 +56,7 @@ fn stars(view:vec3f,pixel:f32)->vec3f{
     for(var i=first;i<last;i++){
       let at=records+i*5u;
       let d=vec3f(bitcast<f32>(skyStars[at]),bitcast<f32>(skyStars[at+1u]),bitcast<f32>(skyStars[at+2u]));
-      let e=pointImage(v,d,bitcast<f32>(skyStars[at+3u]),sigma);
+      let e=pointImage(v,d,bitcast<f32>(skyStars[at+3u]),radius);
       if(e>0.){light+=e*starTint(skyStars[at+4u]);}
     }
     // Planets move against the stars: interpolate their six-hourly places.
@@ -66,7 +72,7 @@ fn stars(view:vec3f,pixel:f32)->vec3f{
       let q0=vec4f(bitcast<f32>(skyStars[a]),bitcast<f32>(skyStars[a+1u]),bitcast<f32>(skyStars[a+2u]),bitcast<f32>(skyStars[a+3u]));
       let q1=vec4f(bitcast<f32>(skyStars[a+4u]),bitcast<f32>(skyStars[a+5u]),bitcast<f32>(skyStars[a+6u]),bitcast<f32>(skyStars[a+7u]));
       let q=mix(q0,q1,k-f32(j));
-      let e=pointImage(v,normalize(q.xyz),q.w,sigma);
+      let e=pointImage(v,normalize(q.xyz),q.w,radius);
       if(e>0.){light+=e*starTint(skyStars[table+planetCount*samples*4u+p]);}
     }
   }
@@ -382,13 +388,20 @@ override survey:bool=false;
   if(g.geo.x==9.){return vec4f(photographicEarth(v,vec3f(0.)),60000.);}
   let air=earthLight();
   var color=vec3f(0.);
+  // Surface depths end at 60 km. Mark only point images in the unused
+  // range beyond that for the final reconstruction (post.wgsl).
+  var skyDepth=60000.;
   if(air<.999){
     let blocked=dot(v,g.earth.xyz)>sqrt(max(0.,1.-sqr(g.earth.w)))||
       (g.geo.x!=2.&&dot(v,g.moon.xyz)>sqrt(max(0.,1.-sqr(g.moon.w))));
     let bright=(g.geo.x==1.||g.geo.x==2.||g.geo.x==7.)&&g.regolith.z==1.;
     // Neither the dazzled eye nor a short exposure records stars in the lunar day.
     let lunarDay=g.geo.x==3.&&g.sun.y>0.;
-    if(!blocked&&!bright&&!lunarDay){color=(starGlow()*(.23+.23*g.screen.w)+stars(v,2.*g.forward.w/resolution.y))*starlight()+corona(v);}
+    if(!blocked&&!bright&&!lunarDay){
+      let points=stars(v,2.*g.forward.w/resolution.y);
+      if(any(points>vec3f(1e-7))){skyDepth=64000.;}
+      color=(starGlow()*(.23+.23*g.screen.w)+points)*starlight()+corona(v);
+    }
     let earthNear=g.earth.w>3.667*g.moon.w;
     if(g.geo.x==2.||g.geo.x==3.){
       color=body(v,g.earth,true,color);
@@ -417,5 +430,5 @@ override survey:bool=false;
     let vol=resolvedWeather(uv);
     color=mix(color,withWeather(skyColor,vol),air);
   }
-  return vec4f(color,60000.);
+  return vec4f(color,skyDepth);
 }

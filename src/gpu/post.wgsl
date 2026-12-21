@@ -162,7 +162,12 @@ fn visor(st:vec2f,scene:vec3f,bloom:vec3f)->vec3f{
     if(s.z<0.){return vec4f(vec3f(0.),1.);}
     st=s.xy;line=s.z;
   }
-  var c=img(st);
+  // Sky points already carry the lens response. Running a directional
+  // edge filter across them makes isolated stars flash during a slow pan.
+  // Screen-space grain also changes their brightness as they move.
+  let sample=textureSampleLevel(image,clampS,st,0.);
+  let point=sample.w>60000.;
+  var c=sample.rgb;
   if(tv>0.){
     // The camera's narrow bandwidth and the soft monitor spot of the
     // scan converter: picture elements span about two lines across and
@@ -174,7 +179,7 @@ fn visor(st:vec2f,scene:vec3f,bloom:vec3f)->vec3f{
     c=.22*c+.16*(img(st-w)+img(st+w))+.1*(img(st-2.*w)+img(st+2.*w))+.13*(img(st-h)+img(st+h));
     let lag=max(img(st-3.*w),img(st-5.*w));
     c+=.25*max(vec3f(0.),lag-c);
-  }else if(params.z>.5){c=antialias(st,e);}
+  }else if(params.z>.5&&!point){c=antialias(st,e);}
   // Aperture sampling is restricted to close work. Reject samples from
   // nearer surfaces so the tool silhouette and the rock remain distinct.
   if(optic[1].x>.001){
@@ -212,7 +217,7 @@ fn visor(st:vec2f,scene:vec3f,bloom:vec3f)->vec3f{
     let grey=(.13+.8*y)*(.88+.12*sin(3.14159*line))+noise*.06;
     mapped=mix(mapped,vec3f(grey),tv);
   }
-  return vec4f(mapped+noise*.0086,1.);
+  return vec4f(mapped+select(noise*.0086,0.,point&&tv==0.),1.);
 }
 
 struct AirSample {
