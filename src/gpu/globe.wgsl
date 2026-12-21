@@ -1,12 +1,3 @@
-// All detail lives in Earth-fixed directions. A view change, time warp or
-// date-line crossing cannot slide the clouds, light or terrain in screen space.
-fn terrestrial(n:vec3f)->vec3f{
-  if(g.eq0.w<.5){
-    let a=rotate(n.yz,-g.geo.w);
-    return vec3f(rotate(vec2f(a.x,n.x),g.geo.z),-a.y);
-  }
-  return vec3f(dot(n,g.eq0.xyz),dot(n,g.eq90.xyz),dot(n,g.pole.xyz));
-}
 fn toSky(n:vec3f)->vec3f{
   return n.x*g.eq0.xyz+n.y*g.eq90.xyz+n.z*g.pole.xyz;
 }
@@ -18,9 +9,6 @@ fn transferEarth()->bool{
 fn filmExposure()->f32{
   if(g.geo.x==9.){return 1.;}
   return select(0.,1.-smoothstep(.25,.50,g.earth.w),transferEarth());
-}
-fn globeUV(n:vec3f)->vec2f{
-  return vec2f(fract(.5+atan2(n.y,n.x)/TAU),.5-asin(clamp(n.z,-1.,1.))/PI);
 }
 fn mapColor(st:vec2f,lod:f32)->vec3f{
   let base=textureSampleLevel(earthMap,linearS,st,lod).rgb;

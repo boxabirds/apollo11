@@ -1290,6 +1290,97 @@ fn eagleFinish(k:i32,p:vec3f,obj:mat4x4f,n0:vec3f,tint:vec3f,px:f32)->LmFinish{
   return o;
 }
 
+// AS11-37-5443. Coated Kapton tape on the ablator (TN D-7564, pp. 5–6).
+// Estimate 120 tapered strips, about 10 cm apart at the shoulder and
+// 4 cm near the apex. The lap and the distribution of wrinkles are fits.
+const cmStrips=120.;
+const cmLap=.0032; // m
+struct TapeFinish{normal:vec3f,tone:f32,rough:f32}
+fn tapeSeed(i:f32)->vec3f{
+  return grain(vec2f(i-cmStrips*floor(i/cmStrips)+.5,73.5)).xyz-.5;
+}
+fn silverTape(p:vec3f,obj:mat4x4f,n:vec3f,foot:f32,door:bool)->TapeFinish{
+  let up=vec3f(0.,1.,0.);
+  let ln=normalize((vec4f(n,0.)*obj).xyz);
+  let radial=normalize(select(vec3f(p.x,0.,p.z),vec3f(0.,0.,1.),door));
+  let across=cross(up,radial);
+  // Keep the bevels and the scarf of each jet. Ease out the 96 sides
+  // of the lathe wherever they would show through as full-height facets.
+  var base=ln;
+  if(!door&&dot(ln,radial)>.7){base=normalize(ln-across*dot(across,ln));}
+  let along=cross(base,across);
+  let stride=select(TAU*length(p.xz)/cmStrips,.0762,door);
+  let a=select(atan2(p.x,p.z)*cmStrips/TAU,p.x/stride+15.,door);
+  let y=select(p.y*1.14,p.y,door);
+  let skew=grain(p.xz*3.2+y*1.43).xy-.5;
+  let strip=a+.096*skew.x+.028*skew.y;
+  let id=floor(strip);
+  let f=fract(strip)-.5;
+  let edge=(.5-abs(f))*stride;
+  let ridge=1.-smoothstep(.0002,cmLap+foot,edge);
+  let near=1.-smoothstep(.18,.64,foot/stride);
+  let lap=ridge*sqr(min(1.,.55*cmLap/foot))*near;
+  // A pixel straddling a join sees both slopes. Wrap the seed at -pi.
+  let blur=.5*(1.-smoothstep(0.,.0005+1.65*foot,edge));
+  let seed=mix(tapeSeed(id),tapeSeed(id+sign(f)),blur);
+  // A small change of slope per run, a slight hollow between overlaps,
+  // then tight puckers where the adhesive pulls the tape down.
+  let uv=select(p.xz+vec2f(y*.27,-y*.11),p.xy,door);
+  let ripple=grain(uv*9.7).xyz-.5;
+  var tilt=(seed.xy*vec2f(.029,.020)+vec2f((f-sign(f)*blur)*.019,0.))*near+skew*.043;
+  tilt+=ripple.xy*.045*(1.-smoothstep(.019,.075,foot));
+  tilt.x+=sign(f)*lap*(.057+seed.y*.038)*(1.-2.*blur);
+  let wrinkle=1.-smoothstep(.00082,.0035,foot);
+  var fine=vec3f(0.);
+  if(wrinkle>0.){
+    let q=vec2f(uv.x-uv.y,uv.x+uv.y)*vec2f(96.,46.);
+    let crease=grain(q);
+    fine=(crease.xyz-.5)*(1.-smoothstep(.015,.16,abs(crease.w-.5)));
+    let crimp=grain(uv*437.).xyz-.5;
+    fine+=crimp*.37*(1.-smoothstep(.00028,.00144,foot));
+    tilt+=fine.xy*(.062+.08*ridge)*wrinkle;
+  }
+  let rough=.121+.024*seed.z*near+.026*(1.-wrinkle)+.035*(1.-near);
+  let tone=(1.+.067*seed.z*near+.042*ripple.z+.129*fine.z*wrinkle)*(1.-.14*lap);
+  let perturbed=base+across*tilt.x+along*tilt.y;
+  return TapeFinish(normalize((obj*vec4f(perturbed,0.)).xyz),tone,rough);
+}
+
+// One footprint on the real maps per reflection. Keep an unlit night
+// hemisphere and the changing angular size of the body against black sky.
+fn tapeView(ray:vec3f,w:f32)->vec3f{
+  let lunar=g.geo.x==2.;
+  let body=select(g.earth,g.moon,lunar);
+  let black=vec3f(.0025,.0027,.0033);
+  let q=max(.00001,body.w);
+  let d=dot(ray,body.xyz);
+  let edge=sqrt(max(0.,1.-q*q));
+  let width=max(.00001,w*q+.5*w*w);
+  let cover=smoothstep(edge-width,edge+width,d)*min(1.,sqr(q/w));
+  if(cover<=0.){return black;}
+  let chord=sqrt(max(0.,d*d-edge*edge));
+  let reach=edge*edge/max(.0001,d+chord);
+  let normal=normalize(ray*reach-body.xyz);
+  let mu=dot(normal,g.sun.xyz);
+  let facing=max(.02,-dot(ray,normal));
+  let span=w*reach/(TAU*q*max(.11,facing));
+  if(lunar){
+    let level=log2(max(1.,span*f32(textureDimensions(moonMap).x)));
+    let map=textureSampleLevel(moonMap,linearS,lunarUV(normal),level).r;
+    let soil=vec3f(1.03,1.,.96)*(.028+.357*map*map+.074*map);
+    let ground=lunarDirect(soil,sat(mu),facing,-ray,g.sun.xyz,1.);
+    return mix(black,ground,cover);
+  }
+  let uv=globeUV(terrestrial(normal));
+  let level=log2(max(1.,span*f32(textureDimensions(earthMap).x)));
+  let land=textureSampleLevel(earthMap,linearS,uv,level).rgb;
+  let cloud=textureSampleLevel(cloudMap,linearS,uv,level).r;
+  let haze=vec3f(.051,.162,.365)*(.3+.7*pow5(1.-facing));
+  let ground=mix(toLinear(land),vec3f(.79,.826,.881),cloud*cloud);
+  let light=(ground+haze)*(.13+.96*sat(mu))*smoothstep(-.06,.048,mu)*g.daylight.z;
+  return mix(black,light,cover);
+}
+
 // The plaque on the front leg, brushed stainless steel bent round the strut.
 // The engraving is NASA's artwork in the blue channel of foil.webp.
 fn plaque(p:vec3f,obj:mat4x4f,n0:vec3f,px:f32)->LmFinish{
@@ -1338,6 +1429,7 @@ fn plaque(p:vec3f,obj:mat4x4f,n0:vec3f,px:f32)->LmFinish{
   var ao=in.prop.x;
   var spec=.034;
   var transmitted=0.;
+  var tape=0.;
   if(!localMoon&&(k==13||k==14||k==15)){
     color=saturn(color,k,p,px,in.prop.z);
     rough=mix(.524,.86,sat(in.prop.z));
@@ -1351,12 +1443,12 @@ fn plaque(p:vec3f,obj:mat4x4f,n0:vec3f,px:f32)->LmFinish{
       metallic=select(.23,.81,in.uv.y<.914);
     }
     if(k==2){rough=.166;metallic=.91;}
-    if(!localMoon&&(k==20||k==21)){
+    if(!localMoon&&(k==21||(k==20&&in.prop.z>0.))){
       let panel=fract(atan2(p.x,p.z)*select(11.459,4.456,k==21));
       let s=grain(p.xz*77.+p.y*42.).xyz-.5;
       rough=select(.254,.437,k==21);
       n=normalize(n+(s*.04+vec3f(fract(panel*4.)*.015)));
-      ao*=.93+.09*panel-.23*step(panel,.024);
+      ao*=mix(1.,.93+.09*panel-.23*step(panel,.024),select(smoothstep(0.,.42,in.prop.z),1.,k==21));
       if(k==20&&in.prop.z>0.){
         // The heat-protective tape chars or tears away during entry.
         // Use a conical coordinate so the streaks follow the flow
@@ -1373,7 +1465,7 @@ fn plaque(p:vec3f,obj:mat4x4f,n0:vec3f,px:f32)->LmFinish{
         // The heat comes from one side. The CM trims at an angle with the
         // wind on its +Z side (heatProfile), where the flow stays attached
         // to the cone; the far side lies in the separated wake. So the
-        // windward side chars, and the lee only browns the silver Mylar to
+        // windward side chars, and the lee only browns the silver tape to
         // straw, with silver left between the streaks (S69-21698, S69-21783).
         // The share reaching the lee is estimated from those photographs.
         let windward=.5+.5*p.z/max(.0001,length(p.xz));
@@ -1756,6 +1848,20 @@ fn plaque(p:vec3f,obj:mat4x4f,n0:vec3f,px:f32)->LmFinish{
     color=mix(color,mix(vec3f(.235,.153,.077),vec3f(.989,.788,.448),t),in.prop.z);
     rough=.496;metallic=.289;
   }
+  // The exterior door and frame use a separate, flat local frame.
+  // Preserve the inside, glass, handle, hinges, seals and inspection caps.
+  let door=in.prop.y==81.&&p.z>.025&&(k==12||k==30||k==0||k==5);
+  if(!localMoon&&(k==20||door)){
+    tape=1.-smoothstep(0.,.42,in.prop.z);
+    if(tape>0.){
+      let foot=px/max(.22,abs(dot(n,v)));
+      let skin=silverTape(p,objects[in.instance].world,normalize(in.nor),foot,door);
+      n=normalize(mix(n,skin.normal,tape));
+      color=mix(color,vec3f(.919,.932,.947)*skin.tone,tape);
+      rough=mix(rough,skin.rough,tape);
+      metallic=mix(metallic,.895,tape);
+    }
+  }
   if(!localMoon&&in.prop.y==82.&&p.y>.306&&p.y<.352){
     emit+=in.prop.z*vec3f(16.,15.1,14.2);
   }
@@ -1784,7 +1890,7 @@ fn plaque(p:vec3f,obj:mat4x4f,n0:vec3f,px:f32)->LmFinish{
   // over twice that, so a crease is drawn no sharper than the pixels allow.
   let turn=length(fwidth(n));
   let mirrored=k==8&&in.prop.y>=201.&&g.env.w>0.;
-  if(film){rough=pow(sqr(sqr(rough))+sqr(min(turn,.5)),.25);}
+  if(film||tape>0.){rough=pow(sqr(sqr(rough))+sqr(min(turn,.5)*mix(1.,.72,tape)),.25);}
   var albedo=toLinear(color);
   let nl=sat(dot(n,l));let nv=max(.01,abs(dot(n,v)));
   if(film){
@@ -1795,9 +1901,9 @@ fn plaque(p:vec3f,obj:mat4x4f,n0:vec3f,px:f32)->LmFinish{
   let nh=sat(dot(n,h));let vh=sat(dot(v,h));
   let rr=sqr(rough*rough);
   var D=rr/max(.00001,sqr(nh*nh*(rr-1.)+1.));
-  if(film){
+  if(film||tape>0.){
     let hr=sqr(sqr(filmHazeWidth));
-    D=mix(D,hr/max(.00001,sqr(nh*nh*(hr-1.)+1.)),filmHaze);
+    D=mix(D,hr/max(.00001,sqr(nh*nh*(hr-1.)+1.)),select(.13*tape,filmHaze,film));
   }
   // Film returns sunlight only near the glint. Elsewhere it needs no shadow.
   var sunlit=0.;
@@ -1898,7 +2004,15 @@ fn plaque(p:vec3f,obj:mat4x4f,n0:vec3f,px:f32)->LmFinish{
   }else if(metallic>.01){
     let fresnel=f0+(1.-f0)*pow5(1.-nv);
     if(!mirrored){
-      radiance+=reflected(reflect(-v,n),rough)*fresnel*mix(.79,.568,rough);
+      let ray=reflect(-v,n);
+      var glow=reflected(ray,rough)*mix(.79,.568,rough);
+      if(!localMoon&&tape>0.&&(scene==1.||scene==2.)){
+        let seen=tapeView(ray,.006+1.32*rough*rough);
+        let scatter=reflected(ray,.55)*.48;
+        glow=mix(glow,mix(seen,scatter,.14),tape*(1.-air));
+        radiance=mix(radiance,min(radiance,vec3f(2.4)),tape);
+      }
+      radiance+=glow*fresnel;
     }
   }
   if(g.fire.w!=0.){

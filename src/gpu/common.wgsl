@@ -113,6 +113,18 @@ fn localSky(v:vec3f,lod:f32)->vec3f{
   let cloud=skyReflection(v);
   return mix(withWeather(sky,cloud),sky,.037*lod);
 }
+// All detail lives in Earth-fixed directions. A view change, time warp or
+// date-line crossing cannot slide the clouds, light or terrain in screen space.
+fn terrestrial(n:vec3f)->vec3f{
+  if(g.eq0.w<.5){
+    let a=rotate(n.yz,-g.geo.w);
+    return vec3f(rotate(vec2f(a.x,n.x),g.geo.z),-a.y);
+  }
+  return vec3f(dot(n,g.eq0.xyz),dot(n,g.eq90.xyz),dot(n,g.pole.xyz));
+}
+fn globeUV(n:vec3f)->vec2f{
+  return vec2f(fract(.5+atan2(n.y,n.x)/TAU),.5-asin(clamp(n.z,-1.,1.))/PI);
+}
 fn bodyUV(n:vec3f,lon:f32,lat:f32)->vec2f{
   let a=rotate(n.yz,-lat);
   return vec2f((atan2(n.x,a.x)+lon)/TAU+.5,.5-asin(clamp(-a.y,-1.,1.))/PI);

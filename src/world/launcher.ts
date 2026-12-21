@@ -45,10 +45,12 @@ export function engines(f:Frame,base:Matrix4,first:boolean){
 }
 export function hatch(f:Frame,matrix:Matrix4,open=false,scorch=0){
   const frame=child(matrix,0,1.125,open?1.556:1.521,(open?-26.5:-28.8)*DEG)
-  f.draw('hatchFrame',frame,1,scorch?81:0,true,scorch)
+  // Both outside panels carry the capsule's tape, even before entry.
+  const finish=open?0:81
+  f.draw('hatchFrame',frame,1,finish,true,scorch)
   if(open)f.draw('groundCollar',frame)
   const door=child(frame,-.445,0,.061,0,open?-118*DEG:0)
-  f.draw('unifiedHatch',child(door,.445,0,-.061),1,scorch?81:0,true,scorch)
+  f.draw('unifiedHatch',child(door,.445,0,-.061),1,finish,true,scorch)
 }
 // Frost on the cold tanks, 0 to 1. It is there through the loaded count,
 // most of it falls between ignition and tower clear (KSC-69PC-442) and
