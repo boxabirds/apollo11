@@ -163,6 +163,9 @@ export class Frame {
   earth=V(0,-1,0); earthSize=1
   moon=V(-.4,.5,-.8).normalize();moonSize=.0045
   mode=0; altitude=0;longitude=-80.604; latitude=28.608
+  // Pausing freezes the scene, including poses, but the camera can
+  // still fly between suits. Tests and offscreen views use scene time.
+  cameraClock?:number
   clock=0;shift=0;skyYaw=0;light=1;air=1;appearance=0;exposure=1
   source=V();fire=0; heat=0;dust=0
   probes:Vector3[]=[]
@@ -181,6 +184,7 @@ export class Frame {
   tracks?:{marks:Print[],x:number,z:number,cuts?:Cut[],detail?:{x:number,z:number,cut?:Cut}}
   inspectionLamp=false
   examine=0;macroFocus=0
+  visor?:Matrix4
   /** Share of the slow-scan television look, and whether the picture is received upside down. */
   television=0;televisionInverted=false
   menu=false
@@ -272,6 +276,7 @@ export class Frame {
     for(const mesh of this.retired)mesh.destroy()
     this.retired.length=0
     this.scour=undefined;this.erosion=undefined;this.water=undefined;this.cloud=undefined;this.site=undefined;this.tracks=undefined;this.examine=0;this.macroFocus=0
+    this.visor=undefined;this.cameraClock=undefined
     this.television=0;this.televisionInverted=false
     this.basis=undefined;this.weatherTime=0
     this.params.fill(-1,112,116)

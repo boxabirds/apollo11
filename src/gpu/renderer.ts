@@ -37,6 +37,7 @@ import exhaust from './exhaust.wgsl?raw'
 import regolith from './regolith.wgsl?raw'
 import effects from './effects.wgsl?raw'
 import post from './post.wgsl?raw'
+import {writeVisor,opticWords} from './visorOptics.ts'
 import {tvFrame,tvLines,tvAspect} from '../flight/television.ts'
 import {starBuffer} from './stars.ts'
 
@@ -68,7 +69,7 @@ class Target {
     this.depth=attachment(zformat)
     if(samples>1)this.msaa=attachment(hdr)
     this.hdr=texture(d,width,height,hdr,'Flight scene')
-    this.optics=uniform(d,48)
+    this.optics=uniform(d,4*opticWords)
     let view=this.hdr.createView()
     const w=Math.ceil(width/4),h=Math.ceil(height/4)
     for(const [x,y] of [[0,0],[1,0],[0,1]]) {
@@ -586,10 +587,12 @@ export class Renderer {
     // The television picture changes ten times a second. In between,
     // present the last scan again without drawing the scene.
     const scan=f.television>=1?tvFrame(f.clock):-1
-    const optic=[0,Math.tan(f.cam.fov*Math.PI/360),0,this.quality,f.macroFocus,f.cam.eye.distanceTo(f.cam.target),f.examine,0,
-      f.television,Number(f.televisionInverted),tvLines,tvAspect]
+    const optic=new Float32Array(opticWords)
+    optic.set([0,Math.tan(f.cam.fov*Math.PI/360),0,this.quality,f.macroFocus,f.cam.eye.distanceTo(f.cam.target),f.examine,0,
+      f.television,Number(f.televisionInverted),tvLines,tvAspect])
+    writeVisor(f,optic)
     if(scan>=0&&scan===this.shownFrame&&t===this.shownTarget){
-      q.writeBuffer(t.optics,32,new Float32Array(optic.slice(8)))
+      q.writeBuffer(t.optics,32,optic.subarray(8))
       const enc=d.createCommandEncoder()
       const pass=enc.beginRenderPass({colorAttachments:[{view:this.context.getCurrentTexture().createView(),loadOp:'clear',storeOp:'store'}]})
       pass.setPipeline(this.toScreen);pass.setBindGroup(0,t.present);pass.draw(3);pass.end()
@@ -626,7 +629,7 @@ export class Renderer {
     this.weather.run(enc,world,commands)
     const contact=f.macroFocus>.65?.012:(f.mode===5||f.mode===6)?.41:f.mode===3?.66:3.5
     optic[2]=contact
-    q.writeBuffer(t.optics,0,new Float32Array(optic))
+    q.writeBuffer(t.optics,0,optic)
     if(world.mode===4&&world.altitude<42150)this.water?.initialise()
     if(world.water)this.water.run(enc,world)
     const shadow=enc.beginRenderPass({label:'Sunlight',colorAttachments:[],depthStencilAttachment:{view:this.shadow.createView(),depthLoadOp:'clear',depthClearValue:1,depthStoreOp:'store'}})

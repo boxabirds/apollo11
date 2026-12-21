@@ -515,16 +515,21 @@ export const surface:Library={
     title:'The gold visor and the clear helmet',category:clothing,
     plain:[
       'The clear bubble closed the pressure suit. For the moonwalk the crew fitted another assembly over it with protective and sun visors. Raising the dark visor to look into shadow left the pressure seal intact.',
-      'A thin gold coating helped control light and heat. Look carefully at the curved reflection in the visor. The person taking the picture is in the picture too.'
+      'A thin gold coating helped control light and heat. Look carefully at the curved reflection in the visor. The person taking the picture is in the picture too.',
+      'From inside, reflections could hide detail. The pilot reported seeing light from Eagle and his own face as he entered shadow. Try both helmet views as the astronauts pass the still camera between them.'
     ],
     technical:[
       tex`For an incoming unit ray $\mathbf i$ and outward unit surface normal $\mathbf n$, the specular reflection direction is`,
       tex`$$\mathbf r=\mathbf i-2(\mathbf i\cdot\mathbf n)\mathbf n$$`,
-      'A local surface tilt of 5° rotates a reflected ray by 10° in the plane of incidence. The changing normal across a convex visor compresses a wide view into a small reflection. Real thin-film reflection and transmission also depend on wavelength.'
+      'A local surface tilt of 5° rotates a reflected ray by 10° in the plane of incidence. The changing normal across a convex visor compresses a wide view into a small reflection. Real thin-film reflection and transmission also depend on wavelength.',
+      'NASA lists approximate visible transmission of 92% for the pressure helmet, 63% for the protective visor and 19% for the sun visor. Multiplying those values gives about 11% with all three in the light path, before allowing for internal reflections. The visor design changed after Apollo 11.'
     ],
-    model:'The simulated visor is a curved reflective material. Its colour is an approximation of the coating.',
+    model:'The two views use each astronaut’s eye position. The game estimates a weak second reflection between the curved layers and lets the eye adapt. The coating colour, layer spacing and edge shading are estimates. There is no separate control for raising the sun visor.',
     photo:frame(5903,'The pilot’s visor reflects the bright ground, the lander and the photographer.'),
-    sources:[kit,ntrs('NASA, development of the lunar visor assembly',20160009005,5),archive],related:['suit','glove','plss']
+    sources:[kit,ntrs('NASA, development of the lunar visor assembly',20160009005,5),
+      ntrs('NASA TN D-8093, table V and changes after Apollo 11',19760003073,30),
+      ref('Journal, visibility in shadow at 110:21:24',journal+'a11.mobility.html#1102124'),archive],
+    related:['suit','glove','plss','surface-checklist']
   },
   glove:{
     title:'A checklist sewn to a glove',category:clothing,

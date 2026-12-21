@@ -5,7 +5,7 @@ import {mkdirSync} from 'node:fs'
 import {chromium} from 'playwright'
 import {directStart} from './flight-start.mjs'
 import {job} from '../src/flight/jobs.ts'
-import {view} from '../src/flight/crewViews.ts'
+import {helmetView,view} from '../src/flight/crewViews.ts'
 
 const env=process.env,touch=!!env.TOUCH,out=env.CHECK_DIR||'artifacts/views'
 mkdirSync(out,{recursive:true})
@@ -25,6 +25,15 @@ async function snap(name){
     return [world.views.group,world.mode,a.work,+a.workAt.toFixed(2),+a.carryTime.toFixed(2),
       c.eye.toArray().map(n=>+n.toFixed(2)),c.target.toArray().map(n=>+n.toFixed(2))]
   })
+  const visor=await page.evaluate(()=>{
+    const f=r.frame
+    if(!f.visor)return null
+    const local=f.cam.eye.clone().applyMatrix4(f.visor.clone().invert())
+    return local.toArray().map(k=>+k.toFixed(4))
+  })
+  if(helmetView(state[1])){
+    assert(visor&&Math.abs(visor[0])<.04&&visor[1]>.12&&visor[1]<.22&&visor[2]>.001&&visor[2]<.15,name+' eye '+visor)
+  }else assert.equal(visor,null,'visor outside helmet at '+name)
   console.log(name,JSON.stringify(state))
   await page.screenshot({path:out+'/'+name+'.jpg',type:'jpeg',quality:88})
 }
@@ -82,6 +91,10 @@ try{
   await choose(view.pilotHelmet,'pilot-at-bay')
   await advance(job.fetch,0,21)
   await wait(()=>world.views.group==='apart')
+  const pause=()=>touch?click('[data-do="play"]'):page.keyboard.press('p')
+  await pause()
+  await wait(()=>document.getElementById('app').classList.contains('frozen'))
+  const still=await stamp(),clock=await page.evaluate(()=>r.frame.clock)
   await click('#crew-picker')
   await snap('apart')
   assert.deepEqual(await options(),[0,5,6,2,4,3])
@@ -90,6 +103,10 @@ try{
   await cycle(view.pilot,'follow-pilot')
   await page.keyboard.press('v');await ready(view.pilotHelmet);await snap('pilot-carry')
   await page.keyboard.press('v');await ready(view.pilot)
+  assert.equal(await stamp(),still,'switching paused views moved the astronauts')
+  assert.equal(await page.evaluate(()=>r.frame.clock),clock,'camera advanced the paused scene')
+  await pause()
+  await wait(()=>!document.getElementById('app').classList.contains('frozen'))
   await advance(job.reflector,4.557)
   await ready(view.together);await snap('rejoined')
   await choose(view.commanderHelmet,'commander-deploy')

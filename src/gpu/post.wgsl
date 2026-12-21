@@ -2,7 +2,7 @@
 @group(0) @binding(1) var glow:texture_2d<f32>;
 @group(0) @binding(2) var clampS:sampler;
 @group(0) @binding(3) var<uniform> params:vec4f;
-@group(0) @binding(4) var<uniform> optic:array<vec4f,3>;
+@group(0) @binding(4) var<uniform> optic:array<vec4f,7>;
 @vertex fn vs(@builtin(vertex_index) i:u32)->@builtin(position) vec4f{
   return vec4f(select(-1.,3.,i==1u),select(-1.,3.,i==2u),0.,1.);
 }
@@ -103,6 +103,55 @@ fn scan(screen:vec2f)->vec3f{
   let row=(floor(q.y*tv.z)+.5)/tv.z;
   return vec3f((vec2f(q.x,row)-.5)*area+.5,fract(q.y*tv.z));
 }
+// First-person LEVA. Follow a ray from the eye to the gold visor, back
+// to the protective visor and out again. Use the same ellipsoid and seam
+// as models/leva.mjs. The separation is an estimate. In the absence of
+// an off-screen image, let the secondary ray fade at the image edge.
+fn visor(st:vec2f,scene:vec3f,bloom:vec3f)->vec3f{
+  let o=optic[3].xyz;
+  let basis=mat3x3f(optic[4].xyz,optic[5].xyz,optic[6].xyz);
+  let scale=vec2f(params.x/params.y,-1.)*optic[0].y;
+  let centre=vec2f(1.+optic[4].w,1.);
+  let ray=normalize(basis*vec3f((2.*st-centre)*scale,1.));
+  let inv=1./vec3f(.153,.162,.175);
+  let r=ray*inv;
+  let a=dot(r,r);
+  let b=dot(o*inv,r);
+  let t=(sqrt(max(0.,b*b+a*(1.-dot(o*inv,o*inv))))-b)/a;
+  let outer=o+t*ray;
+  let q=outer*inv;
+  let normal=normalize(q*inv);
+  let incidence=clamp(dot(ray,normal),0.,1.);
+  let back=reflect(ray,normal);
+  let clear=1./vec3f(.148,.158,.168);
+  let d=back*clear;
+  let p=outer*clear;
+  let h=dot(d,p);
+  let det=h*h-dot(d,d)*(dot(p,p)-1.);
+  let inner=outer-back*(h+sqrt(max(0.,det)))/dot(d,d);
+  let bounced=reflect(back,normalize(inner*clear*clear));
+  let local=transpose(basis)*bounced;
+  let uv=.5*(centre+local.xy/(scale*max(.001,local.z)));
+  let edge=min(uv,1.-uv);
+  let valid=smoothstep(0.,.028,min(edge.x,edge.y))*smoothstep(0.,.2,local.z)*step(0.,det);
+
+  // NASA TN D-8093, table V. Approximate the later LEVA's inside Sun
+  // and outside protective reflectances. The eye adapts to the common
+  // .92 * .63 * .19 transmission. The residual colour is an estimate.
+  let grazing=pow(1.-incidence,5.);
+  let echo=mix(.04,1.,grazing)*mix(.11,1.,grazing);
+  let seam=abs(q.xy)/vec2f(.866,select(.824,.837,q.y>0.));
+  let rim=dot(pow(seam,vec2f(2.35)),vec2f(1.));
+  // A soft falloff at the seal keeps manual looking and close work
+  // usable when the player's gaze extends past the physical opening.
+  let edgeLight=smoothstep(.69,1.13,rim);
+  let visible=smoothstep(-.2,.48,q.z);
+  let through=(1.-.19*edgeLight*visible)*(1.-.32*grazing);
+  let ghost=valid*visible*echo*min(img(uv),vec3f(24.));
+  let scatter=(.015+.042*edgeLight)*bloom;
+  let adapted=(through*scene+ghost+scatter)*vec3f(.984,1.004,1.025);
+  return mix(scene,adapted,optic[3].w);
+}
 @fragment fn present(@builtin(position) pos:vec4f)->@location(0) vec4f{
   var st=pos.xy/params.xy;
   let e=1./vec2f(textureDimensions(image));
@@ -152,7 +201,9 @@ fn scan(screen:vec2f)->vec3f{
   c*=mix(combined.w,1.,smoothstep(.73,1.81,luma(c)));
   let rad=dot(st-.5,st-.5);
   let exposure=params.w*mix(1.052,.708,smoothstep(.006,.52,rad));
-  var mapped=film((c+.254*bloom)*exposure);
+  var scene=c+.254*bloom;
+  if(optic[3].w>0.){scene=visor(st,scene,bloom);}
+  var mapped=film(scene*exposure);
   let noise=fract(52.982*fract(dot(pos.xy,vec2f(.06711056,.00583715))))-.5;
   if(tv>0.){
     // Hard whites, a faint gap between scan lines and grain.

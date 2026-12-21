@@ -901,7 +901,7 @@ function draw(now:number){
   const height=(timeline.preview||guide?canvas.clientHeight:innerHeight)*devicePixelRatio
   const quality=prefs.quality==='auto'?sharpness.scale:prefs.quality==='low'?.54:prefs.quality==='balanced'?.76:1
   r.quality=quality
-  f.reset();f.clock=clock
+  f.reset();f.clock=clock;f.cameraClock=now*.001
   const aspect=width/height
   w.shake=prefs.shake
   if(gallery)gallery.draw(aspect)

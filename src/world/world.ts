@@ -143,7 +143,7 @@ export class World{
     this.followSuit?.reset()
   }
   changeMoonView(mode:number,f:Frame){
-    this.moonMove.begin(f.cam,f.clock)
+    this.moonMove.begin(f.cam,f.cameraClock??f.clock)
     this.reset(false)
     this.mode=mode
   }
@@ -722,7 +722,7 @@ export class World{
       f.television=1;f.televisionInverted=tvTurned(s.time)
     }
     if(eva&&this.moonMove){
-      this.moonMove.update(f.cam,s,f.clock)
+      this.moonMove.update(f.cam,s,f.cameraClock??f.clock)
       f.television*=this.moonMove.progress
     }
     if(h<240){

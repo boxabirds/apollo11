@@ -75,6 +75,7 @@ export class CrewMember{
       drawCamera(f,body,pose.camera.magazine,!!pose.direct&&pose.camera.mount>.98)
     }
     if(pose.direct&&pose.eva){
+      f.visor=helmet
       // Keep the pilot's silhouette in the shadow map and in the other
       // visor, even when the main camera is inside this helmet.
       f.draw('helmet',helmet,1,0,true,0,true)
