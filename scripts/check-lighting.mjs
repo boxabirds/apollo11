@@ -6,6 +6,8 @@ import {chromium} from 'playwright'
 import {directStart} from './flight-start.mjs'
 import {readFileSync,mkdirSync} from 'node:fs'
 import assert from 'node:assert/strict'
+import {firstLight} from '../src/flight/pace.ts'
+import {TLI} from '../src/flight/saturn.ts'
 import {slant,measuredSun,tsi} from '../src/flight/daylight.ts'
 const base=process.argv[2]??'http://127.0.0.1:4197/'
 const mobile=process.argv.includes('mobile')
@@ -88,7 +90,7 @@ try{
     ['sic',27.3,'inside'],['sic',35,'cabin',0,2],['sic',64,'middle'],['sic',76,'cirrus'],
     ['sic',89,'florida',-.8,0,.42],['sic',97+14/60,'before'],['sic',97.25,'after'],
     ['sic',112,'upper'],['sic',119+27/60,'local'],['sic',119+28/60,'globe'],
-    ['park',60,'orbit'],['park',1916.5,'sunset'],['tli',0,'night'],['tli',253.25,'grazing'],
+    ['park',60,'orbit'],['park',1916.5,'sunset'],['tli',0,'night'],['tli',firstLight-TLI,'grazing'],
     ['tli',256,'red'],['tli',258.8,'amber'],['tli',263,'clear'],['tli',273.8,'sunlit'],
     ['tli',345.9,'endburn'],['tli',258.8,'cabin-dawn',0,2]]
   const samples={}
@@ -114,6 +116,21 @@ try{
       const error=f.outside?Math.max(...f.params.slice(128,136).map((v,i)=>Math.abs(v-ext.params[128+i]))):0
       const a={h:ext.altitude,mode:f.mode,light:ext.light,time:m.s.time,sun:ext.sun.toArray(),
         beam:Array.from(ext.params.slice(128,136)),error,air:ext.air,shade:1,cover:0}
+      if(phase==='tli'&&mode===0){
+        // Follow the lower face of the actual third-stage tank. The
+        // tracking camera pans and rolls as it comes back from sunrise.
+        const i=f.names.slice(0,f.count).indexOf('third')
+        if(i<0)throw Error('S-IVB missing')
+        const c=f.cam,m=c.vp.clone().fromArray(f.instances,i*24),inv=m.clone().invert()
+        const face=c.eye.clone().applyMatrix4(inv).setY(0).normalize()
+        const side=face.clone().set(face.z,0,-face.x)
+        const sign=Math.sign(c.up.clone().transformDirection(inv).dot(side))
+        const normal=face.multiplyScalar(Math.cos(Math.PI/6)).addScaledVector(side,-sign*.5)
+        a.tank=[77.2,78.9,79.8].map(y=>{
+          const p=c.ndc(normal.clone().multiplyScalar(3.302).setY(y).applyMatrix4(m))
+          return [Math.round((1+p.x)*80),Math.round((1-p.y)*50)]
+        })
+      }
       if(a.air>.0001){
         const d=r.device,t=r.weather.map
         const out=d.createBuffer({size:768,usage:GPUBufferUsage.COPY_DST|GPUBufferUsage.MAP_READ})
@@ -136,7 +153,7 @@ try{
     const flux=data.beam.slice(0,3).map(x=>x*tsi*data.shade*data.light)
     const png=await page.screenshot({path:process.env.NO_SHOTS?undefined:path(name)})
     // Read the captured image in an isolated analysis canvas only.
-    const {mean,hull}=await page.evaluate(async bytes=>{
+    const {mean,hull}=await page.evaluate(async ([bytes,tank])=>{
       const pic=await createImageBitmap(new Blob([Uint8Array.from(atob(bytes),x=>x.charCodeAt(0))],{type:'image/png'}))
       const c=new OffscreenCanvas(160,100).getContext('2d',{willReadFrequently:true})
       c.drawImage(pic,0,0,160,100)
@@ -146,12 +163,12 @@ try{
         for(let i=0;i<rgb.length;i+=4)sum+=.2126*rgb[i]+.7152*rgb[i+1]+.0722*rgb[i+2]
         return sum*4/rgb.length
       }
-      // A central strip on the S-IVB stays on the vehicle at both
-      // aspect ratios. The Pacific below darkens as the camera adapts.
-      return {mean:average(c.getImageData(36,22,88,56).data),hull:average(c.getImageData(60,51,9,2).data)}
-    },png.toString('base64'))
+      const hull=tank?tank.reduce((v,[x,y])=>v+average(c.getImageData(x-1,y-1,3,2).data),0)/3:
+        average(c.getImageData(60,51,9,2).data)
+      return {mean:average(c.getImageData(36,22,88,56).data),hull}
+    },[png.toString('base64'),data.tank])
     samples[name]={...data,flux,mean,hull}
-    console.log(name,Math.round(data.h),data.mode,flux.map(Math.round),mean.toFixed(2),hull.toFixed(2))
+    console.log(name,Math.round(data.h),data.mode,data.light.toFixed(4),flux.map(Math.round),mean.toFixed(2),hull.toFixed(2))
   }
   const s=samples
   near(s.arm.sun[1],Math.sin(3.6026*Math.PI/180),.0001,'crew elevation')
@@ -167,11 +184,11 @@ try{
     near(first.flux[1],second.flux[1],1,'beam continuity')
   }
   assert(s.cabin.mode===6&&s['cabin-dawn'].mode===6)
-  assert(s.night.light===0&&s.grazing.light>.49&&s.grazing.light<.52)
+  assert(s.night.light===0&&s.grazing.light>.49&&s.grazing.light<.52,'sunrise visible fraction '+s.grazing.light)
   assert(s.red.flux[0]>s.red.flux[1]*1.5&&s.red.flux[1]>s.red.flux[2]*2)
   // At first light we look along the stage into the Sun. Compare the
   // hull again once the camera returns to the illuminated broadside.
-  assert(s.night.mean>6&&s.grazing.mean>6&&s.endburn.hull>s.night.hull+10)
+  assert(s.night.mean>6&&s.grazing.mean>6&&s.endburn.hull>s.night.hull+10,'hull at ignition and cutoff '+s.night.hull+' '+s.endburn.hull)
   assert(s.sunlit.hull<s.sunlit.mean)
   assert(s.sunlit.flux[2]>1300)
   await page.evaluate(async()=>{
