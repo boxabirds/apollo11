@@ -59,6 +59,11 @@ fn bendPart(pos:vec3f,properties:vec4f,normal:bool)->vec3f{
   let u=vec2f(p.x,p.y*compression);
   return vec3f(pos.x*compression,mix(u,rotate(u,properties.z),t)-axis);
 }
+// The terrain worker gives a centimetre fragment its height in UV.x.
+// Ease it into its bed before the patch is replaced, also in the light pass.
+fn settleChip(pos:vec3f,rise:f32)->f32{
+  return 1.28*rise*smoothstep(6.5,10.6,distance(pos,g.eye.xyz));
+}
 @vertex fn depth(in:Point)->@builtin(position) vec4f{
   let obj=objects[in.id];
   var pos=in.pos;
@@ -72,7 +77,7 @@ fn bendPart(pos:vec3f,properties:vec4f,normal:bool)->vec3f{
     let a=vec4i(obj.more);
     pos=textile(a,i32(in.vid)%(a.y+a.w),i32(in.vid)/(a.y+a.w));
   }
-  if(in.base.w*255.>18.5&&in.base.w*255.<19.5){pos.y+=compressSoil(pos.xz);}
+  if(in.base.w*255.>18.5&&in.base.w*255.<19.5){pos.y+=compressSoil(pos.xz)-settleChip(pos,in.uv.x);}
   return g.lightVP*(obj.world*vec4f(pos,1.));
 }
 @vertex fn surface(in:Point)->Varyings{
@@ -110,7 +115,7 @@ fn bendPart(pos:vec3f,properties:vec4f,normal:bool)->vec3f{
   }
   let kind=i32(round(in.base.w*255.));
   if(kind==43||(kind==19&&g.geo.x==3.)){
-    if(kind==19){pos.y+=compressSoil(pos.xz);}
+    if(kind==19){pos.y+=compressSoil(pos.xz)-settleChip(pos,in.uv.x);}
     pos=lunarVertex(pos,kind==19);
   }
   let world=m*vec4f(pos,1.);
@@ -409,19 +414,41 @@ fn stones(uv:vec2f,span:f32,angle:f32,px:f32)->vec4f{
   let moment=textureSampleLevel(regolithMap,repeatS,coord,lod)-.5;
   return vec4f(rotate(moment.xy,-angle),moment.zw);
 }
+// Trace the solar ray over the original periodic heights. A height
+// unit spans a texel, so horizontal and vertical distance scale together.
+// Filter out unresolved occluders at grazing angles and at a distance.
+fn clodShadow(p:vec2f,height:f32,span:f32,angle:f32,footprint:f32,grade:f32,gain:f32)->f32{
+  let px=footprint*1024./span;
+  if(px>3.8||gain<.015){return 0.;}
+  let coord=rotate(p,angle)/span;
+  let sun=rotate(normalize(g.sun.xz),angle)/1024.;
+  let lod=log2(max(.01,px));
+  var excess=-1.;
+  var distance=1.;
+  for(var k=0;k<7;k++){
+    let h=textureSampleLevel(regolithMap,repeatS,coord+distance*sun,lod).z-.5;
+    excess=max(excess,(h-height)*(12.*gain)-distance*grade);
+    distance=distance*1.43+.36;
+  }
+  return (1.-smoothstep(1.,3.8,px))*smoothstep(.018,.089+px*.118,excess);
+}
+struct Soil{surface:vec4f,occlusion:f32}
 // Medium Apollo overboot. The two semicircles, tread pitch and width
 // match the geometry in models/suit.mjs. Heights are in metres, including
 // the small displaced rim and a denser floor under the silicone ribs.
 fn soleDistance(p:vec2f)->f32{
   return length(vec2f(p.x,max(0.,abs(p.y)-.0889)))-.0762;
 }
-fn profile(p:vec2f,grit:vec2f,aa:f32)->vec4f{
+fn profile(p:vec2f,grit:vec2f,aa:f32,depth:f32)->vec4f{
   let e=soleDistance(p)+grit.x;
   let wall=smoothstep(-.007-aa,.003+aa,e);
   let bank=1.-smoothstep(.0011,.011+aa,abs(e-.008));
   let strip=abs(fract((p.y+.0146+grit.y)/.0292)-.5)*.0292;
   let rib=(1.-smoothstep(.0065-aa,.011+aa,strip))*(1.-smoothstep(-.009-aa,-.003+aa,e));
-  let h=-.0033*(1.-wall)+.0028*bank-.0039*rib;
+  // Under harder contact the whole sole sinks further. The ribs do
+  // not grow taller. A light impression leaves a shallower pattern.
+  let cleat=min(.0039,.6*depth);
+  let h=-(depth-cleat)*(1.-wall)+min(.005,.39*depth)*bank-cleat*rib;
   return vec4f(h,wall,bank,rib);
 }
 fn dustNoise(p:vec2f)->f32{
@@ -477,17 +504,32 @@ fn compressSoil(pos:vec2f)->f32{
     if(dot(p,p)>.0014){return 0.;}
     return bore(holeRadius(p))*sat(4.+g.systems.w);
   }
-  if(g.geo.x!=3.||g.effects.z<1.||abs(g.systems.w)>1.||dot(g.systems.zw,g.systems.zw)<.5){return 0.;}
+  let depth=length(g.systems.zw);
+  if(g.geo.x!=3.||g.effects.z<1.||depth<.0029||depth>.0301){return 0.;}
   let d=pos-g.systems.xy;
   if(dot(d,d)>.043){return 0.;}
-  let v=g.systems.wz;
+  let v=g.systems.wz/depth;
   let st=vec2f(dot(d,vec2f(v.y,-v.x)),dot(d,v));
   let clod=dustNoise(st*172.);
   let powder=dustNoise(st*448.);
-  let a=profile(st,vec2f(clod*.0038,powder*.0016),.00034);
+  let a=profile(st,vec2f(clod*.0038,powder*.0016),.00034,depth);
   return a.x*(1.+.22*clod)+a.z*(.0014*clod+.0019*powder);
 }
-fn impressions(pos:vec2f,pixel:f32,view:vec3f)->vec4f{
+// Trace toward the Sun in the local frame of this tread. The lip and
+// the silicone ribs interrupt light over different distances.
+fn treadShadow(p:vec2f,grit:vec2f,basis:mat2x2f,base:vec3f,height:f32,depth:f32,aa:f32)->f32{
+  let ray=normalize(g.sun.xz)*basis;
+  let grade=max(.018,dot(base,g.sun.xyz)/max(.075,base.y*length(g.sun.xz)));
+  var excess=-1.;
+  var reach=.0016;
+  for(var k=0;k<10;k++){
+    let next=profile(p+reach*ray,grit,aa,depth).x;
+    excess=max(excess,(next-height)-grade*reach);
+    reach=reach*1.184+.00163;
+  }
+  return smoothstep(.00007,.00046+aa*.61,excess);
+}
+fn impressions(pos:vec2f,pixel:f32,view:vec3f,baseNormal:vec3f,cover:ptr<function,f32>)->vec4f{
   if(g.effects.z<1. || pixel>.067){return vec4f(0.,0.,0.,1.);}
   let tile=vec2u(vec2i(floor(pos*8.))&vec2i(511));
   var entries=marks[tile.x+512u*tile.y];
@@ -557,26 +599,42 @@ fn impressions(pos:vec2f,pixel:f32,view:vec3f)->vec4f{
     if(outside>.028){continue;}
     let aa=clamp(pixel*.72,.00015,.009);
     let fine=1.-smoothstep(.003,.019,pixel);
-    let clod=grain(pos*115.87).rg-.5;
-    let grit=(clod*.0048+(grain(pos*425.21).ga-.5)*.003)*vec2f(1.,.29);
+    // The imprint chips at the edge as cohesive slabs lift and part
+    // (SP-214 figures 4-23 and 4-24). Leave the tread pitch intact.
+    let shell=grain(pos*38.6).rgb-.5;
+    let clod=grain(pos*115.87).rgb-.5;
+    let scale=smoothstep(.003,.013,depth);
+    let stress=fine*(.4+.6*scale)*(1.-smoothstep(.011,.037,abs(outside)));
+    let scatter=grain(pos*425.21).ga-.5;
+    let shift=stress*(shell.x*.012+clod.y*.006+scatter.x*.003);
+    let grit=(clod.xy*.0051+scatter*.003)*vec2f(1.,.39)+vec2f(shift,0.);
+    if(outside+grit.x>.020+aa){continue;}
     if(pixel<.002&&((entries&1023u)>0u||dot(record.xy-g.systems.xy,record.xy-g.systems.xy)>.00001)){
-      let slope=view.xz*basis*(depth/max(.23,abs(view.y)));
+      let slope=view.xz*basis/max(.23,abs(view.y));
       let start=p;
       // A short parallax trace is confined to the actual impression.
       for(var i=0;i<3;i++){
-        p=start+slope*profile(p,grit,aa).x;
+        p=start+slope*profile(p,grit,aa,depth).x;
       }
     }
-    let shape=profile(p,grit,aa);
+    let shape=profile(p,grit,aa,depth);
     let dr=.00068+aa;
     let dx=vec2f(dr,0.);
     let dz=dx.yx;
-    let normal=basis*vec2f(profile(p-dx,grit,aa).x-profile(p+dx,grit,aa).x,
-                           profile(p-dz,grit,aa).x-profile(p+dz,grit,aa).x)*(.5*depth/dr);
+    let normal=basis*vec2f(profile(p-dx,grit,aa,depth).x-profile(p+dx,grit,aa,depth).x,
+                           profile(p-dz,grit,aa,depth).x-profile(p+dz,grit,aa,depth).x)*(.5/dr);
+    if(pixel<.011&&g.env.w>=0.&&baseNormal.y>.1){
+      *cover=treadShadow(p,grit,basis,baseNormal,shape.x,depth,aa)*(1.-smoothstep(.004,.011,pixel));
+    }
     let cut=1.-smoothstep(.0,.017+aa,abs(outside));
     let valley=(1.-shape.y)*(.14+.136*shape.w*fine)+.21*cut;
-    let shade=1.-valley*depth+.17*shape.z;
-    print=vec4f(normal.x,(1.-shape.y)*fine,normal.y,clamp(shade,.28,1.2));
+    let crack=outside+grit.x-.012-shell.y*.015;
+    let split=(1.-smoothstep(.0004,.0017+aa,abs(crack)))*smoothstep(-.25,.27,shell.z+clod.z);
+    let shade=1.-valley*clamp(depth/.0072,.62,1.23)+.15*shape.z+
+      stress*(.44*clod.z+.28*shell.y+.39*scatter.y-.58*split-.14);
+    let slump=stress*smoothstep(-.33,.42,shell.x+clod.z);
+    let face=normal*(1.-.53*slump)+stress*(clod.xy*.37+scatter*.35);
+    print=vec4f(face.x,(1.-shape.y)*fine,face.y,clamp(shade,.19,1.2));
     break;
   }
   return mix(print,vec4f(0.,0.,0.,1.),smoothstep(.021,.066,pixel));
@@ -695,7 +753,7 @@ fn sweptBed(p:vec2f,px:f32,v:vec3f,rock:bool,cut:f32)->vec4f{
   }
   return vec4f(slope,1.-clamp(polish,0.,.63),contrast);
 }
-fn lunarSoil(point:vec3f,px:f32,view:vec3f,rock:bool)->vec4f{
+fn lunarSoil(point:vec3f,px:f32,view:vec3f,rock:bool,base:vec3f)->Soil{
   let p=point.xz;
   let footprint=px*inverseSqrt(max(.056,abs(view.y)));
   let broad=stones(p+vec2f(.216,.419),54.,1.16,footprint);
@@ -703,25 +761,38 @@ fn lunarSoil(point:vec3f,px:f32,view:vec3f,rock:bool)->vec4f{
   let fine=stones(p,2.713,2.04,footprint);
   let grit=stones(p,.279,-1.41,footprint);
   let close=1.-smoothstep(.00021,.0019,footprint);
-  let detail=broad*.43+medium*.81+fine*.63+grit*.61;
+  // Preserve the steep face that interrupts a sunbeam, even at a
+  // distance where individual grains disappear into a single pixel.
+  let relief=1.-smoothstep(.006,.042,footprint);
+  let detail=broad*.36+medium*(.81+.48*relief)+fine*(.63+.66*relief)+grit*.68;
   var gritSlope=vec2f(0.);
   var albedo=1.;
   if(close>0.){
     let quartz=grain(p*1751.);
     let fines=grain(p*3219.+92.);
     let chips=grain(p*403.+15.);
-    gritSlope=(quartz.xy+fines.xy*.82+chips.xy*.49-1.155)*.65*close;
+    gritSlope=(quartz.xy+fines.xy*.82+chips.xy*.49-1.155)*.53*close;
     albedo=1.+close*(.4*(fines.w-.5)+.34*(quartz.z-.5)+.36*(chips.z-.5));
   }
-  let mat=albedo*(1.+.62*detail.a+.67*detail.z+.22*(noise(point*.14)-.5));
+  let mat=albedo*(1.+.86*detail.a+.62*detail.z+.22*(noise(point*.14)-.5));
   var stamp=vec4f(0.,0.,0.,1.);
+  var cover=0.;
   if(!rock){
-    stamp=impressions(p,footprint,view);
+    stamp=impressions(p,footprint,view,base,&cover);
     if(!launchSite&&g.geo.x==3.){stamp=landingGear(p,footprint,stamp);}
   }
   let bed=sweptBed(p,footprint,view,rock,stamp.y);
   let slope=(detail.xy+gritSlope)*(.76-.32*stamp.y)*bed.z+stamp.xz+bed.xy;
-  return vec4f(slope.x,0.,slope.y,mix(1.,mat,.63+bed.z*.37)*stamp.w*bed.w);
+  var occlusion=0.;
+  if(g.geo.x==3.&&!rock&&g.env.w>=0.&&footprint<.034&&base.y>.15){
+    let grade=max(.016,dot(base,g.sun.xyz)/max(.05,base.y*length(g.sun.xz)));
+    let gain=(1.-.85*stamp.y)*bed.z;
+    let middle=clodShadow(p,medium.z,9.51,-.36,footprint,grade,gain*.79);
+    let small=clodShadow(p,fine.z,2.713,2.04,footprint,grade,gain*.96);
+    let dust=clodShadow(p,grit.z,.279,-1.41,footprint,grade,gain*.87);
+    occlusion=1.-(1.-middle)*(1.-small)*(1.-dust);
+  }
+  return Soil(vec4f(slope.x,0.,slope.y,mix(1.,mat,.63+bed.z*.37)*stamp.w*bed.w),1.-(1.-occlusion)*(1.-cover));
 }
 // Project concrete in pad coordinates. Use height on vertical walls,
 // and put the grain slope back in the same plane as its texture.
@@ -947,17 +1018,19 @@ const trenchFire=26.;
   let depth=min(60000.,dot(-view,g.forward.xyz));
   let belt=smoothstep(562.,964.,length(pos.xz));
   if(belt>=1.){return vec4f(lunarSurface(pos,v,px),depth);}
-  let detail=lunarSoil(pos,px,v,false);
-  let n=normalize(normalize(in.nor)+detail.xyz*.89);
+  let chip=in.uv.x>0.;
+  let soil=lunarSoil(pos,px,v,chip,normalize(in.nor));
+  let detail=soil.surface;
+  let n=normalize(normalize(in.nor)+detail.xyz*select(.89,.54,chip));
   let ao=in.prop.x*detail.w*(.93+.14*noise(pos*.446));
   let l=g.sun.xyz;
   let albedo=toLinear(in.base.rgb);
   let nl=sat(dot(n,l));let nv=max(.01,abs(dot(n,v)));
-  var sunlit=shadow(in.light,nl);
+  var sunlit=shadow(in.light,nl)*(1.-soil.occlusion);
   if(!launchSite&&g.regolith.x+g.regolith.y>0.){sunlit*=grainTransmission(in.pos);}
   var radiance=lunarDirect(albedo,nl,nv,v,l,sunlit);
   let horizon=sat(dot(n,normalize(vec3f(.72,.19,.667))));
-  let hemi=lunarBounce(horizon,n.y);
+  let hemi=lunarBounce(horizon,n.y)*(1.-.77*soil.occlusion);
   let vh=sat(dot(v,normalize(v+l)));
   let diffuse=(1.-(.016+.984*pow5(1.-vh)))*albedo;
   radiance+=hemi*diffuse;
@@ -1503,7 +1576,7 @@ fn plaque(p:vec3f,obj:mat4x4f,n0:vec3f,px:f32)->LmFinish{
       let concrete=groundTex(p,transpose(basis)*n,px);
       detail=vec4f(basis*concrete.xyz,concrete.w);
     }
-    else{detail=lunarSoil(pos,px,v,k==25);}
+    else{detail=lunarSoil(pos,px,v,k==25,n).surface;}
     ao*=detail.w;
     n=normalize(n+detail.xyz*select(.54,.89,k==25||k==19));
     if(k==19||k==25){

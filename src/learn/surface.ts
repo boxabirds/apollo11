@@ -280,7 +280,7 @@ export const surface:Library={
       tex`One useful starting point for shear failure is $\tau_f=c+\sigma_n\tan\phi$. Here $\tau_f$ is shear strength, $c$ is apparent cohesion, $\sigma_n$ is the compressive stress normal to a plane and $\phi$ is the friction angle.`,
       tex`For an illustrative $c=0.2\,\mathrm{kPa}$, $\sigma_n=4\,\mathrm{kPa}$ and $\phi=35^\circ$, the strength is about $3.0\,\mathrm{kPa}$. A surface crust and a compact layer below it can have quite different values. A photograph alone cannot determine these parameters.`
     ],
-    model:'The ground uses a height field with local marks. It does not solve soil shear or stress under individual grains.',
+    model:'The game gives nearby pebbles their own shapes and traces sunlight over smaller clods. A step can leave a mark. The game does not calculate the forces between individual grains.',
     photo:soilView,sources:[soil,science('Soil Mechanics Investigation',86),mobility],related:['grain-size','footprint','drive-core','dust']
   },
   'grain-size':{
@@ -439,8 +439,8 @@ export const surface:Library={
       'The surface journal reconstructs firm left-boot contact at 109 h 24 min 17 s and the famous transmission six seconds later. Published times differ slightly. The soil experiment appears near 110 h 25 min in the journal.',
       tex`For two semicircular ends of radius $r$ joined by a straight section of length $l$, the envelope area is $A=\pi r^2+2rl$. With $r=0.0762\,\mathrm m$ and $l=0.1778\,\mathrm m$, this gives about $0.0453\,\mathrm{m^2}$. The tread ribs occupy a smaller area.`
     ],
-    model:'The first imprint is a reconstruction. The game stamps rounded 33.0 by 15.2 cm soles with ribs spaced 29.2 mm apart.',
-    photo:print,sources:[steps,mobility,archive,shoes],related:['overshoe','heel','regolith','dust']
+    model:'The soles measure 33.0 by 15.2 cm in the game. The ribs are 29.2 mm apart. The game estimates depth from the load on each boot and limits it to the 3 to 30 mm range reported in fine soil. The first print is a reconstruction.',
+    photo:print,sources:[steps,mobility,archive,shoes,ref('NASA SP-214, figure 3-12 and surrounding text','https://www.nasa.gov/wp-content/uploads/static/history/alsj/a11/as11psr.pdf#page=57')],related:['overshoe','heel','regolith','dust']
   },
   heel:{
     title:'From a careful step to a lope',category:walking,

@@ -79,6 +79,9 @@ async function check(mobile){
   await page.waitForFunction(()=>r.internalScale===1)
   await page.waitForTimeout(1000)
   const before=await page.evaluate(()=>JSON.stringify(flight.s.astronaut.soil))
+  // Compare the canvas only. The control handover and task caption
+  // fade on wall time even with the physics held at one instant.
+  const hide=await page.addStyleTag({content:'body>:not(canvas){visibility:hidden!important} canvas{visibility:visible!important}'})
   const all=await snapshot('spray')
   await page.evaluate(()=>hideCloud=1)
   const noShadow=await snapshot('no-shadow')
@@ -86,6 +89,7 @@ async function check(mobile){
   const bed=await snapshot('bed')
   await page.evaluate(()=>hideCloud=3)
   const buried=await snapshot('occluded')
+  await hide.evaluate(el=>el.remove())
   const contrast=difference(all,bed),shadow=difference(all,noShadow),occluded=difference(buried,bed)
   console.log(name,setup,{contrast,shadow,occluded})
   assert(occluded.mean<.4,'solid soil must hide grains behind it')

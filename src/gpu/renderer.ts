@@ -632,6 +632,7 @@ export class Renderer {
     const world=f.outside??f,commands=f.outside?this.exteriorCommands:this.commands
     if(f.outside)f.syncOutside()
     this.siteLight(world)
+    this.land.visible(world)
     this.detail.update(world)
     this.scour.update(world)
     this.prepareSky(world)

@@ -75,7 +75,8 @@ export const making:Library={
     ],
     technical:[
       tex`The site model uses a grid with a point every $2\,\mathrm m$. Anything much smaller than that spacing is synthetic. Away from the surveyed area the ground changes gradually to wholly invented terrain.`,
-      'Footprints and scoop marks stay where they are made. They change the picture of the soil and are not a full calculation of how soil moves.'
+      'The Sun casts shadows from the terrain, equipment and suits. Near your boots, small stones have their own shapes. Finer clods cast shadows from a repeating map of heights.',
+      'Footprints and scoop marks stay where they are made. The game estimates how far each boot sinks. The small cracks around the rim are an illustration.'
     ],
     model:'The map gives the place of each rock and only a rough size for most. Shapes, many heights and the depths of the small craters are estimates. A few rocks are left out where the crew work.',
     photo:frame(5955,'Blocks on the floor of Little West. The game has the bowl but not these individual rocks.'),

@@ -1,3 +1,5 @@
+import {jumpLanding,touchdown} from '../src/flight/bootSoil.ts'
+import {Land} from '../src/gpu/land.ts'
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
@@ -112,4 +114,24 @@ test('each tool stores contact time against EVA age and survives the save file',
   assert.deepEqual(Object.values(marks.ring),[20,21,22,23,24])
   assert.deepEqual(Object.values(marks.blade),Array.from({length:22},(_,i)=>38+20*i))
   assert.deepEqual(Object.values(marks.core),[500,540])
+})
+
+test('each rendered tread uses its contact sinkage, including the meshed first print and older saves',()=>{
+  const data=new TrackIndex(),f=new Frame(new Map())
+  const planted={...boot(1),yaw:-.728,contact:touchdown({x:0,z:0},1,undefined,.5)}
+  const hop={...boot(2,.5),yaw:1.741,contact:jumpLanding(2,0,1,0,1.79)}
+  const marks=[planted,hop,boot(3),{...hop,contact:{...hop.contact,sink:.043}}]
+  const info=f.tracks={marks,detail:{x:0,z:0},x:0,z:0}
+  data.rebuild(info)
+  const start=cell(data,0,0).at(-1)!
+  const expected=[planted.contact.sink,hop.contact.sink,.0072,.03]
+  assert(expected[1]>expected[0])
+  for(let i=0;i<marks.length;i++){
+    const at=4*(start+i)+2,x=data.poses[at],z=data.poses[at+1]
+    assert(Math.abs(Math.hypot(x,z)-expected[i])<1e-8)
+    assert(Math.abs(Math.atan2(z,x)-marks[i].yaw)<1e-6)
+  }
+  const land=Object.assign(Object.create(Land.prototype) as Land,{frame:f,micro:true,x:0,z:0})
+  land.follow(0,0)
+  assert.deepEqual(f.params.slice(124,128),data.poses.slice(4*start,4*start+4))
 })

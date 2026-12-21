@@ -1,13 +1,16 @@
+import {treadPose} from './tracks.ts'
+import {pebbleLimit,type Bed} from '../world/pebbles.ts'
 import {workerFailure} from './survey.ts'
 import {Mesh,Frame} from './geometry.ts'
 import {Textures} from './textures.ts'
 import type { Landscape } from '../world/regolith.ts'
 
-type Result={main:Landscape,cap?:Landscape,coarse:Landscape,grain?:Uint8Array<ArrayBuffer>}
+type Result={main:Bed,cap?:Landscape,coarse:Landscape,grain?:Uint8Array<ArrayBuffer>}
 export class Land{
   private worker?:Worker
   private heightData?:ArrayBuffer
   x=0;z=0
+  private stones?:{mesh:Mesh,rings:Uint32Array,high:number}
   pending=false
   micro=false
   mobile=matchMedia('(pointer: coarse)').matches
@@ -25,6 +28,7 @@ export class Land{
         if(cap)this.frame.replaceMesh('lunarRelief',new Mesh(this.device,cap.vertices,cap.indices))
         const mesh=new Mesh(this.device,main.vertices,main.indices)
         mesh.coarse=new Mesh(this.device,coarse.vertices,coarse.indices)
+        this.stones={mesh,rings:main.rings,high:main.high}
         this.frame.replaceMesh('terrain',mesh)
         if(grain)this.tex.data('regolith',grain,1024,1024)
         this.x=x;this.z=z;this.micro=micro
@@ -34,6 +38,15 @@ export class Land{
       this.worker.onerror=e=>{this.worker?.terminate();this.worker=undefined;this.pending=false;reject(workerFailure(e))}
       this.worker.postMessage({dtm,mobile:this.mobile,x,z,micro})
     })
+  }
+  visible(f:Frame){
+    if(!this.stones)return
+    const {mesh,rings,high}=this.stones
+    const eye=f.cam.eye
+    // Fragments settle completely by 10.6 m (settleChip in surface.wgsl).
+    const far=10.8
+    const radius=f.fieldLight&&eye.y<high+far?far+Math.hypot(eye.x-this.x,eye.z-this.z):0
+    mesh.length=pebbleLimit(rings,radius)
   }
   follow(x:number,z:number){
     const tracks=this.frame.tracks
@@ -45,8 +58,7 @@ export class Land{
           if(!this.pending)void this.build(undefined,px,pz,true).catch(console.warn)
         }else if(mark&&this.frame.params[127]!==2){
           if(cut)this.frame.params.set([px,pz,cut.yaw,cut.progress-4],124)
-          else this.frame.params.set([tracks.x+mark.x+.05*Math.sin(mark.yaw),tracks.z+mark.z+.05*Math.cos(mark.yaw),
-            Math.cos(mark.yaw),Math.sin(mark.yaw)],124)
+          else this.frame.params.set(treadPose(mark,tracks.x,tracks.z),124)
         }
         return
       }

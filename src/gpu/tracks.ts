@@ -1,6 +1,16 @@
 import type {Print} from '../flight/state.ts'
 import type {Cut,Frame} from './geometry.ts'
 
+// SP-214, chapter 3 (figure 3-12) gives a 3 to 30 mm range in fine
+// soil. The heading vector carries the model's sinkage in metres.
+// Keep the original impact estimate for saves without contact forces.
+export function treadPose(mark:Print,x:number,z:number){
+  const c=Math.cos(mark.yaw),s=Math.sin(mark.yaw)
+  const sink=mark.contact?.sink??.0072*(.82+.18*Math.min(1.7,mark.impact))
+  const depth=Math.max(.003,Math.min(.03,sink))
+  return [x+mark.x+.05*s,z+mark.z+.05*c,depth*c,depth*s]
+}
+
 const cells=512*512,tools=32,firstBoot=tools*2
 type TerrainMarks=NonNullable<Frame['tracks']>
 
@@ -71,11 +81,9 @@ export class TrackIndex{
     }
     const events=[]
     for(let j=this.count;j<marks.length;j++){
-      const mark=marks[j],c=Math.cos(mark.yaw),s=Math.sin(mark.yaw)
-      const x=info.x+mark.x+.05*s,z=info.z+mark.z+.05*c
-      const strength=.82+.18*Math.min(1.7,mark.impact)
-      const id=firstBoot+j
-      this.poses.set([x,z,strength*c,strength*s],id*4)
+      const mark=marks[j],id=firstBoot+j
+      const pose=treadPose(mark,info.x,info.z),[x,z]=pose
+      this.poses.set(pose,id*4)
       events.push({x,z,r:.203,id,time:mark.time})
     }
     if(reset)for(let j=0;j<n;j++){

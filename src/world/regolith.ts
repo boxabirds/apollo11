@@ -63,7 +63,7 @@ export function landscape(detail=1,x0=0,z0=0,micro=false):Landscape{
 
 /** A periodic height field with grains, sub-metre impacts and clods.
  * Different bands rotate by integer lattice vectors so that both slopes
- * and values agree at every wrap. Pack signed gradient, cavity and albedo. */
+ * and values agree at every wrap. Pack signed gradient, height and albedo. */
 export function regolith(size:number){
   const rnd=random(201969)
   const height=new Float32Array(size*size)
@@ -108,14 +108,18 @@ export function regolith(size:number){
       }
     }
   }
+  // One height unit is one texel in the unscaled material. Quantise
+  // before differentiating so the normals match the stored heights.
   const result=new Uint8Array(size*size*4)
   const pack=(x:number)=>255*clamp(x+.5)
+  for(let i=0;i<height.length;i++){
+    result[4*i+2]=pack(height[i]/12)
+    height[i]=(result[4*i+2]/255-.5)*12
+  }
   for(let z=0,k=0;z<size;z++)for(let x=0;x<size;x++,k++){
     const l=height[at(x-1,z)],r=height[at(x+1,z)],a=height[at(x,z-1)],b=height[at(x,z+1)]
-    const slope=(l+r+a+b)*.25-height[k]
     result[4*k]=pack((l-r)*.46)
     result[4*k+1]=pack((a-b)*.46)
-    result[4*k+2]=pack(-slope*1.58)
     result[4*k+3]=pack(albedo[k]+.168*(rnd()-.5))
   }
   return result
