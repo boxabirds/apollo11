@@ -9,6 +9,8 @@ import {createHash} from 'node:crypto'
 import {BlockII} from '../src/agc/blockII.ts'
 import {program} from '../src/agc/programs.ts'
 import {advanceComputer,enter,startComputer} from '../src/agc/computer.ts'
+import {School} from '../src/agc/school.ts'
+import {lessons} from '../src/agc/lessons.ts'
 import {Mission} from '../src/flight/mission.ts'
 import {setTerrain} from '../src/flight/terrain.ts'
 import {neutral} from '../src/flight/state.ts'
@@ -60,6 +62,8 @@ BlockII.prototype.input=function(ch,value){
 }
 BlockII.prototype.run=function(n){
   const {api,ram,last,relays}=ref
+  assert.equal(ref.cycle??0,this.cycles,'unexpected clock change between calls')
+  ref.cycle=this.cycles+n
   const actual=this.ram
   for(let i=0;i<2048;i++){
     if(actual[i]!==last[i]){
@@ -111,6 +115,20 @@ for(const craft of ['cm','lm']){
   console.log(craft,c.core.cycles)
 }
 setTerrain(Uint8Array.from(await readFile('public/assets/world/tranquility.bin')).buffer)
+// The original software also handles the teaching prompts. Start every
+// lesson cold in both machines and issue the same contacts and discretes.
+// Comparing a checkpoint to a running reference would hide clock resets.
+for(const craft of ['cm','lm'])for(const lesson of lessons(craft)){
+  ref=reference(craft)
+  const s=new School(lesson)
+  for(let i=0;i<lesson.steps.length;i++){
+    for(const k of s.current.keys)assert(s.input(k))
+    for(let n=0;n<1200&&s.step===i;n++)s.tick(.05)
+    assert.equal(s.step,i+1,craft+' '+lesson.id+' step '+i)
+  }
+  assert(s.complete)
+  console.log(craft,lesson.id,s.step,s.computer.core.cycles,ref.changes)
+}
 for(const level of ['medium','hard']){
   ref=reference('cm')
   const m=Mission.start('loi',level)
@@ -121,5 +139,5 @@ for(const level of ['medium','hard']){
   assert.equal(m.s.cabin.stage,'done')
   assert.deepEqual(ref.changes.map(c=>c[1]),[true,false])
   console.log(level,{cycles:m.s.cabin.flight.computer.core.cycles,engine:ref.changes,inputs:ref.writes,
-    duration:m.s.cabin.cutoff-GET.loi,residuals:m.s.cabin.remaining})
+    duration:m.s.cabin.cutoff-GET.loi,residuals:m.s.cabin.remaining,ems:m.s.cabin.ems})
 }

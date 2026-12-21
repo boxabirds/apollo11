@@ -126,6 +126,12 @@
           "url": "https://ntrs.nasa.gov/"
         },
         {
+          "name": "Comanche 055 and Luminary 099 · Apollo 11 guidance software",
+          "use": "Original Block II programs transcribed by the Virtual AGC project. Source revisions and checks in docs/audit/guidance-computer.md",
+          "licence": "Public domain, as recorded in both archived program listings",
+          "url": "https://github.com/virtualagc/virtualagc/tree/357ffb6a8e020c46e06df28e63cd9407fe25a968"
+        },
+        {
           "name": "Virtual AGC and Apollo Project Online document library",
           "use": "Scans of handbooks, checklists and evaluation reports",
           "licence": "not recorded",

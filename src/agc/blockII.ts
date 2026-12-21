@@ -151,9 +151,15 @@ export class BlockII{
     const target=this.cycles+n
     while(this.cycles<target){
       this.core.cycles++
-      if(this.cycles*3>=(this.core.tick+1)*80)this.scaler()
       if(this.core.nextPair&&this.cycles>=this.core.nextPair){this.core.nextPair=0;this.core.pending|=1<<8}
+      // Scaler time accrues on every cycle. A counter transfer waits
+      // for the earlier memory cycles of a multi-cycle instruction or
+      // an earlier counter transfer, then takes its own memory cycle.
       if(this.core.debt){this.core.debt--;continue}
+      if(this.cycles*3>=(this.core.tick+1)*80){
+        this.scaler()
+        if(this.core.debt){this.core.debt--;continue}
+      }
       // Drain the enabled IMU CDU command counters on the transfer
       // cycle. Keep signed counts for the simulated platform.
       const drive=this.channels[0o14]&0o70000

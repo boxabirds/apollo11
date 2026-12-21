@@ -101,6 +101,22 @@ test('PRO uses its own active-low discrete and leaves the keyboard interrupt alo
   assert.equal(cpu.channels[0o15],16)
   assert.ok(cpu.core.pending&1<<5)
 })
+test('TIME5 waits for a busy memory cycle and catches up once, including across a save',()=>{
+  // P52 reached cycle 1075200 with one memory cycle still reserved.
+  const cpu=new BlockII(program('cm'))
+  Object.assign(cpu.core,{cycles:1075199,tick:40319,debt:1,waiting:true})
+  cpu.ram[0o30]=1255
+  cpu.run(1)
+  assert.equal(cpu.ram[0o30],1255)
+  const other=new BlockII(program('cm'),structuredClone(cpu.core))
+  cpu.run(2)
+  other.run(1)
+  assert.equal(other.ram[0o30],1256)
+  other.run(1)
+  assert.deepEqual(other.core,cpu.core)
+  assert.equal(cpu.core.tick,40320)
+})
+
 test('both signs of TIME6 count to negative zero before T6RUPT',()=>{
   for(const value of [1,0o77776]){
     const cpu=new BlockII(new Uint16Array(36864))
