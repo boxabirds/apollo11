@@ -79,8 +79,8 @@ export class Recovery{
     if(!onboard){
       const index=f.count
       f.draw('recovered',cm,1,0,true,baked)
-      thermalSkin(f,h,index)
       hatch(f,cm,false,baked)
+      thermalSkin(f,h,index)
     }
     f.draw('forwardHatch',cm)
     if(u<0){f.draw('apexCover',cm,1,0,true,baked);return}

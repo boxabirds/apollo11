@@ -88,6 +88,7 @@ try{
     padViews['rim'+i]=[[-.82,.197,z+.63],[0,.075,z],36,'shoe#'+i]
     padViews['inner'+i]=[[-.4,.84,z-.73],[0,.095,z],51,'shoe#'+i]
   }
+  const probe={seaHatch:'wind',seaRear:'lee',seaSide:'yaw',seaJet:'shoulder'}
   const front=[[0,2.28,6.3],[0,1.31,0],38]
   const side=[[-5.4,2.5,2.3],[0,1.31,0],38]
   const hatch=[[0,1.84,2.7],[0,1.11,1.56],48]
@@ -98,7 +99,13 @@ try{
     ['separate',{separate:front}],
     ['undock',{moon:front,slant:side,far:aft,latch:hatch,skin:close,eagle:[[0,11.84,2.35],[0,1.02,0],24],pass:[[0,8.1,4.4],[0,1.16,0],32]}],
     ['service',{service:front}],
-    ['splash',{recovered:front}],
+    ['splash',{
+      recovered:front,seaSide:side,seaHatch:hatch,seaRear:aft,
+      seaJet:[[1.94,1.12,2.29],[1.29,.69,1.29],42],
+      seaGold:[[-1.65,2.6,-2.29],[-.89,1.23,-1.26],44],
+      seaFar:[[5.1,3.62,7.45],[0,1.02,0],37],
+      seaTop:[[.22,6.95,2.1],[0,1.44,0],46]
+    }],
     ['eva',{
       ...padViews,dusty:padViews.pad1,
       bay:[[-.15,1.9,3.4],[-.15,1.9,2.45],40],
@@ -157,8 +164,11 @@ try{
           m.s.running=false
           if(!m.s.gear||m.s.age<120)throw Error('Eagle did not separate')
         }
-        for(let i=0;i<8||(shot.phase==='eva'&&r.land.pending);i++){
-          if(i>240)throw Error('terrain did not settle')
+        // The recovery cloud map is populated in strips. Its last strip
+        // replaces the provisional sky in both the sea and the tape.
+        const pending=()=>shot.phase==='eva'?r.land.pending:shot.phase==='splash'&&!r.recoveryClouds.ready
+        for(let i=0;i<8||pending();i++){
+          if(i>240)throw Error(shot.phase+' did not settle')
           await new Promise(requestAnimationFrame)
         }
         if(shot.body.startsWith('shoe#')&&!window.seated){
@@ -176,11 +186,31 @@ try{
           if(shot.wind<9?y<1.25:shot.wind<10?y<.58||y>.78:y>.002)throw Error('foil exposed '+y)
         }
         return window.drawn
-      },{phase,eye,at,fov,wind,dust:name==='dusty',released:name==='eagle'||name==='pass',body:body??(phase==='eva'?'descent':name==='recovered'?'recovered':'command')})
+      },{phase,eye,at,fov,wind,dust:name==='dusty',released:name==='eagle'||name==='pass',body:body??(phase==='eva'?'descent':phase==='splash'?'recovered':'command')})
       assert(data,name+' missing from frame')
       const png=await page.screenshot({path:dir+'/'+name+'.png'})
       const a=levels[name]=await measure(png)
       console.log(name,...[a.mean,a.contrast,a.blue].map(x=>x.toFixed(2)))
+      if(probe[name]&&!env.PAN){
+        // Turn off just one integrated heat load in this disposable flight.
+        // Leave temperature, total char depth, camera and ocean unchanged.
+        const change=value=>page.evaluate(async ([station,value])=>{
+          const h=flight.s.heat
+          const c=station==='wind'?h:h.profile[station]
+          const energy=c.energy
+          c.energy=value
+          for(let i=0;i<3;i++)await new Promise(requestAnimationFrame)
+          return energy
+        },[probe[name],value])
+        const original=await change(0)
+        assert(original>0,name+' missing energy')
+        const missing=await measure(await page.screenshot(),1)
+        await change(original)
+        const restored=await measure(await page.screenshot())
+        console.log('load',probe[name],(original/1e6).toFixed(2),'MJ/m², mean change',missing.delta.toFixed(3),'restored',Math.abs(restored.mean-a.mean).toFixed(3))
+        assert(missing.delta>.5,name+' ignores '+probe[name]+' heating')
+        assert(Math.abs(restored.mean-a.mean)<.12,name+' failed to restore the flight')
+      }
       if(env.PAN){
         // Quarter-pixel camera steps expose undersampled creases.
         const steps=[]

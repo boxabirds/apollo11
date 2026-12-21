@@ -101,7 +101,7 @@ export const entry:Library={
       tex`At $\rho=10^{-4}$ and $V=10{,}000$, a windward location with $F=1.12$ receives about 1.14 MW/m² of cold-wall convection. Raising speed by 10% at fixed density increases this by about 35%.`,
       tex`The wall warms up and releases gas, reducing convection. Radiation from the shock adds energy. Peak incident flux is the highest rate reached. Integrating the changing rate over time gives the incident heat load in MJ/m².`
     ],
-    model:'Five columns represent the centre, windward face, windward shoulder, opposite side and lateral flanks. The windward face can get hotter than the shoulder even if the shoulder receives more energy over the whole flight. The game estimates shock radiation at the 3 m upper limit of the correlation.',
+    model:'Five columns represent the centre, windward face, windward shoulder, opposite side and lateral flanks. The windward face can get hotter than the shoulder even if the shoulder receives more energy over the whole flight. The game estimates shock radiation at the 3 m upper limit of the correlation. The energy absorbed around the aft shield also guides the colour and loss of reflective tape on the cone. Those marks are estimates. The game does not calculate heat flow on the cone itself.',
     photo:back,sources:[thermal,ntrs('NASA TN D-6792, Apollo heating measurements','19720016296',17),ntrs('NASA TM X-58091, radiation distribution','19720017314',41),{label:'Tauber and Sutton, shock-layer radiation',url:'https://ntrs.nasa.gov/citations/19910048758'}],
     related:['avcoat','plasma','entry-interface']
   },

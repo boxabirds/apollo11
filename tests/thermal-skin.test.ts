@@ -3,6 +3,9 @@ import assert from 'node:assert/strict'
 import {gunzipSync} from 'node:zlib'
 import {readFileSync} from 'node:fs'
 import {Frame,M,type Mesh,VERTEX_BYTES} from '../src/gpu/geometry.ts'
+import {initShield} from '../src/flight/entry.ts'
+import {initProfile} from '../src/flight/entryThermal.ts'
+import {thermalSkin} from '../src/world/thermalSkin.ts'
 import {hatch} from '../src/world/launcher.ts'
 
 test('the shut hatch carries the same outer finish before and during heating',()=>{
@@ -37,4 +40,36 @@ test('the hatch cover lies outside the cabin lining and clear of the window',()=
   assert(bound(12)[0]>.05)
   assert(bound(30)[1]<0)
   assert(bound(8)[1]>bound(12)[1])
+})
+
+test('the cone and hatch share the four heat loads and keep the aft shield emission intact',()=>{
+  const models=['recovered','hatchFrame','unifiedHatch','other']
+  const h=initShield()
+  h.profile=initProfile()
+  const cols=[h,h.profile.lee,h.profile.yaw,h.profile.shoulder]
+  for(const [i,c] of cols.entries())c.energy=(120+11*i)*1e6
+  h.profile.center.virgin[0]=.25
+  const f=new Frame(new Map(models.map(name=>[name,{} as Mesh])))
+  f.texels=4
+  f.draw('recovered',M(),1,0,true,.65)
+  hatch(f,M(),false,.65)
+  f.draw('other',M())
+  thermalSkin(f,h,0)
+  assert.equal(f.texels,12)
+  for(let i=0;i<3;i++){
+    const p=24*i
+    assert.equal(f.instances[p+20],12,models[i])
+    assert.equal(f.instances[p+21],-1,models[i])
+  }
+  assert.equal(f.instances[3*24+21],0)
+  assert(Math.abs(f.fabrics[12+3]-.55*.75)<1e-6)
+  assert.deepEqual([...f.fabrics.slice(32,36)],[120,131,142,153])
+  // No profile on a single-column legacy save. Its scalar scorch survives.
+  h.profile=null
+  const old=f.count
+  f.draw('recovered',M(),1,0,true,.5)
+  thermalSkin(f,h,old)
+  assert.equal(f.texels,12)
+  assert.equal(f.instances[24*old+18],.5)
+  assert.equal(f.instances[24*old+21],0)
 })

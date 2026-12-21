@@ -1341,7 +1341,7 @@ fn eagleFinish(k:i32,p:vec3f,obj:mat4x4f,n0:vec3f,tint:vec3f,px:f32,span:f32)->L
 // 4 cm near the apex. The lap and the distribution of wrinkles are fits.
 const cmStrips=120.;
 const cmLap=.0032; // m
-struct TapeFinish{normal:vec3f,tone:f32,rough:f32}
+struct TapeFinish{normal:vec3f,tone:f32,rough:f32,strip:vec2f}
 fn tapeSeed(i:f32)->vec3f{
   return grain(vec2f(i-cmStrips*floor(i/cmStrips)+.5,73.5)).xyz-.5;
 }
@@ -1389,7 +1389,83 @@ fn silverTape(p:vec3f,obj:mat4x4f,n:vec3f,foot:f32,door:bool)->TapeFinish{
   let rough=.121+.024*seed.z*near+.026*(1.-wrinkle)+.035*(1.-near);
   let tone=(1.+.067*seed.z*near+.042*ripple.z+.129*fine.z*wrinkle)*(1.-.14*lap);
   let perturbed=base+across*tilt.x+along*tilt.y;
-  return TapeFinish(normalize((obj*vec4f(perturbed,0.)).xyz),tone,rough);
+  return TapeFinish(normalize((obj*vec4f(perturbed,0.)).xyz),tone,rough,vec2f(seed.z*near,lap));
+}
+
+// The aft columns are a proxy for the angular distribution over the
+// cone. A low load on the separated side leaves much of the tape intact.
+// Heat deposited in flight is cumulative, including while the shield cools.
+fn tapeLoad(p:vec3f,info:vec4f,baked:f32)->f32{
+  let z=p.z/max(.001,length(p.xz));
+  let exposure=mix(leeHeating,1.,sqr(.5+.5*z));
+  if(info.y>=0.){return baked*exposure;}
+  let energy=heatSample(u32(info.x)+20u);
+  let shoulder=1.-smoothstep(.21,1.06,p.y);
+  let front=mix(energy.x,energy.w,shoulder);
+  let dose=mix(energy.z,select(energy.y,front,z>0.),z*z);
+  return exposure*min(1.48,dose/156.)*smoothstep(0.,.08,baked);
+}
+// S69-21294 and S69-21783. The marks run up from the shoulder past
+// a jet or a window. Widths and lengths are estimates. The pairs of
+// exits are at the angles and heights of cmJets.ts, in cone coordinates.
+fn jetTrail(offset:f32,y:f32,width:f32)->f32{
+  let t=max(0.,y);
+  return (1.-smoothstep(.32,.86,t))*smoothstep(-.099,0.,y)*
+    (1.-smoothstep(.022,width+.092*t,abs(offset)));
+}
+fn tapeTrails(p:vec3f,wander:f32)->f32{
+  let a=abs(atan2(p.x,p.z))+wander*.024;
+  let r=length(p.xz);
+  let pitch=jetTrail(r*(a-.061),p.y-.427,.082);
+  let roll=jetTrail(r*(abs(a-.812)-.054),p.y-.499,.09);
+  let yaw=jetTrail(r*(abs(a-1.571)-.061),p.y-.427,.083);
+  let upper=jetTrail(r*(a-.09),p.y-1.841,.07);
+  let side=jetTrail(r*(a-1.137),p.y-1.184,.256);
+  let forward=jetTrail(r*(a-.585),p.y-2.06,.166);
+  return max(max(max(pitch,roll),max(upper,yaw)),.75*max(side,forward));
+}
+struct ReturnedTape{albedo:vec3f,rough:f32,metal:f32,scar:f32}
+fn returnedTape(p:vec3f,skin:TapeFinish,dose:f32,foot:f32,door:bool)->ReturnedTape{
+  let facing=p.xz/max(.001,length(p.xz));
+  let root=vec3f(facing.x,p.y,facing.y);
+  // Discolouration follows several adjacent strips. Tape loss has a
+  // ragged transverse edge on each strip, exposing the ablator below.
+  let broad=fbm(root*vec3f(6.4,2.8,6.4))-.5;
+  let patches=noise(root*vec3f(17.,5.2,17.)+broad*.62)-.5;
+  let d=1.-smoothstep(.003,.026,foot);
+  let grainy=(noise(p*38.)-.5)*d;
+  let tears=(noise(p*124.)-.5)*(1.-smoothstep(.001,.006,foot));
+  let strip=skin.strip.x;
+  let seam=skin.strip.y;
+  let edge=1.-smoothstep(.192,.59,p.y+.09*broad);
+  let heat=smoothstep(.018,.45,dose);
+  let tanFilm=smoothstep(.003,.055,dose);
+  let pale=select(1.,.59,door);
+  let amberArea=tanFilm*mix(.33,1.,smoothstep(.03,.24,dose));
+  let warm=amberArea*sat(.86+1.84*broad+.99*patches+.75*strip+.23*grainy)*pale;
+  let marks=tapeTrails(p,patches+.46*strip);
+  // The large dark fields just aft of the hatch and side windows
+  // in S69-21294 end on tape runs. Estimate their spans in strip widths.
+  let band=atan2(p.x,p.z)*cmStrips/TAU;
+  let period=band-6.*floor(band/6.+.5);
+  let sides=abs(period+.24*strip);
+  let change=.046*patches+.025*grainy+.012*tears;
+  let width=max(.003,foot);
+  let span0=1.-smoothstep(.159-width,.175+width,sides*.098+change);
+  let level=p.y+change+.055*strip;
+  let span1=smoothstep(.385-width,.394+width,level)*(1.-smoothstep(.67-width,.69+width,level));
+  let field=span0*span1;
+  let decay=heat*(.154+.58*edge+.41*marks+.135*(1.-smoothstep(.35,.79,p.y)));
+  let loss=decay+.55*broad+.32*patches+.32*strip+.24*grainy+.145*tears;
+  let carbon=heat*smoothstep(.62,.874,loss+.11*seam);
+  let stain=max(heat*smoothstep(.43,.71,loss+.18*seam),field*.92*smoothstep(.062,.25,dose));
+  let silver=vec3f(.919,.932,.947);
+  let amber=vec3f(.996,.78,.367);
+  let metal=mix(silver,amber,warm)*(1.+tanFilm*(.15*grainy+.14*tears+.235*strip))*skin.tone;
+  let residue=mix(vec3f(.532,.366,.214),vec3f(.102,.082,.069),carbon);
+  let albedo=mix(metal,residue*(1.+.42*grainy+.34*tears),stain);
+  let rough=mix(skin.rough+.133*warm,.75+.107*grainy,stain);
+  return ReturnedTape(albedo,rough,mix(.895-.127*warm,.036,stain),stain);
 }
 
 // One footprint on the real maps per reflection. Keep an unlit night
@@ -1523,41 +1599,12 @@ fn plaque(p:vec3f,obj:mat4x4f,n0:vec3f,px:f32)->LmFinish{
       rough=.364;metallic=.81;
     }
     if(k==2){rough=.166;metallic=.91;}
-    if(!localMoon&&(k==21||(k==20&&in.prop.z>0.))){
-      let panel=fract(atan2(p.x,p.z)*select(11.459,4.456,k==21));
+    if(!localMoon&&k==21){
+      let panel=fract(atan2(p.x,p.z)*4.456);
       let s=grain(p.xz*77.+p.y*42.).xyz-.5;
-      rough=select(.254,.437,k==21);
+      rough=.437;
       n=normalize(n+(s*.04+vec3f(fract(panel*4.)*.015)));
-      ao*=mix(1.,.93+.09*panel-.23*step(panel,.024),select(smoothstep(0.,.42,in.prop.z),1.,k==21));
-      if(k==20&&in.prop.z>0.){
-        // The heat-protective tape chars or tears away during entry.
-        // Use a conical coordinate so the streaks follow the flow
-        // around the shoulder instead of a world-space noise volume.
-        let a=atan2(p.x,p.z);
-        let level=p.y;
-        let d=vec3f(sin(a),level*.096,cos(a));
-        let plume=fbm(d*12.6)+.14*noise(d*121.+s*.28);
-        let streak=noise(d*83.+plume*.565);
-        let pit=grain(p.xz*41.+p.y*11.).xyz-.5;
-        let stain=1.-smoothstep(.243,.685,plume+.209*level+.133*pit.x+.149*streak-.225);
-        let charcoal=mix(vec3f(.082,.068,.06),vec3f(.312,.226,.14),streak);
-        let gold=mix(vec3f(.613,.334,.133),vec3f(1.,.858,.528),sat(plume-.115+.52*streak));
-        // The heat comes from one side. The CM trims at an angle with the
-        // wind on its +Z side (heatProfile), where the flow stays attached
-        // to the cone; the far side lies in the separated wake. So the
-        // windward side chars, and the lee only browns the silver tape to
-        // straw, with silver left between the streaks (S69-21698, S69-21783).
-        // The share reaching the lee is estimated from those photographs.
-        let windward=.5+.5*p.z/max(.0001,length(p.xz));
-        let load=in.prop.z*mix(leeHeating,1.,windward*windward);
-        let scar=smoothstep(.48,.672,stain+pit.z*.17)*smoothstep(.3,.75,load+.3*(plume-.5));
-        let scorched=mix(gold,charcoal,scar);
-        let baked=smoothstep(.06,.3,load+.18*(streak-.5)+.1*pit.x);
-        color=mix(color,scorched*(1.+pit*.234),baked);
-        rough=mix(rough,.443+.317*scar+.153*pit.y,baked);
-        metallic=mix(metallic,.284-.221*scar,baked);
-        n=normalize(n+pit*baked*.184);
-      }
+      ao*=.93+.09*panel-.23*step(panel,.024);
     }
   }else if(k==4){
     rough=.92;spec=.015;
@@ -1928,25 +1975,27 @@ fn plaque(p:vec3f,obj:mat4x4f,n0:vec3f,px:f32)->LmFinish{
     n=lm.n;color=lm.color;rough=lm.rough;metallic=lm.metallic;spec=lm.spec;ao*=lm.ao;
     film=lm.film;filmBase=lm.base;filmTint=lm.color;
   }
-  if(!localMoon&&in.prop.y==81.&&k!=8&&in.prop.z>0.&&max(color.r,color.g)>.47){
-    let roast=fbm(vec3f(p.xz*16.,p.y*3.))+grain(p.xy*57.).x*.19;
-    let edge=length(p.xy);
-    let t=sat(roast*1.57-edge*.663);
-    color=mix(color,mix(vec3f(.235,.153,.077),vec3f(.989,.788,.448),t),in.prop.z);
-    rough=.496;metallic=.289;
-  }
-  // The exterior door and frame use a separate, flat local frame.
-  // Preserve the inside, glass, handle, hinges, seals and inspection caps.
+  // The outside of the closed door and frame carries its own runs of
+  // tape. Keep the lining, glass, handles, hinges, seals and caps intact.
   let door=in.prop.y==81.&&p.z>.025&&(k==12||k==30||k==0||k==5);
   if(!localMoon&&(k==20||door)){
-    tape=1.-smoothstep(0.,.42,in.prop.z);
-    if(tape>0.){
-      let foot=px/max(.22,abs(dot(n,v)));
-      let skin=silverTape(p,objects[in.instance].world,normalize(in.nor),foot,door);
-      n=normalize(mix(n,skin.normal,tape));
-      color=mix(color,vec3f(.919,.932,.947)*skin.tone,tape);
-      rough=mix(rough,skin.rough,tape);
-      metallic=mix(metallic,.895,tape);
+    let foot=px/max(.22,abs(dot(n,v)));
+    let obj=objects[in.instance];
+    let skin=silverTape(p,obj.world,normalize(in.nor),foot,door);
+    tape=1.;n=skin.normal;
+    color=vec3f(.919,.932,.947)*skin.tone;
+    rough=skin.rough;metallic=.895;
+    if(in.prop.z>0.){
+      // The closed mount is tilted −28.8 degrees in launcher.ts.
+      let frame=vec3f(p.x,1.125+.876307*p.y+.481754*p.z,1.521-.481754*p.y+.876307*p.z);
+      let hull=select(p,frame,door);
+      let dose=tapeLoad(hull,obj.more,in.prop.z);
+      let burnt=returnedTape(hull,skin,dose,foot,door);
+      color=burnt.albedo;rough=burnt.rough;metallic=burnt.metal;
+      tape=1.-burnt.scar;
+      let ripple=(grain(hull.xz*38.+hull.y*5.).xyz-.5)*.163;
+      let warp=smoothstep(.004,.105,dose)*(1.-smoothstep(.002,.023,foot));
+      n=normalize(mix(n,in.nor,burnt.scar*.77)+ripple*warp);
     }
   }
   if(!localMoon&&in.prop.y==82.&&p.y>.306&&p.y<.352){
@@ -2127,6 +2176,17 @@ fn plaque(p:vec3f,obj:mat4x4f,n0:vec3f,px:f32)->LmFinish{
     if(!mirrored){
       let ray=reflect(-v,n);
       var glow=reflected(ray,rough)*mix(.79,.568,rough);
+      if(!localMoon&&tape>0.&&scene==4.){
+        // Estimate the scattering from creased film. A wide lobe catches
+        // the bright sea horizon even when the mirror faces blue sky.
+        let horizon=dawnHorizon(normalize(vec3f(ray.x,.072,ray.z)));
+        let sky=seaSky(ray,rough);
+        let reflectedSky=mix(vec3f(.009,.023,.053),sky,smoothstep(-.13,.16,ray.y));
+        let loose=smoothstep(.1,.42,rough);
+        let broad=horizon*(.79+.56*loose)*smoothstep(-.77,.38,ray.y);
+        let lobe=mix(reflectedSky,broad,.35+.35*loose);
+        glow=mix(glow,lobe,tape*(1.-smoothstep(9500.,18000.,g.geo.y)));
+      }
       if(!localMoon&&tape>0.&&(scene==1.||scene==2.)){
         let seen=tapeView(ray,.006+1.32*rough*rough);
         let scatter=reflected(ray,.55)*.48;
