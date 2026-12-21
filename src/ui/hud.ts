@@ -759,9 +759,9 @@ export class Hud{
         const rows=choices.map(id=>'<button data-do="crew-view:'+id+'" aria-pressed="'+(id===mode)+'">'+
           '<span>'+viewName(id,group)+'</span>'+icon('Check',17)+'</button>').join('')
         const status=group==='together'?'Working together':'Working apart'
-        const timing='<label class="director-timing">Director switches after a task'+
-          '<select id="director-interval" aria-label="Automatic director switches">'+
-          [0,30,20].map(d=>'<option value="'+d+'"'+(d===interval?' selected':'')+'>'+(d?'At least '+d+' mission seconds':'Off')+'</option>').join('')+
+        const timing='<label class="director-timing">Switch astronauts after a task'+
+          '<select id="director-interval" title="Minimum time between switches on the mission clock">'+
+          [0,30,20].map(d=>'<option value="'+d+'"'+(d===interval?' selected':'')+'>'+(d?'At least '+d+' s apart':'Off · choose manually')+'</option>').join('')+
           '</select></label>'
         markup(list,'<div>'+status+'</div>'+rows+timing+'<small>C cycles views · V toggles helmet</small>')
       }else if(list.matches(':popover-open'))list.hidePopover()

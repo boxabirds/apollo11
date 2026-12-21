@@ -36,12 +36,17 @@ const current=()=>page.evaluate(()=>{
   return {time:s.time,phase:s.phase,stage:j?.stage,crew:j?.crew,mode:world.mode,handover:j?.handover,line:j?.line,cursor:j?.cursor,
     done:j?.pilotSteps,assist:j?.crewSteps,errors:j?.errors,check:[j?.pitchChecked,j?.yawChecked],failure:s.failure,
     id:!marker?.hidden&&marker?.dataset.controlId,goal:document.querySelector('#task-goal')?.textContent,
+    page:document.querySelector('#insert-meta:not([hidden]) span')?.textContent.split(' · ')[0],
     message:document.querySelector('#insert-state')?.innerText,notice:document.querySelector('.panel h2')?.innerText}
 })
 const dsky=()=>page.evaluate(()=>flight.s.cabin.flight.computer).then(readDisplay)
 async function snap(name){
   const state=await current()
   checks.push({name,state})
+  if(name==='start')assert.equal(state.page,hard?'F5-2':'F5-4')
+  if(name==='authorise')assert.equal(state.page,'F5-5')
+  if(name.startsWith('orbitCheck-'))assert.equal(state.page,'F5-6')
+  if(name.startsWith('confirmOrbit-')||name.startsWith('idle-'))assert.equal(state.page,'F5-7')
   console.log(new Date().toISOString().slice(11,19),name,(state.time-GET.loi).toFixed(1),state.stage,state.id||'-',state.mode,state.failure||'')
   if(!e.QUIET)await page.screenshot({path:out+'/'+name+'.jpg',quality:91,type:'jpeg'})
 }
@@ -393,7 +398,7 @@ async function complete(){
   assert(low>100000&&low<120000&&high>290000&&high<337000)
   assert.equal(j.errors,0)
   if(crew)assert.equal(j.pilotSteps,0)
-  else if(hard)assert(j.pilotSteps>30)
+  else if(hard)assert.equal(j.pilotSteps,e.DEMO?41:42)
   else assert.equal(j.pilotSteps,2)
   assert.equal(readDisplay(j.flight.computer).program,'00')
   console.log(Math.round(low),Math.round(high),j.remaining,j.heights,j.ems.toFixed(1)+' ft/s EMS',j.pilotSteps,'player steps')
