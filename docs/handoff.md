@@ -4,9 +4,10 @@ Start with the first lines and latest feedback rows in [the plan](plan.md), then
 
 ## Surface work on 21 December 2026
 
-Build `661d42af91f3318` is installed on [4196](http://127.0.0.1:4196/) and [4197](http://127.0.0.1:4197/). All 1,521 files in the offline manifest verified on both origins. Continue testing headlessly while the owner uses the browser.
+Build `49f4667065264e4` is installed on [4196](http://127.0.0.1:4196/) and [4197](http://127.0.0.1:4197/). All 1,521 files in the offline manifest verified on both origins. Continue testing headlessly while the owner uses the browser.
 
-- Visual realism, `e5bf87c`. [Columbia’s thermal tape and hatch](audit/asset-scan/B.md#columbia-on-21-december) now reflect the Earth and Moon. [Image comparison](audit/asset-scan/columbia-comparison.jpg). `2326af9` aligns the [lighting checks](audit/lighting.md#orbital-check-on-21-december) with the flight. Both builds passed offline on desktop and portrait. Next are Eagle’s foil blankets and the solar wind collector.
+- Visual realism, `9bc5b2c`. [Eagle’s blankets](audit/asset-scan/B.md#eagles-blankets-on-21-december) and [the two sides of the collector](audit/asset-scan/D.md#solar-wind-foil-on-21-december) are installed. [Close-ups](audit/asset-scan/foil-scenes.jpg). The desktop and touch camera runs passed. Next are the footpads.
+- Visual realism, `e5bf87c`. [Columbia’s thermal tape and hatch](audit/asset-scan/B.md#columbia-on-21-december) now reflect the Earth and Moon. [Image comparison](audit/asset-scan/columbia-comparison.jpg). `2326af9` aligns the [lighting checks](audit/lighting.md#orbital-check-on-21-december) with the flight. Both builds passed offline on desktop and portrait.
 - Visual realism, `4445f75`. [Soil relief, small stones and tread shadows](audit/asset-scan/D.md#soil-at-boot-height-on-21-december) are installed. [Five camera examples and the picker](audit/moonwalk-views.jpg). The 13-job headless replay of `b4c3fd3b3f94877` reached the sealed hatch after 579 m and 3,263 prints.
 - Visual realism, `7c7a11d`. [Three levels of cast shadow](audit/asset-scan/D.md#cast-shadows-on-21-december) cover the working area during a camera change.
 - W5, `f624ff6`. At [Inspect Eagle](http://127.0.0.1:4197/?eva=inspection), **Tasks** offers [Walk as pilot](audit/surface-record.md#walking-handovers-on-21-december) within 6 m. **Views** stays independent.
