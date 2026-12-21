@@ -5,7 +5,10 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {test} from 'node:test'
 import {Ray,type Matrix4,type Vector3} from 'three'
-import {job} from '../src/flight/fieldwork.ts'
+import {job,tasks} from '../src/flight/fieldwork.ts'
+import {cdrStation,tableYaw} from '../src/flight/mesa.ts'
+import {walkOffset} from '../src/world/chase.ts'
+import {capturePose} from '../src/world/cameraPath.ts'
 import {tvSeconds} from '../src/flight/tvDeploy.ts'
 import {Mission} from '../src/flight/mission.ts'
 import {DEG} from '../src/flight/math.ts'
@@ -98,4 +101,29 @@ test('the panorama to collector to flag move decelerates at the pin and never th
   }
   assert(rays>660&&angles>7100)
   assert(peak<104,'peak camera turn '+peak+'°/s at '+time)
+})
+
+test('the director keeps its turn as the sampling bag rises opposite the walking camera',()=>{
+  const s=new Mission('easy').s,a=s.astronaut
+  s.phase='eva';s.age=1800
+  Object.assign(a,cdrStation,{heading:tableYaw,ladder:1,pilotAt:15,done:job.coreB,work:job.tools,staging:false})
+  const f=new Frame(new Map()),lens=new SurveyLens()
+  const w:World=Object.assign(Object.create(World.prototype),{lens,mode:0,yaw:0,pitch:0,zoom:1,panX:0,panY:0})
+  f.draw=()=>{}
+  const radius=Math.hypot(walkOffset.x,walkOffset.z)
+  const last=new Map<string,ReturnType<typeof capturePose>>()
+  for(let i=0;i/30<tasks[job.tools-1].seconds;i++){
+    f.reset();f.clock=a.workAt=i/30
+    const actor=lead(s),field=equipment(s,f,actor)
+    const center=origin(actor.frame).add(V(0,1.03,0))
+    for(const aspect of [390/844,16/9])for(let j=-180;j<180;j+=5){
+      const offset=V(radius*Math.sin(j*DEG),walkOffset.y,radius*Math.cos(j*DEG))
+      const shot={at:center.clone(),eye:offset.add(center),fov:47}
+      fieldCamera(f,s,shot,aspect,actor,field,lens)
+      w.aspect=aspect;w.look(f,shot.at,shot.eye,shot.fov)
+      const id=j+'/'+aspect,pose=capturePose(f.cam),previous=last.get(id)
+      if(previous)assert(previous.rotation.angleTo(pose.rotation)<12*DEG,[aspect,j,a.workAt].join(' '))
+      last.set(id,pose)
+    }
+  }
 })

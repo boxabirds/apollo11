@@ -23,7 +23,7 @@ import {frameTogether} from './alignView.ts'
 import {place} from './fieldKit.ts'
 import {tubeTop} from './driveTube.ts'
 import {getCamera,onTrip,panSeconds,pickUp,putDown,returningForCamera,rimSite,trip} from '../flight/crater.ts'
-import {calledAt,planted} from '../flight/ceremony.ts'
+import {calledAt,leadSpot,pictureEnd,planted} from '../flight/ceremony.ts'
 import {ladderTime} from '../flight/fieldwork.ts'
 import {plaque,plaqueTime,unveiling} from '../flight/plaque.ts'
 import {ladderLeg,plaqueFrame,surfaceFrame} from './lander.ts'
@@ -192,7 +192,8 @@ export function fieldCamera(f:Frame,s:State,view:Tracking,aspect:number,actor:Ac
   }
   const duration=id===job.flag?finishFlag(s.astronaut):tasks[id-1].seconds
   const {sample,core,station,buddy}=field
-  const focus=now(t,0,1.33,duration-1.59,duration)
+  // Use the full approach to the tongs before the focus moves to the bag.
+  const focus=now(t,0,id===job.tools?1.55:1.33,duration-1.59,duration)
   // Retain the outline of a held object on narrow portrait displays.
   const widen=Math.max(1,.894/Math.max(.365,aspect))**.27
   function stage(at:Vector3,relative:Matrix4,x:number,y:number,z:number,fov:number,q:number,scale=widen){
@@ -253,7 +254,10 @@ export function fieldCamera(f:Frame,s:State,view:Tracking,aspect:number,actor:Ac
     const hatch=V(d.x+2.93,d.floor+3.78,d.z)
     const climb=now(u,-5,.1,22,30)
     const up=smooth(ladderTime+16,meetingEnd,u)
-    const other=buddy?origin(buddy.frame).add(V(0,.95-(s.astronaut.partnerJump?.h??0),0)):hatch
+    // The pilot first appears inside the hatch. Pick him up from the
+    // existing sight line instead of moving the eye a metre on entry.
+    const other=hatch
+    if(buddy)other.lerp(origin(buddy.frame).add(V(0,.95-(s.astronaut.partnerJump?.h??0),0)),smooth(0,1.38,u))
     // Keep the horizon steady during the three high jumps.
     p.y+=.96-s.astronaut.h
     const separation=p.distanceTo(other)
@@ -697,7 +701,12 @@ export function fieldCamera(f:Frame,s:State,view:Tracking,aspect:number,actor:Ac
     const salute=smooth(19.277,22.027,t)
     const middle=pair.clone().add(V(0,1.092+.112*salute,0))
     const scale=Math.max(1,.92/aspect)**.522
-    stage(middle,facing, .99+.675*salute,.291-.536*salute,3.121+.695*salute,44,focus,scale)
+    // After the second photograph go straight to the walking camera.
+    // Returning through the flag view turns the shot back on itself.
+    const early=!!s.astronaut.mobility
+    const leave=early?pictureEnd:calledAt
+    const leaving=early&&buddy&&t>=leave
+    if(!leaving)stage(middle,facing,.99+.675*salute,.291-.536*salute,3.121+.695*salute,44,focus,scale)
     stage(pos(arm,.049,-.071,0),facing,.492,.175,1.021,44,high)
     const span=origin(arm).lerp(origin(slide),.54).add(V(0,-.191,0))
     stage(span,facing,1.276,.523,1.877,42,pull,scale)
@@ -712,8 +721,9 @@ export function fieldCamera(f:Frame,s:State,view:Tracking,aspect:number,actor:Ac
       const back=lead.clone().sub(subject).setY(0),reach=back.length()
       const across=V(back.z,0,-back.x).normalize()
       const photo=back.normalize().multiplyScalar(reach+1.6).addScaledVector(across,.9).add(V(0,.75,0))
-      const early=!!s.astronaut.mobility
-      composeView(view,subject,photo,40,now(t,planted+2,planted+8.5,early?duration-2.67:calledAt,early?duration:calledAt+3.5))
+      const mark=leaving?leadSpot(s.astronaut,pictureEnd):undefined
+      const via=mark?Math.atan2(mark.x-s.astronaut.flagX,mark.z-s.astronaut.flagZ):undefined
+      composeView(view,subject,photo,40,now(t,planted+2,planted+8.5,leave,early?duration:calledAt+3.5),via)
       const both=pilot.clone().add(lead).add(flag).multiplyScalar(1/3).add(V(0,1.05,0))
       const tv=place(s.descent,tvSite)
       const toward=tv.sub(both).setY(0).normalize()
@@ -860,7 +870,10 @@ export function fieldCamera(f:Frame,s:State,view:Tracking,aspect:number,actor:Ac
       const aim=pos(sample.holder,0,.581,0).lerp(pos(sample.rim,.11,.023,0),handoff)
       const camera=pos(frame,.198+.037*handoff,.634+.085*handoff,-.059-.019*handoff)
       if(!manual){
-        composeView(view,aim,camera.sub(aim),48*widen,focus)
+        // The rising bag can pass opposite the walking shot. Keep the
+        // turn on one side of the rack as its bearing crosses 180°.
+        const rackBearing=2.5 // radians from +Z, over the rack
+        composeView(view,aim,camera.sub(aim),48*widen,focus,rackBearing)
         const clear=pos(frame,-1.114,.765,.081).sub(origin(frame))
         view.eye.addScaledVector(clear,4*focus*(1-focus))
       }

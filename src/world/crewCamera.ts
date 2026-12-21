@@ -10,11 +10,12 @@ import {cdrStation,tableYaw} from '../flight/mesa.ts'
 import {job} from '../flight/jobs.ts'
 import {exchanges,inspectingEagle} from '../flight/inspection.ts'
 import {traverseSeconds} from '../flight/science.ts'
+import {bayElapsed,deploymentElapsed} from '../flight/scienceSurvey.ts'
 import {handoverFrame} from './pilotCamera.ts'
 import {ground} from '../flight/terrain.ts'
 import {V,type Camera} from '../gpu/geometry.ts'
 import {solvePose} from './body.ts'
-import {origin,pos,type Actor} from './fieldKit.ts'
+import {origin,phase,pos,type Actor} from './fieldKit.ts'
 import {arc,capturePose,Handover,place,type Pose} from './cameraPath.ts'
 
 // Both helmet views use the eyes of the actual suit, including its lean,
@@ -28,9 +29,35 @@ export function eyes(actor:Actor,clock:number){
   const lean=actor.pose.watchGround??actor.pose.leanForward??0
   return pos(rig.helmet,0,.179-.014*lean,.034+.082*lean)
 }
+
+// A glove or tool can become a target in a single frame. Turn the gaze
+// inside the helmet without delaying the player's look or moving the eye.
+const gazeRate=2.85 // rad/s, a quarter turn in just over half a second
+export class HelmetAim{
+  private last?:number
+  yaw=0
+  down=0
+  reset(){this.last=undefined}
+  follow(clock:number,yaw:number,down:number){
+    if(this.last==null||clock<this.last){
+      this.yaw=yaw;this.down=down
+    }else{
+      const dx=angle(yaw-this.yaw),dy=down-this.down
+      const distance=Math.hypot(dx,dy),step=gazeRate*Math.min(clock-this.last,.09)
+      const t=distance>step?step/distance:1
+      this.yaw=angle(this.yaw+dx*t);this.down+=dy*t
+    }
+    this.last=clock
+    return this
+  }
+}
+
+function ahead({pose}:Actor){
+  return .19+.28*(pose.climb??0)+.75*(pose.neckPitch??0)
+}
 function lookDown(actor:Actor,eye:ReturnType<typeof V>){
   const p=actor.pose
-  const base=.19+.28*(p.climb??0)+(p.neckPitch??0)*.75
+  const base=ahead(actor)
   // Aim down toward a tool when either glove is deliberately reaching.
   // The camera on the chest can also be operated while facing ahead.
   if(p.camera?.held||p.crawl)return base
@@ -64,6 +91,13 @@ export function gaze(s:State,actor:Actor,eye:ReturnType<typeof V>,pilot:boolean)
   if(pilot&&a.carryTime>0&&(a.work===job.fetch||a.done===job.fetch)){
     const walking=smooth(0,1.31,a.carryTime)*(1-smooth(traverseSeconds-1.31,traverseSeconds,a.carryTime))
     down=mix(down,.34,walking)
+  }
+  // Between survey photographs the left hand still carries the stereo
+  // camera. Watch the scene until lowering the camera onto the boulder.
+  if(!pilot&&a.survey&&(a.work===job.fetch||a.done===job.fetch)){
+    const t=bayElapsed(phase(s,job.fetch)),u=deploymentElapsed(phase(s,job.reflector))
+    const carry=smooth(1.43,2.71,t)*(1-smooth(2.46,4.21,u))
+    down=mix(down,ahead(actor),carry)
   }
   // Look ahead when carrying the stereo camera. Look down to
   // place it on the rim and to collect it after the panorama.
@@ -160,6 +194,7 @@ export function together(a:Actor,b:Actor,aspect:number){
 export class FollowSuit{
   private last=-1
   private yaw?:number
+  private bench=0
   reset(){this.yaw=undefined}
   shot(actor:Actor,s:State,clock:number,pilot=false){
     const center=origin(actor.frame),dx=center.x-s.descent.x,dz=center.z-s.descent.z
@@ -167,16 +202,23 @@ export class FollowSuit{
     const radial=Math.atan2(dx,dz)
     // Beside Eagle a view from directly behind shows only the pack.
     // Come around the end of the table before the latches open.
-    const bench=pilot&&settingUp(s.astronaut)?1-smooth(1.08,3.1,Math.hypot(dx-cdrStation.x,dz-cdrStation.z)):0
+    const close=pilot&&settingUp(s.astronaut)?1-smooth(1.08,3.1,Math.hypot(dx-cdrStation.x,dz-cdrStation.z)):0
     // Stay on the sunlit flank during unloading. Looking straight
     // along the bay normal puts both latches behind the backpack.
     const a=s.astronaut
     const bay=pilot&&a.work===job.fetch&&!a.staging?1-smooth(.5,4,a.carryTime):0
-    const yaw=toward+angle(radial-toward)*(1-smooth(4,9,Math.hypot(dx,dz)))-1.452*bench+1.16*bay
+    const yaw=toward+angle(radial-toward)*(1-smooth(4,9,Math.hypot(dx,dz)))-1.452*close+1.16*bay
     const dt=clamp(clock-this.last,0,.1)
     this.last=clock
-    if(this.yaw==null)this.yaw=yaw
-    else this.yaw=angle(this.yaw+clamp(angle(yaw-this.yaw),-.98,.98)*(1-Math.exp(-1.46*dt)))
+    if(this.yaw==null){this.yaw=yaw;this.bench=close}
+    else{
+      this.yaw=angle(this.yaw+clamp(angle(yaw-this.yaw),-.98,.98)*(1-Math.exp(-1.46*dt)))
+      // He can already be at the table when the checklist changes.
+      // Allow at least 0.8 seconds to travel the last 1.42 m.
+      const step=dt/.8
+      this.bench+=clamp(close-this.bench,-step,step)
+    }
+    const bench=this.bench
     const at=center.add(V(.258*bench*Math.sin(tableYaw),.97+.131*bench,.258*bench*Math.cos(tableYaw)))
     const radius=mix(4.16,2.74,bench)
     return {at,eye:at.clone().add(V(radius*Math.sin(this.yaw),1.15+.14*bench,radius*Math.cos(this.yaw))),fov:43}

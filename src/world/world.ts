@@ -1,10 +1,11 @@
 import {CrewDirector} from '../flight/crewDirector.ts'
+import {pictureEnd} from '../flight/ceremonyTimes.ts'
 import {takingWind} from '../flight/windTimes.ts'
 import {deployingTv} from '../flight/tvTimes.ts'
 import {settingUp} from '../flight/coreSetup.ts'
 import {cdrStation} from '../flight/mesa.ts'
 import {CrewViews,followsOne,helmetView,pilotView,view} from '../flight/crewViews.ts'
-import {bearing,eyes,FollowSuit,gaze,MoonMove,together} from './crewCamera.ts'
+import {bearing,eyes,FollowSuit,gaze,HelmetAim,MoonMove,together} from './crewCamera.ts'
 import {farthest,lensRange,nearest} from './lensLimits.ts'
 import {neutral,type Held,type View} from './leash.ts'
 import {siteEarth,ascentEarth,arrivalEarth,moonEclipse,lunarEarth,returnEarth} from './earthrise.ts'
@@ -106,6 +107,7 @@ export class World{
   // The director's own distance from him this frame, m.
   private own=Infinity
   readonly chase=new Chase()
+  private readonly helmetAim=new HelmetAim()
   visorHeading?:number
   shake=true
   flag?:Mesh
@@ -142,6 +144,7 @@ export class World{
     this.dockingGuard=0;this.approachOrigin=undefined;this.hardDockAt=-1e4
     this.panX=this.panY=0
     this.visorHeading=undefined
+    this.helmetAim?.reset()
     if(full){this.mode=0;this.views?.reset();this.moonMove?.reset();this.crewDirector?.reset()}
     this.followSuit?.reset()
   }
@@ -609,7 +612,10 @@ export class World{
       // From a rear quarter, swinging in behind him as he walks (chase.ts).
       eye=at.clone().add(V(walkOffset.x,walkOffset.y,walkOffset.z).applyMatrix4(Y(this.chase?.follow(s,f.clock)??landingYaw)))
       if(!mode&&a.ladder>=1)this.body=center.clone().add(V(0,1.03-.49*a.h,0))
-      const task=a.work>0&&a.work<=job.reflector
+      // The over-shoulder shot returns to the walking view as the flag
+      // photographer turns. Release the hand offset before that move.
+      const leavingFlag=a.work===job.flag&&a.mobility&&a.workAt>=pictureEnd
+      const task=a.work>0&&a.work<=job.reflector&&!leavingFlag
       const focus=task?smooth(0,.713,a.workAt)*(1-smooth(-.823,0,a.workAt-tasks[a.work-1].seconds)):0
       if(task&&mode===0){
         const reach=a.work===job.flag?.51:.32
@@ -646,8 +652,9 @@ export class World{
           f.params.set([electric,Number(s.power.cabinLight)*electric,0,2],124)
           f.draw('lunarPanels',child(craft,0,5.318,.922,0,Math.PI),1,0,false)
         }
-        const pitch=clamp(this.pitch-down-.623*inboard,-1.511,1.43)
-        at=eye.clone().add(V(0,0,-1).applyMatrix4(X(pitch)).applyMatrix4(Y(this.yaw+turn-.396*inboard)))
+        const aim=this.helmetAim.follow(f.clock,heading+turn-.396*inboard,down+.623*inboard)
+        const pitch=clamp(this.pitch-aim.down,-1.511,1.43)
+        at=eye.clone().add(V(0,0,-1).applyMatrix4(X(pitch)).applyMatrix4(Y(this.yaw+aim.yaw-heading)))
         f.cam.near=.028
       }
       // Meter on the suited subject. The launch ladder is on the west

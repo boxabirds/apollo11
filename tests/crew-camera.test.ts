@@ -8,10 +8,16 @@ import {readFileSync} from 'node:fs'
 import {Camera,Frame,M,V,Y,X} from '../src/gpu/geometry.ts'
 import {setTerrain,ground} from '../src/flight/terrain.ts'
 import {Mission} from '../src/flight/mission.ts'
-import {eyes,FollowSuit,gaze,bearing,MoonMove,together} from '../src/world/crewCamera.ts'
+import {eyes,FollowSuit,gaze,bearing,HelmetAim,MoonMove,together} from '../src/world/crewCamera.ts'
 import {World} from '../src/world/world.ts'
 import {SurveyLens} from '../src/world/fieldCamera.ts'
 import {job} from '../src/flight/jobs.ts'
+import {outsideCrew} from '../src/flight/firstMinutes.ts'
+import {finishFlag,prepare} from '../src/flight/mobility.ts'
+import {leadSpot,pilotSpot,pictureEnd} from '../src/flight/ceremony.ts'
+import {walkOffset} from '../src/world/chase.ts'
+import {capturePose} from '../src/world/cameraPath.ts'
+import {bayElapsed,offloadPhotos,rockStance,serviceTime} from '../src/flight/scienceSurvey.ts'
 import {exchanges,inspectionCrew} from '../src/flight/inspection.ts'
 import {handoverFrame} from '../src/world/pilotCamera.ts'
 import {lead,assistant,equipment} from '../src/world/moonwalk.ts'
@@ -60,6 +66,128 @@ test('each helmet looks at the same physical handover from the correct suit',()=
     })
     assert(positions[0].distanceTo(positions[1])>.55)
   }
+})
+test('the automatic gaze turns by the short arc at the same pace on three displays',()=>{
+  for(const hz of [30,60,120]){
+    const aim=new HelmetAim(),yaw=Math.PI-.23,goal=-Math.PI+.42
+    aim.follow(0,yaw,.2)
+    for(let i=1;i<=hz;i++){
+      const last=aim.yaw,down=aim.down
+      aim.follow(i/hz,goal,1.08)
+      const step=angle(aim.yaw-last)
+      assert(step>=-1e-12&&Math.hypot(step,aim.down-down)<=2.86/hz)
+      if(i===hz/2)assert(Math.abs(angle(aim.yaw-goal))<1e-8&&aim.down===1.08)
+    }
+    aim.follow(1,0,.4)
+    assert(Math.abs(angle(aim.yaw-goal))<1e-8&&aim.down===1.08)
+    aim.reset()
+    aim.follow(1,0,.4)
+    assert.equal(aim.yaw,0)
+    assert.equal(aim.down,.4)
+  }
+})
+function cameraWorld(){
+  if(!globalThis.GPUBufferUsage)Object.assign(globalThis,{GPUBufferUsage:{INDEX:16,VERTEX:32,COPY_DST:8}})
+  const device={createBuffer:({size}:GPUBufferDescriptor)=>({getMappedRange:()=>new ArrayBuffer(size),unmap(){}})} as unknown as GPUDevice
+  const w=new World(device),f=new Frame(new Map())
+  f.cloth=f.draw=()=>{}
+  w.shake=w.livePhysics=false
+  for(const member of w.crew)member.render=()=>{}
+  const s=new Mission('easy').s
+  s.phase='eva'
+  Object.assign(s.descent,{h:0,x:0,z:0,floor:ground(0,0),tilt:0})
+  return {w,f,s,a:s.astronaut}
+}
+
+test('the director picks up the pilot at the hatch without stepping forward in one frame',()=>{
+  const {w,f,s,a}=cameraWorld()
+  Object.assign(a,{done:job.contingency,work:job.station,ladder:1,exitTime:70,pilotAt:155,joined:true,staging:false})
+  let prev
+  for(let i=-9;i<=45;i++){
+    const t=i/30
+    s.age=a.pilotAt+t
+    Object.assign(a,outsideCrew(false,t))
+    f.reset();f.clock=s.age
+    w.draw(f,s,390/844,f.clock)
+    if(prev)assert(f.cam.eye.distanceTo(prev)<.32,'at '+t)
+    prev=f.cam.eye.clone()
+  }
+})
+
+test('after the flag photographs the director returns to every side of the walking shot',()=>{
+  const {w,f,s,a}=cameraWorld()
+  Object.assign(a,{ladder:1,exitTime:70,pilotAt:155,flag:true,flagX:6.03,flagZ:8.12,flagYaw:2.548,
+    mobility:prepare(),staging:false})
+  const offset=Math.atan2(walkOffset.x,walkOffset.z)
+  const end=finishFlag(a)
+  for(const degrees of [-45,-180,-135,-90,-20,0,45,90,135,175]){
+    let last
+    for(let i=-4;i<=85;i++){
+      const t=Math.min(end,pictureEnd+i/30)
+      s.age=460+t
+      const p=pilotSpot(a,t)
+      Object.assign(a,leadSpot(a,t),{partnerX:p.x,partnerZ:p.z,partnerAngle:p.heading,
+        done:t<end?job.station:job.flag,work:t<end?job.flag:0,workAt:t<end?t:0})
+      f.reset();f.clock=s.age
+      w.chase.turn=degrees*Math.PI/180-offset
+      w.draw(f,s,16/9,f.clock)
+      const pose=capturePose(f.cam)
+      if(last){
+        assert(last.rotation.angleTo(pose.rotation)<.08,[degrees,t].join(' '))
+        assert(f.cam.eye.distanceTo(last.eye)<.41,[degrees,t].join(' '))
+      }
+      last={rotation:pose.rotation,eye:f.cam.eye.clone()}
+    }
+  }
+})
+
+test('both helmets smooth a sudden suit turn while a paused drag still moves the view immediately',()=>{
+  const {w,f,s,a}=cameraWorld()
+  s.age=250
+  Object.assign(a,{ladder:1,pilotAt:15,done:job.bulk,x:6,z:4,partnerX:4,partnerZ:3})
+  const draw=(clock:number)=>{
+    f.reset();f.clock=clock
+    w.draw(f,s,16/9,clock)
+    const dir=f.cam.forward
+    return Math.atan2(-dir.x,-dir.z)
+  }
+  for(const mode of [view.commanderHelmet,view.pilotHelmet]){
+    w.reset();w.mode=mode
+    a.heading=a.partnerAngle=0
+    const start=draw(0)
+    a.heading=a.partnerAngle=.8
+    const next=draw(1/60)
+    assert(angle(next-start)>0&&angle(next-start)<.05)
+    const eye=f.cam.eye.clone()
+    w.yaw+=.62
+    const drag=draw(1/60)
+    assert(Math.abs(angle(drag-next)-.62)<1e-6)
+    assert(f.cam.eye.distanceTo(eye)<1e-6)
+    let last=drag
+    for(let i=2;i<=30;i++)last=draw(i/60)
+    assert(Math.abs(angle(last-start)-1.42)<1e-6)
+  }
+})
+test('the commander keeps looking ahead between survey photos until setting the stereo camera down',()=>{
+  const {s,a,f}=cameraWorld()
+  s.age=1200
+  Object.assign(a,{ladder:1,pilotAt:15,staging:false,survey:true,work:job.fetch,done:job.inspection})
+  const pitch=(t:number)=>{
+    a.workAt=serviceTime(a.work,t)
+    a.carryTime=a.work===job.fetch?Math.max(0,t-bayElapsed(a.workAt)):0
+    const actor=lead(s)
+    f.reset()
+    equipment(s,f,actor,assistant(s))
+    return gaze(s,actor,eyes(actor,s.age),false).down
+  }
+  for(const {frame,t} of offloadPhotos){
+    const before=pitch(t-.61),after=pitch(t+.61)
+    assert(before<.34&&after<.34,'frame '+frame)
+    assert(Math.abs(before-pitch(t-.56))<.025&&Math.abs(after-pitch(t+.56))<.025)
+  }
+  Object.assign(a,rockStance)
+  a.done=job.fetch;a.work=job.reflector
+  assert(pitch(1)<.34&&pitch(4.7)>.5)
 })
 test('the individual follow shot stays with the selected suit through a turn and an abrupt change of heading',()=>{
   const s=new Mission('easy').s,follow=new FollowSuit(),actor=person(8,17)
@@ -175,6 +303,27 @@ test('the pilot can watch the toe pass and the soil fall from inside the helmet'
   }
 })
 
+test('the pilot follow shot approaches the table smoothly when the pilot is already beside it',()=>{
+  const s=new Mission('easy').s,a=s.astronaut
+  s.phase='eva';s.age=140
+  const p=stepAcross(0)
+  Object.assign(a,{done:job.reflector,ladder:1,pilotAt:10,partnerX:p.x,partnerZ:p.z,partnerAngle:p.heading})
+  const pilot=assistant(s)!
+  for(const hz of [30,60,120]){
+    const follow=new FollowSuit()
+    a.boxPrep=undefined
+    let prior=follow.shot(pilot,s,0,true).eye
+    for(let i=1;i<=2*hz;i++){
+      a.boxPrep=i<=hz?i/hz:undefined
+      const {eye,at}=follow.shot(pilot,s,i/hz,true)
+      assert(eye.distanceTo(prior)*hz<7)
+      const radius=Math.hypot(eye.x-at.x,eye.z-at.z)
+      if(i===hz)assert(Math.abs(radius-2.74)<1e-6)
+      if(i===2*hz)assert(Math.abs(radius-4.16)<1e-6)
+      prior=eye
+    }
+  }
+})
 test('the pilot follow view sees past the pack to the lid and both extension and hammer grips',()=>{
   const s=new Mission('easy').s,a=s.astronaut,follow=new FollowSuit()
   s.phase='eva';s.age=140
