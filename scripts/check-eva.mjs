@@ -178,12 +178,22 @@ async function run(){
       assert(photographed,'expected the crater panorama at the nominal site')
       assert.equal(await page.evaluate(()=>flight.s.astronaut.gold?.frame),photoOnWayBack)
     }else{
-      await wait(id=>flight.s.astronaut.work===id||flight.s.astronaut.move||document.querySelector('#act')?.getClientRects().length,id)
-      if(await page.evaluate(()=>!flight.s.astronaut.work&&!flight.s.astronaut.move))await action()
-      await wait(id=>flight.s.astronaut.work===id||!flight.s.astronaut.move&&document.querySelector('#act')?.getClientRects().length,id,90000)
-      // At the basalt the crew lower the tongs on arrival. A tap
-      // queued during that move can land on the later inspection prompt.
-      if(id!==job.basalt&&await page.evaluate(()=>!flight.s.astronaut.work))await action()
+      // Only travel and the flag position need an order. At a site
+      // the crew can start during Playwright's stability checks. A late
+      // second tap could answer the first question in the next task.
+      const order=await page.waitForFunction(flag=>{
+        const a=flight.s.astronaut,b=document.querySelector('#act')
+        if(a.work||a.move)return 'underway'
+        if(!a.work&&!a.h&&!a.dy&&b?.getClientRects().length&&!b.disabled){
+          if(b.textContent.startsWith('Walk to '))return 'walk'
+          if(flag)return 'place'
+        }
+      },id===job.flag,{timeout:90000})
+      if(await order.jsonValue()==='walk')await action()
+      if(id===job.flag){
+        await wait(()=>!flight.s.astronaut.move&&document.querySelector('#act')?.getClientRects().length)
+        await action()
+      }
     }
     await wait(id=>flight.s.astronaut.work===id&&!flight.s.astronaut.staging,id)
     if(id===job.board){
