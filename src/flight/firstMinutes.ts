@@ -4,7 +4,7 @@
 // The clock is relative to the start of the pilot's crawl out of Eagle.
 import {mark,surfaceRoute,type Key} from './surfaceRoute.ts'
 import {job} from './jobs.ts'
-import {cdrStation,tableYaw,buddyReturn} from './mesa.ts'
+import {waitingAtBay,tableYaw,buddyReturn} from './mesa.ts'
 import {dropAt,exitCrawl,firstPad,ladderTime,repeatAt} from './ladder.ts'
 import {clamp,mix} from './math.ts'
 import type {State} from './state.ts'
@@ -40,7 +40,7 @@ export function earlyClock(t:number,roll:number){
 // https://apollojournals.org/alsj/a11/a11photomapVP120124.pdf . Use the
 // same side of the ladder, but stay outside the model's solid MESA for
 // 5871. Intervening steps, jumps and exact shutter instants are estimates.
-const start={...cdrStation,heading:tableYaw}
+const start={...waitingAtBay,heading:tableYaw}
 const landing={...buddyReturn,heading:-Math.PI/2}
 const under=mark(6.13,-3.42,-1.01),watch=mark(6.86,-3.74,-.7)
 const after=(t:number,place:Key[1]):Key=>[ladderTime+t,place]

@@ -7,6 +7,10 @@ import type {Pocket} from '../world/thighPocket.ts'
 import {V} from '../gpu/geometry.ts'
 import type {Matrix4} from 'three'
 
+// Gather the free edge above the soil. The pressure point moves
+// toward the seam centre as the glove presents it to the pocket.
+export const neck=(t:number)=>V(.021*(1-smooth(27.34,29.043,t)),.002,.051)
+
 /** 10 cm contingency pouch. The open hoop lies in the local XY plane.
  * Allow the film to drag over soil behind the scoop and hang vertically
  * under the recovered mass. Pack the empty bag against the folded stem. */
@@ -44,7 +48,7 @@ export class Pouch extends Fabric{
     }
     this.build(7e-7,2.25e-6,.000183)
   }
-  advance(m:Matrix4,time:number,unfold:number,closure:number,load:number,bay?:Pocket,parcels?:Float32Array){
+  advance(m:Matrix4,time:number,unfold:number,closure:number,load:number,bay?:Pocket,parcels?:Float32Array,tab=neck(31)){
     if(parcels)this.profile(parcels)
     const position=V().setFromMatrixPosition(m)
     const elapsed=time-this.age
@@ -70,7 +74,9 @@ export class Pouch extends Fabric{
     for(let i=0;i<count;i++){
       for(let p=0;p<3*this.w;p+=3){
         const r=1-.847*closure
-        this.p[p]=r*this.rest[p];this.p[p+1]=r*this.rest[p+1]
+        this.p[p]=r*this.rest[p]+closure*tab.x
+        this.p[p+1]=r*this.rest[p+1]+closure*tab.y
+        this.p[p+2]=closure*tab.z
       }
       this.integrate(step,3.88,g.x,g.y,g.z)
       for(let n=0;n<4;n++){
@@ -80,10 +86,11 @@ export class Pouch extends Fabric{
           const pleat=1-.745*closure*(1-smooth(0,.39,u))
           const w=clamp((1-unfold)*.43+.077*closure+.059*load)
           const targetZ=(.03+.97*unfold)*pleat
+          const gather=closure*(1-smooth(0,.34,u))
           for(let p=3*j*this.w;p<3*(j+1)*this.w;p+=3){
-            this.p[p]+=w*(this.rest[p]*pleat-this.p[p])
-            this.p[p+1]+=w*(this.rest[p+1]*pleat-this.p[p+1])
-            this.p[p+2]+=w*(this.rest[p+2]*targetZ-this.p[p+2])
+            this.p[p]+=w*(this.rest[p]*pleat+gather*tab.x-this.p[p])
+            this.p[p+1]+=w*(this.rest[p+1]*pleat+gather*tab.y-this.p[p+1])
+            this.p[p+2]+=w*(this.rest[p+2]*targetZ+gather*tab.z-this.p[p+2])
             // A folded bag is a thin pleated packet behind the hoop.
             // Its depth is limited by the adjacent hinge and tube.
             if(unfold<1){

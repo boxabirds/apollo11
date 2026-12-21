@@ -1,0 +1,237 @@
+import {Matrix4,Quaternion,type Vector3} from 'three'
+import {V,M} from '../gpu/geometry.ts'
+import {MOON_G} from '../flight/dynamics.ts'
+import {clamp,smooth} from '../flight/math.ts'
+import {handMatrices} from './glove.ts'
+import glove from '../data/glove.json' with {type:'json'}
+
+type Hand=Parameters<typeof handMatrices>[0]
+export type Handle={point:Vector3,axis:Vector3,radius:number,half?:number}
+export type Hold={
+  /** Material point in the body and its seat in the moving glove. */
+  local:Vector3,target:Vector3,weight:number
+  /** A free swivel supplies no torque. A firm wrist can also turn the load. */
+  rotation?:Quaternion,angular?:Vector3,torque?:number,id?:number
+}
+export type Mass={mass:number,com:Vector3,inertia:Vector3}
+export function rodMass(mass:number,length:number,com:Vector3,radius=.012):Mass{
+  const transverse=mass*(length*length+3*radius*radius)/12
+  return {mass,com,inertia:V(transverse,.5*mass*radius*radius,transverse)}
+}
+export function boxMass(mass:number,x:number,y:number,z:number,com=V()):Mass{
+  return {mass,com,inertia:V(y*y+z*z,x*x+z*z,x*x+y*y).multiplyScalar(mass/12)}
+}
+
+// Parallel-axis theorem for fitted loads with coincident principal axes.
+export function assemble(...parts:Mass[]):Mass{
+  const mass=parts.reduce((m,p)=>m+p.mass,0)
+  const com=parts.reduce((v,p)=>v.addScaledVector(p.com,p.mass),V()).divideScalar(mass)
+  const inertia=V()
+  for(const p of parts){
+    const {x,y,z}=p.com.clone().sub(com)
+    inertia.add(p.inertia).addScaledVector(V(y*y+z*z,x*x+z*z,x*x+y*y),p.mass)
+  }
+  return {mass,com,inertia}
+}
+
+// Palm and fingertips come from the same bones used by the vertex shader.
+// Measure on the *current* handle, independently of the requested reach.
+// A free hand brushing past, an end outside the fist and a sideways strike
+// all fail to make a load-bearing contact.
+export function gripOn(hand:Hand,frame:Matrix4,handle:Handle,retained=false):Hold|undefined{
+  const threshold=retained?.43:.69
+  if(hand.curl<threshold)return
+  const target=V(...glove.anchor).applyMatrix4(hand.glove)
+  const local=handle.point.clone(),direction=handle.axis.clone().normalize()
+  const bearing=V(1,0,0).transformDirection(hand.glove)
+  const world=direction.clone().transformDirection(frame)
+  const alignment=Math.abs(world.dot(bearing))
+  if(alignment<(retained?.49:.649))return
+  const seat=local.clone().applyMatrix4(frame)
+  const run=target.clone().sub(seat).dot(world)
+  const width=handle.half??.045
+  if(Math.abs(run)>width+.018)return
+  const along=clamp(run,-width,width)
+  local.addScaledVector(direction,along)
+  seat.addScaledVector(world,along)
+  const gap=target.distanceTo(seat)
+  const size=hand.shaft?.parallel?hand.radius:handle.radius
+  if(gap>Math.min(.041,.014+size)+(retained?.014:0))return
+  // Distal and middle pads oppose the thumb. Test the whole phalanx
+  // against the handle axis, including contact in the middle of a link.
+  const bones=handMatrices(hand)
+  const point=V(),start=V(),d=V()
+  let fingers=0,thumb=false
+  for(const [i,{base,segments,radius}] of glove.fingers.entries()){
+    let y=base[1],touch=false
+    for(let j=0;j<=3;j++){
+      if(j)y-=segments[j-1]
+      point.set(base[0],y,base[2]).applyMatrix4(bones[2+i*4+j])
+      point.x*=-hand.k
+      point.applyMatrix4(hand.glove).sub(seat)
+      point.addScaledVector(world,-point.dot(world))
+      if(j>0){
+        d.subVectors(point,start)
+        const u=clamp(-d.dot(start)/Math.max(1e-12,d.lengthSq()))
+        const distance=start.addScaledVector(d,u).length()
+        if(distance<size+radius+(retained?.017:.011))touch=true
+      }
+      start.copy(point)
+    }
+    if(touch){if(i===4)thumb=true;else fingers++}
+  }
+  if(!fingers||!thumb&&fingers<(retained?2:3))return
+  return {local,target,weight:smooth(.38,.88,hand.curl)}
+}
+
+const basis=[V(1),V(0,1),V(0,0,1)]
+const small=1e-9
+const angleVector=(q:Quaternion)=>{
+  const n=Math.hypot(q.x,q.y,q.z)
+  const a=n<small?2:2*Math.atan2(n,Math.abs(q.w))/n
+  return V(q.x,q.y,q.z).multiplyScalar(q.w<0?-a:a)
+}
+const turn=(q:Quaternion,axis:Vector3,dt:number)=>{
+  const n=axis.length()
+  if(n>small)q.premultiply(new Quaternion().setFromAxisAngle(axis.clone().divideScalar(n),n*dt)).normalize()
+}
+
+/** A rigid load under gravity with unilateral contacts and one or more
+ * moving point constraints. All motion is in metres and crew seconds.
+ * The rendering origin can be anywhere on the part. Integrate at the
+ * centre of mass so a release preserves linear and angular velocity. */
+export class HandLoad{
+  readonly center:Vector3
+  readonly rotation:Quaternion
+  readonly velocity=V()
+  readonly spin=V()
+  get mass(){return this.spec.mass}
+  support=0
+  private readonly inverse:Vector3
+  private previous=new Map<number,Hold>()
+  constructor(public spec:Mass,at:Matrix4,readonly gravity=MOON_G){
+    this.center=spec.com.clone().applyMatrix4(at)
+    this.rotation=new Quaternion().setFromRotationMatrix(at).normalize()
+    this.inverse=V(1,1,1).divide(spec.inertia)
+  }
+  /** Latch or remove an aligned load already moving with the assembly. */
+  mount(next:Mass){
+    const center=next.com.clone().applyMatrix4(this.frame())
+    this.velocity.copy(this.at(center))
+    this.center.copy(center)
+    this.spec=next
+    this.inverse.set(1,1,1).divide(next.inertia)
+  }
+  frame(){
+    return M().makeRotationFromQuaternion(this.rotation)
+      .setPosition(this.spec.com.clone().applyQuaternion(this.rotation).negate().add(this.center))
+  }
+  private inv(v:Vector3){
+    return v.clone().applyQuaternion(this.rotation.clone().conjugate()).multiply(this.inverse).applyQuaternion(this.rotation)
+  }
+  at(point:Vector3){
+    return this.spin.clone().cross(point.clone().sub(this.center)).add(this.velocity)
+  }
+  stop(){
+    this.spin.setScalar(0)
+    this.velocity.setScalar(0)
+    this.support=0
+    this.previous.clear()
+  }
+  friction(point:Vector3,normal:Vector3,mu:number,dt:number){
+    const tangent=this.at(point)
+    tangent.addScaledVector(normal,-tangent.dot(normal))
+    const v=tangent.length()
+    if(v<1e-9)return
+    tangent.divideScalar(v)
+    const axis=point.clone().sub(this.center).cross(tangent)
+    const spin=this.inv(axis)
+    const impulse=Math.min(v/(1/this.mass+axis.dot(spin)),this.mass*this.gravity*dt*mu)
+    this.velocity.addScaledVector(tangent,-impulse/this.mass)
+    this.spin.addScaledVector(spin,-impulse)
+  }
+  impact(point:Vector3,normal:Vector3,depth:number,restitution=0,relative=V()){
+    const speed=this.at(point).sub(relative).dot(normal)
+    const axis=point.clone().sub(this.center).cross(normal)
+    const w=this.inv(axis),k=1/this.mass+axis.dot(w)
+    if(depth>0){
+      const dl=depth/k
+      this.center.addScaledVector(normal,dl/this.mass)
+      turn(this.rotation,w,dl)
+    }
+    if(speed>=0)return
+    const impulse=-(1+restitution)*speed/k
+    this.velocity.addScaledVector(normal,impulse/this.mass)
+    this.spin.addScaledVector(w,impulse)
+  }
+  private tick(dt:number,grips:Hold[]){
+    const from=this.center.clone(),before=this.rotation.clone()
+    this.center.addScaledVector(this.velocity,dt)
+    this.center.y-=.5*this.gravity*dt*dt
+    this.velocity.y-=this.gravity*dt
+    const predicted=this.center.clone()
+    turn(this.rotation,this.spin,dt)
+    if(!grips.length)return 0
+    const active=grips.map(g=>({...g,r:g.local.clone().sub(this.spec.com),lambda:V()}))
+    const inertia=V(1,1,1).divide(this.inverse)
+    const strength=active.reduce((n,g)=>n+g.weight,0)
+    // A wrist supplies a finite couple. With a single free pivot the
+    // eccentric weight alone will turn the load about the grasp.
+    for(const grip of active)if(grip.rotation){
+      const error=angleVector(grip.rotation.clone().multiply(this.rotation.clone().invert()))
+      const torque=grip.torque??7
+      const fraction=grip.weight/Math.max(1,strength)
+      // Damp the relative angular velocity. A pure position servo
+      // oscillates when support crosses the centre of mass at a handoff.
+      const stiffness=56,rate=(grip.angular??V()).clone().sub(this.spin)
+      const response=error.multiplyScalar(stiffness**2).addScaledVector(rate,stiffness*1.3)
+        .applyQuaternion(this.rotation.clone().invert()).multiply(inertia)
+      response.clampLength(0,torque*fraction).applyQuaternion(this.rotation)
+      turn(this.rotation,this.inv(response),dt*dt)
+    }
+    const point=V(),delta=V(),axis=V()
+    for(let i=0;i<7;i++){
+      for(const g of active){
+        const alpha=.000006/(Math.max(.08,g.weight)*dt*dt)
+        for(const dir of basis){
+          point.copy(g.r).applyQuaternion(this.rotation)
+          const separation=delta.copy(this.center).add(point).sub(g.target).dot(dir)
+          axis.crossVectors(point,dir)
+          const rot=this.inv(axis)
+          const dl=-(separation+alpha*g.lambda.dot(dir))/(1/this.mass+axis.dot(rot)+alpha)
+          g.lambda.addScaledVector(dir,dl)
+          this.center.addScaledVector(dir,dl/this.mass)
+          turn(this.rotation,rot,dl)
+        }
+      }
+    }
+    this.velocity.subVectors(this.center,from).divideScalar(dt)
+    this.velocity.y-=.5*this.gravity*dt
+    this.spin.copy(angleVector(this.rotation.clone().multiply(before.conjugate()))).divideScalar(dt)
+    return (this.center.y-predicted.y)*this.mass/(dt*dt)
+  }
+  /** Substep moving grips as well as the object. A second hand taking
+   * the load starts at the existing seat, never at the giver's palm. */
+  advance(dt:number,grips:Hold[],collision?:(body:HandLoad,dt:number,u:number)=>void){
+    if(dt<=0)return
+    const active=grips.filter(g=>g.weight>0)
+    const n=Math.max(1,Math.ceil(dt*120-1e-8)),step=dt/n
+    const frame=this.frame()
+    const starts=active.map((g,i)=>this.previous.get(g.id??i))
+    const start=active.map((g,i)=>starts[i]?.target??g.local.clone().applyMatrix4(frame))
+    const rotation=active.map((_,i)=>starts[i]?.rotation??this.rotation.clone())
+    const angular=active.map((g,i)=>g.rotation&&angleVector(g.rotation.clone().multiply(rotation[i].clone().conjugate())).divideScalar(dt))
+    let support=0
+    for(let i=1;i<=n;i++){
+      const u=i/n
+      const aims=active.map((g,j)=>({...g,target:start[j].clone().lerp(g.target,u),
+        local:starts[j]?.local.clone().lerp(g.local,u)??g.local,
+        angular:angular[j],rotation:g.rotation&&rotation[j].clone().slerp(g.rotation,u)}))
+      support+=this.tick(step,aims)
+      collision?.(this,step,u)
+    }
+    this.support=support/n
+    this.previous.clear()
+    active.forEach((g,i)=>this.previous.set(g.id??i,{...g,target:g.target.clone(),rotation:g.rotation?.clone()}))
+  }
+}

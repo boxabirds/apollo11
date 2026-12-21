@@ -10,6 +10,7 @@ import {PressureCover} from '../cloth/cover.ts'
 import {PocketBinding} from '../cloth/pocketBinding.ts'
 import {SuitPatches,drawTeamBadge,emblem} from './suitPatches.ts'
 import {solvePose,type Pose,type Skeleton} from './body.ts'
+import {pressSleeves} from './cameraContact.ts'
 import {cameraFrame,drawCamera} from './dataCamera.ts'
 export type {Pose} from './body.ts'
 import {MOON_G} from '../flight/dynamics.ts'
@@ -57,22 +58,29 @@ export class CrewMember{
     }
     return fabric
   }
-  render(f:Frame,base:Matrix4,pose:Pose,pilot=false,soil?:Soil|null,pack?:Pack){
+  /** Solve both crew members before their shared equipment takes a load. */
+  prepare(f:Frame,base:Matrix4,pose:Pose){
     const elapsed=f.clock-this.lastTime,dt=clamp(elapsed,0,.06)
     this.lastTime=f.clock
     this.motion=elapsed>.3?pose.move:mix(this.motion,pose.move,1-Math.exp(-19*dt))
     const prior=pose.eva&&elapsed>=0&&elapsed<.28?this.skeleton:undefined
     const skeleton=this.skeleton=solvePose(base,{...pose,move:this.motion},f.clock,prior,dt)
+    return {elapsed,dt,skeleton}
+  }
+  render(f:Frame,base:Matrix4,pose:Pose,pilot=false,soil?:Soil|null,pack?:Pack,prepared=this.prepare(f,base,pose)){
+    const {elapsed,dt,skeleton}=prepared
     const {chest,helmet,limbs}=skeleton
     const light=pose.clothing==='coveralls'
     const sealed=!pose.clothing||pose.clothing==='sealed'
     const flown=!pose.eva&&!pose.controls // the suit without its lunar control unit
     const gravity=pose.controls?.specificForce??(pose.seated?0:pose.eva?MOON_G:9.807)
     // In the wearer's own view it still casts its shadow, like the pack.
+    const cameras=pose.nearCameras?.slice()??[]
     if(pose.camera&&pose.eva){
       // A camera out in the glove during a handover is visible to its
       // owner too. The body on its chest bracket is below the neck ring.
       const body=cameraFrame(pose.camera,chest,limbs)
+      cameras.push(body)
       drawCamera(f,body,pose.camera.magazine,!!pose.direct&&pose.camera.mount>.98)
     }
     if(pose.direct&&pose.eva){
@@ -128,6 +136,7 @@ export class CrewMember{
       }
       const {fabric,mesh}=this.shell
       fabric.update(skeleton,pose.eva,elapsed,gravity,pose.crawl??pose.aperture,pose.controls?base:undefined)
+      if(cameras.length)pressSleeves(fabric,chest,cameras)
       if(pose.eva)tuckAnkles(fabric,skeleton)
       if(pose.pocketFrame){
         if(!this.binding){

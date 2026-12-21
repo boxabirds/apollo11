@@ -2,7 +2,7 @@
 // Tools and Containers, figs. 6–11, 25, 31, 49, 70–73, 101–103. Origin
 // at the tip of each shaft, +Y along it. Keep moving parts independent.
 import {arc,sides} from './kit.mjs'
-import {pocketDimensions as p} from '../src/data/pocket.ts'
+import {pocketDimensions as p,pocketX} from '../src/data/pocket.ts'
 export {sample10072} from './basalt.mjs'
 
 export function tongs(d){
@@ -244,33 +244,39 @@ const seam=(d,line,n=20)=>{
 }
 const {sin,cos,PI}=Math
 function pouch(d,sag){
-  // The cloth hangs a little below what rests on the bottom seam.
-  const drop=.012,h=p.mouth-p.floor+drop,half=p.z+.0035
+  // The two side gussets unfold to the width of the sampler. Keep the
+  // turned tape, the pleats and the floor seam outside the clear slot.
+  const drop=.005,h=p.mouth-p.floor+drop,half=p.z+.004
+  const back=-p.x-.003
   const elevation=v=>p.floor-drop+v*h
-  // S69-38889 and AS11-40-5903: a soft patch of thin cloth on the thigh,
-  // sewn round its edge, with no stiff floor or walls. Drawn full. The
-  // game presses it flat by scaling along X about the back panel.
-  const corner=.034,roll=.036,back=-p.x-.002,fullness=.127
-  // Rounded lower corners, and a hem drawn in a little at the mouth.
-  const width=v=>{
-    const y=v*h,low=y<corner?corner-Math.sqrt(Math.max(0,corner**2-(corner-y)**2)):0
-    return half-low-.004*v**6
+  const edge=(u,v)=>[back,elevation(v),half*(2*u-1)]
+  const face=(u,v,offset=0)=>{
+    const y=elevation(v)
+    const crease=.0035*sin(2.6+7.3*v+2.1*sin(5.3*u))+.0022*sin(PI*v)*sin(9.1*u+3.3*v)
+    const billow=sin(PI*u)*(.007+crease)*sin(PI*v)
+    const x=p.x+.0048+billow+offset
+    return [pocketX(x,y,sag),y,half*(2*u-1)]
   }
-  const edge=(u,v)=>[back,elevation(v),width(v)*(2*u-1)]
-  // The outer panel pillows over whatever is inside, widest at the middle
-  // and running out to nothing where it is stitched to the back.
-  const swell=(u,v)=>{
-    const s=Math.abs(2*u-1),y=v*h
-    const across=Math.sqrt(Math.max(0,1-s**4))
-    // With only the bag in it the cloth above the bag hangs slack.
-    const slack=sag*Math.min(1,Math.max(0,(v-.56)/.4))
-    const up=(y<roll?Math.sqrt(Math.max(0,1-(1-y/roll)**2)):1)*(1-.08*v**5)*(1-.62*slack*slack*(3-2*slack))
-    const crease=.0035*sin(PI*u)*sin(2.6+7.3*v+2.1*sin(5.3*u))+.0022*sin(PI*v)*sin(9.1*u+3.3*v)
-    return fullness*across*up+crease*across*up
+  const gusset=(k,u,v)=>{
+    const b=face((k+1)*.5,v)
+    // A small pleat at each third of the concertina. At the top it
+    // runs out under the binding. The front panel gathers against
+    // the upper part of this seam only once the sample is at rest.
+    const fold=Math.sin(3*PI*u)**2*(1-.64*v**8)
+    return [back+(b[0]-back)*u,b[1],k*(half+fold*(.0028-.0014*cos(6*PI*u+2*v)))]
   }
-  const face=(u,v,offset=0)=>[back+.003+swell(u,v)+offset,elevation(v),width(v)*(2*u-1)]
   d.sheet('beta',arc(22,v=>arc(22,u=>face(u,v))),.0022)
   d.sheet('beta',arc(10,v=>arc(8,u=>edge(u,v))),.002)
+  d.sheet('beta',arc(8,v=>arc(12,u=>[back+(face(u,0)[0]-back)*v,p.floor-drop-.004*sin(PI*v)*sin(PI*u),half*(2*u-1)])),.0021)
+  for(const k of sides){
+    const lip=(u,v)=>gusset(k,u,v)
+    d.sheet('beta',arc(16,v=>arc(18,u=>lip(u,v))),.002)
+    d.tube('betaTape',arc(20,u=>lip(u,1)),.0024,7)
+    d.tube('betaTape',arc(18,v=>lip(1,v)),.0025,7)
+    d.tube('betaTape',arc(16,u=>lip(u,0)),.0025,7)
+    seam(d,v=>lip(.936,v))
+  }
+  d.tube('betaTape',arc(18,u=>face(u,0)),.0025,7)
   // Stitched edge: down one side, round the bottom and up the other.
   const rim=[...arc(14,v=>edge(0,1-v)),...arc(10,u=>edge(u,0)).slice(1,-1),...arc(14,v=>edge(1,v))]
   d.tube('betaTape',rim,.0024,7)
@@ -314,7 +320,7 @@ export function pocketLip(d){
   for(const t of [.41,.48,.87])seam(d,u=>hem(u,t,.00523))
   const handle=(u,v)=>{
     const a=PI*v
-    return [.007+.038*sin(a)+.0019*sin(u*PI)*sin(a),
+    return [.007+.066*sin(a)+.0019*sin(u*PI)*sin(a),
       -.049+.034*cos(a)-.013*sin(a),.032*(u-.5)+.0028*sin(2*a)]
   }
   d.sheet('pullLoop',arc(17,t=>arc(4,u=>handle(u,t))),.00325)

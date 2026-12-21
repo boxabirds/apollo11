@@ -13,7 +13,7 @@ import {exitCrawl,firstPad,pilotStep,repeatAt} from './ladder.ts'
 import {sealSeconds,boardTime,closeoutGuide,recoverFilm,lockFilm} from './closeout.ts'
 import {inspectionEnd,nearTable,surveyStops,surveyGuide} from './inspection.ts'
 import {bulkGuide,bulkStops,bulkSeconds} from './bulk.ts'
-import {bulkStation,boardSite,cdrStation,lmpStation,tableYaw,windSite,stationSite} from './mesa.ts'
+import {waitingAtBay,bulkStation,boardSite,cdrStation,lmpStation,tableYaw,windSite,stationSite} from './mesa.ts'
 export {buddyReturn,boardSite,cdrStation,lmpStation,tableYaw,stationSite,windSite} from './mesa.ts'
 export {ladderTime,padApproach,pilotPorch,crawlTime,pilotInside,secondExit,secondPorch,secondLanding,sealedAt,boardTime} from './closeout.ts'
 import {fieldPath} from './tableRoute.ts'
@@ -84,7 +84,7 @@ export const rockSeconds=17.83
 
 export const tasks=[
   {name:'Contingency sample',icon:'Layers3',...fieldSite,reach:1.24,action:'Unfold sampler',walk:'first sample',seconds:samplerTime,hint:'Use the folding sampler before the pilot comes down.'},
-  {name:'Equipment bay',icon:'PanelTop',...cdrStation,reach:1.24,action:'Photograph the descent',walk:'equipment bay',seconds:tableEnd,hint:'Lift the thermal cover while the pilot climbs down.'},
+  {name:'Equipment bay',icon:'PanelTop',...waitingAtBay,reach:1.24,action:'Photograph the descent',walk:'equipment bay',seconds:tableEnd,hint:'Lift the thermal cover while the pilot climbs down.'},
   {name:'Mission flag',icon:'Flag',...flagSite,reach:1.3,action:'Plant flag',walk:'flag site',seconds:ceremonyEnd,hint:'Join the pilot and unfold the flag clear of Eagle.'},
   {name:'Bulk collection',icon:'Layers3',...bulkStation,reach:1.31,action:'Prepare the scoop',walk:'large scoop',seconds:bulkSeconds,hint:'Collect the first box of rock and soil in sunlight.'},
   {name:'Inspect Eagle',icon:'Camera',...nearTable,reach:1.24,action:'Begin inspection',walk:'equipment table',seconds:inspectionEnd,hint:'Meet the pilot to photograph the sample area, then use the stereo camera.'},

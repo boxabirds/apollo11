@@ -12,7 +12,7 @@ import {afterPlaque,plaqueClock,plaqueSeconds,plaqueTime,unveiling} from './plaq
 import {deployingTv,tvClock,tvEnd,tvPlayed,tvTime} from './tvTimes.ts'
 import {staff} from '../data/flagKit.ts'
 import {ladderTime,exitCrawl,firstPad,repeatAt} from './ladder.ts'
-import {buddyReturn,cdrStation,lmpStation,tableYaw,windSite,collectorPlanted,collectorReleased,stationDelay,stationSite} from './mesa.ts'
+import {buddyReturn,cdrStation,waitingAtBay,blanketStand,lmpStation,tableYaw,windSite,collectorPlanted,collectorReleased,stationDelay,stationSite} from './mesa.ts'
 import {inspectionClock} from './inspection.ts'
 import {openAt,firstCut,sealBulk,bulkSeconds,cycle} from './bulk.ts'
 import {pilotPorch,pilotInside,secondExit,secondPorch,sealedAt,magazineOff,lockFilm,secondLift,sealSeconds} from './closeout.ts'
@@ -69,8 +69,8 @@ export function setupCrew(pilot:boolean,time:number):Station{
   // Hold both sets of planted feet through table deployment and extraction.
   const t=time-Math.min(stationDelay,Math.max(0,time-8.18))
   if(!pilot){
-    return walkPath(t,cdrStation,tableYaw)
-      .move(stationSite(.394,-.846),.016,.762).move(cdrStation,13.81,14.536)
+    return walkPath(t,waitingAtBay,tableYaw)
+      .move(blanketStand,.016,.762).move(cdrStation,13.81,14.536)
       .turn(1.91,18.13,19.41)
       .move(releaseStance,19.12,23.066,{x:5.26,z:3.711})
       .turn(2.79,19.64,21.47).turn(3.39,21.49,22.67).turn(releaseStance.heading,22.58,23.344).turn(1.214,40.985+unpackDelay,42.914+unpackDelay).result()

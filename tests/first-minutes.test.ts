@@ -22,7 +22,7 @@ const at=(m:number,s:number)=>109*3600+m*60+s
 // the film after 109:44:28 and the thermal blanket at 109:47:52.
 test('the commander photographs the descent, jumps three times and only then rolls the blanket',()=>{
   const m=Mission.field('station','easy'),s=m.s,a=s.astronaut,f=new Frame(new Map())
-  let roll=Infinity,base=0,high=0,air=0,turn=0
+  let roll=Infinity,base=0,high=0,air=0,previous=0
   f.draw=(id,matrix)=>{
     if(id!=='mesaBar')return
     const h=origin(matrix).y
@@ -45,17 +45,18 @@ test('the commander photographs the descent, jumps three times and only then rol
     const c=lead(s),p=assistant(s)
     f.clock=s.age
     equipment(s,f,c,p)
-    const weight=c.pose.reachRight??0
-    if(weight>.999&&turn<=.999&&c.pose.camera?.other){
+    const id=c.pose.camera?.exposure
+    if(id&&id!==previous){
+      assert(c.pose.camera?.other&&(c.pose.reachRight??0)>.999&&c.pose.camera.mount===0)
       const shot=descentPhotos[exposures.length]
-      assert(shot)
+      assert(shot&&shot.frame===id)
       const pose=solvePose(c.frame,c.pose,s.age),lens=cameraFrame(c.pose.camera,pose.chest,pose.limbs)
       const direction=place(s.descent,shot.target).add(V(0,shot.target.y,0)).sub(origin(lens)).normalize()
       assert(V(0,0,1).transformDirection(lens).dot(direction)>.995,'lens missed '+shot.frame)
       assert(p&&!p.pose.camera,'the commander has the one camera')
       exposures.push(s.time)
     }
-    turn=weight
+    previous=id??0
     if(a.pilotAt>=0&&s.age-a.pilotAt<ladderTime)assert(!Number.isFinite(roll),'blanket opened while pilot on ladder')
   }
   const dates=[[39,57],[40,27],[40,45],[41,10],[41,56],[42,28],[42,42],[42,53],[46,25],[47,52]]

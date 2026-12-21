@@ -88,6 +88,17 @@ fn bootSkin(rest:vec3f,dir:vec3f,side:f32,swing:vec3f)->mat2x3f{
   let normal=(1.+dot(arc,slope))*n-dot(arc,n)*slope;
   return mat2x3f(pivot+bootRotation(r,axis,s,c),bootRotation(normal,axis,s,c));
 }
+// Fold only the free cloth above a seated sample. The back seam is
+// fixed to the leg. Carry the normals and the shadow with the hem.
+fn pocketSkin(r:vec3f,n:vec3f,slack:f32)->mat2x3f{
+  let v=clamp((r.y-.052)/.074,0.,1.);
+  let width=max(0.,r.x+.062);
+  let fold=.32*slack*v*v*(3.-2.*v);
+  let dx=select(1.,1.-fold,width>0.);
+  let dy=-.32*slack*width*6.*v*(1.-v)/.074;
+  let normal=vec3f(n.x,n.y*dx-dy*n.x,n.z*dx);
+  return mat2x3f(vec3f(r.x-fold*width,r.yz),normal);
+}
 // The terrain worker gives a centimetre fragment its height in UV.x.
 // Ease it into its bed before the patch is replaced, also in the light pass.
 fn settleChip(pos:vec3f,rise:f32)->f32{
@@ -97,6 +108,7 @@ fn settleChip(pos:vec3f,rise:f32)->f32{
   let obj=objects[in.id];
   var pos=in.pos;
   if(obj.props.y>=101.&&obj.props.y<=102.){pos=bendPart(pos,obj.props,false);}
+  if(obj.props.y==106.){pos=pocketSkin(pos,in.nor.xyz,obj.props.z)[0];}
   if(obj.props.y==105.){pos=bootSkin(pos,in.nor.xyz,obj.props.z,obj.more.xyz)[0];}
   if(obj.props.y>=103.&&obj.props.y<105.){
     pos=gloveSkin(obj.props.z,in.uv.x)*vec4f(pos,1.);
@@ -116,6 +128,10 @@ fn settleChip(pos:vec3f,rise:f32)->f32{
   var pos=in.pos;
   if(obj.props.y>=101.&&obj.props.y<=102.){pos=bendPart(pos,obj.props,false);}
   var dir=in.nor.xyz;
+  if(obj.props.y==106.){
+    let cloth=pocketSkin(pos,dir,obj.props.z);
+    pos=cloth[0];dir=cloth[1];
+  }
   let overshoe=obj.props.y==105.;
   if(overshoe){
     let shoe=bootSkin(pos,dir,obj.props.z,obj.more.xyz);
@@ -132,6 +148,7 @@ fn settleChip(pos:vec3f,rise:f32)->f32{
     dir=vec3f(dir.x,rotate(dir.yz,obj.props.z*smoothstep(pivot-.079,pivot+.079,-in.pos.y)));
   }
   var prop=obj.props.xyz;
+  if(obj.props.y==106.){prop=vec3f(prop.x,0.,0.);}
   if(obj.more.z==1.&&obj.more.y>0.){
     pos=stitch(u32(obj.more.x),u32(in.pos.z)>>8u);
     dir=coverNormal(u32(obj.more.x),in.pos,in.nor.xy,in.uv);

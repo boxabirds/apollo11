@@ -30,6 +30,7 @@ import {flagAssembly} from './flagKit.ts'
 import {solarWind} from './solarWind.ts'
 import {contingency,kick} from './contingency.ts'
 import {tether} from './tether.ts'
+import {protectCamera} from './cameraContact.ts'
 import {stereoCamera} from './closeupCamera.ts'
 import {standingLife} from './idle.ts'
 import {jettisonBag} from './jettison.ts'
@@ -358,7 +359,7 @@ export function storedPayload(s:State,f:Frame,craft:Matrix4,bag?:SampleBag,bulkB
   const delta=carrier(craft,target,0).multiply(target.invert())
   return workshop(s,f,delta,undefined,undefined,bag,bulkBag)
 }
-export function equipment(s:State,f:Frame,actor?:Actor,buddy=actor?assistant(s):undefined,bag?:SampleBag,pouch?:Pouch,bulkBag?:SampleBag,craft?:Matrix4){
+export function equipment(s:State,f:Frame,actor?:Actor,buddy=actor?assistant(s):undefined,bag?:SampleBag,pouch?:Pouch,bulkBag?:SampleBag,craft?:Matrix4,live=false){
   const a=s.astronaut,d=s.descent
   if(actor&&a.work===job.board&&!a.staging)actor.pose.rail=true
   const cabin=craft??surfaceFrame(d.x,d.floor,d.z)
@@ -378,7 +379,7 @@ export function equipment(s:State,f:Frame,actor?:Actor,buddy=actor?assistant(s):
     p.gripLeft=1-.76*throwing
     grasp(buddy,false,M().setPosition(hand).multiply(Y(a.partnerAngle)),[0,0,0],V(1,0,0),grip,.006)
   }
-  const early=contingency(s,f,actor,pouch)
+  const early=contingency(s,f,actor,pouch,live)
   tether(s,f,actor)
   // Cabin crew have no surface task, waypoint, or exterior camera.
   const inside=s.phase==='eva'&&a.pilotAt<0&&!buddy?atHatch(s):undefined
@@ -395,6 +396,8 @@ export function equipment(s:State,f:Frame,actor?:Actor,buddy=actor?assistant(s):
   if(buddy)standingLife(s,buddy,true)
   if(buddy)holdingLife(s,buddy,flag.lower)
   ceremonyPoses(s,actor,buddy)
+  if(actor)protectCamera(actor,buddy)
+  if(buddy)protectCamera(buddy,actor)
   return {sample,core,bulk,station,buddy,early,wind,flag,science,inside}
 }
 export type Field=ReturnType<typeof equipment>
@@ -443,15 +446,18 @@ export function assistant(s:State):Actor|undefined{
   return {frame,pose,gait:{...pose},clock:s.age}
 }
 
-export function surfaceMission(f:Frame,s:State,crew:CrewMember[],actor?:Actor,wearer=-1,buddy=actor?assistant(s):undefined){
+export function poseSurface(f:Frame,crew:CrewMember[],actor?:Actor,buddy?:Actor){
+  const first=actor&&crew[0].prepare(f,actor.frame,actor.pose)
+  const second=buddy&&crew[1].prepare(f,buddy.frame,buddy.pose)
+  return {first,second}
+}
+export function surfaceMission(f:Frame,s:State,crew:CrewMember[],actor?:Actor,wearer=-1,buddy=actor?assistant(s):undefined,
+  prepared?:ReturnType<typeof poseSurface>){
   if(s.astronaut.soil)equipmentDust(f,s.astronaut.soil)
-  if(actor){
-    actor.pose.direct=wearer===0
-    crew[0].render(f,actor.frame,actor.pose,false,s.astronaut.soil,s.astronaut.support?.crew[0])
-  }
-  if(buddy){
-    buddy.pose.direct=wearer===1
-    crew[1].render(f,buddy.frame,buddy.pose,true,s.astronaut.soil,s.astronaut.support?.crew[1])
-  }
+  if(actor)actor.pose.direct=wearer===0
+  if(buddy)buddy.pose.direct=wearer===1
+  const {first,second}=prepared??{}
+  if(actor)crew[0].render(f,actor.frame,actor.pose,false,s.astronaut.soil,s.astronaut.support?.crew[0],first)
+  if(buddy)crew[1].render(f,buddy.frame,buddy.pose,true,s.astronaut.soil,s.astronaut.support?.crew[1],second)
 }
 export {dust} from './soil.ts'

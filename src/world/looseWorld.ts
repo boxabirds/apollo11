@@ -9,6 +9,26 @@ import {Frame} from '../gpu/geometry.ts'
 import {lowerStage,surfaceFrame} from './lander.ts'
 import type {State} from '../flight/state.ts'
 import type {LooseSpec,Scripted} from './loose.ts'
+import {locate,type ContactQuery,type Shape} from './contactGeometry.ts'
+
+const shapes=new WeakMap<Shape,R.Shape>()
+function rigid(shape:Shape){
+  let hull=shapes.get(shape)
+  if(hull)return hull
+  hull=shape.kind==='box'?new R.Cuboid(shape.x,shape.y,shape.z):
+    shape.kind==='drum'?new R.Cylinder(shape.half,shape.radius):new R.Capsule(shape.half,shape.radius)
+  shapes.set(shape,hull)
+  return hull
+}
+/** Query the two moving solids directly, so held equipment and the
+ * already-running loose body world share the same WASM narrow phase. */
+export const rigidContact:ContactQuery=(a,b)=>{
+  if(a.center.distanceToSquared(b.center)>(a.reach+b.reach)**2)return
+  const hit=rigid(a.shape).contactShape(a.center,a.rotation,rigid(b.shape),b.center,b.rotation,0)
+  if(!hit||hit.distance>=0)return
+  const {point1:p,normal2:n}=hit
+  return {point:new Vector3(p.x,p.y,p.z),normal:new Vector3(n.x,n.y,n.z),depth:-hit.distance}
+}
 
 let started:Promise<void>|undefined
 /** The WebAssembly is inlined in the compat build. Instantiate it once,
@@ -43,9 +63,9 @@ function warmUp(){
 // a brisk 2.5 m/s, less than a boot is high but more than the ring's
 // tube is thick: thin objects predict their contacts (below).
 export const step=1/120
-// At most this many steps a frame. At high playback the loose objects
-// fall behind the mission clock rather than stall the frame.
-const maxSteps=4
+// Cover a full 120 ms display tick, including a fractional step.
+// Cap work during a high-speed traverse or a long jump in time.
+const maxSteps=16
 // Ground patches: square heightfields of the game's own terrain function,
 // built around each object a few rows a frame while the script still
 // carries it. 5 cm spacing follows the finest relief term in ground()
@@ -115,6 +135,7 @@ const millimetres=.001
 function flatHeight(spec:LooseSpec){
   if(spec.capsule)return spec.capsule[1]
   if(spec.disk)return spec.disk[0]
+  if(spec.parts)return Math.min(...spec.parts.map(({shape:q})=>q.kind==='box'?Math.min(q.x,q.y,q.z):q.radius))
   const points=spec.mesh?pieces[spec.mesh].map(v=>v*millimetres):spec.hull??[]
   let least=Infinity
   for(let k=0;k<3;k++){
@@ -140,6 +161,8 @@ export class LooseWorld{
   private bootFrom:(Pose|undefined)[]=[]
   private bootTo:(Pose|undefined)[]=[]
   private carry=0
+  private paused=false
+  private drawnPose=new WeakMap<Item,Matrix4>()
   private steps=0
   private frame=0
   /** Wall-clock milliseconds spent here in the last frame. */
@@ -194,30 +217,38 @@ export class LooseWorld{
   }
   begin(dt:number){
     this.frame++
+    this.paused=dt===0
     this.spent=0
     this.carry=Math.min(this.carry+Math.max(0,dt),maxSteps*step)
     for(const item of this.items.values())item.seen=false
   }
   /** Where to draw an object this frame. */
   place(s:Scripted):Matrix4{
-    // The script's own frame was the game's cost before this world existed.
-    const scripted=s.frame(s.age)
     const t0=performance.now()
     let item=this.items.get(s.key)
-    if(!item)item=this.add(s,scripted)
+    if(item?.live){
+      item.seen=true
+      const frame=this.paused&&this.drawnPose.has(item)?this.drawnPose.get(item)!.clone():this.drawn(item)
+      this.drawnPose.set(item,frame.clone())
+      this.spent+=performance.now()-t0
+      return frame
+    }
+    const at=s.frame(s.age)
+    if(!item)item=this.add(s,at)
     item.seen=true
-    let out:Matrix4
-    // Until something touches it, the object is the script's: in flight
-    // or, once the script has set it down, lying exactly where it put it.
-    // A kinematic body that does not move costs the solver nothing.
-    if(item.live)out=this.drawn(item)
-    else{
-      read(scripted,item.target)
-      item.script=s
-      out=scripted
+    item.script=s
+    read(at,item.target)
+    // Dynamic from release, even before any boot or rock touches it.
+    // A time link may instead begin with an object already at rest.
+    if(s.initial){
+      const {center,velocity,angular}=s.initial
+      const c=item.body.localCom()
+      const from=new Vector3(c.x,c.y,c.z).sub(center).applyQuaternion(item.target.q)
+      this.activate(item,item.target,angular.clone().cross(from).add(velocity),angular)
+      this.drawnPose.set(item,at.clone())
     }
     this.spent+=performance.now()-t0
-    return out
+    return at
   }
   private add(s:Scripted,m:Matrix4){
     const p=read(m,pose())
@@ -226,7 +257,10 @@ export class LooseWorld{
       .setLinearDamping(s.spec.damping??0).setAngularDamping(s.spec.spin??0).setCcdEnabled(!!s.spec.ccd)
       .setSoftCcdPrediction(s.spec.ccd?prediction:0))
     const {spec}=s
-    const descs=spec.disk?[R.ColliderDesc.roundCylinder(spec.disk[0]-spec.disk[2],spec.disk[1]-spec.disk[2],spec.disk[2])
+    const descs=spec.parts?spec.parts.map(part=>{
+      const {shape,center,rotation}=locate(part)
+      return new R.ColliderDesc(rigid(shape)).setTranslation(center.x,center.y,center.z).setRotation(rotation)
+    }):spec.disk?[R.ColliderDesc.roundCylinder(spec.disk[0]-spec.disk[2],spec.disk[1]-spec.disk[2],spec.disk[2])
         .setRotation(new Quaternion().setFromAxisAngle(new Vector3(1,0,0),Math.PI/2))]
       :[spec.capsule?R.ColliderDesc.capsule(spec.capsule[0],spec.capsule[1]).setTranslation(spec.capsule[2],spec.capsule[3],spec.capsule[4])
       :spec.mesh?hullDesc(pieces[spec.mesh],millimetres,spec.round)!:hullDesc(spec.hull??[],1,spec.round)!]
@@ -253,6 +287,33 @@ export class LooseWorld{
     if(turn.w<0)turn.set(-turn.x,-turn.y,-turn.z,-turn.w)
     const angle=2*Math.acos(Math.min(1,turn.w)),k=Math.sqrt(Math.max(0,1-turn.w*turn.w))
     const spin=k>1e-9?new Vector3(turn.x,turn.y,turn.z).multiplyScalar(angle/k/sample):new Vector3()
+    if(s.spec.parts){
+      // The resting pose at a time link may span a slope. Seat the
+      // complete compound shape (including the lower edge of the
+      // collar) before transferring ownership to the contact solver.
+      const mat=new Matrix4().makeRotationFromQuaternion(p.q).setPosition(p.p)
+      const seat=(x:Vector3,r=0)=>ground(x.x,x.z)-x.y+r
+      let lift=0
+      for(const part of s.spec.parts){
+        const {shape,rotation,center}=locate(part,mat)
+        if(shape.kind==='box'){
+          for(const i of [-1,1])for(const j of [-1,1])for(const k of [-1,1]){
+            const c=new Vector3(i*shape.x,j*shape.y,k*shape.z).applyQuaternion(rotation).add(center)
+            lift=Math.max(lift,seat(c))
+          }
+        }else{
+          for(const i of [-1,1]){
+            const c=new Vector3(0,i*shape.half,0).applyQuaternion(rotation).add(center)
+            lift=Math.max(lift,seat(c,shape.radius))
+          }
+        }
+      }
+      // Allow 2 mm for the heightfield triangles spanning fine relief.
+      if(lift>0)p.p.y+=lift+.002
+    }
+    this.activate(item,p,velocity,spin)
+  }
+  private activate(item:Item,p:Pose,velocity:Vector3,spin:Vector3){
     this.ground(p.p.x,p.p.z,true)
     const {body}=item
     body.setBodyType(R.RigidBodyType.Dynamic,true)
@@ -262,7 +323,10 @@ export class LooseWorld{
     item.live=true
   }
   private drawn(item:Item){
-    const alpha=this.carry/step
+    // end() already integrated through the previous batch of ticks.
+    // A full batch in the accumulator must never extrapolate through a
+    // contact or add another display frame of flight at low frame rates.
+    const alpha=Math.max(0,Math.min(1,this.carry/step))
     const p=item.before.p.clone().lerp(item.after.p,alpha)
     const q=item.before.q.clone().slerp(item.after.q,alpha)
     return new Matrix4().makeRotationFromQuaternion(q).setPosition(p)
@@ -383,7 +447,7 @@ export class LooseWorld{
       for(const item of this.items.values()){
         if(!item.live&&!this.unheld(item))continue
         const met=this.touching(item)
-        if(!item.live&&(item.forced||met.boot>=0||met.body))this.wake(item)
+        if(!item.live&&(item.forced||met.approach||met.body))this.wake(item)
         if(item.live&&met.boot>=0&&!item.kicked)this.kick(item,this.bootSpeed[met.boot])
         item.kicked=met.boot>=0
       }
@@ -411,14 +475,19 @@ export class LooseWorld{
   /** A scripted object hands over when a boot comes within `touch` of it
    * or a live object runs into it. Live ones report the boot for a kick. */
   private touching(item:Item){
-    const met={boot:-1,body:false}
+    const met={boot:-1,body:false,approach:false}
     // A boot about to touch: the solver must have the object before the
     // boot is inside it. Boots near enough are tested shape against shape.
     const at=item.body.translation()
     for(let i=0;i<bootCount;i++){
       const to=this.bootTo[i]
       if(!to||(to.p.x-at.x)**2+(to.p.z-at.z)**2>bootReach*bootReach)continue
-      for(const c of item.colliders)if(c.contactCollider(this.bootShapes[i],touch)){
+      for(const c of item.colliders){
+        const hit=c.contactCollider(this.bootShapes[i],touch)
+        if(!hit)continue
+        met.approach=true
+        // Wake in advance, but never impart a kick across a 4 cm air gap.
+        if(hit.distance>.002)continue
         if(met.boot<0||this.bootSpeed[i].lengthSq()>this.bootSpeed[met.boot].lengthSq())met.boot=i
       }
     }
@@ -442,7 +511,12 @@ export class LooseWorld{
     const now=(v.x*boot.x+v.z*boot.z)/along
     if(now>=k*along)return
     const add=k*along-now
-    item.body.setLinvel({x:v.x+add*boot.x/along,y:v.y,z:v.z+add*boot.z/along},true)
+    const x=v.x+add*boot.x/along,z=v.z+add*boot.z/along
+    const p=item.body.translation(),r=.045
+    const slope=(ground(p.x+x*r/along,p.z+z*r/along)-ground(p.x-x*r/along,p.z-z*r/along))/(2*r)
+    // A toe pushing uphill imparts velocity along the soil tangent.
+    const y=p.y-ground(p.x,p.z)<.03?Math.max(v.y,along*slope,boot.y):v.y
+    item.body.setLinvel({x,y,z},true)
   }
   /** A soft object gives under a blow: it takes up the boot's speed only
    * to the point where its contents stop it, and it is not thrown up.

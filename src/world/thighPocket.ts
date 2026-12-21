@@ -14,17 +14,14 @@ export const folded:PocketBox={low:-.203,high:.026,inner:-.097,outer:.011,front:
 export const sample:PocketBox={low:-.164,high:.012,inner:-.05,outer:.05,front:.056,rear:-.056}
 export const flapX=p.hingeX
 const clearance=.001
-const openAngle=1.777
+const openAngle=2.178
 const openLip=1.57
 const windowed=(t:number,a:number,b:number,c:number,d:number)=>smooth(a,b,t)*(1-smooth(c,d,t))
 // Between closing the flap on the empty pocket and opening it for the bag.
-const empty=(t:number)=>windowed(t,4.2,5.6,22.4,23.6)
+const empty=(t:number)=>smooth(4.2,5.6,t)
 const flatDepth=.09,flapFold=1.2,flapReach=.45
-// The sampler fills the pocket to its mouth, the bag only two thirds
-// of it. Change the cloth over while it is pressed flat and empty.
-const baggedAt=13
 // The glove eases off the tab from 34.23 s and the task ends at 35.44 s.
-const settleAt=34.3,settleTime=1.1,flapDrape=.56,drapeReach=.86,apronLay=.72
+const settleAt=34.3,settleTime=1.1,flapDrape=.035,drapeReach=.76,apronLay=.431
 
 /** Inner edge of the slot below the inclined flap. The thickness of the
  * cloth is included along its normal. Above this slope the free end
@@ -61,41 +58,49 @@ export function guide(want:Vector3,body:PocketBox,angle:number,inside:boolean){
   return q
 }
 
-// The short lip peels free before lifting the cover. The return motion
-// seats the cover first and presses the fastening tape down last.
-export function flapState(t:number){
-  const first=windowed(t,.132,.405,3.65,3.914)
-  const second=windowed(t,23.775,24.382,33.548,34.208)
-  const lifted=windowed(t,.358,.764,3.238,3.676)+windowed(t,24.303,25.423,32.445,33.71)
-  // The first attempt to stick the flap at the hip fails. At GET
-  // 109:36:35 the pilot asks for a second push towards the suit.
+// Pull the loop off the tape, then raise the flap with the lip
+// straightening as the glove takes the weight.
+export function flapStroke(t:number){
+  const peel=windowed(t,.132,.406,3.685,3.914)+windowed(t,23.775,24.374,33.671,34.208)
+  const lifted=windowed(t,.406,.764,3.238,3.685)+windowed(t,24.374,25.423,32.445,33.671)
+  // The first press against the hip slips before the second push.
   const retry=windowed(t,25.246,25.647,25.718,26.333)
-  return {angle:openAngle*lifted-.178*retry,lip:openLip*(first+second)-.071*retry}
+  return peel+lifted-.082*retry
 }
-
-export function thighPocket(f:Frame,leg:Matrix4,t:number,draw:boolean){
+export function foldAt(q:number){
+  const raised=clamp(q-1)
+  return {angle:openAngle*raised,lip:openLip*clamp(q)-1.51*raised}
+}
+export const flapState=(t:number)=>foldAt(flapStroke(t))
+export function pocketOpening(t:number,q=flapStroke(t)){
+  const flat=t<20?empty(t):t<=27?1-smooth(.024,.999,q):0
+  return {flat,settled:smooth(settleAt,settleAt+settleTime,t),...foldAt(q)}
+}
+export type Opening=ReturnType<typeof pocketOpening>
+export function pocketOn(leg:Matrix4,d:Opening){
   const pocket=child(leg,.212,-.176,.073,.341,-.142,-.301)
-  const {angle,lip}=flapState(t)
-  const cover=child(pocket,p.hingeX,p.hingeY,0,0,0,angle)
-  const apron=child(cover,p.cover,0,0,0,0,lip)
+  const {angle,lip,flat,settled}=d
+  const depth=mix(1,flatDepth,flat)
+  const fold=flapFold*flat+flapDrape*settled
+  const reach=mix(1,flapReach,flat)*mix(1,drapeReach,settled)
+  const body=child(pocket,-p.x,0,0).scale(V(depth,1,1)).multiply(M(p.x,0,0))
+  const cover=child(pocket,p.hingeX,p.hingeY,0,0,0,angle-fold)
+  const apron=child(cover,p.cover*reach,0,0,0,0,lip+fold+apronLay*settled)
   const tab=child(apron,p.pullX,p.pullY,0)
-  if(draw){
-    // Thin cloth. With the sampler out and the bag not yet in, the outer
-    // panel falls back against the thigh and the flap folds down over it.
-    // Drawn only: hands and cargo keep working in the full pocket.
-    const flat=empty(t),depth=mix(1,flatDepth,flat)
-    const slack=child(pocket,-p.x,0,0).scale(V(depth,1,1)).multiply(M(p.x,0,0))
-    // As the glove lets go, the flap settles over the slack cloth
-    // above the bag instead of standing out like a lid.
-    const settled=smooth(settleAt,settleAt+settleTime,t)
-    const fold=flapFold*flat+flapDrape*settled,reach=mix(1,flapReach,flat)*mix(1,drapeReach,settled)
-    const folded=child(pocket,p.hingeX,p.hingeY,0,0,0,angle-fold)
-    f.draw(t<baggedAt?'pocket':'pocketSag',slack)
-    f.draw('flap',folded.clone().scale(V(reach,1,1)))
-    // The apron lies down the slope of the cloth where the bag fills it out.
-    f.draw('pocketLip',child(folded,p.cover*reach,0,0,0,0,lip+fold+apronLay*settled))
-  }
-  return {pocket,tab,cover,apron,angle,lip}
+  const flap=cover.clone().scale(V(reach,1,1))
+  return {pocket,tab,body,cover,apron,flap,angle,lip,flat,depth,settled,reach}
+}
+export function thighPocket(f:Frame,leg:Matrix4,t:number,draw:boolean){
+  const bay=pocketOn(leg,pocketOpening(t))
+  if(draw)drawPocket(f,bay)
+  return bay
+}
+export function drawPocket(f:Frame,bay:Pocket){
+  const {settled}=bay
+  if(settled>=1)f.draw('pocketSag',bay.body)
+  else f.draw('pocket',bay.body,1,settled?106:0,true,settled)
+  f.draw('flap',bay.flap)
+  f.draw('pocketLip',bay.apron)
 }
 export type Pocket=ReturnType<typeof thighPocket>
 
@@ -121,7 +126,7 @@ export function liftSampler(bay:Pocket,frame:Matrix4,t:number){
 
 export function stowBag(bay:Pocket,frame:Matrix4,initial:Matrix4,t:number){
   const upright=-Math.PI*.5
-  const support=child(frame,.048,1.126,.545,upright)
+  const support=child(frame,.127,1.148,.545,upright)
   const out=child(frame,.398,1.134,.462,upright)
   let move=between(initial,support,smooth(22.728,23.649,t),.038)
   move=between(move,out,smooth(27.336,28.463,t),.03)
@@ -130,7 +135,7 @@ export function stowBag(bay:Pocket,frame:Matrix4,initial:Matrix4,t:number){
   const press=smooth(30.523,31.251,t)
   const insertion=.176*smooth(29.495,30.031,t)+.047*press
   const drop=Math.max(0,t-31.251)
-  const q=guide(V(.007,.362-insertion-.5*MOON_G*drop*drop,.004),sample,bay.angle,t>=30.031)
+  const q=guide(V(.001,.362-insertion-.5*MOON_G*drop*drop,.004),sample,bay.angle,t>=30.031)
   const sleeve=child(bay.pocket,q.x,q.y,q.z,upright)
   return between(move,sleeve,smooth(28.463,29.495,t),.042)
 }
@@ -138,23 +143,23 @@ export function stowBag(bay:Pocket,frame:Matrix4,initial:Matrix4,t:number){
 // capsules in the current thigh and lid frames. Leave the slot hollow.
 export function pocketGuards(actor:Actor,bay:Pocket){
   const guards=actor.pose.guards??=[]
-  const {pocket,cover,apron}=bay
+  const {pocket,cover,apron,depth,reach}=bay
   if(actor.pose.pocket){
     const h=(p.mouth-p.floor)*.5,y=p.floor+h
-    actor.pose.panels=[panel(child(cover,p.cover*.5,0,0),p.cover*.5,.0045,.0995),
+    actor.pose.panels=[panel(child(cover,p.cover*reach*.5,0,0),p.cover*reach*.5,.0045,.0995),
       panel(child(apron,0,-p.apron*.5,0),.004,p.apron*.5,.099)]
     for(const k of [-1,1])actor.pose.panels.push(
-      panel(child(pocket,k*(p.x+.5*p.wall),y,0),.5*p.wall,h,p.z+p.wall),
-      panel(child(pocket,0,y,k*(p.z+.5*p.wall)),p.edge,h,.5*p.wall))
+      panel(child(bay.body,k*(p.x+.5*p.wall),y,0),depth*.5*p.wall,h,p.z+p.wall),
+      panel(child(bay.body,0,y,k*(p.z+.5*p.wall)),p.edge*depth,h,.5*p.wall))
   }
   for(const side of [-1,1]){
-    const x=(p.x-.017)*side
+    const x=(-p.x+.015)+(p.x-.015)*(1+side)*depth
     guards.push({a:pos(pocket,x,p.floor+.02,0),b:pos(pocket,x,p.mouth-.018,0),r:.032,solid:true})
     for(const z of [-.059,.059]){
       guards.push({a:pos(pocket,x,p.floor+.014,z),b:pos(pocket,x,p.mouth-.009,z),r:.026,solid:true})
     }
   }
-  for(const x of [.009,.07,.128])guards.push({a:pos(cover,x,0,-.085),b:pos(cover,x,0,.085),r:.017,solid:true})
+  for(const x of [.009,.07,.128])guards.push({a:pos(cover,x*reach,0,-.085),b:pos(cover,x*reach,0,.085),r:.017,solid:true})
   for(const y of [-.019,-.073])guards.push({a:pos(apron,0,y,-.075),b:pos(apron,0,y,.075),r:.008,solid:true})
 }
 export function holdTab(actor:Actor,bay:Pocket,t:number,grip:Matrix4){
@@ -166,19 +171,16 @@ export function holdTab(actor:Actor,bay:Pocket,t:number,grip:Matrix4){
     +windowed(t,23.081,23.72,26.681,27.288)
     +windowed(t,31.213,31.251,34.226,35.231)
   if(weight>0){
-    const roll=smooth(.053,1.373,bay.angle)
-    const yaw=bay.lip+bay.angle-Math.PI*roll
-    const normal=V(Math.cos(yaw),Math.sin(yaw),0).transformDirection(bay.pocket)
-    const point=pos(bay.apron,0,-.062-.033*Math.sin(Math.PI*roll),.006*roll)
-    point.addScaledVector(normal,.083-.004*roll)
+    const point=pos(bay.apron,p.pullX,-.062,0)
     if(t<1.06){
-      const u=smooth(.772,1.024,t)
-      point.lerp(pos(grip,0,.068,.032),u)
-      point.addScaledVector(V(1,0,0).transformDirection(bay.pocket),.036*Math.sin(Math.PI*u))
+      const u=smooth(.772,1.029,t)
+      point.lerp(pos(grip,0,.068,.043),u)
+      point.addScaledVector(V(0,-1,0).transformDirection(bay.apron),.174*Math.sin(Math.PI*u))
     }
     if(t>2.94&&t<3.235){
-      const u=smooth(2.954,3.219,t)
+      const u=smooth(2.954,3.196,t)
       point.lerp(pos(actor.frame,.367,1.195,.461),1-u)
+      point.addScaledVector(V(0,-1,0).transformDirection(bay.apron),.182*Math.sin(Math.PI*u))
     }
     if(t>26.341&&t<27.29){
       // Clear the mouth and front of the suit before crossing over
@@ -188,16 +190,23 @@ export function holdTab(actor:Actor,bay:Pocket,t:number,grip:Matrix4){
     if(t>=31.21&&t<32.44){
       // After losing contact the loaded bag falls independently, and
       // the fingers follow the reverse path out of the gussets.
-      const h=.178+.114*smooth(31.251,31.901,t)
-      const high=pos(bay.pocket,.022+.020*smooth(31.251,31.71,t),h,-.003)
-      point.lerp(high,1-smooth(31.87,32.419,t))
+      const h=.19+.102*smooth(31.273,31.901,t)
+      const high=pos(bay.pocket,.001+.041*smooth(31.273,31.71,t),h,.002)
+      const u=smooth(31.71,32.401,t)
+      point.lerp(high,1-u)
+      point.addScaledVector(V(0,-1,0).transformDirection(bay.apron),.124*Math.sin(Math.PI*u))
     }
+    if(t<.8||t>3.095&&t<4.16||t>23.58&&t<26.49||t>32.315){
+      actor.pose.shaftLeft={a:pos(bay.tab,0,0,-.016),b:pos(bay.tab,0,0,.016),r:.009}
+    }
+    if(t<.846||t>2.99&&t<4.1||t>23.62&&t<26.48||t>32.216)actor.pose.axisWeightLeft=51
     const lead=bay.pocket.clone().setPosition(point)
     grasp(actor,false,lead,[0,0,0],V(0,0,1),weight,.012)
     // Keep the fingers curled while crossing the binding. Open them
     // only clear of it. Insertion ends with a push on the gathered neck.
     const closing=windowed(t,.792,.964,1.083,1.1)+windowed(t,31.153,31.213,31.58,32.25)+smooth(26.94,27.288,t)*(1-smooth(27.31,31,t))
-    actor.pose.gripLeft=Math.max((.896-.126*smooth(.708,1.41,bay.angle))*weight,closing)
+    const open=windowed(t,.752,.856,.897,1.02)+windowed(t,2.936,3.064,3.123,3.223)+windowed(t,31.86,32.1,32.19,32.443)
+    actor.pose.gripLeft=Math.max((.938-.025*smooth(.708,1.41,bay.angle))*weight,closing)*(1-.84*open)
   }
 }
 

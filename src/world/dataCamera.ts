@@ -13,13 +13,13 @@ export const chestMount=(chest:Matrix4)=>child(chest,0,.564,.391,.07)
 export const cameraOnTable=(table:Matrix4)=>child(table,cameraX,.133,-.0965)
 export const magazineBehind=.085
 /** Where the right glove closes around the trigger handle, in the camera's own frame. */
-export const cameraGrip:readonly [number,number,number]=[-.006,-.142,.017]
+export const cameraGrip:readonly [number,number,number]=[0,-.174,.017]
 /** The left glove closes on the case above the other hand. */
-export const leftGrip:readonly [number,number,number]=[.048,-.03,.004]
+export const leftGrip:readonly [number,number,number]=[.094,-.031,.013]
 
 /** `other` is where the camera rests when it is not worn. It leaves that
  * place pinned to the glove (held) and ends locked on the bracket (mount). */
-export interface WornCamera{mount:number,held:number,hand:number,turn:number,other?:Matrix4,magazine:boolean}
+export interface WornCamera{mount:number,held:number,hand:number,turn:number,other?:Matrix4,magazine:boolean,exposure?:number,physical?:Matrix4}
 
 function blend(a:Matrix4,b:Matrix4,u:number){
   if(u<=0)return a.clone()
@@ -34,18 +34,21 @@ export function railPath(holder:Matrix4,other:Matrix4,u:number,packing=false){
   const turn=smooth(.22,1,u)
   const body=blend(holder,other,turn)
   const point=V().setFromMatrixPosition(body)
-  point.y+=.165*smooth(0,.24,u)*(1-turn)
+  // Leave the shoe in contact for a short beat while fingers close
+  // or open, even when two display frames span the end of the move.
+  point.y+=.165*smooth(.073,.236,u)*(1-turn)
   // On the last crossing carry it along the near edge of the cases
   // until the handle is beyond both lids.
   if(packing){
     const edge=V(0,0,1).transformDirection(holder)
     const z=point.clone().sub(V().setFromMatrixPosition(holder)).dot(edge)
-    const out=smooth(0,.18,turn)*(1-smooth(.68,1,turn))
+    const out=smooth(.155,.478,u)*(1-smooth(.72,1,u))
     point.addScaledVector(edge,-out*Math.max(0,z+.31))
   }
   return body.setPosition(point)
 }
 export function cameraFrame(c:WornCamera,chest:Matrix4,gloves:{k:number,glove:Matrix4}[]){
+  if(c.physical)return c.physical
   const worn=chestMount(chest)
   if(!c.other)return worn
   // Attitude is planned. Position comes from the glove that carries it.

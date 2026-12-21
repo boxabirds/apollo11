@@ -56,7 +56,9 @@ export function cameraOnLine(s:State,cabin:Matrix4,actor:Actor){
   const top=pos(cabin,...sill),end=lowerEnd(actor)
   // Keep the rear clip on a rendered segment. Smooth the attitude
   // through each joint by using the tangent of the underlying curve.
-  const along=.12+.88*u,drop=top.distanceTo(end)*sag
+  // Leave a handspan of webbing below the hook. The left hand
+  // holds the strap while the right closes on the trigger.
+  const span=top.distanceTo(end),along=.12+(.88-.138/span)*u,drop=span*sag
   const i=Math.min(parts-1,Math.floor(along*parts))
   const p=onStrap(top,end,i/parts,drop).lerp(onStrap(top,end,(i+1)/parts,drop),along*parts-i)
   const y=top.clone().sub(end)
@@ -85,7 +87,7 @@ export function tether(s:State,f:Frame,actor?:Actor){
   // Unhook with the left glove, hold the end while the camera rides
   // down, then tie the strap off once the camera is on the bracket.
   const take=smooth(lineDown[0]-.9,lineDown[0]-.2,since)
-  const away=smooth(mountAfter[0]+.5,mountAfter[1]+.4,since)
+  const away=smooth(mountAfter[0]+.877,mountAfter[1]+.4,since)
   const hook=tiedownHook(chestOf(actor)),end=lowerEnd(actor)
   const low=hook.lerp(end,smooth(lineDown[0]-.75,lineDown[0],since)).lerp(stowed(cabin),away)
   strap(f,top,low,sag+.05*away)

@@ -8,6 +8,7 @@ import {job,scoopTime,samplerLength,samplerPath,samplerTime,sweepCenters,bites,h
 import {ground} from '../flight/terrain.ts'
 import {MOON_G} from '../flight/dynamics.ts'
 import {earlySoil} from './soilSamples.ts'
+import {tubeBetween,block} from './contactGeometry.ts'
 import {RigidDrop} from './rigidDrop.ts'
 import {loose,type LooseSpec} from './loose.ts'
 import type {State} from '../flight/state.ts'
@@ -16,13 +17,13 @@ import {solvePose} from './body.ts'
 import {withBody} from './carried.ts'
 import {thighPocket,liftSampler,stowBag,holdTab,pocketGuards} from './thighPocket.ts'
 import {pocketDimensions} from '../data/pocket.ts'
-import type {Pouch} from '../cloth/pouch.ts'
+import {neck,type Pouch} from '../cloth/pouch.ts'
 
 const sweepX=-.223
 const sweepZ=.652
 const reachFor=(t:number,x:number,y:number,z:number,w:number)=>
   smooth(x,y,t)*(1-smooth(z,w,t))
-const shaftTip=samplerLength-.076
+export const shaftTip=samplerLength-.076
 const groundFrame=(s:State,t:number)=>{
   const site=samplerPath(t)
   return poseAt(place(s.descent,site)).multiply(Y(site.heading))
@@ -34,17 +35,17 @@ function contact(s:State,at:number){
   return p
 }
 // From the T down, three folding sections and a quick-release collar.
-function stick(f:Frame,grip:Matrix4,unfold:number,first:number){
+export function stick(f:Frame|undefined,grip:Matrix4,unfold:number,first:number){
   let pivot=child(grip,0,-.193,0)
-  f.draw('fieldGrip',pivot)
+  f?.draw('fieldGrip',pivot)
   for(let i=0;i<4;i++){
     const k=i%2?-1:1,h=k*pocketDimensions.foldRadius
     const hinge=child(pivot,0,0,h)
-    f.draw('clevis',hinge)
+    f?.draw('clevis',hinge)
     // Both segments share a pin. Opposite hinge offsets leave a full
     // tube diameter between each pair of nested sections.
     pivot=hinge.multiply(X(-k*Math.PI*(1-(i===0?first:unfold)))).multiply(M(0,i===3?-.076:-.208,-h))
-    if(i!==3)f.draw('fieldStem',pivot)
+    if(i!==3)f?.draw('fieldStem',pivot)
   }
   return pivot
 }
@@ -55,17 +56,21 @@ function stick(f:Frame,grip:Matrix4,unfold:number,first:number){
 // leg's secondary strut, 1.0 m above the pad's ground, on the way in.
 export const flick=[-1.44,-.1,2.52] as const // m/s in the thrower's frame: to his right, up, ahead
 let hoop:RigidDrop|undefined
-// After the throw a boot can kick the ring (loose.ts). For contact it
-// is a flat disk the size of the hoop: 108 mm across and as thick as the
-// 7 mm tube. A boot's toe pushes it rather than reaching into the hole;
-// a torus of tubes cost ten times as much per step. Its mass is the
-// game's estimate for an aluminium hoop of the drawn size, about 30 g.
-const ringOuter=.054,ringTube=.0035
-export const ringSpec:LooseSpec={mass:.03,disk:[ringTube,ringOuter,ringTube],friction:.6,restitution:.1,ccd:true}
-function toss(home:Matrix4,from:Matrix4,release:Matrix4,t:number){
+// Keep the central opening and the raised collar for the hand, a
+// passing boot, a rock edge or a strut. Mass is an estimate in kg.
+const segments=16
+const ringPoint=(n:number)=>V(.05*Math.cos(n*2*Math.PI/segments),.05*Math.sin(n*2*Math.PI/segments),0)
+export const hoopParts=Array.from({length:segments},(_,i)=>tubeBetween(ringPoint(i),ringPoint(i+1),.0035))
+hoopParts.push(block(.0115,.0095,.008,M(0,.058)),tubeBetween(V(0,.066),V(0,.072),.009))
+export const ringSpec:LooseSpec={mass:.03,parts:hoopParts,friction:.6,restitution:.1,ccd:true}
+export function toss(home:Matrix4,from:Matrix4,release:Matrix4,t:number){
   const pull=child(home,-.344,.93,.297,-1.017,.266,-.232)
-  const wind=21.207,end=21.47,span=end-wind
-  if(t<wind)return between(from,pull,smooth(20.767,wind,t),.018)
+  const wind=21.162,end=21.47,span=end-wind
+  if(t<wind){
+    const q=smooth(20.767,wind,t)
+    const ring=between(from,pull,q,.018)
+    return ring.setPosition(origin(ring).addScaledVector(V(0,0,1).transformDirection(home),.12*4*q*(1-q)))
+  }
   // Journal 109:36:07: a flick of the right hand from waist height, from
   // the north side toward and under the spacecraft. The ring came to rest
   // on the south side, a little nearer the centreline than the secondary
@@ -75,11 +80,23 @@ function toss(home:Matrix4,from:Matrix4,release:Matrix4,t:number){
   // suggests, so it stops about a metre nearer the centreline than it did.
   const velocity=V(...flick).applyMatrix4(home.clone().setPosition(0,0,0))
   if(t<=end){
-    const u=(t-wind)/span
-    const turn=between(pull,release,smooth(wind,end,t))
-    return turn.setPosition(origin(turn).addScaledVector(velocity,span*u*u*(u-1)))
+    // The last part of the flick is a straight follow-through. It
+    // carries the hoop in its intended direction even when finger
+    // release falls between two samples of the glove.
+    const drive=span-.145
+    const u=clamp((t-wind)/drive)
+    const turn=between(pull,release,smooth(0,.655,u))
+    const reach=origin(release).addScaledVector(velocity,t-end)
+    if(u>=1)return turn.setPosition(reach)
+    const to=origin(release).addScaledVector(velocity,drive-span)
+    const curve=origin(pull).lerp(to,u*u*(3-2*u)).addScaledVector(velocity,drive*u*u*(u-1))
+    return turn.setPosition(curve.addScaledVector(V(0,0,1).transformDirection(home),.078*Math.sin(Math.PI*u)**2))
   }
-  if(!hoop?.matches(release)){
+  if(!hoop?.matches(release))hoop=droppedRing(release,velocity,V())
+  const flight=hoop
+  return loose({key:'samplerRing',spec:ringSpec,age:t-end,frame:u=>flight.at(u)})
+}
+export function droppedRing(release:Matrix4,velocity:ReturnType<typeof V>,angular:ReturnType<typeof V>){
     const radius=.05,r=.0035
     const hull=[V(0,.08,.009),V(0,.08,-.009)]
     for(let i=0;i<24;i++){
@@ -89,16 +106,13 @@ function toss(home:Matrix4,from:Matrix4,release:Matrix4,t:number){
     // Principal moments per mass for the circular hoop. The small
     // attachment collar participates in contact, but its mass is omitted.
     const d=radius*radius*.5+.625*r*r
-    hoop=new RigidDrop(release,{center:V(),dimensions:V(),hull,velocity,
-      inertia:V(d,d,radius*radius+.75*r*r),angular:V()})
-  }
-  const flight=hoop
-  return loose({key:'samplerRing',spec:ringSpec,age:t-end,frame:u=>flight.at(u)})
+    return new RigidDrop(release,{center:V(),dimensions:V(),hull,velocity,
+      inertia:V(d,d,radius*radius+.75*r*r),angular})
 }
 // The 16 mm camera loses the shaft just after the pilot kicks it.
 // Approximate a pivot in soft soil, then a short frictional slide.
 // The planted depth (6–8 inches) comes from the 109:35:43 call.
-const buried=.171
+export const buried=.171
 // The fallen handle: a tube along -y from the grip, 9 mm in radius
 // (fieldStem). Its mass is the game's guess. The script plants and
 // slides it first; only then is it loose (loose.ts).
@@ -108,7 +122,7 @@ const omega=Math.sqrt(1.5*MOON_G/(shaftTip-buried)),start=1.58
 const impact=Math.asinh(.5*Math.PI*omega/start)/omega,slide=.93
 /** Seconds after the kick at which the handle has stopped. */
 export const fallen=impact+slide
-function loosen(stake:Matrix4,age:number){
+export function loosen(stake:Matrix4,age:number){
   const out=2.53
   const dt=Math.min(age,impact)
   const swing=start*Math.sinh(dt*omega)/omega
@@ -193,11 +207,11 @@ export function receivingPouch(frame:Matrix4,t:number,handle:Matrix4,present:Mat
   ring=between(ring,child(present,0,-.047,0),smooth(17.863,18.354,t))
   const ready=child(frame,.251,1.033,.638,-1.51)
   ring=between(ring,ready,smooth(18.28,19.462,t))
-  ring=between(ring,child(frame,.228,1.183,.606,-1.547),smooth(19.98,20.767,t))
+  ring=between(ring,child(frame,.163,1.194,.57,-1.547),smooth(19.98,20.767,t))
   const bag=between(ring,child(frame,.221,1.148,.569,-1.571),smooth(20.77,21.321,t))
   return {ring,bag}
 }
-export function contingency(s:State,f:Frame,actor?:Actor,pouch?:Pouch){
+export function contingency(s:State,f:Frame,actor?:Actor,pouch?:Pouch,live=false){
   const a=s.astronaut
   const elapsed=phase(s,job.contingency),t=scoopTime(elapsed)
   const active=!!actor&&elapsed>0&&elapsed<samplerTime
@@ -219,13 +233,16 @@ export function contingency(s:State,f:Frame,actor?:Actor,pouch?:Pouch){
     pose.pocket=t<4.14||t>=23.37
     pose.neckPitch=.376*carry+.169*(1-carry)
     pose.look=-.181*carry+.246*(1-handed)+.268*stow
-    pose.trunkYaw=.09*sweep-.137*lay
+    const rim=reachFor(t,20.131,20.529,20.822,21.136)
+    pose.trunkYaw=.09*sweep-.137*lay+.128*rim
+    const clear=reachFor(elapsed,4.092,4.957,5.824,6.911)
+    pose.deckLean=-.232*clear-.203*rim
     pose.crouch=(pose.crouch??0)+.32*sweep+.758*lay
   }
   // The pocket is strapped to the thigh rather than the pelvis. Follow
   // the upper leg on the ladder, during a hop, and on the ascent back in.
   const limb=actor?solvePose(actor.frame,actor.pose,f.clock).limbs[1].leg.upper:home
-  const bay=thighPocket(f,limb,t,!!actor),{pocket}=bay
+  const bay=thighPocket(f,limb,t,!!actor&&!live),{pocket}=bay
   if(actor)actor.pose.pocketFrame=pocket
   if(actor)pocketGuards(actor,bay)
   // Between scoops the sampler is simply carried in the right hand.
@@ -238,28 +255,33 @@ export function contingency(s:State,f:Frame,actor?:Actor,pouch?:Pouch){
   const motion=survey(s,t,frame,grip)
   const {rocks,stake,present}=motion
   grip=motion.grip
-  if(a.knockedAt>=0){
+  if(a.knockedAt>=0&&!live){
     const elapsed=a.done>=job.board?2:s.age-a.knockedAt
     if(elapsed>=0)grip=loose({key:'samplerHandle',spec:handleSpec,age:elapsed,frame:u=>loosen(stake,u),from:fallen})
   }
-  const handle=actor||t>0?stick(f,grip,unfold,first):grip
+  const handle=actor||t>0?stick(live?undefined:f,grip,unfold,first):grip
   let {ring,bag}=receivingPouch(frame,t,handle,present)
   const pouchFrame=stowBag(bay,frame,bag,t)
   const closing=smooth(21.418,22.788,t)
   const release=child(home,-.335,1.058,.624,-1.33,-.62,-.45)
-  if(t>20.767)ring=toss(home,ring,release,t)
-  if(actor||t>0)f.draw('fieldRing',ring)
+  if(t>20.767)ring=live&&t>21.47?release:toss(home,ring,release,t)
+  if(!live&&(actor||t>0))f.draw('fieldRing',ring)
   if(active){
-    const right=approach*(1-smooth(20.095,20.767,t))
+    const right=approach*(1-smooth(20.095,20.598,t))
     const left=reachFor(t,1.015,1.039,2.946,3.202)
     holdTab(actor,bay,t,grip)
     // This pull stays beside the thigh. A long forward sweep would
     // straighten the elbow just before the fingers close on the lip.
     if(t<.132)actor.pose.handArc={x:.032,y:.069,z:.026}
     if(t>3.934&&t<4.13)actor.pose.handArc={x:0,z:0}
-    grasp(actor,false,folded,[0,.068-.011*smooth(2.19,2.69,elapsed),.032],V(1,0,0),left,.009)
+    grasp(actor,false,folded,[0,.068-.011*smooth(2.19,2.69,elapsed),.032+.011*(1-smooth(2.224,2.64,elapsed))],V(1,0,0),left,.009)
     if(elapsed>1.88&&elapsed<5.98){
       const hook=reachFor(elapsed,2.026,2.145,5.834,5.915)
+      if(elapsed>1.965&&elapsed<=2.55){
+        actor.pose.signedLeft=true
+        actor.pose.axisWeightLeft=41
+        actor.pose.palmLeft=V(-1,.04,-.08).transformDirection(frame)
+      }
       if(elapsed>2.55){
         const a=smooth(2.56,3.19,elapsed)
         const to=V(0,-.07,1).transformDirection(frame)
@@ -285,8 +307,8 @@ export function contingency(s:State,f:Frame,actor?:Actor,pouch?:Pouch){
     }
     const held=reachFor(t,16.694,17.823,23.081,23.72)
     if(t>16.49&&t<17.83)actor.pose.handArc={x:.167,y:.148,z:.144}
-    const under=reachFor(t,19.12,20.391,21.68,22.354)
-    grasp(actor,false,pouchFrame,[.058,.012,-.012-.074*under],V(1,0,0),held,.016+.018*under)
+    const under=reachFor(t,19.077,20.162,21.68,22.354)
+    grasp(actor,false,pouchFrame,[.058,.012,-.012-.085*under],V(1,0,0),held,.016+.018*under)
     if(t>19.843&&t<=22.76)actor.pose.palmLeft=V(-1,-.025,-.014).transformDirection(frame)
     if(t>=22.76&&t<24){
       const u=smooth(23.081,23.72,t)
@@ -303,11 +325,12 @@ export function contingency(s:State,f:Frame,actor?:Actor,pouch?:Pouch){
       actor.pose.palmLeft=V(-1,0,0).transformDirection(frame)
       actor.pose.gripLeft=.152+.756*(1-reachFor(t,22.969,23.136,23.578,23.796))
     }
-    const throwWeight=reachFor(t,20.095,20.767,21.47,21.89)
+    const throwWeight=reachFor(t,20.095,20.598,21.47,21.89)
     const hand=t>21.47?child(release,-.052*smooth(21.47,21.72,t),0,.053*smooth(21.47,21.83,t)):ring
-    if(t>=20.534&&t<=21.907)actor.pose.gripRight=.098+.902*reachFor(t,20.57,20.761,21.308,21.452)
-    grasp(actor,true,hand,[-.053-.038*smooth(21.387,21.515,t),-.024,.012],V(0,1,0),throwWeight,.006)
-    if(t>20.548&&t<=21.57){
+    if(t>=20.534&&t<=21.907)actor.pose.gripRight=.098+.902*reachFor(t,20.521,20.658,21.426,21.504)
+    grasp(actor,true,hand,[-.049-.038*smooth(21.479,21.611,t),-.02,.006],V(0,1,0),throwWeight,.006)
+    if(t>20.423&&t<=21.57){
+      actor.pose.axisWeightRight=42
       if(t<=21.47)actor.pose.shaftRight={a:pos(ring,-.044,-.028,0),b:pos(ring,-.044,.023,0),r:.005}
       actor.pose.palmRight=V(1,0,0).transformDirection(frame)
       actor.pose.signedRight=false
@@ -316,16 +339,24 @@ export function contingency(s:State,f:Frame,actor?:Actor,pouch?:Pouch){
     // the thigh flap. Transfer the gathered neck back to the left hand.
     const cradle=reachFor(t,21.891,23.081,27.391,27.84)
     grasp(actor,true,pouchFrame,[-.049,0,-.134],V(0,1,0),cradle,.037)
+    if(t>27.236&&t<27.84)actor.pose.gripRight=1-.897*smooth(27.265,27.398,t)
     const press=reachFor(t,26.681,27.288,31.213,31.251)
-    const seating=smooth(27.735,29.17,t)
-    grasp(actor,false,pouchFrame,[mix(.026,.015,seating),.007,.039],V(0,1,0),press,.016)
+    if(t>=31.17&&t<31.841){
+      actor.pose.gripLeft=1-.892*reachFor(t,31.17,31.287,31.623,31.841)
+    }
+    grasp(actor,false,pouchFrame,neck(t).toArray(),V(0,1,0),press,.011)
   }
-  const {fill,support}=earlySoil(s,f,rocks,elapsed,pouchFrame,!!actor)
-  if(actor)pouch?.advance(pouchFrame,s.age,unfold,closing,fill/5,t<1.8||t>28.42?bay:undefined,support)
-  for(const {rest,at,index:i} of rocks)if(t>at-.387&&f.tracks){
+  const {fill,support}=live?{fill:0,support:undefined}:earlySoil(s,f,rocks,elapsed,pouchFrame,!!actor)
+  if(actor&&!live)pouch?.advance(pouchFrame,s.age,unfold,closing,fill/5,t<1.8||t>28.42?bay:undefined,support,neck(t))
+  if(!live)ringCuts(f,s,rocks,t)
+  return {elapsed,t,folded,first,home,release,unfold,closing,frame,rocks,bay,pocket,tab:bay.tab,flapAngle:bay.angle,pouch:pouchFrame,grip,ring,handle,stake,sweep,fill}
+}
+
+export function ringCuts(f:Frame,s:State,rocks:ReturnType<typeof survey>['rocks'],t:number,cuts?:Set<number>){
+  const a=s.astronaut
+  for(const {rest,at,index:i} of rocks)if(t>at-.387&&f.tracks&&(!cuts||cuts.has(i))){
     const cut={x:rest.x,z:rest.z,yaw:samplerPath(at).heading,progress:-smooth(at-.387,at+.478,t),
       meanDepth:-bites[i],time:a.soil?.scars?.ring?.[i]}
     ;(f.tracks.cuts??=[]).push(cut)
   }
-  return {pocket,tab:bay.tab,flapAngle:bay.angle,pouch:pouchFrame,grip,ring,handle,stake,sweep,fill}
 }

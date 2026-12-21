@@ -19,7 +19,7 @@ import {drawTv,lastRig,tvRig} from './tvDeploy.ts'
 // bay). Its case sits in the upper stowage bin on the ladder side, so
 // only the lens and the front of the case show, as in S69-31060, where
 // the lens peeks out of the blanket towards the foot of the ladder.
-const bayMount=V(-.53,.76,.02)
+const bayMount=V(-.53,.76,-.129)
 const ladderFoot=V(4.3,.85,0)
 // Lens front from the case centre.
 const lensReach=.19

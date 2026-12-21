@@ -90,8 +90,8 @@ export class FlagLiner extends Fabric{
       for(let axis=k;axis<k+3;axis++)past[axis]+=.68*(p[axis]-past[axis])
     }
   }
-  private frame(){
-    const t=this.clock+frameTime,m=stripPose(t)
+  private frame(held?:Matrix4){
+    const t=this.clock+frameTime,m=held??stripPose(t)
     const n=(w-1)/2,free=5*smooth(peelStart-.446,peelStart+.062,t)+(h-5)*smooth(peelStart,peelEnd-.63,t)
     for(let j=0;j<h;j++)for(let i=0;i<w;i++){
       const id=j*w+i
@@ -129,12 +129,12 @@ export class FlagLiner extends Fabric{
     }
     this.resist()
   }
-  update(t:number,bed:Matrix4){
+  update(t:number,bed:Matrix4,held?:Matrix4){
     if(this.time<0||Math.max(0,t)<this.time||!this.bed.equals(bed))this.setup(bed)
     this.time=Math.max(0,t)
     const stop=Math.min(peelEnd+4.748,t)
-    while(this.clock+frameTime<=stop+1e-6)this.frame()
-    if(t<peelEnd)return stripPose(t)
+    while(this.clock+frameTime<=stop+1e-6)this.frame(held)
+    if(t<peelEnd)return held??stripPose(t)
     // After release, carry the loop with the same three rows of the
     // moving pouch. This works on a seek as well as sequential playback.
     const p=(i:number,j:number)=>new Vector3().fromArray(this.p,3*(j*w+i))

@@ -2,6 +2,9 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import glove from '../src/data/glove.json' with {type:'json'}
+import {Bench,instance} from '../src/world/handling.ts'
+import {HandSpace} from '../src/world/handSpace.ts'
+import {plaqueWork} from '../src/world/plaque.ts'
 import {Mission} from '../src/flight/mission.ts'
 import {ground,setTerrain} from '../src/flight/terrain.ts'
 import {job} from '../src/flight/fieldwork.ts'
@@ -29,6 +32,8 @@ function scene(){
   f.draw=((id:string,matrix:{elements:number[]},...rest:never[])=>{if(id==='plaqueCover')cover=[...matrix.elements];return draw(id as never,matrix as never,...rest)}) as typeof f.draw
   m.setAutoPlay(true)
   const rows:Row[]=[]
+  const bench=new Bench(),missed=new Bench(),area=new HandSpace()
+  let released=0,angle=0,lift=0,fall=0
   const bad:string[]=[]
   let last:Skeleton|undefined,before:number[]|undefined,after:number[]|undefined
   for(let i=0;i<400000&&a.done<job.station;i++){
@@ -43,6 +48,20 @@ function scene(){
       continue
     }
     const rig=last=solvePose(cdr.frame,cdr.pose,s.age,last,dt) as Skeleton
+    if(plaqueTime(a)>5.25&&plaqueTime(a)<12.2){
+      bench.begin(s);missed.begin(s)
+      area.begin(s.age,[rig],[cdr.pose])
+      const stopped=plaqueWork(missed,s,f,[],area)!
+      assert.equal(stopped.hinge.q,0)
+      assert(!stopped.drop)
+      const work=plaqueWork(bench,s,f,[rig],area)!
+      if(work.drop){
+        if(!released)released=plaqueTime(a)
+        angle=work.hinge.q
+        lift=work.pin
+        fall=Math.max(fall,1.6-instance(f,'plaqueCover')!.elements[13])
+      }
+    }
     const anchor=rig.limbs.map((l,j)=>{
       const target=j?cdr.pose.left:cdr.pose.right,w=target?(j?cdr.pose.reachLeft:cdr.pose.reachRight)??1:0
       const offset=(l as {contactOffset?:ReturnType<typeof V>}).contactOffset
@@ -56,9 +75,15 @@ function scene(){
     }
     rows.push({u:plaqueTime(a),time:s.time,cover,lead:cdr,rig,anchor})
   }
-  return {rows,bad,before,after,s}
+  return {rows,bad,before,after,s,released,angle,lift,fall}
 }
 const run=scene()
+test('the glove swings the plaque cover, clears both pins and releases the sheet to fall',()=>{
+  assert(run.released>=8.54&&run.released<8.68)
+  assert(run.angle>1.88&&run.lift>=.011)
+  assert(run.fall>1)
+})
+
 const at=(u:number)=>run.rows.reduce((b,r)=>Math.abs(r.u-u)<Math.abs(b.u-u)?r:b)
 
 test('the equipment job waits while the commander unveils and reads the plaque, on the recorded clock',()=>{

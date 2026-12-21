@@ -70,16 +70,19 @@ export function station(s:State){
 const hold=(t:number,a:number,b:number,c:number,d:number)=>smooth(a,b,t)*(1-smooth(c,d,t))
 const unlock=(t:number)=>smooth(9.476,10.147,t)
 const camPull=(t:number)=>hold(t,9.116,9.465,10.264,10.738)
-const tabPull=(t:number)=>hold(t,10.623,11.055,12.891,13.304)
+const tabPull=(t:number)=>hold(t,10.827,11.071,12.891,13.304)
 const raise=(t:number)=>smooth(11.114,12.703,t)
 const barrel=.034
 const sheet=.697
 const rollAt=(q:number)=>Math.sqrt(.019**2+(.034**2-.019**2)*q)
-const peel=(t:number)=>smooth(.923,3.166,t)
-const level=(t:number)=>smooth(9.373,11.03,t)
+export const peel=(t:number)=>smooth(.923,3.166,t)
+export const level=(t:number)=>smooth(9.373,11.03,t)
 const tableStop=-Math.PI/2
 export function stationFrame(s:State){
-  return child(station(s),0,-.054,.101,tableStop*(1-level(phase(s,job.station))))
+  return panelAt(station(s),level(phase(s,job.station)))
+}
+export function panelAt(bench:Matrix4,q:number){
+  return child(bench,0,-.054,.101,tableStop*(1-q))
 }
 // A loop over a fixed eye allows the suited pilot to raise the table
 // without stooping under it. Material pays out one-for-one, first from
@@ -92,28 +95,32 @@ export function tableTape(bench:Matrix4,panel:Matrix4,x:number,t:number){
   const grip=pos(bench,x,Math.sqrt(run*run-dz*dz)-.026,-.312+dz)
   return {edge,eye,grip}
 }
-function strap(f:Frame,from:Vector3,to:Vector3){
+export function tapeAt(from:Vector3,to:Vector3){
   const y=to.clone().sub(from),length=y.length()
   y.normalize()
   const x=V(Math.cos(tableYaw),0,-Math.sin(tableYaw))
   const z=x.clone().cross(y)
-  f.draw('mesaTape',M().makeBasis(x,y,z).setPosition(from).scale(V(1,length,1)))
+  return M().makeBasis(x,y,z).setPosition(from).scale(V(1,length,1))
 }
-function loopFrames(box:Matrix4,lid:Matrix4,k:number,locked:number,pull:number,lift:number){
+export function loopFrames(box:Matrix4,lid:Matrix4,k:number,locked:number,pull:number,lift:number){
   const cam=child(box,k*.156,.071,-.159,2.34*(1-locked))
-  const strip=child(cam,0,-.056,-.009,-2.34*(1-locked)-1.283*(1-pull))
+  const strip=child(cam,0,-.056,-.009,-2.34*(1-locked)-.791*(1-pull))
   const lip=box.clone().setPosition(pos(lid,k*.157,.188,-.146))
   const tab=child(lip,0,0,0,1.18*(1-lift))
   return {cam,strip,tab}
 }
-function uncover(s:State,f:Frame,bench:Matrix4,actor?:Actor,pilot?:Actor){
-  const t=phase(s,job.station)
-  const q=peel(t),radius=rollAt(q),remaining=.071+(1-q)*sheet
+export function curtain(bench:Matrix4,q:number){
+  const radius=rollAt(q),remaining=.071+(1-q)*sheet
   const z=-.285-radius,y=.852-remaining
   const handle=child(bench,.232,y,z)
   const wound=child(bench,.232,.852,-.285,2*q*sheet/(.019+radius))
-  f.draw('mesaRoll',wound.scale(V(1,radius/barrel,radius/barrel)))
-  f.draw('mesaBlanket',handle.clone().scale(V(1,remaining,1)))
+  return {handle,roll:wound.scale(V(1,radius/barrel,radius/barrel)),blanket:handle.clone().scale(V(1,remaining,1))}
+}
+function uncover(s:State,f:Frame,bench:Matrix4,actor?:Actor,pilot?:Actor){
+  const t=phase(s,job.station)
+  const q=peel(t),{handle,roll,blanket}=curtain(bench,q)
+  f.draw('mesaRoll',roll)
+  f.draw('mesaBlanket',blanket)
   f.draw('mesaBar',handle)
   const panel=stationFrame(s)
   f.draw('sampleTable',panel)
@@ -123,8 +130,8 @@ function uncover(s:State,f:Frame,bench:Matrix4,actor?:Actor,pilot?:Actor){
   const support=hold(t,8.182,8.577,11.641,12.361)
   for(const x of [-.651,-.366]){
     const {edge,eye,grip}=tableTape(bench,panel,x,t)
-    strap(f,edge,eye)
-    strap(f,eye,grip)
+    f.draw('mesaTape',tapeAt(edge,eye))
+    f.draw('mesaTape',tapeAt(eye,grip))
     const tab=bench.clone().setPosition(grip)
     f.draw('mesaTab',tab)
     if(pilot&&support)grasp(pilot,x<-.5,tab,[0,.011,0],V(1,0,0),support,.006)
@@ -175,8 +182,8 @@ function uncover(s:State,f:Frame,bench:Matrix4,actor?:Actor,pilot?:Actor){
 // The second case stays sealed until after the experiments. One hand
 // for each cam, then transfer both to the tabs on the front of the lid.
 function openDocumented(t:number,bench:Matrix4,box:Matrix4,lid:Matrix4,actor:Actor){
-  const operate=hold(t,8.566,9.437,12.753,13.868)
-  const lift=smooth(10.161,11.097,t)
+  const operate=hold(t,8.392,9.067,12.753,13.868)
+  const lift=smooth(10.193,10.812,t)
   if(!operate)return
   const withdraw=hold(t,12.54,12.87,13.64,13.89)
   actor.pose.handArc={x:-.058+.04*withdraw,y:.114-.209*raise(t)+.154*withdraw,z:-.103+.067*raise(t)+.084*withdraw}
@@ -205,7 +212,7 @@ function openDocumented(t:number,bench:Matrix4,box:Matrix4,lid:Matrix4,actor:Act
     const pull=pos(bench,-.158*leave,.035*leave,-out-.04*leave).sub(origin(bench))
     grip.setPosition(origin(grip).add(pull))
     grasp(actor,k<0,grip,[0,0,0],V(1,0,0),operate,.007)
-    actor.pose[k<0?'gripRight':'gripLeft']=mix(.44+.56*operate-.64*Math.sin(Math.PI*lift),closeFingers(undefined,true,operate),smooth(12.54,12.87,t))
+    actor.pose[k<0?'gripRight':'gripLeft']=mix(.44+.56*operate-.64*Math.sin(Math.PI*lift),closeFingers(undefined,true,operate)*.161,smooth(12.656,12.754,t))
   }
 }
 // Existing saves and a skipped excursion keep the shared opening.
@@ -253,7 +260,11 @@ export function workBox(s:State,actor?:Actor){
 }
 /** Hold each lid down first. Slide to the cam lever and rotate it
  * about its physical pin as the four straps take up the seal load. */
-export function lockBox(f:Frame,actor:Actor|undefined,box:Matrix4,lid:Matrix4,grip:number,take:number,closed:number,pull=0,lift=0){
+export type Closure={box:Matrix4,lid:Matrix4,closed:number,pull:number,lift:number}
+const cases=new WeakMap<Frame,Closure[]>()
+export function closures(f:Frame){return cases.get(f)??[]}
+export function lockBox(f:Frame,actor:Actor|undefined,box:Matrix4,lid:Matrix4,grip:number,take:number,closed:number,pull=0,lift=0,release=0){
+  cases.get(f)?.push({box,lid,closed,pull,lift})
   for(const k of [-1,1]){
     const {cam:lever,strip,tab}=loopFrames(box,lid,k,closed,pull,lift)
     f.draw('rockCam',lever)
@@ -271,7 +282,7 @@ export function lockBox(f:Frame,actor:Actor|undefined,box:Matrix4,lid:Matrix4,gr
       grasp(actor,k<0,gripFrame,[0,0,0],V(1,0,0),grip,.007)
       // Reach with the glove open. Clear the first loop before
       // closing around the other one.
-      actor.pose[k<0?'gripRight':'gripLeft']=closeFingers(undefined,true,grip)*(.99-.714*slide)
+      actor.pose[k<0?'gripRight':'gripLeft']=closeFingers(undefined,true,grip)*(.99-.714*slide)*(1-.88*release)
       actor.pose[k<0?'shaftRight':'shaftLeft']={a:pos(gripFrame,-.055,0,0),b:pos(gripFrame,.055,0,0),r:.007}
     }
   }
@@ -279,12 +290,13 @@ export function lockBox(f:Frame,actor:Actor|undefined,box:Matrix4,lid:Matrix4,gr
 // The wrist carries on along this arc after the lever is shut.
 export const leverRelease={x:.098,y:.024,z:-.036}
 export function showStation(s:State,f:Frame,actor?:Actor,buddy?:Actor){
+  cases.set(f,[])
   const {table,box,lid,bulkBox}=workBox(s,actor)
   const t=phase(s,job.seal),opening=secondLid(s)
-  const reach=smooth(4.55,5.25,t)*(1-smooth(7.881,8.654,t))
-  const taking=smooth(7.224,7.468,t),closed=1-unlock(opening)+smooth(7.472,7.862,t)
-  lockBox(f,actor,box,lid,reach,taking,closed,camPull(opening)+hold(t,7.137,7.451,7.943,8.197),
-    tabPull(opening)+hold(t,4.648,5.206,7.223,7.476))
+  const reach=smooth(4.55,4.998,t)*(1-smooth(7.987,8.654,t))
+  const taking=smooth(7.224,7.468,t),closed=1-unlock(opening)+smooth(7.672,7.949,t)
+  lockBox(f,actor,box,lid,reach,taking,closed,camPull(opening)+hold(t,7.479,7.651,8.049,8.298),
+    tabPull(opening)+hold(t,5.016,5.208,7.223,7.476),smooth(7.909,7.993,t))
   if(actor&&reach>0){
     actor.pose.signedLeft=actor.pose.signedRight=true
     actor.pose.leftAxis?.negate()

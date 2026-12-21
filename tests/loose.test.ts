@@ -4,7 +4,7 @@ import {readFileSync,readdirSync} from 'node:fs'
 import {Matrix4,Vector3} from 'three'
 import {setTerrain,ground} from '../src/flight/terrain.ts'
 import {Mission} from '../src/flight/mission.ts'
-import {LooseScene,loose,type LooseSpec,type Scripted} from '../src/world/loose.ts'
+import {LooseScene,loose,retain,release,type LooseSpec,type Scripted} from '../src/world/loose.ts'
 import {LooseWorld,ready,step} from '../src/world/looseWorld.ts'
 import {M,X,Y} from '../src/gpu/geometry.ts'
 import {MOON_G} from '../src/flight/dynamics.ts'
@@ -254,4 +254,40 @@ test('a boot cannot take an object the script still holds fast', ()=>{
   assert.equal(w.stats().live,0,'held until its script lets go')
   for(;age<1.2;age+=frameTime)frame(w,[item()],[boot])
   assert.equal(w.stats().live,1,'then the boot takes it')
+})
+
+test('a failed pull cannot create a ghost in the loose world, then the real release enters Rapier immediately',async()=>{
+  const scene=new LooseScene(),state=structuredClone(s)
+  scene.begin(state)
+  scene.end([])
+  await scene.loading
+  const start=onGround(spot.x,spot.z,1.25),item=resting('cover',block,start)
+  const next=()=>{
+    state.time+=1/12
+    state.age+=1/12
+    scene.begin(state)
+  }
+  next()
+  retain(item.key)
+  scene.end([])
+  next()
+  loose(item)
+  assert.equal(scene.world!.stats().items,0)
+  const initial={center:new Vector3(),velocity:new Vector3(.7,0,0),angular:new Vector3(0,.5,0)}
+  const frame=release({...item,initial})
+  const body=scene.world!.items.get(item.key)!
+  assert.ok(body.live)
+  assert.ok(position(frame).distanceTo(position(start))<1e-5)
+  assert.ok(Math.abs(body.body.linvel().x-.7)<1e-5)
+  assert.ok(Math.abs(body.body.angvel().y-.5)<1e-5)
+  scene.end([])
+  for(let i=0;i<6;i++){
+    next()
+    // A motionless preview pose must never take the released body back.
+    const at=position(loose(item)),time=(i+1)/12
+    assert.ok(Math.abs(at.x-spot.x-.7*time)<.009)
+    assert.ok(Math.abs(at.y-position(start).y+.5*MOON_G*time*time)<.013)
+    scene.end([])
+  }
+  scene.world!.free()
 })

@@ -1,3 +1,8 @@
+import {block} from './contactGeometry.ts'
+import {Guide} from './guide.ts'
+import {pressurePoint} from './gripJoint.ts'
+import {displace,instance,pickup,type Bench,type Hands} from './handling.ts'
+import type {HandSpace} from './handSpace.ts'
 import type {Matrix4} from 'three'
 import access from '../data/egress.json' with {type:'json'}
 import type {State} from '../flight/state.ts'
@@ -11,7 +16,7 @@ import type {Pose} from './body.ts'
 import {blendFrame} from './boarding.ts'
 import {grasp,origin,pos,type Actor} from './fieldKit.ts'
 import {ladderLeg,padContact,plaqueCoverAt,surfaceFrame} from './lander.ts'
-import {loose,type LooseSpec} from './loose.ts'
+import {loose,release,retain,type LooseSpec} from './loose.ts'
 import {RigidDrop} from './rigidDrop.ts'
 
 // The commander on the front footpad while he unveils and reads the plaque
@@ -94,17 +99,80 @@ export function plaqueScene(s:State,f:Frame,actor?:Actor){
     pose.shaftLeft={a:grip.clone().addScaledVector(axis,-.13),b:grip.clone().addScaledVector(axis,.13),r:.022}
   }
   // The right glove on the latch edge, round with it, then away.
-  const edge=hold(t,plaque.reach[0],plaque.reach[1],plaque.drop-.1,plaque.drop+.5)
+  const edge=hold(t,plaque.reach[0],plaque.reach[1],plaque.drop+.099,plaque.drop+.736)
   if(edge>0){
     const opened=plaqueCoverAt(ladder,openAngle*smooth(...plaque.open,t))
     opened.elements[13]+=pinLift*smooth(plaque.open[1],plaque.drop,t)
     grasp(actor,true,opened,[.2,0,.016],V(0,1,0),edge,.006)
     pose.signedRight=true
     pose.palmRight=V(0,0,-1).transformDirection(opened)
-    pose.gripRight=.25+.6*smooth(plaque.reach[1]-.3,plaque.reach[1],t)*(1-smooth(plaque.drop-.1,plaque.drop+.2,t))
+    pose.gripRight=.25+.6*smooth(plaque.reach[1]-.3,plaque.reach[1],t)*(1-smooth(plaque.drop-.135,plaque.drop+.041,t))
   }
   // Leaning in to it, then reading it: the plaque is below his eyes.
   pose.reach=(pose.reach??0)+.18*up*hold(t,plaque.reach[0],plaque.reach[1],plaque.drop,plaque.drop+.8)
   pose.neckPitch=(pose.neckPitch??0)+.3*up*hold(t,plaque.reach[0],plaque.read[0],plaque.read[1],plaque.down[0])
   pose.look=(pose.look??0)+.06*Math.sin(.7*(t-plaque.read[0]))*hold(t,plaque.read[0],plaque.read[0]+1,plaque.read[1],plaque.read[1]+.5)
+}
+
+// The free edge is the handle. The folded faces share the same hinge.
+const rim=V(.2,0,.016)
+const plate=[
+  block(.053,.096,.003,M(.05,0,.021).multiply(Y(-.375))),
+  block(.053,.096,.003,M(.15,0,.021).multiply(Y(.375)))
+]
+class PlaqueWork{
+  readonly hinge:Guide
+  pin:number
+  drop?:RigidDrop
+  at=0
+  velocity=V()
+  angle=V()
+  constructor(t:number){
+    this.hinge=new Guide(openAngle*smooth(...plaque.open,t))
+    this.pin=pinLift*smooth(plaque.open[1],plaque.drop,t)
+  }
+  handle(s:State,t:number,dt:number,hands:Hands,space:HandSpace){
+    const ladder=leg(s)
+    const frame=(a:number)=>{
+      const q=plaqueCoverAt(ladder,a)
+      q.elements[13]+=this.pin
+      return q
+    }
+    const old=frame(this.hinge.q)
+    const grip=pickup(hands,0,rim,V(0,1),.008,.042)
+    const m=this.hinge.drive(dt,{range:[0,openAngle],frame,hands:[grip],parts:plate},space)
+    if(grip.hand&&this.hinge.active.length){
+      if(this.hinge.q>openAngle-.047){
+        const dy=pressurePoint(grip.hand).y-rim.clone().applyMatrix4(m).y
+        const lift=clamp(dy,0,pinLift-this.pin)
+        this.pin+=lift
+        m.elements[13]+=lift
+      }
+      if(dt>0){
+        this.velocity.subVectors(pos(m,.1,0,.03),pos(old,.1,0,.03)).divideScalar(dt)
+        this.angle.copy(V(0,-1).transformDirection(m)).multiplyScalar(this.hinge.speed)
+      }
+    }else if(this.pin>=pinLift-.001){
+      this.at=t
+      this.drop=new RigidDrop(m,{center:V(.1,0,.03),dimensions:V(.205,.2,.06),
+        hull:[V(0,-.1,0),V(.205,-.1,0),V(0,.1,0),V(.205,.1,0),V(.1,-.1,.059),V(.1,.1,.059)],
+        velocity:this.velocity,angular:this.angle})
+    }
+    return m
+  }
+}
+export function plaqueWork(bench:Bench,s:State,f:Frame,hands:Hands,space:HandSpace){
+  const t=plaqueTime(s.astronaut)
+  if(t<plaque.reach[0]-.2||s.phase!=='eva')return
+  const cover=bench.keep('plaque',()=>t>=plaque.drop?undefined:new PlaqueWork(t))
+  if(!cover)return
+  const nominal=instance(f,'plaqueCover')
+  if(!nominal)return
+  const m=cover.drop?undefined:cover.handle(s,t,bench.dt,hands,space)
+  const drop=cover.drop
+  if(!drop)retain('plaqueCover')
+  const actual=drop?release({key:'plaqueCover',spec:coverSpec,initial:drop.initial,age:t-plaque.drop,
+    frame:u=>drop.at(Math.max(0,u+plaque.drop-cover.at))}):m!
+  displace(f,nominal,actual,['plaqueCover'])
+  return cover
 }

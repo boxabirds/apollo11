@@ -66,10 +66,10 @@ export function windGuide(a:Crew){
 // On leaving the television the commander stops twice to expose
 // AS11-40-5872/73. Captions say about 110:03:24, not exact seconds.
 // https://www.nasa.gov/wp-content/uploads/static/history/alsj/a11/images11.html#5872
-export function windPhoto(a:Crew){
+export function windPhoto(a:Crew,window=.58){
   if(!takingWind(a))return
   const t=a.windAt!,second=t>finalAim+30
   const at=finalAim+(second?31.236:28.829)
-  if(Math.abs(t-at)>=.58)return
+  if(Math.abs(t-at)>=window)return
   return {frame:second?5873:5872,t:at,target:{x:a.partnerX,y:1.08,z:a.partnerZ}}
 }

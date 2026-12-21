@@ -59,6 +59,30 @@ test('closed and part-open cover, off-centre entry, width and floor all limit tr
     assert.ok(guide(V(up.x,0,0),cargo,0,false).y+cargo.low>p.hingeY)
   }
 })
+test('the visible mouth stays clear to the declared cavity, including its seam tape',()=>{
+  // A sagging panel at the lip used to leave less than half of the
+  // collision aperture. Check the baked fabric as well as the limits.
+  const opening=mesh('pocket')
+  for(const v of opening){
+    if(v.y<p.floor||v.y>p.mouth+.004)continue
+    assert(Math.abs(v.x)>=p.x||Math.abs(v.z)>=p.z,'cloth in the slot at '+v.toArray())
+  }
+  const mouth=opening.filter(v=>v.y>p.mouth-.003)
+  assert(mouth.length>100)
+  assert(mouth.some(v=>v.x>p.x)&&mouth.some(v=>v.x< -p.x))
+  for(const sign of [-1,1])assert(mouth.some(v=>sign*v.z>=p.z&&Math.abs(v.x)<.018))
+  for(const v of mesh('pocketSag')){
+    if(v.y<p.floor||v.y>.052)continue
+    assert(Math.abs(v.x)>=p.x||Math.abs(v.z)>=p.z,'load crushed at '+v.toArray())
+  }
+  const f=new Frame(new Map())
+  for(let t=28.5;t<31.65;t+=1/60){
+    const bay=thighPocket(f,M(),t,false)
+    assert.equal(bay.depth,1)
+    assert.equal(bay.settled,0)
+    assert.equal(headroom(bay.angle,-p.x),Infinity)
+  }
+})
 test('the moving empty lid cannot pull a released handle back across the thigh',()=>{
   const f=new Frame(new Map()),local=M()
   let last:Vector3|undefined

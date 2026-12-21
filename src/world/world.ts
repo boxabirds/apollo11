@@ -64,7 +64,11 @@ import {bayView} from './mesaRelease.ts'
 import {television,televisionView} from './television.ts'
 import {nextView,tvAvailable,tvTurned} from '../flight/television.ts'
 import {approachView,DustTrail} from './approach.ts'
-import {dust,lead,seismicStation,surfaceMission,equipment,storedPayload} from './moonwalk.ts'
+import {dust,lead,seismicStation,surfaceMission,poseSurface,equipment,storedPayload} from './moonwalk.ts'
+import {Bench} from './handling.ts'
+import {surfaceWork} from './surfaceWork.ts'
+import {HandSpace} from './handSpace.ts'
+import {FlagWork} from './flagWork.ts'
 import {LooseScene} from './loose.ts'
 import {tasks,boardTime} from '../flight/eva.ts'
 import {CrewMember} from './astronaut.ts'
@@ -130,6 +134,9 @@ export class World{
   readonly padCrew:WhiteRoomCrew
   private seating?:{state:State,since:number}
   /** Loose objects a boot can kick (loose.ts). Previews leave them scripted. */
+  readonly hands=new HandSpace()
+  readonly equipment=new Bench()
+  readonly staffWork=new FlagWork()
   readonly loose=new LooseScene()
   livePhysics=true
   constructor(readonly device:GPUDevice){
@@ -591,9 +598,16 @@ export class World{
     f.inspectionLamp=this.lens.light
     const live=this.livePhysics&&h<240&&(onFloor||ascent)
     if(live)this.loose.begin(s)
-    const field=h<240&&(onFloor||ascent)?equipment(s,f,actor,undefined,this.bag?.shape,this.pouch?.shape,this.bulkBag?.shape,ascent?undefined:craft):undefined
+    const field=h<240&&(onFloor||ascent)?equipment(s,f,actor,undefined,this.bag?.shape,this.pouch?.shape,this.bulkBag?.shape,ascent?undefined:craft,!!(actor&&live)):undefined
     // Finish the pilot's hand and body poses before locating either eye.
     if(field)seismicStation(s,f,field.buddy)
+    // Resolve weight and contact before either the Director or the
+    // television feed reads the instruments' actual position.
+    const prepared=live&&field?poseSurface(f,this.crew,actor,field.buddy??field.inside):undefined
+    if(prepared&&field){
+      const rigs=[prepared.first?.skeleton,field.buddy?prepared.second?.skeleton:undefined]
+      surfaceWork(this,s,f,field,actor,rigs,this.loose.contact,this.pouch?.shape)
+    }
     const helmet=eva&&helmetView(mode)
     const pilot=pilotView(mode)&&field?.buddy
     if(a.work===job.bulk&&!a.staging&&field?.bulk&&f.tracks){
@@ -750,7 +764,7 @@ export class World{
           const within=(person:typeof actor)=>eyes(person,f.clock).distanceTo(f.cam.eye)<.39
           direct=within(actor)?0:field.buddy&&within(field.buddy)?1:-1
         }
-        surfaceMission(f,s,this.crew,actor,direct,field.buddy??field.inside)
+        surfaceMission(f,s,this.crew,actor,direct,field.buddy??field.inside,prepared)
       }
       if(local&&field){
         const {clock,pivot,hinge,span,extension}=field.flag
@@ -759,7 +773,9 @@ export class World{
           const shape=new FlagLiner()
           this.liner={shape,mesh:grid(this.device,shape,1,(i,j)=>i===4?0xe3ded1:i===0||i===8||!j?0xbb813d:0xbabebf)}
         }
-        const loop=this.liner.shape.update(elapsed,bed)
+        const release=live?this.staffWork?.kit:undefined
+        const linerTime=release&&!release.peeled?release.stripTime:elapsed
+        const loop=this.liner.shape.update(linerTime,bed,release?.handle)
         const first=actor?this.crew[0].skeleton:undefined
         const second=field.buddy?this.crew[1].skeleton:undefined
         const blanket=elapsed>7.53?this.wrapContact.fit(this.liner.shape,bed,f.clock,first,second):this.liner.shape
@@ -768,7 +784,8 @@ export class World{
         this.nylon??=new LunarFlag()
         const cloth=this.nylon
         this.flag??=grid(this.device,cloth,10)
-        cloth.deploy(clock,hinge,span,extension)
+        if(live&&this.staffWork?.flag)cloth.carried(clock,pivot,hinge,span,s.age)
+        else cloth.deploy(clock,hinge,span,extension)
         const sheet=elapsed>11?this.bannerContact.fit(cloth,pivot,f.clock,first,second):cloth
         f.cloth(this.flag,pivot,sheet,1,0,true,'flag')
       }

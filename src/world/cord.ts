@@ -1,0 +1,111 @@
+import type {Vector3} from 'three'
+import {V} from '../gpu/geometry.ts'
+import {MOON_G} from '../flight/dynamics.ts'
+import {ground} from '../flight/terrain.ts'
+import type {HandSpace} from './handSpace.ts'
+
+export type Pin={index:number,where:Vector3,hand?:number}
+const diff=V()
+
+/** A slack span of lead between two supports. Links carry tension only.
+ * The velocities are in m/s so changing frame rate, a tug and a release
+ * do not inject a step's worth of displacement into the next frame. */
+export class Cord{
+  readonly p:Vector3[]=[]
+  readonly v:Vector3[]=[]
+  private old:Vector3[]=[]
+  private heights:number[]=[]
+  private stepLength:number
+  constructor(a:Vector3,b:Vector3,last:number,readonly radius:number,length:number){
+    for(let i=0;i<=last;i++){
+      this.p.push(a.clone().lerp(b,i/last))
+      this.v.push(V())
+      this.old.push(V())
+    }
+    this.stepLength=length/last
+  }
+  get last(){return this.p.length-1}
+  /** A returning hand takes new material at the outlet. Insert links
+   * behind the grip as they leave the coil. Existing links and their
+   * velocities are carried forward, including the one in the palm. */
+  feed(pin:Pin,fresh:boolean){
+    if(fresh)pin.index=0
+    const n=Math.ceil(pin.where.distanceTo(this.p[0])/this.stepLength)
+    while(pin.index<Math.max(1,n)){
+      this.p.splice(1,0,this.p[0].clone())
+      this.v.splice(1,0,V())
+      this.old.push(V())
+      pin.index++
+    }
+  }
+  /** Transfer slack to the pile only as it reaches the ground. */
+  deposit(min:number,terrain=ground){
+    const j=this.last-1
+    const here=this.p[j]
+    if(j<min||here.y>terrain(here.x,here.z)+this.radius*1.35)return
+    if(here.distanceTo(this.p[j+1])>this.stepLength*1.04)return
+    this.p.splice(j,1)
+    this.v.splice(j,1)
+    this.old.pop()
+  }
+  get length(){return this.stepLength*this.last}
+  set length(length:number){this.stepLength=length/this.last}
+
+  step(dt:number,a:Vector3,b:Vector3,space:HandSpace,pin?:Pin,terrain=ground){
+    const {p,v,last,old,heights,radius}=this
+    const n=Math.ceil(dt*90-1e-8)
+    if(n<=0)return
+    const h=dt/n
+    const here=p[0].clone(),there=p[last].clone()
+    const held=pin&&p[pin.index].clone(),index=pin?.index??-1
+    const limit=Math.max(this.stepLength,a.distanceTo(b)/last)
+    const left=pin?Math.max(limit,a.distanceTo(pin.where)/index):limit
+    const right=pin?Math.max(limit,b.distanceTo(pin.where)/(last-index)):limit
+    for(let step=1;step<=n;step++){
+      const q=step/n
+      p[0].lerpVectors(here,a,q)
+      p[last].lerpVectors(there,b,q)
+      for(let i=1;i<last;i++){
+        old[i].copy(p[i])
+        if(pin&&held&&i===index){
+          p[i].lerpVectors(held,pin.where,q)
+          continue
+        }
+        p[i].addScaledVector(v[i],h)
+        p[i].y-=MOON_G*h*h/2
+        heights[i]=terrain(p[i].x,p[i].z)+radius
+      }
+      for(let pass=0;pass<14;pass++){
+        for(let j=0;j<last;j++){
+          const i=pass%2?last-j-1:j
+          const u=p[i],w=p[i+1]
+          const slack=i<index?left:right
+          const d=diff.subVectors(w,u).lengthSq()
+          if(d<=slack*slack)continue
+          const start=i>0&&i!==index,end=i+1!==last&&i+1!==index
+          diff.multiplyScalar((1-slack/Math.sqrt(d))*(start&&end?.5:1))
+          if(start)u.add(diff)
+          if(end)w.sub(diff)
+        }
+        for(let i=1;i<last;i++)if(i!==index){
+          if(pass===5||pass===13)space.project(p[i],radius,Math.abs(i-index)<3?pin?.hand:undefined)
+          p[i].y=Math.max(heights[i],p[i].y)
+        }
+      }
+      for(let i=1;i<last;i++){
+        const x=p[i]
+        const vel=v[i].subVectors(x,old[i]).divideScalar(h)
+        if(i===index)continue
+        vel.y-=MOON_G*h/2
+        if(x.y<=heights[i]+.0001){
+          vel.y=Math.max(0,vel.y)
+          const speed=Math.hypot(vel.x,vel.z)
+          const f=Math.max(0,1-.69*MOON_G*h/Math.max(1e-8,speed))
+          vel.x*=f
+          vel.z*=f
+        }
+        vel.multiplyScalar(Math.exp(-.36*h)).clampLength(0,2.5)
+      }
+    }
+  }
+}

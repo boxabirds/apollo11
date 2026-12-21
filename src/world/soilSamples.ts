@@ -2,10 +2,10 @@ import type {Matrix4} from 'three'
 import {M,V,Y,child,type Frame} from '../gpu/geometry.ts'
 import {clamp,smooth} from '../flight/math.ts'
 import {ground,terrainRevision} from '../flight/terrain.ts'
-import {samplerPath,samplerSeconds,earlyMass} from '../flight/fieldwork.ts'
+import {samplerPath,samplerSeconds,sweepCenters,scoopTime,earlyMass} from '../flight/fieldwork.ts'
 import {cycle,startBulk,scoops,sweepProgress,sweepLength,sealBulk} from '../flight/bulk.ts'
 import type {State} from '../flight/state.ts'
-import {cache,finished,pose,poured,readKey,started,ticks,type Track,type Clips} from '../sampling/trace.ts'
+import {cache,finished,massAt,pose,poured,readKey,started,ticks,type Track,type Clips} from '../sampling/trace.ts'
 import {separateFraction} from '../sampling/loads.ts'
 import {depth} from '../cloth/sampleBag.ts'
 import {poseAt} from './fieldKit.ts'
@@ -64,15 +64,17 @@ function atRest(c:Clips,p:Track,site:Matrix4,done:boolean,origin:Origin){
 type Origin=State['descent']
 type TraceCut={at:number,index:number,rest:ReturnType<typeof V>}
 const pouchWalls=new Float32Array(4*360)
-export function earlySoil(s:State,f:Frame,rocks:TraceCut[],elapsed:number,frame:Matrix4,visible:boolean){
+export function earlySoil(s:State,f:Frame,rocks:TraceCut[],elapsed:number,frame:Matrix4,visible:boolean,cuts?:Set<number>){
   const c=cache
   if(!c)return {fill:0,support:undefined}
   const k=ticks(c,true,samplerSeconds(elapsed))
+  const lifted=scoopTime(elapsed)>sweepCenters.at(-1)!+.69
   let mass=0,count=0
   for(const {index,at,rest} of rocks){
     const site=poseAt(rest).multiply(Y(samplerPath(at).heading))
+    const cut=!cuts||cuts.has(index)
     for(const p of c.early[index]){
-      if(!started(c.data,p,k)){
+      if(!cut||!started(c.data,p,k)){
         if(p.kind===1||p.kind===2)show(f,atRest(c,p,site,false,s.descent),p)
         continue
       }
@@ -83,8 +85,12 @@ export function earlySoil(s:State,f:Frame,rocks:TraceCut[],elapsed:number,frame:
       }
       pose(c,p,k,local)
       const e=local.elements
-      if(e[14]<0&&e[12]**2+e[13]**2<.048**2){
-        mass+=p.mass
+      // The retained tracks can briefly rise above the hoop and land
+      // back inside as the load turns. Count the whole collected mass
+      // after lift-off, but only clasts below the mouth support the film.
+      const inside=e[14]<0&&e[12]**2+e[13]**2<.048**2
+      if(inside||lifted)mass+=massAt(c,p,k)
+      if(inside){
         pouchWalls[count++]=e[12]
         pouchWalls[count++]=e[13]
         pouchWalls[count++]=e[14]

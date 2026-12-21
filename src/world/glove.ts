@@ -1,3 +1,5 @@
+import {digitLimits} from './digitContact.ts'
+import type {Solid} from './contactGeometry.ts'
 import type {Matrix4,Vector3} from 'three'
 import {M,V,X,Y,Z,type Frame} from '../gpu/geometry.ts'
 import {clamp,DEG,mix,smooth} from '../flight/math.ts'
@@ -16,7 +18,7 @@ export type Shaft=Guard&{section?:(y:number)=>number;contactRange?:number
   /** Parallel grip beneath a folded tube. Both contacts can limit each joint. */
   parallel?:Guard&{weight:number}
 }
-type Hand={glove:Matrix4,wrist:Matrix4,k:number,curl:number,radius:number,shaft?:Shaft}
+type Hand={glove:Matrix4,wrist:Matrix4,k:number,curl:number,radius:number,shaft?:Shaft,faces?:Solid[]}
 
 export function closeFingers(explicit:number|undefined,handle:boolean,reach:number){
   if(explicit!==undefined)return clamp(explicit)
@@ -81,7 +83,8 @@ function contactLimit(shaft:NonNullable<ReturnType<typeof localShaft>>,
  * digit inherits its previous joint's endpoint, never its translation or
  * scale. In the YZ section, find a tangent to the handle inflated by
  * the glove pad. Turn only as far as the next hinge can flex. */
-export function handMatrices({glove,wrist,k,curl,radius,shaft}:Hand){
+export function handMatrices({glove,wrist,k,curl,radius,shaft,faces}:Hand){
+  const stopAt=faces&&digitLimits(glove,k,faces)
   const tool=shaft&&localShaft(glove,k,shaft)
   const adjacent=shaft?.parallel&&localShaft(glove,k,shaft.parallel)
   // A slider bridges two transverse bars on the tongs. The shaft
@@ -127,6 +130,7 @@ export function handMatrices({glove,wrist,k,curl,radius,shaft}:Hand){
           if(adjacent)stop=mix(stop,Math.max(stop,contactLimit(adjacent,joint,swing,r,elevation,last,effort,true)),shaft!.parallel!.weight)
           elevation=clamp(stop,Math.max(last-17*DEG,elevation-12*DEG),Math.min((thumbMax+j*11)*DEG,last+(j?30:thumbMax)*DEG))
         }
+        if(stopAt)elevation=stopAt(joint,segments[j],r+.001,swing,elevation,Math.min(119*DEG,j?last+31*DEG:107*DEG),true)
         last=elevation
         m=Y(swing).multiply(X(-elevation))
       }else{
@@ -140,6 +144,7 @@ export function handMatrices({glove,wrist,k,curl,radius,shaft}:Hand){
           if(adjacent)stop=mix(stop,Math.min(stop,contactLimit(adjacent,joint,spread,r,lift,last,effort)),shaft!.parallel!.weight)
           lift=clamp(stop,last,last+[94,83,63][j]*DEG)
         }
+        if(stopAt)lift=stopAt(joint,segments[j],r+.0017,spread,lift,last)
         last=lift
         m=Z(spread).multiply(X(-lift))
         if(splay)m.premultiply(Y(i<2?-splay:splay))

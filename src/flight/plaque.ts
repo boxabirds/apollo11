@@ -49,7 +49,7 @@ export const unveiling=(a:Crew)=>a.work===job.station&&!a.staging&&Math.abs(a.wo
 export const uncovered=(a:Crew)=>a.done>=job.station||plaqueTime(a)>=plaque.open[0]||a.work===job.station&&a.workAt>4.2101
 // The foot of the ladder, facing Eagle, as at the first step. Round the
 // pilot, who waits where he came off the ladder (mesa.ts buddyReturn).
-const round=[{x:3.95,z:2.1},{x:4.33,z:.52}]
+const round=[{x:4.553,z:2.723},{x:4.219,z:.857}]
 /** Where the commander walks and faces, from where the job had him. */
 export function plaqueSpot(start:Station,t:number):Station{
   const foot={x:footSite,z:0}

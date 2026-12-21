@@ -18,7 +18,8 @@ import {loose,type LooseSpec} from './loose.ts'
 // Hold both as one, through their common midpoint, until lifting the hinge.
 export const bundleSide=(c.bar+staff.sleeve-staff.upper)*.5
 export const carryY=.372,receiveY=.776
-const topY=carryY,footY=.47,detach=4.163
+const topY=carryY,footY=.47
+export const detach=4.163
 const hold=(t:number,a:number,b:number,c:number,d:number)=>smooth(a,b,t)*(1-smooth(c,d,t))
 export function holdStaff(actor:Actor,right:boolean,at:Matrix4,y:number,weight=1,radius:number=staff.radius,side=0){
   if(weight<=0)return
@@ -42,7 +43,7 @@ export function staffGuard(actor:Actor,shaft:Matrix4,y:number,h:number,r:number)
   guards.push({a:pos(shaft,0,y,0),b:pos(shaft,0,h,0),r})
 }
 export function rackFrame(rail:Matrix4){return rail.clone().multiply(Y(-Math.PI*.5))}
-const pinFrame=(shell:Matrix4,travel:number,y:number=c.pinY)=>child(shell,c.pinX,y,.086+travel)
+export const pinFrame=(shell:Matrix4,travel:number,y:number=c.pinY)=>child(shell,c.pinX,y,.086+travel)
 export function closedCarrier(f:Frame,rail:Matrix4){
   const bed=rackFrame(rail)
   f.draw('flagBracket',bed);f.draw('flagWrap',bed);f.draw('flagPin',pinFrame(bed,0));f.draw('flagPin',pinFrame(bed,0,c.secondY))
@@ -64,14 +65,16 @@ export function springAngle(advance:number,radius:number){
   }
   return high
 }
-function shoes(f:Frame,bed:Matrix4,x:number,upper:boolean,d:number){
+export function shoes(f:Frame,bed:Matrix4,x:number,upper:boolean,d:number,start=-1){
   // The unextended horizontal tube fills almost the whole channel.
   // In stowage the outer clip bears on its sleeve, the inner on the mast.
   for(const sign of [-1,1])for(const y of c.springY){
     const sleeve=upper&&sign<0
     const deflect=springAngle(d,sleeve?staff.sleeve:staff.radius)
     const leaf=child(bed,x-(sleeve?c.bar:0)+sign*c.springBase,y,-.024,0,sign*deflect)
-    f.draw('flagSpring',leaf.scale(V(sign,1,1)))
+    leaf.scale(V(sign,1,1))
+    if(start<0)f.draw('flagSpring',leaf)
+    else if(start<f.count)f.instances.set(leaf.elements,24*start++)
   }
 }
 export function pinStop(wanted:number,pull:number,other=pull){
@@ -82,12 +85,12 @@ export function extraction(wanted:number,opening:number,radius:number){
   // shroud clips the available stroke until its return lips are clear.
   return Math.max(0,Math.min(wanted,.058+opening-c.shaftZ-radius-.001))
 }
-const dropOrigin=V(0,c.height/2,.039)
-const hull=[V(c.pinX,c.pinY,.25),V(c.pinX,c.secondY,.25),V(c.handleX,c.handleY,.165)]
+export const dropOrigin=V(0,c.height/2,.039)
+export const hull=[V(c.pinX,c.pinY,.25),V(c.pinX,c.secondY,.25),V(c.handleX,c.handleY,.165)]
 for(const k of [-1,1])for(const z of [-.044,.079])for(let i=0;i<=8;i++)hull.push(V(k*.091,c.height*i/8,z))
 let drop:RigidDrop|undefined
 // Once let go, a boot can kick the empty case (loose.ts). Mass: a guess.
-const coverSpec:LooseSpec={mass:.5,hull:hull.flatMap(p=>[p.x,p.y,p.z]),friction:.6,restitution:.1}
+export const coverSpec:LooseSpec={mass:.5,hull:hull.flatMap(p=>[p.x,p.y,p.z]),friction:.6,restitution:.1}
 function released(at:Matrix4,base:Matrix4,t:number){
   if(!drop?.matches(at)){
     drop=new RigidDrop(at,{
@@ -141,6 +144,8 @@ function guideHands(t:number,actor:Actor,cover:Matrix4,pin:Matrix4,second:Matrix
   if(left){
     grasp(actor,false,cover,[c.handleX,c.handleY,.158],V(0,1,0),left,.012)
     pose.left!.addScaledVector(V(0,0,1).transformDirection(cover),.089*smooth(detach-.018,detach+.217,now))
+    if(now<0)pose.left!.addScaledVector(V(1,0,0).transformDirection(actor.frame),.055*hold(now,-.72,-.292,-.23,-.047))
+    if(now>detach-.076)pose.gripLeft=1-.872*smooth(detach-.068,detach+.029,now)
     if(now>=detach)pose.handArc={x:-.044,y:.199,z:.019}
     pose.shaftLeft={a:pos(cover,c.handleX,c.handleY-.06,.162),b:pos(cover,c.handleX,c.handleY+.06,.162),r:.0125}
     pose.signedLeft=true;pose.palmLeft=V(-1,0,.29).transformDirection(actor.frame)
@@ -217,13 +222,16 @@ export function unpackFlag(f:Frame,s:State,rail:Matrix4,lead?:Actor,pilot?:Actor
   const wrapper=thermalCover(bed,start,remove,Math.min(pull,other))
   const pin=pinFrame(wrapper,pull),second=pinFrame(wrapper,other,c.secondY)
   const opening=pinStop(c.guide*smooth(1.139,2.364,remove),pull,other)
-  f.draw('flagBracket',bed);f.draw('flagWrap',wrapper);f.draw('flagPin',pin);f.draw('flagPin',second)
+  f.draw('flagBracket',bed)
+  const index=f.count
+  f.draw('flagWrap',wrapper);f.draw('flagPin',pin);f.draw('flagPin',second)
   const topShift=extraction(.117*smooth(5.903,6.852,t),opening,.04)
   const footShift=extraction(.117*smooth(8.048,8.954,t),opening,staff.radius)
   shoes(f,bed,c.upperX,true,topShift);shoes(f,bed,c.lowerX,false,footShift)
+  const drawn=f.count===index+11?index:-1
   let top=child(bed,c.upperX,c.topY,c.shaftZ+topShift,0,Math.PI)
   let foot=child(bed,c.lowerX,c.footY,c.shaftZ+footShift)
-  if(elapsed>-1.51&&lead&&!a.flag){
+  if(elapsed>-4.1&&lead&&!a.flag){
     const frame=lead.frame
     if(t<9.61){
       // Keep the mobile fingers outside the solid back and lips of the carrier.
@@ -255,15 +263,44 @@ export function unpackFlag(f:Frame,s:State,rail:Matrix4,lead?:Actor,pilot?:Actor
       lead.pose.reach=.312*tab*(1-smooth(peelStart,peelEnd,elapsed))
       lead.pose.look=.137*tab
     }
+    // Wind the right shoulder forward at the two pins, draw it back as
+    // the lower tube passes to the pilot. Keep the lens inside the arms.
+    const release=hold(elapsed,-4.1,-2.74,3.16,4.42)
+    const extract=hold(t,6.89,7.92,9.03,10.19)
+    const stepBack=hold(elapsed,3.04,3.71,5.17,6.12)
+    const transfer=hold(t,10.23,11.45,15.11,16.36)
+    if(release+transfer+extract+stepBack){
+      const p=lead.pose
+      p.crouch=(p.crouch??0)+.218*release+.583*extract+.129*transfer
+      p.trunkYaw=(p.trunkYaw??0)+.224*transfer+.314*release+.043*extract
+      p.shift=(p.shift??0)+.039*transfer+.029*release+.125*extract
+      p.poise={weight:Math.max(release,transfer,extract,stepBack),dz:-.08*transfer-.031*release+.079*extract-.136*stepBack,da:-.124*transfer+.028*release+.205*extract-.121*stepBack}
+    }
     const load=carryTop(lead,pilot,smooth(11.31,12.41,t)*(1-smooth(.23,1.72,plant)))
+    if(t>6.96&&t<10.47){
+      const out=hold(t,6.96,7.78,9.28,10.47)
+      const ahead=V(.058,0,.067).transformDirection(frame)
+      load.setPosition(pos(load,0,0,0).addScaledVector(ahead,.092*out))
+    }
     if(topShift>=.117)top=between(top,load,smooth(6.852,8.038,t),.053)
     if(footShift>=.117)foot=swingRod(foot,child(frame,-.342,.552,.357,.047,-.18,.006),smooth(8.954,9.667,t),footY,.028)
-    if(t>=8.954&&t<10.24)foot=pastRail(foot,bed,staff.radius)
+    if(t>=8.954&&t<10.24){
+      const release=hold(t,8.954,9.143,9.62,10.24)
+      foot.setPosition(pos(foot,0,0,0).addScaledVector(V(-.9,0,.4).transformDirection(frame),.036*release))
+      foot=pastRail(foot,bed,staff.radius)
+    }
     if(pilot){
       const receive=child(frame,-.172,.514,.606)
       foot=swingRod(foot,receive,smooth(11.466,12.682,t),footY,0)
       const low=carryFoot(s,pilot,smooth(14.37,15.98,t)*(1-smooth(.451,2.31,plant)))
-      foot=swingRod(foot,low,smooth(14.213,16.145,t),receiveY,.026)
+      // Pass the lower section around the projecting camera, keeping
+      // the pivot on the pilot's palm as his elbow comes forward.
+      const swing=smooth(14.213,16.145,t)
+      foot=swingRod(foot,low,swing,receiveY,.026)
+      if(swing>0&&swing<1){
+        const outward=V(0,0,1).transformDirection(frame)
+        foot.setPosition(pos(foot,0,0,0).addScaledVector(outward,.226*4*swing*(1-swing)))
+      }
       if(carrying){
         const hold=smooth(12.409,13.262,t)
         holdStaff(pilot,true,foot,receiveY+staffSlide(pilot),hold)
@@ -278,9 +315,10 @@ export function unpackFlag(f:Frame,s:State,rail:Matrix4,lead?:Actor,pilot?:Actor
       if(left)lead.pose.axisWeightLeft=7.3+(44-14.3*smooth(6.51,6.95,t))*smooth(.5,.93,left)
       holdStaff(lead,false,top,topY,left,staff.upper+bundleSide,bundleSide)
       holdStaff(lead,true,foot,footY,right)
+      if(t>=13.212&&right)lead.pose.gripRight=1-.904*smooth(13.212,13.53,t)*(1-smooth(13.778,14.128,t))
       staffGuard(lead,top,0,staff.height,.028)
       staffGuard(lead,foot,0,staff.lower,staff.radius)
     }
   }
-  return {top,foot,pin,wrapper,pull,opening,topShift,footShift,bed,elapsed,second,other}
+  return {top,foot,pin,wrapper,pull,opening,topShift,footShift,bed,elapsed,second,other,drawn,rest:pilot?staffSlide(pilot):0}
 }

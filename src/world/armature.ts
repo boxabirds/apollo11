@@ -45,7 +45,7 @@ function segment(p:Point,a:Point,b:Point){
 type Sample={p:Point,r:number}
 /** World-space capsule. A handle admits the palm and gripping fingers.
  * A solid obstacle, for example a closed pocket, excludes all samples. */
-export type Guard={a:Point,b:Point,r:number,solid?:boolean}
+export type Guard={a:Point,b:Point,r:number,solid?:boolean,rigid?:boolean}
 const radii=[.092,.088,.082,.079,.067,.06,.052]
 const armSkin=(s:Point,e:Point,w:Point,g:Matrix4):Sample[]=>[
   s.clone().lerp(e,.65),e,e.clone().lerp(w,.333),e.clone().lerp(w,.667),
@@ -129,14 +129,14 @@ export class SuitSpace{
         this.past[i]=armSkin(s,elbow,point(g),g)
       }
     }
-    for(const [i,{a,b,r,solid}] of (pose?.guards??[]).entries()){
+    for(const [i,{a,b,r,solid,rigid}] of (pose?.guards??[]).entries()){
       const start=a.clone().applyMatrix4(this.inv),end=b.clone().applyMatrix4(this.inv)
       const last=prior?.guards?.[i]
       const oldA=last?a.clone().copy(last.a).applyMatrix4(this.before):start
       const oldB=last?b.clone().copy(last.b).applyMatrix4(this.before):end
       const motion=Math.max(moved(start,oldA),moved(end,oldB))
       if(motion>.23){oldA.copy(start);oldB.copy(end)}
-      this.guards.push({a:start,b:end,r,solid,oldA,oldB,motion:motion>.23?0:motion,heldAt:1})
+      this.guards.push({a:start,b:end,r,solid,rigid,oldA,oldB,motion:motion>.23?0:motion,heldAt:1})
     }
   }
   distance(p:Point){
@@ -180,7 +180,7 @@ export class SuitSpace{
         if(g.heldAt&&!g.solid&&n>=5)continue
         const sum=r+g.r
         const next=segment(p,g.a,g.b)-sum
-        d=Math.min(d,next)
+        d=Math.min(d,g.rigid?next+2.3*Math.min(0,next-.005):next)
         if(next>0&&next<.156&&prior){
           const oldGap=segment(old,g.oldA,g.oldB)-sum
           if(oldGap>0)d=Math.min(d,sweep(old,p,r,oldGap,next,g))
@@ -669,11 +669,25 @@ export function suitedArm(space:SuitSpace,pose:Pose,k:number,rest:Point,natural:
     const turnAxis=orthogonal(axis,u).cross(u).normalize()
     const arc=u.angleTo(axis)
     const end=u.clone()
-    for(let i=0;i<=24;i++){
-      end.copy(u).applyAxisAngle(turnAxis,-arc*i/24)
+    const accepts=(fraction:number)=>{
+      end.copy(u).applyAxisAngle(turnAxis,-arc*fraction)
       t.copy(orthogonal(guide,end))
       q.crossVectors(end,t)
-      if(!bearing.swivel(k,end,t,q,a,b))continue
+      return bearing.swivel(k,end,t,q,a,b)
+    }
+    for(let i=0;i<=24;i++){
+      if(!accepts(i/24))continue
+      if(i&&shaft&&weight>.8){
+        // A whole angular search step can displace a fist by 4 cm,
+        // transmitting a false impulse to a tool at full reach.
+        let lo=(i-1)/24,hi=i/24
+        for(let step=0;step<10;step++){
+          const mid=(lo+hi)/2
+          if(accepts(mid))hi=mid
+          else lo=mid
+        }
+        accepts(hi)
+      }
       p.copy(t).multiplyScalar(bearing.c).addScaledVector(q,bearing.s)
       armY.copy(end).multiplyScalar(-a).addScaledVector(p,-b)
       armZ.copy(end).multiplyScalar(b).addScaledVector(p,-a)

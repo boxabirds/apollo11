@@ -7,7 +7,7 @@ import {Mission} from '../src/flight/mission.ts'
 import {setTerrain} from '../src/flight/terrain.ts'
 import {lead,assistant,equipment} from '../src/world/moonwalk.ts'
 import {solvePose} from '../src/world/body.ts'
-import {pocketDimensions as p} from '../src/data/pocket.ts'
+import {pocketDimensions as p,pocketX} from '../src/data/pocket.ts'
 import {scoopTime,job,samplerTime} from '../src/flight/fieldwork.ts'
 import {thighPocket} from '../src/world/thighPocket.ts'
 import {skin,boxMargin} from './contact-mesh.mjs'
@@ -42,9 +42,11 @@ function inspect(every){
     const lip=bay.apron.clone().invert().multiply(bay.pocket)
     skin(limb,bay.pocket.clone().invert(),(q,bone)=>{
       vertices++
-      const x=Math.abs(q.x),z=Math.abs(q.z)
-      const panel=Math.max(x-p.x-p.wall,z-p.z-p.wall,q.y-p.mouth,p.floor-q.y,Math.min(p.x-x,p.z-z))
-      const top=boxMargin(work.copy(q).applyMatrix4(cap),p.cover/2,0,0,p.cover/2,.0045,.0995)
+      const side=pocketX(p.x,q.y,bay.settled)
+      const x=(side+p.x)*bay.depth*.5
+      const across=Math.abs(q.x+p.x-x)-x,z=Math.abs(q.z)-p.z
+      const panel=Math.max(across-p.wall*bay.depth,z-p.wall,q.y-p.mouth,p.floor-q.y,Math.min(-across,-z))
+      const top=boxMargin(work.copy(q).applyMatrix4(cap),p.cover*bay.reach/2,0,0,p.cover*bay.reach/2,.0045,.0995)
       const turn=boxMargin(work.copy(q).applyMatrix4(lip),0,-p.apron/2,0,.004,p.apron/2,.099)
       const g=Math.min(panel,top,turn)
       if(g<worst){

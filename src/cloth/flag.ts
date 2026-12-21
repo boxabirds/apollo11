@@ -1,5 +1,5 @@
-import {Matrix4} from 'three'
-import {alignPoles,barTravel,flagDepth,inclination,liftToMouth,penetrometer,poleClearance,seatGap,shoulderAngle,slideTogether} from '../flight/flagProgram.ts'
+import {Matrix4,Quaternion,Vector3} from 'three'
+import {alignPoles,staffForward,staffAcross,barTravel,flagDepth,inclination,liftToMouth,penetrometer,poleClearance,seatGap,shoulderAngle,slideTogether} from '../flight/flagProgram.ts'
 import {GeometryVideo} from './geometryVideo.ts'
 import patterns from '../data/garments.json' with {type:'json'}
 import {carrier,staff} from '../data/flagKit.ts'
@@ -24,7 +24,7 @@ const spanAt=(t:number)=>mix(staff.reach,BAR,barTravel(t))
 export function flagPivot(t:number){
   const u=alignPoles(t),height=staff.lower+seatGap(t)-staff.seat*slideTogether(t)
   const m=new Matrix4().makeRotationY(staffAngle(t)).multiply(new Matrix4().makeRotationZ(inclination(t)))
-  m.setPosition(-.085*(1-u),poleClearance(t)*u,-.073*(1-u))
+  m.setPosition(staffForward(t)*(1-u),poleClearance(t)*u,staffAcross(t)*(1-u))
   return m.multiply(new Matrix4().makeTranslation(carrier.bar,
     mix(liftToMouth(t),height,u)+staff.height-flagDepth*staffPush(t),0))
 }
@@ -209,7 +209,56 @@ export class LunarFlag extends Fabric{
       if(pass%2===1||pass===loops-1)this.support(angle,span,open)
     }
   }
+  private moving?:{pivot:Matrix4,t:number,clock:number,hinge:number,span:number}
+  /** Integrate in a frame moving with the joint. The two Verlet samples
+   * have to change basis together. Removing the old pivot from only one
+   * invents an impulse every time the astronaut lifts or rotates the pole.
+   * The saved solution supplies an initial condition on a seek. */
+  carried(time:number,pivot:Matrix4,hinge:number,span:number,crewTime:number){
+    const last=this.moving
+    const dt=crewTime-(last?.t??crewTime)
+    if(!last||dt<0||dt>.28||time<last.clock||time<=flagStart){
+      this.deploy(time,hinge,span,0)
+      this.prev.set(this.p)
+      this.moving={pivot:pivot.clone(),t:crewTime,clock:time,hinge,span}
+      return
+    }
+    if(!dt)return
+    if(time>flagStart+flagDuration&&last.clock>flagStart+flagDuration){
+      last.t=crewTime
+      return
+    }
+    const n=Math.max(1,Math.ceil(dt/flagStep-1e-7)),h=dt/n
+    // Convert the displacement stored by Verlet to this frame's
+    // substep length, so changes of display rate preserve velocity.
+    if(this.stepLength!==h){
+      const ratio=h/this.stepLength
+      for(let i=0;i<this.p.length;i++)this.prev[i]=this.p[i]+ratio*(this.prev[i]-this.p[i])
+      this.stepLength=h
+    }
+    const q0=new Quaternion().setFromRotationMatrix(last.pivot),q1=new Quaternion().setFromRotationMatrix(pivot)
+    const start=new Vector3().setFromMatrixPosition(last.pivot),end=new Vector3().setFromMatrixPosition(pivot)
+    let before=last.pivot
+    for(let i=1;i<=n;i++){
+      const u=i/n
+      const after=new Matrix4().makeRotationFromQuaternion(q0.clone().slerp(q1,u)).setPosition(start.clone().lerp(end,u))
+      const move=after.clone().invert().multiply(before)
+      const g=new Vector3(0,-1,0).transformDirection(before.clone().invert()).multiplyScalar(MOON_G)
+      const angle=mix(last.hinge,hinge,u),length=mix(last.span,span,u)
+      const open=clamp(1+angle*2/Math.PI)
+      this.integrate(h,1.52+13*(1-smooth(0,.25,open)),g.x,g.y,g.z)
+      transform(this.p,move)
+      transform(this.prev,move)
+      this.solve(h,angle,length,open,true)
+      before=after
+    }
+    this.moving={pivot:pivot.clone(),t:crewTime,clock:time,hinge,span}
+    this.unfolding=time
+  }
+  private stepLength=flagStep
   deploy(time:number,hinge:number,span:number,_extension:number){
+    this.moving=undefined
+    this.stepLength=flagStep
     if(time===this.unfolding&&time<=flagStart+this.clock+flagStep)return
     const age=clamp(time-flagStart,0,flagDuration)
     if(age<=0){
@@ -234,15 +283,17 @@ export class LunarFlag extends Fabric{
   }
   tick(){
     const t=flagStart+this.clock,dt=flagStep
-    const moving=t>=10.621-dt&&t<=20.178+dt
+    const moving=t>=9.97-dt&&t<=20.178+dt
     const cur=moving?flagPivot(t):null
     if(cur)transform(this.prev,cur.clone().invert().multiply(flagPivot(t-dt)))
     const ax=Math.sin(inclination(t)),ay=Math.cos(inclination(t)),az=0
     this.integrate(dt,1.52+13*(1-smooth(2.54,3.34,t)),-ax*MOON_G,-ay*MOON_G,-az*MOON_G)
     if(cur)transform(this.p,flagPivot(t+dt).invert().multiply(cur))
     const age=t+dt,angle=shoulderAngle(age),span=spanAt(age)
+    this.solve(dt,angle,span,smooth(2.531,4.983,age))
+  }
+  private solve(dt:number,angle:number,span:number,open:number,live=false){
     bindFlag(this.p,this.w,this.h,angle,span)
-    const open=smooth(2.531,4.983,age)
     for(let j=0;j<6;j++){
       this.relax(dt,!!(j%2))
       if(j%3===0)this.support(angle,span,open)
@@ -250,7 +301,7 @@ export class LunarFlag extends Fabric{
     if(open>.001)this.creases(.051*open)
     bindFlag(this.p,this.w,this.h,angle,span)
     // Increase iterations while the cloth is confined to the shroud gap.
-    this.lengths(open<.97?100:30,angle,span,open)
+    this.lengths(live?(open<.97?42:15):open<.97?100:30,angle,span,open)
   }
   advance(age:number){
     const stop=clamp(age,0,flagDuration)

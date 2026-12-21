@@ -20,7 +20,7 @@ export function cableOrigin(s:State){
 
 /** Common survey for deployment and subsequent motion of the near end.
  * The camera's back only changes the survey before the head is fitted. */
-export function trackOnSoil(s:State,u:number,exit:Vector3,plug=exit){
+export function trackOnSoil(s:State,u:number,exit:Vector3,plug=exit,paid?:number){
   const d=s.descent
   const lay=(x:number,z:number)=>V(x,ground(x,z)+cableRadius,z)
   // Where the slack lies: on the soil beside him, on the way out.
@@ -54,7 +54,7 @@ export function trackOnSoil(s:State,u:number,exit:Vector3,plug=exit){
       nodes.push(lay(p.x+r*(Math.cos(a)-1),p.z+r*Math.sin(a)))
     }
   }
-  const coil=smooth(pilotTv.pull[0]+1.2,pilotTv.pull[1],u)
+  const coil=paid??smooth(pilotTv.pull[0]+1.2,pilotTv.pull[1],u)
   if(coil)curl(line[0],.347*coil,30)
   let loose=false
   for(let i=1;i<line.length;i++){

@@ -33,6 +33,7 @@ export class RigidDrop{
     this.moment.copy(shape.angular).applyQuaternion(this.q.clone().invert()).multiply(inertia).applyQuaternion(this.q)
     this.samples.push(start.clone())
   }
+  get initial(){return this.shape}
   matches(frame:Matrix4){
     return this.start.elements.every((v,i)=>Math.abs(frame.elements[i]-v)<1e-7)
   }

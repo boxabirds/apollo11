@@ -293,12 +293,12 @@ function pack(f:Frame,at:number,box:Matrix4,home:Matrix4,actor?:Actor){
   const swivel=mix(-.12,-1.061,rotate)*around(u,4.791,5.161,8.157,8.516)
   const hook=hookAt(bag,unfold,swivel)
   const grip=around(u,4.458,4.952,start,9.014)
-  const latch=around(at,sealBulk-.597,sealBulk,sealBulk+2.574,sealBulk+3.034)
+  const latch=around(at,sealBulk-.829,sealBulk-.292,sealBulk+2.574,sealBulk+3.034)
   const lidAngle=1.633*around(at,returnAt+openDelay+3.686,returnAt+openDelay+4.377,sealBulk,sealBulk+1.625)
   const lid=child(box,0,.169,.139,lidAngle).multiply(M(0,-.169,-.139))
-  const loose=smooth(2.885,3.238,tabTime)
-  const lift=smooth(3.246,3.675,tabTime)
-  const opening=around(tabTime,2.296,2.882,4.382,5.012)
+  const loose=smooth(2.885,3.165,tabTime)
+  const lift=smooth(3.225,3.519,tabTime)
+  const opening=around(tabTime,2.147,2.627,4.432,5.012)
   if(actor&&opening){
     const hand=actor.pose
     hand.shift=.044*opening
@@ -353,9 +353,10 @@ function pack(f:Frame,at:number,box:Matrix4,home:Matrix4,actor?:Actor){
       {a:pos(bag,-.11,-depth,-.075),b:pos(bag,.11,-depth,-.075),r:.0038}
   }
   const taking=smooth(sealBulk+1.547,sealBulk+1.948,at)
-  lockBox(f,actor,box,lid,latch+opening,opening?1-lift:taking,1-loose+smooth(sealBulk+1.957,sealBulk+2.521,at),
-    around(tabTime,2.637,2.868,3.257,3.576)+around(at,sealBulk+1.418,sealBulk+1.839,sealBulk+2.578,sealBulk+3.015),
-    around(tabTime,3.295,3.666,4.389,4.753)+around(at,sealBulk-.54,sealBulk-.039,sealBulk+1.554,sealBulk+2.042))
+  lockBox(f,actor,box,lid,latch+opening,opening?1-lift:taking,1-loose+smooth(sealBulk+2.173,sealBulk+2.539,at),
+    around(tabTime,2.669,2.868,3.275,3.576)+around(at,sealBulk+1.968,sealBulk+2.16,sealBulk+2.578,sealBulk+3.015),
+    around(tabTime,3.529,3.677,4.389,4.753)+around(at,sealBulk-.264,sealBulk-.039,sealBulk+1.554,sealBulk+2.042),
+    opening?smooth(4.341,4.44,tabTime):smooth(sealBulk+2.501,sealBulk+2.59,at))
   if(actor&&(latch||opening)){
     actor.pose.signedRight=actor.pose.signedLeft=true
     actor.pose.leftAxis?.negate()

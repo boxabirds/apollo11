@@ -1,3 +1,4 @@
+import {cameraHand,braceCamera} from './cameraContact.ts'
 import {surfaceFrame} from './lander.ts'
 import access from '../data/egress.json' with {type:'json'}
 import type {Matrix4} from 'three'
@@ -6,7 +7,7 @@ import {clamp,mix,smooth} from '../flight/math.ts'
 import {cameraUp,posing} from '../flight/crater.ts'
 import {leadPhoto} from '../flight/ceremony.ts'
 import {dataCamera,handOver} from '../flight/dataCamera.ts'
-import {drawMagazine,cameraOnTable,railPath,chestMount,cameraGrip,leftGrip,magazineBehind} from './dataCamera.ts'
+import {drawMagazine,cameraOnTable,railPath,chestMount,magazineBehind} from './dataCamera.ts'
 import {handoverFrame,inspectionPhoto,pilotCamera} from './pilotCamera.ts'
 import {cameraOnLine} from './tether.ts'
 import {chestOf} from './carried.ts'
@@ -58,41 +59,54 @@ function wearCamera(s:State,table:Matrix4,actor?:Actor){
   if(plan.to==='table'){
     const packing=s.astronaut.work===job.seal
     const reach=at(q,0,.2,packing?.8:.84,1)
-    const turn=clamp((q-.21)/.55)
+    const turn=clamp((q-(packing?.2:.21))/(packing?.59:.55))
     // Follow the trigger handle down with the trunk. While the camera
     // is still mounted, brace against the load instead of leaning away
     // from the approaching glove. Step back from the two closed boxes.
-    pose.reach=Math.max(pose.reach??0,.24*reach*(1-turn))
+    pose.reach=Math.max(pose.reach??0,(packing?.34:.24)*reach*(1-turn))
+    if(packing)pose.shift=(pose.shift??0)-.048*reach*(1-turn)
     pose.poise={weight:reach*smooth(.5,.83,turn),da:0,dz:packing?-.151:0}
     if(packing){
       // Continue the wrist arc from the lever until the hand closes.
       // After set-down withdraw between the case and the extension.
       pose.handArc=turn>.5?leverRelease:{x:-.095,y:.045,z:-.095}
     }
+    const carry=reach*(1-smooth(.165,.756,turn))
+    pose.reach+=(packing?.103:.409)*carry
+    pose.shift=(pose.shift??0)+(packing?-.052:.021)*carry
+    pose.trunkYaw=(pose.trunkYaw??0)+(packing?-.208:.206)*carry
     const path=railPath(table,chestMount(chestOf(actor)),turn,packing)
-    grasp(actor,true,path,[...cameraGrip],V(0,1,0),reach,.03)
-    pose.camera={mount:smooth(.76,.8,q),held:smooth(.2,.21,q),turn:0,hand:-1,other:path,magazine:true}
+    cameraHand(actor,path,reach)
+    if(carry>0)pose.palmRight=V(1,0,.203-(packing?1.592:.706)*carry).normalize().transformDirection(actor.frame)
+    pose.camera={mount:packing?smooth(.79,.8,q):smooth(.76,.8,q),held:packing?smooth(.185,.2,q):smooth(.2,.21,q),turn:0,hand:-1,other:path,magazine:true}
     return true
   }
   if(other){
     const reach=at(q,0,.2,.84,1),turn=smooth(.26,.74,q)
-    const path=between(other,chestMount(chestOf(actor)),turn)
-    grasp(actor,!given,path,[...given?leftGrip:cameraGrip],V(0,1,0),reach,.03)
+    braceCamera(actor,reach*turn)
+    const worn=chestMount(chestOf(actor))
+    const path=between(other,worn,turn)
+    if(given){
+      // Bring the clip past the controller, then settle onto the slide.
+      path.setPosition(origin(path).addScaledVector(V(0,0,1).transformDirection(worn),.37*turn*(1-turn)))
+    }
+    cameraHand(actor,path,reach,!given)
     const held=smooth(...handOver.commander,q)
     // Until his glove is on it, the camera is the pilot's to draw.
     if(given&&held<=0)return true
-    pose.camera={mount:smooth(.68,.84,q),held,turn,hand:given?1:-1,other,magazine:true}
+    pose.camera={mount:smooth(.68,.84,q),held,turn:given?0:turn,hand:given?1:-1,other:given?path:other,magazine:true}
     return true
   }
   pose.camera={mount:1,held:0,turn:1,hand:-1,magazine:true}
   const a=s.astronaut
   inspectionPhoto(s,actor,false)
   const up=posing(s)?cameraUp(a.tripAt):a.work===job.flag&&!a.staging?leadPhoto(a.workAt):0
-  if(up>0)for(let pass=0;pass<2;pass++){
-    // The trunk yields a little to the raised arms. Solve it again.
+  if(up>0){
+    braceCamera(actor,up)
     const body=chestMount(chestOf(actor))
     pose.right=pose.left=undefined;pose.reachRight=pose.reachLeft=0
-    for(const k of [-1,1])grasp(actor,k<0,body,[...k<0?cameraGrip:leftGrip],V(0,1,0),up,.03)
+    cameraHand(actor,body,up)
+    cameraHand(actor,body,up,false)
   }
   return true
 }

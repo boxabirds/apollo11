@@ -3,6 +3,7 @@ import {M,V,X,Y,Z,child} from '../gpu/geometry.ts'
 import {clamp,TAU,smooth,mix,angle} from '../flight/math.ts'
 import {SuitSpace,suitedArm,workBalance,type Prior,type Guard} from './armature.ts'
 import {clearance,type Panel,type Lift} from './gloveContact.ts'
+import type {Solid} from './contactGeometry.ts'
 import {closeFingers,type Shaft} from './glove.ts'
 import {supportTrunk} from './trunk.ts'
 import type {WornCamera} from './dataCamera.ts'
@@ -62,6 +63,8 @@ export interface Pose{
   shaft?:Shaft
   shaftRight?:Shaft
   shaftLeft?:Shaft
+  facesRight?:Solid[]
+  facesLeft?:Solid[]
   /** Arc over an obstacle while the fingers move onto a handle. */
   handArc?:{x?:number,y?:number,z?:number}
   /** Lock a long handle's shaft more tightly as the fingers close. */
@@ -91,6 +94,8 @@ export interface Pose{
   direct?:boolean
   /** The data camera on the chest bracket, or on its way to or from it. */
   camera?:WornCamera
+  cameraGrips?:number
+  nearCameras?:Matrix4[]
   seated?:boolean
   clothing?:Clothing
   /** Pad crew: white coveralls, black shoes and a cloth cap. */
@@ -536,6 +541,7 @@ export function solvePose(base:Matrix4,pose:Pose,time:number,previous?:PreviousA
       let gripPose=suitedArm(space,pose,k,rest,neutral)
       const curl=closeFingers(k<0?pose.gripRight:pose.gripLeft,!!axis,grip)
       const radius=(k<0?pose.radiusRight:pose.radiusLeft)??.012
+      const faces=k<0?pose.facesRight:pose.facesLeft
       const shaft=(k<0?pose.shaftRight:pose.shaftLeft)??pose.shaft
       // A free grasp point may slide along folded material as a finger
       // loads it. Keep the constrained target separate from the IK result
@@ -544,7 +550,7 @@ export function solvePose(base:Matrix4,pose:Pose,time:number,previous?:PreviousA
       const panels=k>0?pose.panels:pose.rightPanels
       if(panels){
         const lift=k>0?pose.lift:undefined
-        let result=clearance({...gripPose,k,curl,radius,shaft},panels,lift)
+        let result=clearance({...gripPose,k,curl,radius,shaft,faces},panels,lift)
         if(result.depth>.0001){
           const delta=V(),rotation=space.inv.clone().setPosition(0,0,0)
           let contact=space.now[index],move=result.push
@@ -552,7 +558,7 @@ export function solvePose(base:Matrix4,pose:Pose,time:number,previous?:PreviousA
             delta.addScaledVector(move.applyMatrix4(rotation),1.18)
             if(delta.lengthSq()>.04**2)break
             const next=suitedArm(space,pose,k,rest,neutral,delta)
-            const check=clearance({...next,k,curl,radius,shaft},panels,lift)
+            const check=clearance({...next,k,curl,radius,shaft,faces},panels,lift)
             move=check.push
             if(check.depth<result.depth){
               contactOffset=delta.clone().applyMatrix4(chest.clone().setPosition(0,0,0))
@@ -564,7 +570,7 @@ export function solvePose(base:Matrix4,pose:Pose,time:number,previous?:PreviousA
           space.now[index]=contact
         }
       }
-      return {k,hip,leg,ankle,sole,...gripPose,contactOffset,curl,radius,shaft,holding:!!axis&&grip>.63}
+      return {k,hip,leg,ankle,sole,...gripPose,contactOffset,curl,radius,shaft,faces,holding:!!axis&&grip>.63}
     }
     const shoulder=link(chest,k*B.shoulder,B.shoulderY,B.shoulderZ)
     // The scapula glides on the rib cage at full reach. Move the shoulder

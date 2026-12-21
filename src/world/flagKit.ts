@@ -2,7 +2,7 @@ import {unpackFlag,holdStaff,staffGuard,carryY,receiveY,bundleSide} from './flag
 import {type State} from '../flight/state.ts'
 import {job} from '../flight/fieldwork.ts'
 import {armTravel,flagDepth,flagHeight} from '../flight/operations.ts'
-import {shoulderAngle,salute,poleClearance,inclination,liftToMouth,alignPoles,seatGap,slideTogether} from '../flight/flagProgram.ts'
+import {shoulderAngle,salute,poleClearance,inclination,liftToMouth,staffForward,staffAcross,alignPoles,seatGap,slideTogether} from '../flight/flagProgram.ts'
 import {carrier,staff} from '../data/flagKit.ts'
 import {clamp,mix,smooth} from '../flight/math.ts'
 import {BAR,staffPush,staffAngle} from '../cloth/flag.ts'
@@ -48,7 +48,13 @@ export function flagAssembly(s:State,f:Frame,lead?:Actor,pilot?:Actor){
   const insert=child(site,0,clearance,0,0,twist,inclination(t))
     .multiply(M(0,-flagDepth*push,0))
   const lower=between(parts.foot,insert,smooth(11.736,13.904,t),.084)
-  const waist=child(site,-.085,liftToMouth(t),-.073)
+  // Bring the open tube around the outside of the supporting glove
+  // before moving in under the spigot.
+  if(t>12.04&&t<13.87){
+    const around=to(t,12.04,12.95,13.24,13.87)
+    lower.multiply(M(0,0,-.067*around))
+  }
+  const waist=child(site,staffForward(t),liftToMouth(t),staffAcross(t))
   const lifted=between(parts.top,waist,smooth(.127,2.132,t),.054)
   // Wait above the mouth for the lower pole to arrive. Align the two
   // axes in free space, then feed the spigot into the actual bore.
@@ -64,10 +70,11 @@ export function flagAssembly(s:State,f:Frame,lead?:Actor,pilot?:Actor){
   const pivot=child(upper,carrier.bar,flagHeight,0)
   const arm=pivot.clone().multiply(Z(hinge))
   const slide=child(arm,span,0,0)
-  f.draw('flagpole',lower)
-  f.draw('flagTop',upper)
-  f.draw('flagHinge',arm)
-  f.draw('flagSlide',slide)
+  const draws=[lower,upper,arm,slide].map((part,i)=>{
+    const start=f.count
+    f.draw(['flagpole','flagTop','flagHinge','flagSlide'][i],part)
+    return f.count>start?start:-1
+  })
 
   if(t>0&&!a.flag&&lead&&pilot){
     const body=lead.pose
@@ -75,8 +82,8 @@ export function flagAssembly(s:State,f:Frame,lead?:Actor,pilot?:Actor){
     pilot.pose.axisWeight=51
     const high=to(t,1.582,3.062,10.75,11.49)
     const left=1-smooth(20.341,21.426,t)
-    const right=to(t,.42,2.327,20.388,21.671)
-    const regain=smooth(8.843,10.116,t),low=smooth(12.91,14.385,t)
+    const right=to(t,.42,2.211,20.388,21.671)
+    const regain=smooth(9.682,11.064,t),low=smooth(12.91,14.385,t)
     const slideDown=4*regain*(1-regain),transfer=4*low*(1-low)
     // The right glove bears the upper section until the left has
     // moved below it and taken the weight. Never open both at once.
@@ -87,22 +94,24 @@ export function flagAssembly(s:State,f:Frame,lead?:Actor,pilot?:Actor){
     // clear the bar on the outside and close the left glove on the mast.
     const side=bundleSide*(1-smooth(2.288,2.531,t))
     holdStaff(lead,false,upper,gripPoint,left,staff.upper+side,side)
-    const pass=to(t,2.174,2.543,2.76,3.11)
+    const pass=to(t,2.201,2.462,2.6,2.963)
     if(body.left)body.left.addScaledVector(z,-.077*travel-.084*pass).addScaledVector(x,-.027*pass)
     // Once seated, let go of the staff and relax each hand as its
     // own wrist comes away. Preserve the directed grip during the lift.
-    if(left)body.gripLeft=mix(.92-.731*travel-.438*pass,closeFingers(undefined,true,left),smooth(20.341,20.592,t))
+    if(left)body.gripLeft=mix(.92-.798*to(t,11.446,11.703,12.346,12.603)-.798*to(t,2.158,2.351,2.706,2.988),closeFingers(undefined,true,left),smooth(20.341,20.592,t))
+    if(body.gripLeft!=null){
+      body.gripLeft-=.226*to(t,.255,.479,1.609,1.847)
+      body.gripLeft*=1-.91*smooth(20.275,20.417,t)*(1-smooth(20.551,21.205,t))
+    }
     if(travel>.23)body.shaftLeft=undefined
     // The right glove first cups both tubes near the hinge, then rolls
     // around the mast to lift the bar clear of the left glove.
     if(right){
-      const catchArm=1-smooth(2.498,3.559,t)
-      const brace=1-smooth(2.834,3.25,t),swing=to(t,2.791,3.039,3.182,3.498)
-      const roll=smooth(2.972,3.097,t)
-      const hold=pos(arm,.14-.046*catchArm,0,mix(.047,.037,roll)*swing).addScaledVector(x,mix(.035,.042,roll)*swing-bundleSide*brace)
+      const brace=1-smooth(2.705,3.165,t)
+      const hold=pos(arm,.14,0,0).addScaledVector(x,-bundleSide*brace)
         .lerp(pos(upper,0,Math.min(.817,1.487-origin(upper).y+origin(site).y),0),regain)
         .lerp(pos(lower,0,1.068,0),low)
-      hold.addScaledVector(x,-.066*slideDown).addScaledVector(z,.161*slideDown+.216*transfer)
+      hold.addScaledVector(x,.044*slideDown).addScaledVector(z,.229*slideDown+.216*transfer)
       const direction=V(1,0,0).transformDirection(arm)
         .lerp(V(0,-1,0).transformDirection(upper),regain)
         .lerp(V(0,-1,0).transformDirection(lower),low).normalize()
@@ -113,8 +122,9 @@ export function flagAssembly(s:State,f:Frame,lead?:Actor,pilot?:Actor){
       // Uncurl the fingers before crossing the upper tube. Keep them
       // open through the transfer and close around the lower section.
       const release=to(t,12.538,12.919,13.648,14.385)
-      const carried=.927-.681*(slideDown+release)-.511*swing-.399*to(t,8.47,8.851,9.112,9.295)
+      const carried=.927-.681*(slideDown+release)-.399*to(t,9.471,9.682,9.881,10.225)
       body.gripRight=mix(carried,closeFingers(undefined,true,right),Math.max(1-smooth(2.317,2.757,t),smooth(20.388,20.665,t)))
+      body.gripRight*=1-.91*smooth(20.311,20.468,t)*(1-smooth(20.64,21.354,t))
       body.radiusRight=mix(staff.sleeve+bundleSide*brace,staff.radius,regain)
       body.palmRight=V(1,0,.2).normalize().transformDirection(lead.frame)
       if(slideDown+transfer<.12){
@@ -135,6 +145,7 @@ export function flagAssembly(s:State,f:Frame,lead?:Actor,pilot?:Actor){
     const hand=mix(receiveY,.794,smooth(11.42,13.755,t))
     holdStaff(pilot,true,lower,hand,hold)
     if(hold>0){
+      pilot.pose.gripRight=closeFingers(undefined,true,hold)*(1-.92*smooth(17.113,17.303,t)*(1-smooth(17.42,18.06,t)))
       pilot.pose.shaftRight=tube(lower,0,staff.lower,staff.radius)
       staffGuard(pilot,lower,0,staff.lower,staff.radius)
     }
@@ -148,7 +159,27 @@ export function flagAssembly(s:State,f:Frame,lead?:Actor,pilot?:Actor){
     // The first salute, in the 16 mm film, from the fly end (110:09:50).
     saluteWith(pilot,salute(t))
   }
-  // Resolve finger and wrist contact against both halves of the folded
+  // Work out in front of the lens. Bring the load in low for the
+  // catch, then straighten, take the weight and press down through
+  // both shoulders.
+  if(lead?.pose.camera&&t>0&&t<27.2){
+    const pose=lead.pose,ready=to(t,.24,1.33,25.73,27.2)
+    const open=to(t,.62,1.76,3.26,4.71)
+    const stretch=to(t,2.27,3.41,4.15,5.27)
+    const brace=to(t,3.65,4.29,9.928,11.347)
+    const socket=to(t,9.928,11.347,16.69,17.83)
+    const press=to(t,16.69,17.83,20.52,21.71)
+    const stepBack=to(t,23.92,24.91,25.32,26.48)
+    const lift=to(t,10.12,10.59,10.87,11.49)
+    const letGo=to(t,20.18,20.78,21.32,22.46)
+    const drive=to(t,16.75,17.93,20.43,21.78)
+    const high=to(t,16.91,17.22,17.4,17.89)
+    pose.crouch=.512*open+.389*brace+.18*socket+.212*press+.44*drive+.073*high+.151*lift
+    pose.shift=-.036*open-.071*stretch-.066*brace+.017*press
+    pose.trunkYaw=-.172*open-.223*brace+.078*press-.19*to(t,20.52,21.71,24.46,25.37)
+    pose.poise={weight:ready,dz:-.082*open+.126*stretch+.047*brace-.103*socket-.112*press-.037*drive+.012*high-.082*letGo-.026*lift-.135*stepBack,
+      da:.124*open+.095*stretch+.053*brace-.153*socket-.14*press+.291*drive-.152*letGo-.033*lift-.154*stepBack}
+  }  // Resolve finger and wrist contact against both halves of the folded
   // assembly, even before the first hand has completely closed.
   if(lead&&pilot&&!a.flag&&parts.elapsed>6.12){
     const half=staff.height*.5
@@ -161,6 +192,6 @@ export function flagAssembly(s:State,f:Frame,lead?:Actor,pilot?:Actor){
       pose.rightPanels=[...pose.rightPanels??[],...poles]
     }
   }
-  return {lower,upper,wrapper:parts.wrapper,carrier:parts,pivot,arm,slide,hinge,span,extension,seat,offset,
+  return {lower,upper,draws,site,wrapper:parts.wrapper,carrier:parts,pivot,arm,slide,hinge,span,extension,seat,offset,
     clock:a.flag?a.flagT:t,twist}
 }

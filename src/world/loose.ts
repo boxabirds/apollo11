@@ -1,5 +1,6 @@
-import type {Matrix4} from 'three'
+import type {Matrix4,Vector3} from 'three'
 import type {State} from '../flight/state.ts'
+import type {Fixture} from './contactGeometry.ts'
 import type {LooseWorld} from './looseWorld.ts'
 
 /** Collision shape and material of a loose object, in the frame it is
@@ -7,6 +8,8 @@ import type {LooseWorld} from './looseWorld.ts'
  * otherwise. Damping makes soft things slump instead of bounce. */
 export type LooseSpec={
   mass:number
+  /** Compound rigid body. Use the same open spaces as the hand solver. */
+  parts?:Fixture[]
   /** A hull taken from the drawn mesh (scripts/loose-colliders.mjs). */
   mesh?:'jettBag'
   /** Flat x,y,z corners of a convex hull, metres. */
@@ -32,7 +35,10 @@ export type LooseSpec={
  * object touches it. */
 export type Scripted={key:string,spec:LooseSpec,age:number,frame:(age:number)=>Matrix4,
   /** Before this age the script holds it fast (in the soil, in a hand). */
-  from?:number}
+  from?:number
+  /** Actual conditions when the fingers open. Linear speed is at
+   * center (local metres). Both velocities are in world axes. */
+  initial?:{center:Vector3,velocity:Vector3,angular:Vector3}}
 
 /** Owner of the live loose-object world for one view of the mission.
  * Rapier is fetched with a dynamic import only once a moonwalk starts,
@@ -42,10 +48,13 @@ export class LooseScene{
   /** The Rapier module, or its pending import. */
   private module?:typeof import('./looseWorld.ts')
   loading?:Promise<unknown>
+  private retained=new Set<string>()
+  private releases=new Map<string,Scripted["frame"]>()
   private state?:State
   private time=0
   private age=0
   /** Wall-clock cost of the last frame's physics, milliseconds. */
+  get contact(){return this.module?.rigidContact}
   get cost(){return this.world?.cost??0}
   constructor(private load=()=>import('./looseWorld.ts')){}
   /** Before the frame's equipment is drawn. A load or a seek replaces the
@@ -59,6 +68,8 @@ export class LooseScene{
     if(s.phase==='eva'&&!this.loading)this.loading=this.load().then(async m=>{await m.ready();this.module=m})
       .catch(e=>console.warn('Loose-object physics unavailable',e))
     const jump=s!==this.state||s.time<this.time
+    if(jump)this.releases.clear()
+    if(jump||s.age<this.age||s.age-this.age>.48)this.retained.clear()
     if(jump&&this.world){
       // Keep the ground and Eagle: rebuilding them costs a frame.
       if(this.world.sameSite(s.descent))this.world.reset()
@@ -75,11 +86,28 @@ export class LooseScene{
     current=undefined
     this.world?.end(soles)
   }
+  retain(key:string){this.retained.add(key)}
+  release(item:Scripted){
+    this.retained.delete(item.key)
+    this.releases.set(item.key,item.frame)
+    return this.place(item)
+  }
   place(item:Scripted){
+    if(this.retained.has(item.key))return item.frame(item.age)
+    const frame=this.releases.get(item.key)
+    if(frame)item={...item,frame}
     return this.world?this.world.place(item):item.frame(item.age)
   }
 }
 let current:LooseScene|undefined
+/** Hold a pin, fastener or grip until the physical release. Before
+ * that point a rehearsal pose must not create a second falling body. */
+export function retain(key:string){current?.retain(key)}
+/** Transfer the velocity and attitude at the actual opening of a glove.
+ * The same path remains available when a boot subsequently takes over. */
+export function release(item:Scripted){
+  return current?current.release(item):item.frame(item.age)
+}
 /** The frame to draw a loose object at. Without a live world, as in
  * tests, scripts, previews and every phase before the moonwalk, it is
  * the script's own frame. */

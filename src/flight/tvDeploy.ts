@@ -1,4 +1,4 @@
-import {buddyReturn,stationSite,tableYaw} from './mesa.ts'
+import {buddyReturn,stationSite,tableYaw,blanketStand} from './mesa.ts'
 import {tvSite,tvAim} from './television.ts'
 import {walkPath,type Station} from './operations.ts'
 import {angle,clamp,mix,smooth} from './math.ts'
@@ -31,18 +31,22 @@ const met=(h:number,m:number,s:number)=>h*3600+m*60+s
 // along the table away from the ladder, v towards Eagle).
 const site=(u:number,v:number)=>stationSite(u,v)
 /** The commander's place at the bay, where the job left him. */
-export const bayStance=()=>({...site(.394,-.846),heading:tableYaw})
+export const bayStance=()=>({...blanketStand,heading:tableYaw})
 /** In front of the camera's bin, and where the pilot waits beside the bay. */
-const atCamera={...site(-.53,-.8),heading:tableYaw}
+const atCamera={...site(-.53,-.99),heading:tableYaw}
 // Where the pilot waits after the ladder (mesa.ts buddyReturn), as the job has him.
 const ladderFoot={...buddyReturn,heading:-Math.PI/2}
 // The cable comes out of the bay's right-hand side (in the spacecraft's
 // sense, towards +Y, north): the pilot stands there to pull it.
 export const atCable={...site(.72,-.62),heading:tableYaw-.25}
 /** How far in front of him he holds the tripod, and how high its feet are. */
+export const liftStand=tv.pickUp[0]+.373
 export const holdAhead=.42,carryLift=.3
 /** Behind the standing tripod, close enough for both gloves on the mast. */
 export const standOff=.5
+// The pads are down before he relaxes his fingers and turns.
+export const padsDown=tv.down[1]-.134
+const initialHold=.464
 // The carry is a few degrees off his line, so that he moves a little
 // sideways with the camera ahead and to his left (AS11-40-5872).
 const sideways=30*Math.PI/180
@@ -135,24 +139,25 @@ export function tripodPlace(u:number):{x:number,z:number,yaw:number,lift:number}
   if(u<tv.carry[0]){
     // At the bay: in front of him, then down on the soil.
     const p=tvSpot(u),f=fwd(p.heading)
-    const held={x:p.x+f.x*holdAhead,z:p.z+f.z*holdAhead}
+    const held={x:p.x+f.x*initialHold,z:p.z+f.z*initialHold}
     if(u<tv.pickUp[0]){
       const down=smooth(tv.place[1]-.9,tv.place[1]-.4,u)
       const at=u>=tv.place[1]-.4?{x:tripodStart.x,z:tripodStart.z}:held
       return {...at,yaw:(u>=tv.place[1]-.4?startFacing:p.heading)-lensRight,lift:carryLift*(1-down)}
     }
-    return {...tripodStart,yaw:startFacing-lensRight,lift:carryLift*smooth(...tv.pickUp,u)}
+    return {...tripodStart,yaw:startFacing-lensRight,lift:carryLift*smooth(liftStand,tv.pickUp[1],u)}
   }
   if(u<tv.around[0]){
     const d=carried(u),p=along(d)
     return {...p,yaw:carryFacing(d)-lensRight,lift:carryLift}
   }
-  return {x:tvSite.x,z:tvSite.z,yaw:tripodYaw(u),lift:carryLift*(1-smooth(...tv.down,u))+turnLift*turning(u)}
+  return {x:tvSite.x,z:tvSite.z,yaw:tripodYaw(u),lift:carryLift*(1-smooth(tv.down[0],padsDown,u))+turnLift*turning(u)}
 }
 const fwd=(h:number)=>({x:Math.sin(h),z:Math.cos(h)})
 const startFacing=carryFacing(0)
 /** Where he stands to put the camera on the tripod and to pick it up. */
-const atTripod={x:tripodStart.x-fwd(startFacing).x*holdAhead,z:tripodStart.z-fwd(startFacing).z*holdAhead,heading:startFacing}
+const approach=(ahead:number)=>({x:tripodStart.x-fwd(startFacing).x*ahead,z:tripodStart.z-fwd(startFacing).z*ahead,heading:startFacing})
+const atTripod=approach(holdAhead),placeTripod=approach(initialHold)
 // Round the outside of the pilot on his way to the camera's bin.
 const outside=site(-.1,-1.75)
 
@@ -164,28 +169,32 @@ export function tvSpot(u:number):Station{
     const toward=Math.atan2(tripodStart.x-start.x,tripodStart.z-start.z)
     return walkPath(u,start,start.heading)
       .turn(toward,...tv.turn)
-      .move(atTripod,tv.place[0],tv.place[1]-.4)
+      .move(placeTripod,tv.place[0],tv.place[1]-.4)
       .turn(startFacing,tv.place[0],tv.place[1]-.4)
       .turn(Math.atan2(outside.x-atTripod.x,outside.z-atTripod.z),tv.toCamera[0],tv.toCamera[0]+.6)
       .move(outside,tv.toCamera[0],tv.toCamera[0]+1.8)
       .move(atCamera,tv.toCamera[0]+1.6,tv.toCamera[1])
       .turn(atCamera.heading,tv.toCamera[0]+2,tv.toCamera[1])
       .turn(Math.atan2(atTripod.x-atCamera.x,atTripod.z-atCamera.z),tv.toTripod[0],tv.toTripod[0]+1.5)
-      .move(atTripod,tv.toTripod[0]+.5,tv.toTripod[1]-.2)
+      .move(atTripod,tv.toTripod[0]+.625,tv.toTripod[1]-.2)
       .turn(startFacing,tv.toTripod[1]-.9,tv.toTripod[1])
       .result()
   }
+  const ahead=holdAhead+.044*smooth(tv.carry[0],tv.carry[0]+1.2,u)-.022*smooth(tv.around[0]-1,tv.around[0],u)
   if(u<tv.around[0]){
     const t=tripodPlace(u),f=fwd(t.yaw+lensRight)
-    return {x:t.x-f.x*holdAhead,z:t.z-f.z*holdAhead,heading:t.yaw+lensRight}
+    return {x:t.x-f.x*ahead,z:t.z-f.z*ahead,heading:t.yaw+lensRight}
   }
   const t=tripodPlace(u)
   // Round the tripod with it as he turns it, the lens to his right.
   // "I'll just leave it sit like that and walk around it": from its side
   // round to behind it, where he stands to aim it, his arms clear of the lens.
-  const side=-lensRight*smooth(tv.look[0],tv.look[1],u)
-  const reach=mix(holdAhead,standOff,smooth(tv.down[0],tv.down[1],u))
-  const facing=t.yaw+lensRight+side
+  const reach=mix(ahead,standOff,smooth(tv.down[0],tv.down[1],u))+.018*smooth(...tv.look,u)
+  // Take up a stance behind the sweep of the lens. Turn the mast
+  // between the gloves, moving the feet only for the larger turns.
+  const sweep=(A+westView)*.5
+  const pivot=mix(sweep,t.yaw,.043)
+  const facing=mix(t.yaw+lensRight,pivot,smooth(tv.look[0],tv.look[1],u))
   const behind={x:t.x-fwd(facing).x*reach,z:t.z-fwd(facing).z*reach,heading:facing}
   if(u<tv.back[0])return behind
   // Back to the bay: a step back from the tripod, then a straight walk,
@@ -221,7 +230,7 @@ export function tvPilotSpot(u:number):Station{
     .result()
 }
 /** The pilot's hands on the cable, 0 to 1. */
-export const pulling=(u:number)=>smooth(pilotTv.pull[0],pilotTv.pull[0]+.6,u)*(1-smooth(pilotTv.pull[1]-.4,pilotTv.pull[1]+.2,u))
+export const pulling=(u:number)=>smooth(pilotTv.pull[0]-.278,pilotTv.pull[0]+.262,u)*(1-smooth(pilotTv.pull[1]-.4,pilotTv.pull[1]+.2,u))
 
 /** The radio through the scene, Lunar Surface Journal, words as spoken.
  * No recordings yet: shown as text while they are current. */

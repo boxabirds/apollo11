@@ -28,6 +28,10 @@ export const flagTilt=2*Math.PI/180
 export const poleClearance=(t:number)=>.043*(1-smooth(15.934,16.401,t))
 export const inclination=(t:number)=>flagTilt*smooth(16.361,19.62,t)
 export const liftToMouth=(t:number)=>.235+.441*smooth(10.621,11.74,t)+(staff.lower+.043+.136-.676)*smooth(12.139,13.701,t)
+// Keep the folded mast to the right of the camera. Present the
+// leading end beyond the lens before bringing it over the socket.
+export const staffForward=(t:number)=>-.032+.062*smooth(9.97,11.38,t)
+export const staffAcross=(t:number)=>.039-.038*smooth(10.31,11.56,t)
 export const alignPoles=(t:number)=>smooth(13.89,14.726,t)
 export const seatGap=(t:number)=>.136*(1-smooth(14.726,15.167,t))
 export const slideTogether=(t:number)=>smooth(15.167,15.91,t)
