@@ -65,18 +65,22 @@ export class Controls{
     }
     window.addEventListener('keydown',e=>{
       if(e.metaKey||e.ctrlKey||e.altKey)return
-      if(eva()){
-        const picker=document.getElementById('crew-picker')
-        if(picker&&!picker.hidden&&canFrame()){
-          if(e.shiftKey&&e.key.toLowerCase()==='c'){
-            e.preventDefault()
-            if(!e.repeat)picker.click()
-            return
-          }
-          // The popover owns dismissal and button activation while open.
-          if(document.getElementById('crew-views')?.matches(':popover-open')&&['Escape','Enter',' ','Tab'].includes(e.key))return
-          if(e.target===picker&&(e.key==='Enter'||e.key===' '))return
+      const hud=document.getElementById('app')
+      if(eva()&&canFrame()&&!hud?.inert&&!hud?.classList.contains('bare')){
+        const list=document.getElementById('cuff-picker'),views=document.getElementById('crew-picker')
+        const k=e.key.toLowerCase()
+        const picker=k==='t'?list:k==='c'?views:null
+        if(e.shiftKey&&picker&&!picker.hidden){
+          e.preventDefault()
+          if(!e.repeat)picker.click()
+          return
         }
+        // Native popovers own dismissal, scrolling and button activation.
+        const reading=document.getElementById('cuff-panel')?.matches(':popover-open')
+        const choosing=document.getElementById('crew-views')?.matches(':popover-open')
+        if((reading||choosing)&&['Escape','Enter',' ','Tab'].includes(e.key))return
+        if(reading&&['ArrowDown','ArrowUp','PageDown','PageUp','Home','End'].includes(e.key))return
+        if((e.target===list||e.target===views)&&(e.key==='Enter'||e.key===' '))return
       }
       if(e.key==='Escape'){e.preventDefault();if(!e.repeat)act('escape');return}
       if(e.target instanceof HTMLInputElement||e.target instanceof HTMLSelectElement)return

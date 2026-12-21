@@ -378,6 +378,7 @@ function show(name:string,back=''){
   hideControls(false)
   timeline.close()
   controls.clear()
+  for(const popup of app.querySelectorAll<HTMLElement>('.flight-switches :popover-open'))popup.hidePopover()
   parent=back;modal=name
   if(name==='learn')learnHint.learnOpened()
   showLearnHint(0)
@@ -730,6 +731,7 @@ let pressing:ReturnType<typeof setTimeout>|undefined
 // Come before every other listener, so that no key or drag gets through.
 window.addEventListener('keydown',e=>{
   if(e.metaKey||e.ctrlKey||e.altKey)return
+  if(e.key==='Tab'&&!presenting&&app.querySelector('.flight-switches :popover-open'))return
   const what=pictureKey(e.key,e.shiftKey,{presenting,hidden:bare,flying:!!flight&&!modal&&!starting})
   if(what==='pass')return
   e.preventDefault();e.stopImmediatePropagation()

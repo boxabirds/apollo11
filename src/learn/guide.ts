@@ -1,3 +1,4 @@
+import {checklist} from '../ui/surfaceChecklist.ts'
 import {Hardware,hardwareFor,indexAngles,inspectName,linked} from './hardware.ts'
 import {trajectory,grainLab} from './grains.ts'
 import {Caliper,marks,projectMarks} from './caliper.ts'
@@ -590,6 +591,7 @@ export class Guide{
           <figcaption>${esc(p.caption)} ${link(p.url,p.credit)}</figcaption></figure>`:''}
         ${a.alternatives&&this.slug==='sample-10072'?'<button data-topic="thin-section" class="compare-why">Why do the crystals change colour?'+icon('ChevronRight',16)+'</button>':''}
         <div class="study-copy">${(technical?a.technical:a.plain).map(t=>'<p>'+text(t)+'</p>').join('')}</div>
+        ${this.slug==='surface-checklist'?checklist(this.state):''}
         ${this.slug==='dust'?grainLab(this.grainSpeed??this.state?.astronaut.soil?.last?.speed,this.grainAngle):''}
         ${rows.length?`<section class="study-data" tabindex="-1"><h3>At ${met(this.state!.time)}</h3>${rows.map(({label,value,slug})=>
           `<button data-topic="${slug}" title="${esc(library[slug].title)}"><span>${esc(label)}</span><b>${esc(value)}</b>${icon('ChevronRight',13)}</button>`).join('')}</section>`:''}

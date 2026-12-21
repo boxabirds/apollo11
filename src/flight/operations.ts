@@ -141,6 +141,13 @@ const freeTube=[events[job.coreA][0],[16.47,met(111,15,46)],
   [20.1,met(111,15,50)],[afterPull,met(111,15,57)],
   [afterPull,met(111,16,15)],[24.2,met(111,16,25)],events[job.coreA][3]]
 const last=(id:number)=>events[id]?.at(-1)?.[1]??met(109,25,13)
+// A historical reference on the cuff must move with its simulation
+// anchor. A missing anchor is a schedule error, never a guessed date.
+export function recordedAt(id:number,position:number){
+  const event=events[id].find(([at])=>at===position)
+  if(!event)throw Error('Missing field reference for '+id+' at '+position)
+  return event[1]
+}
 // Preserve the mission clock in a save crossing the new deployment mark.
 // Previous saves used one 304 s interval from 109:58:32 to 110:03:36.
 export function retimeCollector(t:number){

@@ -539,7 +539,26 @@ export const surface:Library={
     model:'Each digit has three moving segments. The fingers curl around an estimated handle radius and the thumb moves across them. The cuff cards use shortened task lists. The model omits grip force and fabric compression.',
     photo:gloves,sources:[ref('Smithsonian National Air and Space Museum, flown left EVA glove',
       'https://airandspace.si.edu/collection-objects/glove-left-a7-l-extravehicular-apollo-11-armstrong-flown/nasm_A19730040002'),
-      ntrs('Apollo EMU operations handbook, extravehicular gloves',19730064704,43),kit,garment,archive],related:['grip-test','suit','thigh-pocket','tongs','seq']
+      ntrs('Apollo EMU operations handbook, extravehicular gloves',19730064704,43),kit,garment,archive],related:['surface-checklist','grip-test','suit','thigh-pocket','tongs','seq']
+  },
+  'surface-checklist':{
+    title:'Two cuff checklists for one moonwalk',category:clothing,
+    plain:[
+      'Look at the top of the pilot’s cuff. The words in brackets remind him what the commander will be doing. While the commander pans the television camera, the pilot has time to set up the solar wind collector.',
+      'The cards were a plan. The commander’s card lists recovery of the foil, but the pilot brought it back. The table follows the work as it happened. GET means ground elapsed time, measured from launch.',
+      'Open Tasks during the moonwalk to see who is working on each step. The game adds a tick when the work is done. The photographs show no boxes to tick.'
+    ],
+    technical:[
+      'CDR and LMP stand for commander and lunar module pilot. Each cuff lists the wearer’s jobs in order, with some of the other man’s tasks in parentheses. The abbreviations SWC, PSE and SRC refer to the solar wind composition experiment, passive seismic experiment and sample return container.',
+      'The cuff cards give an order. Ground elapsed times below come from the journal, indexed photographs and the flight reconstruction. A time may mark a radio call about a task already under way. The exact moments of many hand movements and exposures are estimates.',
+      'Read across for a shared task and down for work done in parallel. At 110:03:20 the pilot plants the foil. The commander records the deployment on his way back from the television tripod.'
+    ],
+    model:'The two glove models carry shortened versions of the preflight cards. This table covers the activities represented in the game. Progress comes from the equipment and the crew, so waiting at a prompt leaves the work unfinished. The game adds progress marks. Several planned tasks, including collecting a gas sample, have no playable step.',
+    photo:gloves,sources:[
+      ref('Commander’s cuff, NASA S69-38898',journal+'images11.html#neilcuf'),
+      ref('Pilot’s cuff, NASA S69-38937',journal+'images11.html#buzzcuf'),
+      steps,mobility,closeout
+    ],related:['glove','stereo-camera','utility-pocket','sample-10072']
   },
   'grip-test':{
     title:'Can the glove close around a handle?',category:clothing,

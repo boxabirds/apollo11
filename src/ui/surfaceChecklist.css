@@ -1,0 +1,66 @@
+/* Keep the view and task selectors together in the same grid cell when
+   the remaining tools wrap. In flight keep the single cockpit button. */
+.flight-switches{display:contents}
+.hud.on-moon .flight-switches{display:flex;align-items:center;gap:7px;margin:0 10px 0 auto}
+.hud.on-moon .flight-switches>.cockpit{position:static;margin:0;min-height:42px}
+@media(max-width:1060px),(max-height:580px){
+  .hud.on-moon .flight-switches{gap:5px;margin-right:6px}
+}
+@media(max-width:800px) and (orientation:portrait){
+  .hud.on-moon .flight-switches{margin:0}
+}
+@media(max-width:730px) and (orientation:landscape){
+  .hud.on-moon .flight-switches{position:absolute;right:0;top:calc(100% + 5px);margin:0}
+}
+@media(max-width:359px),(min-width:731px) and (max-width:835px) and (orientation:landscape){
+  #cuff-picker{width:42px}
+  #cuff-picker span{display:none}
+}
+#cuff-panel{
+  --pad:calc(var(--safeT) + var(--offset) + var(--transport) + 64px);
+  position:fixed;inset:var(--pad) calc(var(--safeR) + var(--edge)) auto auto;margin:0;
+  width:min(455px,calc(100vw - var(--safeR) - var(--safeL) - 2 * var(--edge)));
+  max-height:min(595px,calc(100dvh - var(--pad) - var(--safeB) - 16px));padding:0;
+  border:1px solid #accef34d;border-radius:12px;background:#0a1524fa;color:#f4f8ff;
+  pointer-events:auto;box-shadow:0 12px 35px #0007;text-shadow:none;overflow:hidden
+}
+#cuff-panel:popover-open{display:flex;flex-direction:column}
+.task-bar{display:flex;align-items:center;gap:6px;padding:3px 5px 3px 13px}
+.task-bar b{font-size:17px;letter-spacing:-.02em;margin-right:auto}
+.task-bar button{min-height:44px;min-width:44px;border-radius:6px;font-size:14px;color:#b8ddfb}
+#task-current{padding:0 10px}
+.task-bar button:is(:focus-visible,:hover){background:#304a64;outline-offset:-2px}
+.task-scroll{overflow-y:auto;overscroll-behavior:contain;scrollbar-color:#56718e #081523;touch-action:pan-y}
+.task-scroll:focus-visible{outline:2px solid #b8ddfb;outline-offset:-2px}
+.task-key{padding:10px 13px;color:#c6d7ea;font-size:12px;border-top:1px solid var(--rule)}
+.surface-list{width:100%;border-spacing:0;table-layout:fixed;text-align:left;color:#e2ecf6;font-size:14px;line-height:1.32}
+.surface-list th,.surface-list td{border-bottom:1px solid #b8ccde28;padding:10px 7px;vertical-align:top;overflow-wrap:anywhere}
+.surface-list th:first-child{width:95px;padding-left:13px}
+.surface-list thead th{background:#172a3c;color:#d8edff;font-weight:650;font-size:14px}
+.surface-list thead th{position:sticky;top:0;z-index:1}
+.surface-list thead th span{display:none}
+.surface-list thead .flown{color:var(--yours)}
+.surface-list thead .flown span{display:inline}
+.surface-list tbody th{font:500 12px/1.45 var(--mono);white-space:nowrap;color:#c5daef}
+.surface-list tbody th span{display:flex;align-items:center;gap:3px;font-size:11px;text-transform:capitalize}
+.surface-list [data-state=doing]{background:#203e56;color:white}
+.surface-list [data-state=doing] th{box-shadow:inset 3px 0 #93dbff;color:white}
+.surface-list [data-state=doing] th span,.surface-list [data-state=done] th span{color:#a6e0ff}
+.surface-list :is([data-state=done],[data-state=skipped]) td{color:#b5c5d5}
+.surface-list .no-task{color:#8ea3b8}
+.surface-list .task-note td{font-size:13px;color:#b8cde1;padding:6px 12px 10px}
+.study .surface-list{margin:18px 0 24px}
+@media(max-width:500px){
+  #cuff-panel{inset-inline-end:calc(var(--safeR) + 9px);width:calc(100vw - var(--safeR) - var(--safeL) - 18px)}
+}
+@media(max-width:420px){
+  .surface-list{font-size:13px}
+  .surface-list th,.surface-list td{padding:9px 5px}
+  .surface-list th:first-child{width:82px;padding-left:9px}
+  .surface-list tbody th{font-size:11px}
+  .surface-list thead th{font-size:13px}
+}
+@media(max-height:480px){
+  #cuff-panel{--pad:calc(var(--safeT) + 7px)}
+  .task-key{padding-block:6px}
+}

@@ -22,7 +22,7 @@ export const names:Record<string,string>={
   'cabin-clothes':'Crew clothes',couch:'Couch',harness:'Harness','cabin-lights':'Cabin lights','cabin-water':'Drinking water',
   'cabin-pressure':'Cabin pressure','suit-loop':'Suit oxygen',scrubber:'Air cleaner',glycol:'Cooling loop',
   intercom:'Headset',vhf:'VHF radio','tv-broadcast':'TV camera',
-  suit:'Pressure suit',helmet:'Helmet',glove:'Glove','grip-test':'Test bar',overshoe:'Moon boot',rcu:'Chest controls',
+  suit:'Pressure suit',helmet:'Helmet',glove:'Glove','surface-checklist':'Moonwalk tasks','grip-test':'Test bar',overshoe:'Moon boot',rcu:'Chest controls',
   'oxygen-dial':'Oxygen dial','suit-radio':'Suit radio','suit-hoses':'Suit hoses',plss:'Backpack','portable-oxygen':'Emergency oxygen','thigh-pocket':'Thigh pocket','utility-pocket':'Pilot’s pocket',
   flag:'Flag','flag-staff':'Flagpole','flag-carrier':'Flag case',mesa:'Equipment bay',contingency:'First soil sample',
   scoop:'Scoop','bulk-scoop':'Box scoop',core:'Soil cores','core-tube':'Core tube','drive-core':'Core hole',hammer:'Hammer',tongs:'Tongs',

@@ -54,6 +54,7 @@ import {tvStage} from '../flight/tvDeploy.ts'
 import {learnHintText} from './learnHint.ts'
 import {originLabel,type Transmission} from '../sound/missionVoices.ts'
 import './radio.css'
+import {SurfaceChecklist,checklistButton} from './surfaceChecklist.ts'
 import {approachAt,earthsetAt} from '../flight/journey.ts'
 import {recoveryNews} from '../flight/recoveryForce.ts'
 import {playbackBar} from './playback.ts'
@@ -414,6 +415,7 @@ export class Hud{
   private timing=new MissionTimeNotice()
   private trend=new Trend()
   timeJump(seconds:number){this.timing.jump(seconds)}
+  private cuffs?:SurfaceChecklist
   private sizes?:ResizeObserver
   create(){
     this.recent=undefined
@@ -424,9 +426,12 @@ export class Hud{
     <div id="learn-hint" class="coach" role="status" hidden><span class="by-keys">${learnHintText.keys}</span><span class="by-touch">${learnHintText.touch}</span></div>
     <div class="hud-head">
       <div class="phase"><span class="program"></span><b id="phase-name"></b></div>
-      <button class="tool cockpit" id="crew-picker" popovertarget="crew-views" aria-label="Choose moonwalk view" aria-keyshortcuts="Shift+C" hidden>Views ${icon('ChevronDown',15)}</button>
-      <div popover="auto" role="group" aria-label="Moonwalk views" id="crew-views"></div>
-      <button id="cockpit" class="tool cockpit" data-do="cockpit" aria-keyshortcuts="V" hidden></button>
+      <div class="flight-switches">
+        ${checklistButton()}
+        <button class="tool cockpit" id="crew-picker" popovertarget="crew-views" aria-label="Choose moonwalk view" aria-keyshortcuts="Shift+C" hidden>Views ${icon('ChevronDown',15)}</button>
+        <div popover="auto" role="group" aria-label="Moonwalk views" id="crew-views"></div>
+        <button id="cockpit" class="tool cockpit" data-do="cockpit" aria-keyshortcuts="V" hidden></button>
+      </div>
       <div class="tools"><button class="tool rate" data-do="rate" title="Time acceleration and orbital views (R)"></button>${tool('skip','Advance to next event (N)','SkipForward')}${tool('view','Change camera (C)','Camera')}${tool('systems','Spacecraft systems (I)','Gauge')}${learnTool()}${tool('sound','Sound settings · M to mute',prefs.audio&&prefs.volume?'Volume2':'VolumeX')}${tool('settings','Settings · Music, sound and graphics (,)','Settings')}${tool('pause','Flight menu (Esc)','Menu')}</div>
     </div>
     <div class="stack">
@@ -503,6 +508,7 @@ export class Hud{
     <div id="control-say" class="sr-only" role="status" aria-live="polite"></div>`
     this.timing=new MissionTimeNotice()
     this.rateNotice=new RateNotice()
+    this.cuffs=new SurfaceChecklist()
     this.sizes?.disconnect()
     this.sizes=new ResizeObserver(entries=>{
       if(!app.classList.contains('hud'))return
@@ -673,6 +679,7 @@ export class Hud{
   }
   refresh(m:Mission,mode:number,dt:number,force=false,frozen=false,group:Group=grouping(m.s)){
     const s=m.s,e=s.telemetry,p=s.phase
+    this.cuffs?.refresh(s,!m.autoPlay&&this.shown?.owner==='player'?'commander':undefined)
     if(!force&&this.cache===p&&dt<=0)return
     this.captionTime-=dt
     if(this.recent&&(this.recent.remaining-=dt)<=0){
