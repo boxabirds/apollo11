@@ -174,7 +174,7 @@ export class FlightChart {
     const share=this.share,view=this.outside
     const controls={yaw:view.yaw,pitch:view.pitch,panX:view.panX,panY:view.panY,zoom:view.zoom}
     const transfer=travel?transferCamera(f,s,travel,controls,share,this.handover):undefined
-    const lunar=orbit!=null?lunarCamera(f,s,orbit*share,controls):undefined
+    const lunar=orbit!=null?lunarCamera(f,s,orbit*share,controls,this.handover):undefined
     if(kind==='portrait')return true
     app.classList.toggle('chart-order',kind==='orbit'&&!s.order&&!s.leg)
     const el=this.el

@@ -2,7 +2,9 @@ import {test} from 'node:test'
 import {readFileSync} from 'node:fs'
 import assert from 'node:assert/strict'
 import {Mission} from '../src/flight/mission.ts'
+import {FlightRecording} from '../src/flight/recording.ts'
 import {neutral,type Phase,type State} from '../src/flight/state.ts'
+import {greenwich} from '../src/flight/transferFrame.ts'
 import {GET,moonAt,relative} from '../src/flight/transfer.ts'
 import {lunarTrack,skyPositions} from '../src/flight/lunar.ts'
 import {DEG} from '../src/flight/math.ts'
@@ -13,10 +15,10 @@ import {captureTime} from '../src/flight/docking.ts'
 import {activePulse,events,dockPitch,turning} from '../src/flight/rendezvous.ts'
 import {setTerrain} from '../src/flight/terrain.ts'
 import {porchTime} from '../src/flight/firstStep.ts'
-import {Frame,V} from '../src/gpu/geometry.ts'
+import {Frame,M,V} from '../src/gpu/geometry.ts'
 import {ships,serviceAttitude,serviceView} from '../src/world/vehicles.ts'
 import {lunarCamera,transferCamera,projection} from '../src/world/navigation.ts'
-import {capturePose} from '../src/world/cameraPath.ts'
+import {capturePose,Handover} from '../src/world/cameraPath.ts'
 import {transferView,transferOrientation,lunarView} from '../src/world/celestial.ts'
 import {World} from '../src/world/world.ts'
 import {sightLine} from './sight-line.ts'
@@ -584,16 +586,20 @@ test('the four lunar overview arcs clear the Moon in landscape and portrait',()=
   for(const start of ['orbit','link'] as const){
     const m=flight(start),s=m.s
     m.proceed()
+    const moves=[16/9,390/844].map(aspect=>({aspect,move:new Handover()}))
+    for(const {move} of moves)move.join(false)
     let n=0
     while(['orbit','link','tei'].includes(s.phase)&&n++<12000&&!s.failure){
       if(s.phase==='tei'&&!s.order&&s.age>3)m.proceed()
       const t=orbitMap(s)
-      if(t!=null&&t<1){
-        seen.add(s.phase+s.leg)
-        for(const aspect of [16/9,390/844]){
+      if(t!=null){
+        if(t<1)seen.add(s.phase+s.leg)
+        for(const {aspect,move} of moves){
+          if(t===1){move.settle();continue}
+          move.advance(true,1/60)
           f.reset()
           w.draw(f,s,aspect,s.age)
-          const {b}=lunarCamera(f,s,t,w)
+          const {b}=lunarCamera(f,s,t,w,move)
           const ray=f.cam.eye.clone().normalize()
           const closest=ray.multiplyScalar(Math.max(0,Math.min(f.cam.eye.length(),b.moon.dot(ray))))
           assert(closest.distanceTo(b.moon)>MOON.radius+15e3,s.phase+' obscured at '+s.time)
@@ -605,4 +611,132 @@ test('the four lunar overview arcs clear the Moon in landscape and portrait',()=
     assert(n<12000)
   }
   assert.deepEqual([...seen],['orbit0','orbit2','link0','tei3'])
+})
+
+function onLunarMap(phase:'orbit'|'link'='orbit'){
+  const m=flight(phase),s=m.s
+  m.proceed()
+  for(let i=0;i<4400&&orbitMap(s)!==1;i++)m.advance(1/60,neutral())
+  assert.equal(orbitMap(s),1)
+  return m
+}
+
+test('leaving and rejoining the lunar map after a large pan never flips the camera through the nadir',()=>{
+  const s=onLunarMap().s
+  const w=testWorld(),frame=new Frame(new Map())
+  frame.draw=()=>{};frame.cloth=()=>{}
+  // One near-vertical pass beside each end of the arc. Both are
+  // reachable with the player's normal orbit and zoom controls.
+  for(const aspect of [16/9,390/844])for(const [panX,panY,yaw,pitch,zoom] of [
+    [-.793,-.247,-1.102,-.527,.733],[.017,-.284,2.425,-1.317,1.102]
+  ]){
+    w.reset()
+    Object.assign(w,{panX,panY,yaw,pitch,zoom})
+    const move=new Handover()
+    move.join(true)
+    let before:Quaternion|undefined
+    for(let i=0;i<=240;i++){
+      frame.reset();frame.clock=10+i/60
+      w.draw(frame,s,aspect,s.age)
+      w.frameCamera(frame,s)
+      const share=move.advance(i<=120,i?1/60:0)
+      const {b}=lunarCamera(frame,s,share,w,move)
+      const {rotation}=capturePose(frame.cam)
+      if(before)assert(before.angleTo(rotation)<5*DEG,'turn at '+[aspect,panX,i,before.angleTo(rotation)/DEG])
+      assert(frame.cam.eye.distanceTo(b.moon)>MOON.radius+15e3,'eye under the relief')
+      before=rotation
+    }
+  }
+})
+
+test('the accelerated lunar map keeps turning the same way when the ship moves through the camera arc',()=>{
+  const m=onLunarMap(),s=m.s
+  const start=s.time,states:State[]=[]
+  for(let i=0;i<=240;i++){
+    // Stress the camera even without the automatic rate ramp.
+    if(i&&i<=120)m.step(1/60)
+    else if(i)m.advance(1/60,neutral())
+    states.push(structuredClone(s))
+  }
+  assert(s.time-start>1000)
+  const w=testWorld(),frame=new Frame(new Map())
+  frame.draw=()=>{};frame.cloth=()=>{}
+  for(const aspect of [16/9,390/844])for(const [panX,panY,yaw,pitch,zoom] of [
+    [0,0,0,0,1], [-.208,.078,-.218,.142,1.207],
+    [2.054,1.490,2.687,-.120,1.092], [-.606,-.514,1.286,-.789,2.386],
+    [-1.487,-2.336,.029,.751,.795], [.594,-.451,-2.582,-.762,.222]
+  ]){
+    w.reset()
+    Object.assign(w,{panX,panY,yaw,pitch,zoom})
+    const move=new Handover()
+    move.join(false)
+    let before:Quaternion|undefined
+    for(const [i,state] of states.entries()){
+      frame.reset();frame.clock=10+i/60
+      w.draw(frame,state,aspect,state.age)
+      w.frameCamera(frame,state)
+      const share=move.advance(i>120,i?1/60:0)
+      const {b}=lunarCamera(frame,state,share,w,move)
+      // Measure camera motion against the stars. The local up vector
+      // itself rotates over a degree per frame at full coast speed.
+      const basis=frame.basis!
+      const ground=M().makeBasis(V().fromArray(basis),V().fromArray(basis,3),V().fromArray(basis,6))
+      const sky=ground.multiply(M().makeRotationZ(-greenwich(state.time)))
+      const attitude=new Quaternion().setFromRotationMatrix(sky).invert().multiply(capturePose(frame.cam).rotation)
+      if(before)assert(before.angleTo(attitude)<5*DEG,'turn at '+[aspect,panX,i,before.angleTo(attitude)/DEG])
+      assert(frame.cam.eye.distanceTo(b.moon)>MOON.radius+15e3,'eye under the relief')
+      before=attitude
+    }
+  }
+})
+
+test('resuming automatic speed in lunar orbit gives the map time to return and survives replay',()=>{
+  for(const phase of ['orbit','link'] as const){
+    const m=onLunarMap(phase),s=m.s
+    for(let i=0;i<62;i++)m.advance(1/60,neutral())
+    assert(m.speedFactor>600)
+    const recording=new FlightRecording()
+    m.rate=10
+    const coast=s.time
+    for(let i=0;i<120;i++)recording.advance(m,1/60,neutral())
+    close(s.time-coast,20)
+    const start=s.time
+    m.rate=0
+    const ticks:number[]=[]
+    for(let i=0;i<120;i++){
+      assert(m.speedFactor<=126,'map speed '+m.speedFactor+' at '+s.time)
+      recording.advance(m,1/60,neutral())
+      ticks.push(s.time)
+    }
+    close(s.time-start,252)
+    const copy=new Mission('easy')
+    copy.s=JSON.parse(JSON.stringify(s))
+    close(copy.speedFactor,m.speedFactor)
+    for(let i=0;i<120;i++)recording.advance(m,1/60,neutral())
+    assert(m.speedFactor>600)
+    const point=recording.select(m,-2.5)!
+    close(point.s.time,ticks[89])
+    assert.equal(point.rate,0)
+  }
+})
+
+test('the docked pair keeps a steady camera while Earth passes under the spacecraft',()=>{
+  const m=onLunarMap('link'),s=m.s,w=testWorld(),f=new Frame(new Map())
+  f.draw=()=>{};f.cloth=()=>{}
+  const before=new Map<number,Quaternion>()
+  let lowest=1
+  m.step(465760-s.time)
+  while(s.time<466260){
+    assert.equal(s.phase,'link')
+    for(const aspect of [16/9,390/844]){
+      f.reset();f.clock=s.age
+      w.draw(f,s,aspect,s.age)
+      lowest=Math.min(lowest,f.earth.y)
+      const {rotation}=capturePose(f.cam),prev=before.get(aspect)
+      if(prev)assert(prev.angleTo(rotation)<5*DEG,'docked view flipped at '+s.time)
+      before.set(aspect,rotation)
+    }
+    m.step(19)
+  }
+  assert(lowest<-.995)
 })

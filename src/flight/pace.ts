@@ -73,7 +73,12 @@ export function adaptive(s:State,fast=false,autoPlay=false){
   const window=orbitWindow(s)
   if(!window||rate<=126||s.level==='hard'&&!autoPlay)return rate
   const {a,b}=window,t=s.time
-  const edge=Math.max(a-t,Math.min(t-a-mapTurn,b-t-mapTurn),t-b)
+  // Rejoining the map after a fixed speed needs the same short slew
+  // as its first appearance. Otherwise Adaptive can fly several orbits
+  // during the two seconds between the tracking shot and the map.
+  const resume=s.lastFixedOrbit
+  const start=resume>=a&&resume<=t?resume:a
+  const edge=Math.max(a-t,Math.min(t-start-mapTurn,b-t-mapTurn),t-b)
   return Math.min(rate,ramp(rate,edge,fast?.42:.84,fast?219:126))
 }
 function baseRate(s:State,fast:boolean,autoPlay:boolean){

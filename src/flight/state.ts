@@ -127,7 +127,7 @@ export function freshGame(level:Difficulty,flag:string) {
     power:reactants(), failure:'', notice:'', order:false, approvedAt:0,
     // Who ends this burn or starts this launch, the planned instant once it is off plan, and the launch switches set.
     hands:'' as ''|'player'|'crew', moment:0, armed:0, turn:null as Turn|null, signal:true, flags:[] as string[],
-    log:[] as RadioEntry[], target:0, orbit:padOrbit() as Orbit, path:null as VectorState|null,
+    log:[] as RadioEntry[], target:0, lastFixedOrbit:0, orbit:padOrbit() as Orbit, path:null as VectorState|null,
     transferOrigin:null as {time:number,path:VectorState,mass?:number,sps?:number,smRcs?:number}|null,departureAngle:0,
     burn:null as Burn|null,burnMass:0, leg:0, mcc:0, sps:SPS.load as number, rcs:lmRcs, smRcs,
     telemetry:{...stack(-30,101325), pitch:90,q:0,mach:0,g:1,drag:0},

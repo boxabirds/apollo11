@@ -1,13 +1,13 @@
 import {lunarTrack} from '../flight/lunar.ts'
 import {Quaternion,type Vector3} from 'three'
 import {M,V,X,Z,type Camera,type Frame} from '../gpu/geometry.ts'
-import {DEG,smooth,smoother} from '../flight/math.ts'
+import {angle as wrap,clamp,DEG,mix,smooth,smoother} from '../flight/math.ts'
 import {EARTH,MOON} from '../flight/dynamics.ts'
 import {moonAt} from '../flight/transfer.ts'
 import type {State} from '../flight/state.ts'
 import type {Point,transit} from '../flight/journey.ts'
 import {earthPhotos} from '../data/earthPhotos.ts'
-import {arc,capturePose,logMix,place,type Handover,type Pose} from './cameraPath.ts'
+import {arc,capturePose,logMix,partialTurn,place,type Handover,type Pose} from './cameraPath.ts'
 import {eclipseLight,transferOrientation} from './celestial.ts'
 import {portAxes} from './coastAttitude.ts'
 import {lightDeparture} from './marble.ts'
@@ -173,7 +173,49 @@ function trackSlope(s:State){
   const step=.01,at=(d:number)=>lunarTrack({...s,orbit:{...s.orbit,theta:s.orbit.theta+d}}).lat
   return Math.atan2(at(step)-at(-step),2*step)
 }
-export function lunarCamera(f:Frame,s:State,t:number,controls:Controls){
+
+// The camera can sweep directly below the spacecraft after a pan. At
+// that instant there is no horizontal direction to normalise. Continue
+// lifting on the previous side and keep the sightline tangent to the Moon.
+function clearLimb(eye:Vector3,radius:number,t:number,offset:number,hand?:Handover){
+  const floor=MOON.radius+16e3
+  const horizon=Math.acos(Math.min(1,floor/radius))
+  const angle=(v:Vector3)=>Math.atan2(-v.y,Math.hypot(v.x,v.z))
+  const raise=(v:Vector3,radians:number)=>{
+    const axis=V(-v.z,0,v.x)
+    if(!axis.lengthSq())axis.set(1,0,0)
+    return new Quaternion().setFromAxisAngle(axis.normalize(),radians)
+  }
+  const start=horizon*.66,width=horizon-start,over=angle(eye)-start
+  const goal=over>0?raise(eye,over-width*Math.tanh(over/width)):new Quaternion()
+  // t is quintic with a cubic start and finish. Undo that compression
+  // for big pans and flatten the middle of the easing curve, so the
+  // correction has time to turn without a late spike in angular speed.
+  const ease=(part:number)=>{
+    const x=clamp(Math.cbrt(part)/.8)
+    return mix(smooth(0,1,x),smoother(0,1,x),-.5)
+  }
+  const broad=ease(t)*ease(1-t)
+  const weight=mix(smoother(0,.35,t)*smoother(1,.94,t),broad,offset)
+  // Close to the ship or beyond the far limb, hold a large lift until
+  // it eases out. Chasing the moving horizon here can add a half turn.
+  const distance=eye.length(),clearance=Math.max(1,radius-floor)
+  const beyond=smooth(2,2.5,distance/radius)+smooth(.5,.12,distance/clearance)
+  const follow=1-beyond*smooth(.68,.53,hand?.lift.w??1)
+  const track=1-.85*offset*smooth(.23,-.04,over)
+  const lift=hand?.liftTowards(goal,weight*follow*track)??goal
+  const moved=eye.clone().applyQuaternion(lift),extra=angle(moved)-horizon
+  if(extra>0)lift.premultiply(raise(moved,extra*follow))
+  const turn=partialTurn(lift,weight)
+  // At very wide zoom the lens can approach the far limb while the
+  // lift is easing out. Bound the actual radius by the cosine rule.
+  const limit=(radius*radius+distance*distance-floor*floor)/(2*radius)
+  eye.applyQuaternion(turn)
+  if(-eye.y>limit)turn.premultiply(raise(eye,angle(eye)-Math.asin(limit/distance)))
+  return turn
+}
+
+export function lunarCamera(f:Frame,s:State,t:number,controls:Controls,hand?:Handover){
   const c=f.cam,b=centres(f)
   const near=capturePose(c),a=s.orbit.theta
   const tangent=Math.tan(16*DEG)
@@ -185,21 +227,24 @@ export function lunarCamera(f:Frame,s:State,t:number,controls:Controls){
   const distance=s.orbit.r*Math.hypot(1,.5/(tangent*fill))
   const aim=b.moon.clone().addScaledVector(V(0,1,0).applyQuaternion(rotation),-.10*distance*tangent)
   const map=adjust({rotation,aim,distance,tangent,near:.05,shift:0},controls)
-  const pose=lockArc(near,map,t)
-  // Keep the complete sightline to the ship above the highest terrain.
-  // Turning the rig as a unit retains the spacecraft's screen position.
-  const eye=V(0,0,pose.distance).applyQuaternion(pose.rotation).add(pose.aim)
-  const horizon=Math.acos(Math.min(1,(MOON.radius+16e3)/s.orbit.r))
-  const angle=Math.atan2(-eye.y,Math.hypot(eye.x,eye.z))
-  const start=horizon*.66
-  if(angle>start&&t>0&&t<1){
-    const width=horizon-start
-    const correction=angle-start-width*Math.tanh((angle-start)/width)
-    const axis=V(-eye.z,0,eye.x).normalize()
-    const turn=new Quaternion().setFromAxisAngle(axis,correction*smoother(0,.35,t)*smoother(1,.94,t))
+  // At a completed move, discard the previous orbit’s choice of side.
+  const moving=t>1e-10&&t<1-1e-10
+  const facing=moving?hand?.turn(near.rotation,map.rotation,t):undefined
+  const pose=lockArc(near,map,t,origin,t,facing)
+  if(moving){
+    // Gain altitude early enough to finish turning clear of the far
+    // limb. Scale and turn the entire rig about the ship to keep its
+    // screen position, including the player's pan and zoom.
+    const {yaw,pitch,panX,panY,zoom}=controls
+    const offset=smooth(0,.7,Math.hypot(wrap(yaw),pitch,panX,panY,Math.log(zoom)))
+    const scale=Math.pow(map.distance/near.distance,.84*offset*t*(1-t))
+    pose.aim.multiplyScalar(scale)
+    pose.distance*=scale
+    const eye=V(0,0,pose.distance).applyQuaternion(pose.rotation).add(pose.aim)
+    const turn=clearLimb(eye,s.orbit.r,t,offset,hand)
     pose.rotation.premultiply(turn)
     pose.aim.applyQuaternion(turn)
-  }
+  }else hand?.settle()
   place(c,pose,c.aspect)
   observe(f,s,b)
   // Conic and marker occupy the same local axes as the ship and Sun.

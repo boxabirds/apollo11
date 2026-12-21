@@ -80,15 +80,33 @@ export class ExteriorMove{
   }
 }
 
+// The sign of q records the side already taken. A shortest-path slerp
+// would reverse a partially completed turn as it passes 180 degrees.
+export function partialTurn(q:Quaternion,t:number){
+  const half=Math.acos(clamp(q.w,-1,1)),size=Math.sin(half)
+  if(Math.abs(size)<1e-9)return new Quaternion()
+  const k=Math.sin(half*t)/size
+  return new Quaternion(q.x*k,q.y*k,q.z*k,Math.cos(half*t))
+}
+
 // A crossing normally starts and ends on the tracking shot by itself.
 // When a speed or view is chosen partway, travel there in this time.
 const handoverSeconds=2
+const liftRate=2 // radians per second toward a new horizon
 /** How much of the wide camera is in use. Starts full when the shot is
  * joined at its beginning and empty when it is joined in the middle. */
 export class Handover{
   share=0
   private last?:Quaternion
-  join(midway:boolean){this.share=midway?0:1;this.last=undefined}
+  private dt=0
+  readonly lift=new Quaternion()
+  settle(){this.lift.identity();this.last=undefined}
+  join(midway:boolean){this.share=midway?0:1;this.settle()}
+  /** Keep a continuous correction as the line from ship to camera
+   * passes through vertical and the direction of the horizon reverses. */
+  liftTowards(goal:Quaternion,weight:number){
+    return this.lift.rotateTowards(goal,liftRate*this.dt*weight)
+  }
   /** Turn from a to b. They can face opposite ways while the ship rolls,
    * where the shorter way round changes side. Keep to the side taken. */
   turn(a:Quaternion,b:Quaternion,t:number){
@@ -96,13 +114,11 @@ export class Handover{
     const side=this.last?this.last.dot(q):q.w
     if(side<0)q.set(-q.x,-q.y,-q.z,-q.w)
     this.last=q.clone()
-    const half=Math.acos(clamp(q.w,-1,1)),size=Math.sin(half)
-    if(Math.abs(size)<1e-9)return a.clone()
-    const k=Math.sin(half*t)/size
-    return a.clone().multiply(new Quaternion(q.x*k,q.y*k,q.z*k,Math.cos(half*t)))
+    return a.clone().multiply(partialTurn(q,t))
   }
   advance(wanted:boolean,dt:number){
-    this.share=clamp(this.share+(wanted?1:-1)*clamp(dt,0,.12)/handoverSeconds)
+    this.dt=clamp(dt,0,.12)
+    this.share=clamp(this.share+(wanted?1:-1)*this.dt/handoverSeconds)
     return smoother(0,1,this.share)
   }
 }

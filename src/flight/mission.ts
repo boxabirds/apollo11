@@ -28,7 +28,7 @@ import { groundTrack } from './geography.ts'
 import { EI, beginEntry, entryBank, bankStep, entryStep, recoveryEvent, updateMass } from './entry.ts'
 import { DEG, G0, approach, clamp, TAU, smooth, mix } from './math.ts'
 import {transferReady,transit,projectPath,travelEnd,clearanceSeconds} from './journey.ts'
-import {adaptive,lastSunset} from './pace.ts'
+import {adaptive,lastSunset,orbitWindow} from './pace.ts'
 import { APS, DPS, P64, TAKEOVER, SURFACE_V } from './eagle.ts'
 import { padPressure } from './launchAir.ts'
 import { ascent, ESCAPE, RING, SEP1, SEP2, SECO, stack, TLI, TLI_END, pitchProgram } from './saturn.ts'
@@ -527,6 +527,9 @@ export class Mission {
       this.step(dt,controls)
       if(s.phase!==p||s.leg!==leg||s.failure||s.hold||!s.running){this.accum=0;break}
     }
+    // This epoch travels with a save or rewind. The automatic ramp
+    // depends on the speed choice, never on which camera is displayed.
+    if(this.rate&&orbitWindow(s))s.lastFixedOrbit=s.time
   }
   clock(t:number){
     if(t>this.s.time){

@@ -160,7 +160,10 @@ export function returnEarth(view:Tracking,f:Frame,s:State,aspect:number,lander:V
   // the probe will be visible. Earth stays clear of the command module.
   const rail=p==='dock'?1:arrive?ease(GET.station+2,GET.station+48,t):0
   const dir=projected(f,aspect,lens,(.21-.012*portrait)*(1-2*rail),.135+.04*before)
-  dir.lerp(pass(f,aspect),leave).normalize()
+  // On the far side the Earth passes directly below the docked pair.
+  // The projected bearing reverses there. Hold the limb through occultation.
+  const limb=p==='link'?ease(-.18,-.78,f.earth.y):leave
+  dir.lerp(pass(f,aspect),limb).normalize()
   const shot={at:focus,eye:focus.clone().addScaledVector(dir,-depth),fov:lens}
   if(focusWeight){
     // With the same 1.9 degree angular diameter as the wide shot, Earth
