@@ -81,6 +81,8 @@ try{
     const count=w*h,mean=sum/count
     return {mean,contrast:Math.sqrt(squares/count-mean*mean),blue:blue/count,delta:delta/count,flashes:flashes/count}
   },[png.toString('base64'),pan])
+  const hanging={sling:2.85,clip:2.85,lowered:4.31}
+  const inspection={give:18.8,take:19.08,onRail:38,railSide:38,holding:44.58,receiving:125.88}
   const [,z]=gear.socket
   const padViews={}
   for(let i=0;i<4;i++){
@@ -107,6 +109,15 @@ try{
       seaTop:[[.22,6.95,2.1],[0,1.44,0],46]
     }],
     ['eva',{
+      edc:[[-.23,.123,.268],[0,-.032,.004],39,'filmBody'],
+      lens:[[.012,.014,.263],[0,0,.093],34,'filmBody'],
+      edcRight:[[-.325,.054,.023],[0,-.032,.009],38,'filmBody'],
+      edcLeft:[[.306,-.01,.143],[0,-.032,.009],38,'filmBody'],
+      grip:[[-.117,-.127,.231],[0,-.076,.035],39,'filmBody'],
+      mount:[[.29,.019,-.065],[0,-.074,-.078],37,'filmBody'],
+      mag:[[.022,.179,-.034],[0,.038,0],39,'filmBack'],
+      motor:[[.114,-.143,.154],[0,-.064,.021],37,'filmBody'],
+      worn:[[-.259,.144,.75],[0,-.063,-.06],38,'filmBody'],
       ...padViews,dusty:padViews.pad1,
       bay:[[-.15,1.9,3.4],[-.15,1.9,2.45],40],
       strut:[[3.4,1.2,3.4],[2.4,1,2.4],40],
@@ -128,7 +139,16 @@ try{
       high:[[-.79,-.3,.36],[0,-.78,0],58,'windFoil'],
       hook:[[-1.1,-.56,1.15],[0,-.59,0],55,'windFoil',8.2],
       reeling:[[-.77,-.29,.7],[0,-.28,0],49,'windFoil',9.26],
-      rolled:[[-.37,.05,.32],[0,-.02,0],46,'windFoil',10.59]
+      rolled:[[-.37,.05,.32],[0,-.02,0],46,'windFoil',10.59],
+      sling:[[.481,.09,-.31],[0,-.027,-.08],42,'filmBody'],
+      clip:[[.098,.037,-.254],[0,0,-.022],39,'filmBack'],
+      lowered:[[-.51,.13,.29],[0,-.04,-.03],47,'filmBody'],
+      give:[[.075,.23,.54],[0,-.05,-.02],46,'filmBody'],
+      take:[[-.014,.27,.55],[0,-.05,-.02],46,'filmBody'],
+      onRail:[[-.337,.12,-.327],[0,-.059,-.01],51,'filmBody'],
+      railSide:[[-.218,.024,-.152],[0,-.094,-.021],51,'filmBody'],
+      holding:[[-.302,.193,.29],[0,-.067,-.02],56,'filmBody'],
+      receiving:[[0,.24,.61],[0,-.027,.01],41,'filmBody']
     }]
   ]){
     for(const [name,[eye,at,fov,body,wind]] of Object.entries(shots)){
@@ -138,6 +158,26 @@ try{
         const m=flight
         window.drawn=false
         window.shot=shot
+        if(shot.inspection||shot.hanging){
+          const route=shot.inspection?'inspection':'sill'
+          if(window.route!==route){
+            window.route=route
+            m.s=shot.inspection?m.constructor.field(route,'easy','us').s:m.constructor.start('eva','easy','us').s
+            m.onPhase(m.s)
+            world.reset()
+            world.mode=0
+          }
+          m.s.running=true
+          const a=m.s.astronaut
+          const reached=()=>shot.inspection?a.work===5&&!a.staging&&a.workAt>=shot.inspection:
+            a.ladder>=1&&a.printAt>=0&&m.s.age-a.printAt+.71>=shot.hanging
+          for(let i=0;i<12000&&!reached();i++){
+            if(m.s.hold||shot.inspection&&!a.move&&!a.work&&i%15===0)m.act()
+            m.step(1/60)
+          }
+          if(!reached())throw Error('Camera transfer missed '+[a.work,a.workAt,a.done,a.ladder,a.printAt,m.s.age,m.s.failure])
+          m.s.running=false
+        }
         if(shot.wind&&!window.winding){
           window.winding=true
           m.s=m.constructor.field('basalt','easy','us').s
@@ -186,7 +226,7 @@ try{
           if(shot.wind<9?y<1.25:shot.wind<10?y<.58||y>.78:y>.002)throw Error('foil exposed '+y)
         }
         return window.drawn
-      },{phase,eye,at,fov,wind,dust:name==='dusty',released:name==='eagle'||name==='pass',body:body??(phase==='eva'?'descent':phase==='splash'?'recovered':'command')})
+      },{phase,eye,at,fov,wind,hanging:hanging[name],inspection:inspection[name],dust:name==='dusty',released:name==='eagle'||name==='pass',body:body??(phase==='eva'?'descent':phase==='splash'?'recovered':'command')})
       assert(data,name+' missing from frame')
       const png=await page.screenshot({path:dir+'/'+name+'.png'})
       const a=levels[name]=await measure(png)
@@ -226,6 +266,39 @@ try{
         console.log(name,'pan',mean('delta').toFixed(3),'flashes (%)',(100*mean('flashes')).toFixed(3))
       }
     }
+  }
+  if(levels.edc&&levels.mag&&!env.PAN){
+    assert(levels.edc.mean>60,'lost silver finish on the worn camera')
+    assert(levels.mag.blue< -25,'missing orange exposure chart')
+    await page.evaluate(()=>{
+      const m=flight
+      m.s=m.constructor.field('bulk','easy','us').s
+      m.onPhase(m.s)
+      m.s.running=false
+      world.reset()
+      window.shot={body:'filmBody',eye:[-.32,.146,.066],at:[0,-.043,-.016],fov:42}
+      document.querySelector('[data-do=learn]').click()
+    })
+    await page.waitForFunction(()=>!!window.study?.slug&&!r.land.pending)
+    const hits=await page.evaluate(async()=>{
+      for(let i=0;i<12;i++)await new Promise(requestAnimationFrame)
+      const point=id=>{
+        const f=r.frame,index=f.names.indexOf(id)
+        if(index<0||index>=f.count)throw Error('missing camera part '+id)
+        const ndc=f.cam.ndc(f.cam.eye.clone().fromArray(f.instances,index*24+12))
+        return [(1+ndc.x)/2,(1-ndc.y)/2]
+      }
+      const picks=[]
+      for(const touch of [false,true])for(const id of ['filmBody','filmBack']){
+        const [u,v]=point(id)
+        const item=await study.inspect(u,v,touch)
+        picks.push([item?.hit.id,item?.slug])
+      }
+      return picks
+    })
+    const expected=[['filmBody','surface-camera'],['filmBack','film-magazine']]
+    assert.deepEqual(hits,[...expected,...expected])
+    console.log('camera and magazine selected by mouse and touch')
   }
   assert.deepEqual(issues,[])
   if(levels.pad1&&levels.dusty){

@@ -1822,6 +1822,25 @@ fn plaque(p:vec3f,obj:mat4x4f,n0:vec3f,px:f32)->LmFinish{
     color=decal(color,11.,vec2f((p.x+.114)/.073+.5,(.487-p.y)/.074),px*12.);
   }else if(k==27){
     color=national(color,vec2f(.5-p.x/.167,(.872-p.y)/.100),px*8.);
+  }else if(k==100){
+    // Aluminium thermal-control paint on the lunar data camera.
+    // Scattering in the binder softens the reflection of the black sky.
+    rough=.422;metallic=.319;
+  }else if(k==101){
+    color=decal(color,54.,vec2f(.5-p.x/.063,.5-(p.z+.004)/.046),px*21.);
+  }else if(k==102){
+    // A coated front element over the dark entrance pupil. The
+    // reflection moves with the convex surface, the iris stays behind it.
+    let axis=normalize(objects[in.instance].world[2].xyz);
+    let slope=vec2f(dot(v,objects[in.instance].world[0].xyz),dot(v,objects[in.instance].world[1].xyz));
+    let radius=length(p.xy-slope*.012/max(.22,dot(v,axis)));
+    let blur=max(filmSpan,.00038);
+    let ring=1.-smoothstep(.00043,.00064+blur,abs(radius-.018));
+    let iris=smoothstep(.009-blur,.009+blur,radius);
+    color=mix(vec3f(.027,.029,.032),color,.54*iris+.46*ring);
+    metallic=.102;rough=.108;spec=.036;
+  }else if(k==103){
+    color=decal(color,52.,vec2f(.5-p.x/.03,.5-(p.y-.019)/.01),px*43.);
   }else if(k==73){
     color=decal(color,55.,vec2f(.5-p.x/.164,(.2825-p.z)/.061),px*8.);
   }else if(k==74){
@@ -2158,6 +2177,21 @@ fn plaque(p:vec3f,obj:mat4x4f,n0:vec3f,px:f32)->LmFinish{
         let powder=lunarDirect(soilAlbedo,nl,nv,v,l,sunlit)+hemi*soilAlbedo;
         radiance=mix(radiance,powder,padSoil);
       }
+    }
+  }else if(k==102){
+    let ray=reflect(-v,n);
+    let lens=filmScene(pos,ray,.015+.9*filmSpan/.026);
+    let returnLight=mix(lens.sharp,lens.wide,.129);
+    radiance+=returnLight*mix(vec3f(.069,.107,.134),vec3f(1.),pow5(1.-nv));
+  }else if(k==100||k==101||k==103){
+    // On the bracket, the white chest and sleeves fill a large part
+    // of the hemisphere around the camera. Approximate this broad return.
+    let suit=vec3f(.102,.099,.094)*g.sun.w*g.daylight.y;
+    radiance+=suit*albedo*(1.-.52*max(0.,n.y));
+    if(k==100){
+      let ray=reflect(-v,n);
+      let soil=lunarDirect(soilAlbedo,sat(l.y),max(.35,-ray.y),-ray,l,1.);
+      radiance+=(f0+(1.-f0)*pow5(1.-nv))*soil*smoothstep(-.74,.94,-ray.y);
     }
   }else if(k==98&&metallic>.01){
     let ray=reflect(-v,n);

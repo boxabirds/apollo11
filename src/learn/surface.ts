@@ -967,11 +967,11 @@ export const surface:Library={
       tex`A fall from rest through height $h$ in a vacuum takes $t=\sqrt{2h/g}$. The speed at contact is $\sqrt{2gh}$. In this reconstruction $h\simeq2.60\,\mathrm m$ and $g=1.624\,\mathrm{m\,s^{-2}}$, giving about 1.79 s and 2.90 m/s.`,
       'The film was 70 mm wide. Magazine 40/S was on the surface camera. The removable opaque slide that normally kept light away from exposed film had been left in the cabin.'
     ],
-    model:'The magazine stays with the first box until release and with the second after the hook locks. The release height, tumble, small rebound, dust and hook details are estimates. The historical camera work is condensed into the final equipment transfer.',
+    model:'The magazine stays with the first box until release and with the second after the hook locks. The release height, tumble, small rebound, dust and hook details are estimates. Both astronauts use the same camera during the moonwalk. The pilot picks it up from the equipment table for the second part of the inspection. The historical record leaves that exchange uncertain.',
     photo:frame(5970,'Light leaked across the last surface frame on magazine S. The solar wind collector stands at right.'),
     sources:[closeout,archive,ref('NASA, Lunar module Hasselblads and magazines',journal+'a11LM-Cams-Mags.html'),
       ref('NASA, Astronaut still photography during Apollo','https://www.nasa.gov/history/astronaut-still-photography-during-apollo/')],
-    related:['tool-tether','sample-box','ladder','lunar-gravity']
+    related:['surface-camera','tool-tether','sample-box','ladder','lunar-gravity']
   },
   'tv-broadcast':{
     title:'The television pictures',category:walking,
@@ -1014,15 +1014,19 @@ export const surface:Library={
     title:'The camera and its grid of crosses',category:field,
     plain:[
       'Look for small black crosses scattered across the surface photographs. They are not on the Moon. A glass plate sat in front of the film and printed the same grid of crosses on every frame.',
+      'The camera clipped onto the control box on the chest. A gloved hand could squeeze the trigger beneath the camera. The orange guide on the film magazine showed which lens opening to use for different directions of sunlight.',
       'The camera body had a silver finish to prevent overheating. It used a 60 mm lens. Magazine 40/S held the colour film that was on it at landing, and magazine 39/Q, black and white, was also used on it.'
     ],
     technical:[
       tex`A point at distance $x$ from the frame centre, on film behind a lens of focal length $f=60\,\mathrm{mm}$, lies at the angle $\theta=\arctan(x/f)$ from the axis. Each millimetre near the centre is about $0.95^\circ$.`,
       'Because the crosses are at known positions, an analyst can measure how the film stretched and can scale distances in the frame.'
     ],
-    model:'The game does not draw the grid of crosses on its own pictures.',
+    model:'The camera moves between the two astronauts, the equipment table and the chest mount. Its fit on the rail and the position of the clip as it comes down the line are estimates. The grid of crosses appears on the original photographs only.',
     photo:frame(5886,'The commander at the equipment bay. Small crosses from the grid plate show across the frame.'),
-    sources:[ref('NASA, Lunar module Hasselblads and magazines',journal+'a11LM-Cams-Mags.html'),archive,closeout],
+    sources:[ref('NASA, Apollo 11 Lunar Photography, p. 2','https://ntrs.nasa.gov/api/citations/19720010768/downloads/19720010768.pdf#page=6'),
+      ref('NASA, camera handle and trigger, section 4.8','https://www.ibiblio.org/apollo/ApolloProjectOnline/Documents/CD42-A_SL-997%201973-06.pdf#page=151'),
+      ref('Lunar Surface Journal, magazine S',journal+'images11.html#MagS1'),
+      ref('NASA, Lunar module Hasselblads and magazines',journal+'a11LM-Cams-Mags.html'),archive,closeout],
     related:['film-magazine','mesa','tv-broadcast']
   },
   seq:{

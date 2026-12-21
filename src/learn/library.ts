@@ -41,7 +41,7 @@ const areas:Record<string,string>={
   'solar-wind':'windFoil windPole windFoot windHead windReel windSection swcRack swcStrap swcPivot',
   'thigh-pocket':'pocket pocketSag pocketLip flap',scoop:'fieldGrip fieldRing fieldStem clevis',
   'bag-sample':'bagRim bagBase', 'bulk-scoop':'bulkPan bulkClamp bulkRim bulkBase bulkHook soilCharge looseGrain',
-  'film-magazine':'filmBody filmBack filmLock filmSnap','sample-box':'rockBox rockLid srcBail rockCam',
+  'surface-camera':'filmBody','film-magazine':'filmBack filmLock filmSnap','sample-box':'rockBox rockLid srcBail rockCam',
   tongs:'tongs tongJaw tongSlide', hammer:'hammer', 'core-tube':'coreTube coreBit coreCoupling corePlug extension',
   'drive-core':'coreSoil', 'tool-tether':'lecHook','jettison-bag':'jettBag', 'sample-10072':'sample10072',basalt:'basalt boulder',breccia:'breccia',scoria:'scoria',
   seq:'seqSide seqUpper seqLower seqTape seqStripe foilSleeve seqSeal seqBlanket seqStop seqRail seqTraveller seqHook seqCarrier seqPin seqClip seqLoop seqDoorLoop', 'solar-panel':'solarWing',

@@ -31,7 +31,7 @@ const tape=name=>'<rect y="128" width="512" height="256" fill="#f1efe8"/><rect x
 // Tiles 42 to 54 once held invented arm signs and PSIG dial legends that no
 // photograph shows (realism audit L25, L32). They stay blank so that the
 // later tiles keep their places. Tile 47 is a name tape, 49 an Eagle placard,
-// 53 the White Room clock face.
+// 52 and 54 the magazine S labels and 53 the White Room clock face.
 function sign(title,detail,bottom,warning='#b22b20'){
   return '<rect width="512" height="512" fill="#e6e2d7"/><path d="M18 18H494V494H18Z" fill="none" stroke="#16191c" stroke-width="10"/><rect x="28" y="28" width="456" height="174" fill="'+warning+'"/>'+type(title,146,Math.min(.98,5/title.length),168,'white')+type(detail,121,Math.min(.98,5.8/detail.length),335,'#18202b')+type(bottom,108,Math.min(1.03,6.41/bottom.length),453,'#18202b')
 }
@@ -46,7 +46,21 @@ function clock(){
   return panel+type('KENNEDY',17,1,205,'#16171a')
 }
 // The White Room gauges in KSC-69PC-338 have no legible scale, so their faces are plain.
-items.push('',clock(),'')
+// Magazine S as seen by the wearer. The opaque slide stayed in Eagle.
+function exposureChart(){
+  const ink='#352308'
+  const label=(value,x,y,size=30)=>'<text x="'+x+'" y="'+y+'" text-anchor="middle" font-family="Arial" font-size="'+size+'" font-weight="bold" fill="'+ink+'">'+value+'</text>'
+  return '<rect x="5" y="4" width="502" height="504" rx="18" fill="#ec922a"/>'+
+    '<rect x="5" y="4" width="502" height="119" rx="10" fill="#bc5209"/>'+
+    type('REMOVE DARKSLIDE',49,.91,58,'#fff9e9')+type('BEFORE INSTALLING MAGAZINE',32,.88,105,'#fff9e9')+
+    '<g fill="none" stroke="'+ink+'" stroke-width="5"><path d="M169 142L256 302L343 142M62 343L256 302L450 343M432 265V195L425 214M432 195L440 214"/>'+
+    '<path d="M221 237Q256 192 291 237M53 253H112"/><circle cx="256" cy="376" r="16"/>'+
+    '<path d="M256 348V355M256 397V404M228 376H235M277 376H284M237 357L242 362M270 390L275 395M237 395L242 390M270 362L275 357"/></g>'+
+    label('HCEX',75,170,26)+label('EVA',421,170,26)+label('1',82,244,25)+label('250',82,280,26)+label('W',432,294,26)+
+    label('11',256,187)+label('8',256,265,25)+label('5.6',173,259)+label('5.6',341,259)+label('5.6',256,336,24)+
+    label('FULL SHADOW 5.6',130,438,24)+label('LM IN SHADOW 5.6',372,438,24)+label('CREW IN SUN 11',130,481,24)+label('LM IN SUN 11',372,481,24)
+}
+items.push(type('Mag. S',248,.58,345,'#322117'),clock(),exposureChart())
 // Face legends follow the actual surface dimensions in the RCU model.
 // Top view looks straight down, with the collar nearest the observer.
 if(items.length!==55)throw Error('Check RCU tile offsets')

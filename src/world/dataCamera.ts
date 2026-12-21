@@ -1,16 +1,20 @@
 import {Quaternion,type Matrix4} from 'three'
 import {M,V,child,type Frame} from '../gpu/geometry.ts'
+import {cameraX} from '../flight/closeout.ts'
 import glove from '../data/glove.json' with {type:'json'}
 
 /** The 70 mm data camera on the bracket of the chest controller, lens
  * forward. The bracket stands on top of the controller's front face
  * (AS11-40-5903 shows it there). Offsets are in the chest frame, metres. */
-export const chestMount=(chest:Matrix4)=>child(chest,0,.479,.356,.07)
+export const chestMount=(chest:Matrix4)=>child(chest,0,.564,.391,.07)
+// Leave room for the handle in front of the MESA tool rail. The
+// underside of the shoe is 107.5 mm below the lens axis.
+export const cameraOnTable=(table:Matrix4)=>child(table,cameraX,.133,-.0965)
 export const magazineBehind=.085
-/** Where the right glove closes on the body, in the camera's own frame. */
-export const cameraGrip=[-.052,-.03,0] as const
-/** The left glove closes on the other side. */
-export const leftGrip=[-cameraGrip[0],cameraGrip[1],cameraGrip[2]] as const
+/** Where the right glove closes around the trigger handle, in the camera's own frame. */
+export const cameraGrip:readonly [number,number,number]=[-.006,-.142,.017]
+/** The left glove closes on the case above the other hand. */
+export const leftGrip:readonly [number,number,number]=[.048,-.03,.004]
 
 /** `other` is where the camera rests when it is not worn. It leaves that
  * place pinned to the glove (held) and ends locked on the bracket (mount). */
@@ -31,7 +35,8 @@ export function cameraFrame(c:WornCamera,chest:Matrix4,gloves:{k:number,glove:Ma
   const palm=gloves.find(g=>g.k===c.hand)
   if(palm){
     const anchor=V(...glove.anchor).applyMatrix4(palm.glove)
-    const grip=V(...c.hand>0?leftGrip:cameraGrip).transformDirection(turned).multiplyScalar(Math.hypot(...cameraGrip))
+    const point=c.hand>0?leftGrip:cameraGrip
+    const grip=V(...point).transformDirection(turned).multiplyScalar(Math.hypot(...point))
     turned.setPosition(anchor.sub(grip))
   }
   return blend(blend(c.other,turned,c.held),worn,c.mount)
@@ -39,8 +44,13 @@ export function cameraFrame(c:WornCamera,chest:Matrix4,gloves:{k:number,glove:Ma
 export function drawCamera(f:Frame,body:Matrix4,magazine:boolean,exterior=false){
   f.draw('filmBody',body,1,0,true,0,exterior)
   if(!magazine)return
-  const back=child(body,0,0,-magazineBehind)
-  f.draw('filmSnap',child(back,0,.061,.018),1,0,true,0,exterior)
-  f.draw('filmLock',child(back,0,.064,.018),1,0,true,0,exterior)
-  f.draw('filmBack',back,1,0,true,0,exterior)
+  drawMagazine(f,child(body,0,0,-magazineBehind),0,0,1,exterior)
+}
+// Top bend of the clip in filmBack. Its hinge and keeper move during
+// the drop and recovery but stay fixed while the magazine is on the body.
+export const cameraHook=[0,.011,-magazineBehind-.0485] as const
+export function drawMagazine(f:Frame,back:Matrix4,open:number,locked:number,ao=1,exterior=false){
+  f.draw('filmSnap',child(back,0,-.016,-.036,open),1,0,true,0,exterior)
+  f.draw('filmLock',child(back,.012-.009*locked,-.027,-.053,1.57*locked),1,0,true,0,exterior)
+  f.draw('filmBack',back,ao,0,true,0,exterior)
 }

@@ -1,4 +1,4 @@
-import {Quaternion,type Matrix4,type Vector3} from 'three'
+import type {Matrix4,Vector3} from 'three'
 import access from '../data/egress.json' with {type:'json'}
 import {M,V,child,type Frame} from '../gpu/geometry.ts'
 import {smooth} from '../flight/math.ts'
@@ -7,7 +7,7 @@ import {dataCamera,lineDown,mountAfter,sinceStepOff} from '../flight/dataCamera.
 import type {State} from '../flight/state.ts'
 import {surfaceFrame} from './lander.ts'
 import {chestOf} from './carried.ts'
-import {drawCamera} from './dataCamera.ts'
+import {drawCamera,cameraHook} from './dataCamera.ts'
 import {grasp,pos,type Actor} from './fieldKit.ts'
 
 // Lunar Surface Journal 109:15:55 to 109:26:16 and "Apollo 11 LEC used as
@@ -25,15 +25,27 @@ export const tiedownHook=(chest:Matrix4)=>pos(chest,.03,.535,.262)
 const stowed=(cabin:Matrix4)=>pos(cabin,-access.railHalfWidth-.02,1.86,access.railBaseZ-(1.86-access.railBase)*access.railSlope+.03)
 const leftHand=[.13,1.19,.4] as const
 
-function strap(f:Frame,from:Vector3,to:Vector3,slack=sag,parts=6){
-  const span=from.distanceTo(to)
+const parts=6
+function onStrap(from:Vector3,to:Vector3,u:number,drop:number){
+  const p=from.clone().lerp(to,u)
+  p.y-=4*drop*u*(1-u)
+  return p
+}
+// Keep the wide axis of the webbing horizontal through the clip. A
+// shortest rotation from vertical can flip it on a nearly vertical run.
+function webFrame(y:Vector3){
+  const x=V(0,1,0).cross(y)
+  if(x.lengthSq()<1e-12)x.set(1,0,0)
+  x.normalize()
+  return M().makeBasis(x,y,x.clone().cross(y))
+}
+function strap(f:Frame,from:Vector3,to:Vector3,slack=sag){
+  const drop=from.distanceTo(to)*slack
   let last=from
   for(let i=1;i<=parts;i++){
-    const u=i/parts,p=from.clone().lerp(to,u)
-    p.y-=4*slack*span*u*(1-u)
+    const p=onStrap(from,to,i/parts,drop)
     const run=p.clone().sub(last),length=run.length()
-    const turn=new Quaternion().setFromUnitVectors(V(0,1,0),run.normalize())
-    f.draw('cable',M().makeRotationFromQuaternion(turn).setPosition(last.clone().lerp(p,.5)).scale(V(strapWidth,length,strapThickness)))
+    f.draw('cable',webFrame(run.normalize()).setPosition(last.clone().lerp(p,.5)).scale(V(strapWidth,length,strapThickness)))
     last=p
   }
 }
@@ -42,9 +54,15 @@ function lowerEnd(actor:Actor){return pos(actor.frame,...leftHand)}
 export function cameraOnLine(s:State,cabin:Matrix4,actor:Actor){
   const u=smooth(...lineDown,sinceStepOff(s))
   const top=pos(cabin,...sill),end=lowerEnd(actor)
-  const p=top.lerp(end,.12+.88*u)
-  // It hangs below its hook, facing the man who takes it.
-  return actor.frame.clone().setPosition(p).multiply(M(0,-.09+.03*u,.02))
+  // Keep the rear clip on a rendered segment. Smooth the attitude
+  // through each joint by using the tangent of the underlying curve.
+  const along=.12+.88*u,drop=top.distanceTo(end)*sag
+  const i=Math.min(parts-1,Math.floor(along*parts))
+  const p=onStrap(top,end,i/parts,drop).lerp(onStrap(top,end,(i+1)/parts,drop),along*parts-i)
+  const y=top.clone().sub(end)
+  y.y+=4*drop*(1-2*along)
+  const hang=webFrame(y.normalize()).setPosition(p)
+  return hang.multiply(M(-cameraHook[0],-cameraHook[1],-cameraHook[2]))
 }
 export function tether(s:State,f:Frame,actor?:Actor){
   const a=s.astronaut,d=s.descent
@@ -69,7 +87,7 @@ export function tether(s:State,f:Frame,actor?:Actor){
   const take=smooth(lineDown[0]-.9,lineDown[0]-.2,since)
   const away=smooth(mountAfter[0]+.5,mountAfter[1]+.4,since)
   const hook=tiedownHook(chestOf(actor)),end=lowerEnd(actor)
-  const low=hook.lerp(end,smooth(lineDown[0]-.25,lineDown[0]+.5,since)).lerp(stowed(cabin),away)
+  const low=hook.lerp(end,smooth(lineDown[0]-.75,lineDown[0],since)).lerp(stowed(cabin),away)
   strap(f,top,low,sag+.05*away)
   const hold=take*(1-smooth(mountAfter[0]+.2,mountAfter[0]+.7,since))
   if(hold>0){

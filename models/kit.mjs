@@ -22,6 +22,8 @@ export const finishes={
   ilmenite:['989691',50],silica:['5b708d',61],
   silicone:['69778a',4],
   lmFace:["535b5d",45],tape:["272a28",46],etch:["f3d398",47],etchRear:["bdac82",48],lmLamp:["90edfe",49],
+  cameraPaint:['dfe1e2',100],cameraChart:['e79832',101],cameraGlass:['25394d',102],
+  magazineLabel:['dc732b',103],
   padFilm:['fed76e',99],padSilver:['d0d2d5',99],
   copperFilm:['c15f33',3],blanketBlack:['34353c',4],heatShield:['4e4e58',1],
   // Eagle's own finishes, shaded by eagleFinish in surface.wgsl: crumpled

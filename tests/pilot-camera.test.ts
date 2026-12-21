@@ -13,6 +13,7 @@ import {setTerrain} from '../src/flight/terrain.ts'
 import {job} from '../src/flight/fieldwork.ts'
 import {fieldClock} from '../src/flight/operations.ts'
 import {bulkLegs,printPatch} from '../src/flight/errands.ts'
+import {exchanges} from '../src/flight/inspection.ts'
 import {DEG} from '../src/flight/math.ts'
 import {Frame,V} from '../src/gpu/geometry.ts'
 import {assistant,lead,equipment} from '../src/world/moonwalk.ts'
@@ -34,6 +35,8 @@ test('the pilot takes the camera, photographs his bootprints with it in his righ
   const counted=new Map<string,number>()
   const f=new Frame(new Map())
   f.draw=id=>{counted.set(String(id),(counted.get(String(id))??0)+1)}
+  let prior:ReturnType<typeof V>|undefined,giver=false
+  const swaps:number[]=[]
   const rigs:(Skeleton|undefined)[]=[undefined,undefined]
   const problems:string[]=[]
   let taken=Infinity,pristine=true,both=[0,0],pictures:{task:string,at:number,off:number}[]=[]
@@ -66,6 +69,23 @@ test('the pilot takes the camera, photographs his bootprints with it in his righ
         assert(lmp.pose.right&&(lmp.pose.reachRight??1)>=reachDone,'his right glove is not on the camera')
       }
     }
+    // A count of one is not enough. Compare the rendered camera on
+    // opposite sides of each change of hands, including the real gloves.
+    const pass=a.work===job.inspection?exchanges.findIndex(x=>a.workAt>=x.take[0]&&a.workAt<x.take[1]):-1
+    if(pass>=0){
+      const actor=cdr.pose.camera?cdr:lmp
+      const camera=actor.pose.camera
+      assert(camera)
+      const i=Number(actor===lmp)
+      const rig=rigs[i]=solvePose(actor.frame,actor.pose,s.age,rigs[i],dt) as Skeleton
+      const p=origin(cameraFrame(camera,rig.chest,rig.limbs))
+      if(prior&&giver&&actor===cdr){
+        assert(p.distanceTo(prior)<.005,'jump on pass '+pass+' at '+a.workAt)
+        swaps.push(pass)
+      }
+      giver=actor===lmp
+      prior=p
+    }else prior=undefined
     if(a.work===job.inspection&&cdr.pose.left&&(cdr.pose.reachLeft??0)>.9&&lmp.pose.right&&(lmp.pose.reachRight??0)>.9){
       const h=origin(handoverFrame(s))
       if(cdr.pose.left.distanceTo(h)<.15&&lmp.pose.right.distanceTo(h)<.15)both[Number(a.workAt>100)]++
@@ -73,6 +93,7 @@ test('the pilot takes the camera, photographs his bootprints with it in his righ
     lastLeg=e?.leg??-1;lastT=e?.t??0
   }
   assert.deepEqual(problems,[])
+  assert.deepEqual(swaps,[0,1])
   assert(Math.abs(taken-met(110,25,0))<late,'took the camera at '+(taken-met(110,0,0)).toFixed(0)+' s after 110:00')
   assert(pristine,'the patch was trodden before the pictures')
   assert.deepEqual(pictures.map(p=>p.task),['shoot','shoot','boot'])

@@ -109,57 +109,120 @@ export function soilCharge(d){
     chip(d,r*w*Math.cos(a),r*y,r*w*Math.sin(a),.284+.135*rnd(),rnd)
   }
 }
-// NASA still photography report, 500EL data camera with 60 mm Biogon.
-// Film magazine envelope estimated from the silver companion back R,
-// Smithsonian A19980007000. The detached magazine carries the tether.
+// Apollo 11 Lunar Photography, NSSDC 70-06. NASA JSC-07210, sections
+// 4.1–4.3 and 4.8, gives the type, control layout and handle envelope.
+// +Z is the lens axis. The motor sits below the optical box.
+const silver='cameraPaint',front=[90,0,0],side=[0,0,90]
 export function filmBody(d){
-  d.box('aluminium',[0,-.001,.001],[.09,.088,.096],.009)
-  d.box('steel',[0,-.062,.008],[.091,.045,.105],.006)
-  d.box('aluminium',[0,-.063,.003],[.087,.04,.109],.003)
-  d.box('black',[0,0,-.048],[.084,.082,.004])
-  d.box('darkMetal',[0,0,.049],[.083,.084,.009],.004)
-  d.cyl('steel',[0,0,.077],.035,.052,28,[90,0,0])
-  for(const [z,r,m] of [[.055,.037,'iron'],[.066,.038,'aluminium'],[.079,.035,'aluminium'],[.093,.036,'iron'],[.098,.037,'aluminium']]){
-    d.cyl(m,[0,0,z],r,.006,28,[90,0,0])
-  }
-  d.cyl('gap',[0,0,.104],.03,.003,30,[90,0,0])
-  d.cyl('glass',[0,0,.106],.022,.002,30,[90,0,0])
-  d.box('black',[0,.046,.001],[.035,.003,.037])
-  d.cyl('darkMetal',[-.047,.009,-.019],.014,.01,14,[0,0,90])
+  d.box(silver,[0,0,.001],[.091,.09,.098],.01)
+  d.box('iron',[0,-.044,.006],[.086,.004,.097])
+  d.box(silver,[0,-.064,.006],[.09,.04,.107],.005)
+  d.box('gap',[0,0,-.048],[.084,.082,.003])
+  d.box(silver,[0,-.061,.06],[.079,.031,.004],.0018)
+  d.box('rubber',[0,-.062,.062],[.056,.021,.002])
+  for(let i=-4;i<=4;i++)d.box('dark',[0,-.062+i*.0021,.063],[.052,.0007,.0005])
   for(const k of sides){
-    d.rod('aluminium',[k*.029,0,.078],[k*.052,0,.078],.0046)
-    d.box('aluminium',[k*.053,0,.078],[.004,.023,.015])
-    d.cyl('darkMetal',[k*.044,-.063,.011],.013,.008,16,[0,0,90])
+    // Side covers, scalloped motor caps and recessed sockets.
+    d.box(silver,[k*.045,-.008,.002],[.002,.068,.077],.0008)
+    d.cyl(silver,[k*.046,.007,.014],.029,.004,32,side)
+    d.cyl('steel',[k*.048,.007,.014],.026,.0009,32,side)
+    d.cyl(silver,[k*.0485,.007,.014],.025,.001,32,side)
+    d.cyl('steel',[k*.045,-.062,-.026],.013,.003,20,side)
+    d.cyl('rubber',[k*.047,-.062,-.026],.01,.002,18,side)
+    d.cyl('iron',[k*.049,-.062,-.026],.006,.002,12,side)
+    for(const z of [-.034,.036])for(const y of [-.073,-.053,-.036,.029]){
+      d.cyl('steel',[k*.0458,y,z],.0018,.0015,10,side)
+      d.box('iron',[k*.0467,y,z],[.0005,.00058,.002],0,[-29,0,0])
+    }
   }
+  d.box('steel',[0,.045,-.016],[.035,.004,.033],.0011)
+  d.box('black',[0,.048,-.016],[.029,.003,.021],.001)
+  d.cyl('darkMetal',[0,.048,-.033],.009,.006,16)
+  // The 60 mm Biogon, with the projecting part of the barrel inside
+  // the sunshade. Keep the front glass behind the lip.
+  d.cyl('darkMetal',[0,0,.052],.041,.01,36,front)
+  d.cyl('black',[0,0,.067],.0355,.027,40,front)
+  for(const [z,r,m] of [[.057,.039,'black'],[.061,.038,'iron'],[.066,.039,'rubber'],[.071,.037,'black'],[.076,.039,'rubber'],[.081,.037,'iron']]){
+    d.cyl(m,[0,0,z],r,.004,40,front)
+  }
+  for(const k of sides){
+    const z=k<0?.066:.076
+    d.box('iron',[k*.042,0,z],[.015,.009,.007],.001)
+    d.box('black',[k*.05,.002,z],[.004,.025,.014],.0015)
+    for(let j=-2;j<=2;j++)d.box('dark',[k*.052,j*.004+.002,z],[.001,.001,.012])
+  }
+  d.cone('black',[0,0,.104],.032,.039,.046,44,front)
+  d.pipe('rubber',[0,0,.129],.041,.029,.012,44,front)
+  d.pipe('iron',[0,0,.135],.041,.037,.002,44,front)
+  d.pipe('gap',[0,0,.131],.037,.026,.004,44,front)
+  d.ball('cameraGlass',[0,0,.127],[.027,.027,.0057],44,20)
+  d.pipe('darkMetal',[0,0,.133],.033,.032,.0014,44,front)
+  d.pipe('darkMetal',[0,0,.132],.027,.0258,.0034,44,front)
+  d.box('iron',[0,.039,.127],[.012,.019,.006],.0012)
+  d.cyl('steel',[0,.044,.13],.0019,.001,10,front)
+  shutter(d)
+}
+// The shoe slides over the controller's tapered rails. The linkage
+// runs up the front of the motor to the existing shutter button.
+function shutter(d){
+  d.box('steel',[0,-.085,.005],[.046,.006,.074],.002)
+  d.box('darkMetal',[0,-.092,.01],[.052,.011,.08],.002)
+  d.box('titanium',[0,-.102,-.019],[.031,.011,.136],.002)
+  d.box('iron',[-.005,-.127,-.0865],[.032,.068,.006],.0015,[-4,0,0])
+  d.rod('steel',[0,-.103,-.065],[0,-.143,-.086],.006,10)
+  d.box('rubber',[-.022,-.041,.058],[.016,.012,.009],.003)
+  d.rod('steel',[-.022,-.04,.064],[-.022,-.09,.072],.0045,10)
+  d.rod('iron',[-.022,-.09,.072],[0,-.101,.05],.0055,10)
+  d.rod('steel',[0,-.104,.052],[0,-.149,.041],.005,10)
+  d.box('black',[0,-.136,.047],[.027,.036,.007],.002,[14,0,0])
+  // 132 × 32 × 51 mm including the top attachment and thumb wheel.
+  d.cyl('steel',[0,-.109,.015],.016,.009,20)
+  d.box('black',[0,-.165,.015],[.032,.108,.043],.008)
+  for(let j=0;j<11;j++){
+    d.box('rubber',[0,-.125-j*.008,.015],[.033,.003,.045],.001)
+  }
+  d.cyl('iron',[0,-.218,.015],.015,.009,20)
+  d.cyl('dark',[0,-.226,.015],.011,.019,16)
+  d.cyl('black',[0,-.235,.015],.015,.005,16)
 }
 export function filmBack(d){
-  d.box('aluminium',[0,-.006,0],[.088,.088,.067],.006)
+  d.box(silver,[0,-.006,0],[.088,.088,.067],.009)
+  d.box('cameraChart',[0,.0385,-.004],[.063,.001,.046])
+  for(const k of sides){
+    d.cyl('iron',[k*.031,.038,.023],.002,.0015,12)
+    d.cyl(silver,[k*.031,.039,.023],.0014,.001,12)
+    d.box('steel',[k*.039,.035,0],[.001,.004,.055])
+  }
   d.box('iron',[0,-.005,.034],[.089,.084,.004],.002)
   d.box('dark',[0,-.005,.036],[.069,.063,.002])
-  d.box('black',[0,-.003,-.034],[.044,.034,.004])
-  d.box('chalk',[0,-.003,-.037],[.043,.031,.003])
-  // Magazine S, AS11-40. Stencil picked out in raised black metal.
-  for(const y of [-.012,-.003,.006])d.box('black',[0,y,-.039],[.012,.002,.001])
+  // Flown magazine S. ALSJ A11MagS-1 to 3 show the label, gate,
+  // counter and orange chart. The dark slide was stowed inside Eagle.
+  d.box('magazineLabel',[0,.019,-.034],[.03,.010,.001],.0004)
+  d.cyl('darkMetal',[0,.039,.025],.004,.003,16)
+  d.cyl('steel',[0,.041,.025],.002,.001,12)
   for(const k of sides){
-    d.box('black',[k*.005,-.003+k*.0045,-.039],[.002,.01,.001])
-    d.cyl('aluminium',[k*.043,-.011,.003],.025,.01,24,[0,0,90])
-    d.cyl('iron',[k*.049,-.011,.003],.017,.002,24,[0,0,90])
-    d.cyl('aluminium',[k*.051,-.011,.003],.011,.003,12,[0,0,90])
-    d.rod('steel',[k*.036,.007,-.035],[k*.036,.028,-.035],.003)
+    d.box(silver,[k*.043,-.006,0],[.004,.08,.06],.0016)
+    d.cyl(silver,[k*.045,.006,.003],.016,.005,28,side)
+    d.cyl('iron',[k*.048,.006,.003],.013,.002,28,side)
+    d.cyl('rubber',[k*.049,.006,.003],.011,.002,24,side)
+    for(const z of [-.023,.023])d.cyl('steel',[k*.045,-.036,z],.0019,.0015,12,side)
   }
-  d.box('titanium',[0,.039,-.004],[.032,.008,.023],.002)
-  // Spring snap on the back. Pivot, gate and sliding collar are separate
-  // meshes so the first slip and second positive lock remain visible.
-  d.tube('steel',[[0,.039,.005],[0,.053,.018],[0,.09,.018],[0,.096,.01],[0,.094,-.005],[0,.086,-.009]],.0033,10)
-  d.cyl('iron',[0,.061,.018],.0048,.012,12,[0,0,90])
-  d.tube('steel',[[-.035,-.041,-.032],[-.035,-.045,-.047],[.035,-.045,-.047],[.035,-.041,-.032]],.0027,8)
+  d.box('iron',[0,-.003,-.034],[.029,.018,.002],.0009)
+  d.box('black',[0,-.003,-.035],[.019,.012,.001],.0004)
+  for(let j=-1;j<=1;j++)d.rod('darkMetal',[-.009,-.003+j*.003,-.036],[.009,-.003+j*.003,-.036],.0009)
+  // The gate and its lock move independently. Attach the conveyor near
+  // the upper bend, behind the magazine, clear of the exposure chart.
+  d.tube('steel',[[-.016,-.016,-.034],[-.016,.009,-.051],[-.014,.011,-.053],[.014,.011,-.053],
+    [.016,.009,-.053],[.016,-.025,-.053],[.014,-.027,-.053],[-.014,-.027,-.053],[-.016,-.025,-.053]],.0019,10)
+  d.tube('steel',[[.016,.009,-.053],[.016,-.016,-.034],[-.016,-.016,-.034]],.0019,10)
+  d.cyl('steel',[0,-.016,-.036],.0028,.021,12,side)
+  d.box('caution',[0,-.043,-.033],[.036,.007,.001])
 }
 export function filmSnap(d){
-  d.rod('titanium',[0,0,0],[0,.026,-.025],.0026,10)
-  d.cyl('steel',[0,.025,-.024],.003,.008,12,[0,0,90])
+  d.box('cap',[0,-.0055,-.0085],[.012,.002,.020],.0006,[-33,0,0])
+  d.cyl('steel',[0,-.011,-.017],.0025,.013,12,side)
 }
 export function filmLock(d){
-  d.cyl('aluminium',[0,0,0],.006,.009,14)
-  d.rod('iron',[0,0,0],[.014,0,0],.0027,10)
-  d.box('black',[.013,0,0],[.006,.007,.008])
+  d.cyl('aluminium',[0,0,0],.0034,.007,14,side)
+  d.box('iron',[0,-.003,-.002],[.005,.006,.003],.001)
 }
