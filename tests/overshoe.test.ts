@@ -10,10 +10,11 @@ import {setTerrain} from '../src/flight/terrain.ts'
 import {clamp} from '../src/flight/math.ts'
 import {MOON_G} from '../src/flight/dynamics.ts'
 import {testAt,leftAt,rightAt,offAt} from '../src/flight/firstStep.ts'
-import {padApproach,pilotStep,ladderTime} from '../src/flight/ladder.ts'
+import {padApproach,pilotStep,ladderTime,jumpTime,exitCrawl,dropAt,climbTime,upClock,rungPhase,launchRung} from '../src/flight/ladder.ts'
 import {PressureCover} from '../src/cloth/cover.ts'
 import {legRows} from '../src/cloth/suitPattern.ts'
 import {solvePose} from '../src/world/body.ts'
+import access from '../src/data/egress.json' with {type:'json'}
 import gear from '../src/data/spacecraft.json' with {type:'json'}
 import {secondExit} from '../src/flight/closeout.ts'
 import {padContact,surfaceFrame} from '../src/world/lander.ts'
@@ -97,7 +98,16 @@ test('both pressure suits enter the flexed cuffs from the hatch to the lunar sur
         const local=sole.clone().invert().multiply(rig.chest)
         const up=V(0,1,0).applyAxisAngle(axis,angle)
         const shin=V(0,1,0).transformDirection(leg.lower).transformDirection(sole.clone().invert())
-        if(Math.acos(clamp(shin.y,-1,1))<.92)close(up.distanceTo(shin),0)
+        const bend=Math.acos(clamp(shin.y,-1,1))
+        // Measure the raw angle as well as the capped shader input.
+        // The procedural upper cannot hide a shin folded into the toe.
+        if(actor.pose.crawl||actor.pose.aperture){
+          assert(bend<.97,'excessive ankle bend at '+j/10)
+          close(V(0,ankleHeight,0).applyMatrix4(sole).distanceTo(limb.ankle),0)
+          if(!actor.pose.freeFoot?.[i]&&actor.pose.treads)
+            assert(sole.equals(actor.pose.treads[i]))
+        }
+        if(bend<.92)close(up.distanceTo(shin),0)
         for(let j=legRows;j>=legRows-11;j--){
           const row=cover.pattern.limb[i].leg[j]
           const center=V()
@@ -130,6 +140,42 @@ test('both pressure suits enter the flexed cuffs from the hatch to the lunar sur
     assert(minRim>.109&&minRim<.2)
     assert(maxRadius<.072)
     assert(maxOffset<.002)
+  }
+})
+
+test('the toe lifts off each rung before descending past it on the way out and back',()=>{
+  const s=Mission.start('eva','easy').s,d=s.descent
+  const cabin=surfaceFrame(d.x,d.floor,d.z)
+  const mesh=vertices('stair'),radius=.017
+  const rungs=Array.from({length:access.treadCount},(_,j)=>{
+    const rise=j*access.rise,y=access.bottom+rise,z=access.bottomZ-rise*access.railSlope
+    const ends=mesh.filter(p=>Math.abs(Math.abs(p.x)-access.railHalfWidth)<1e-6&&
+      Math.abs(Math.hypot(p.y-y+radius,p.z-z)-radius)<1e-6)
+    close(Math.max(...ends.map(p=>p.y)),y)
+    return V(0,y-radius,z)
+  })
+  const v=V()
+  for(const climb of [false,true])for(const pilot of [false,true]){
+    const touched=new Set<number>()
+    const first=climb?jumpTime(pilot):exitCrawl,end=climb?climbTime:dropAt
+    for(let f=0;f<=(end-first)*120;f++){
+      const t=first+f/120,clock=climb?upClock(t,pilot):t
+      const {pose}=ladder(s,clock,pilot,climb)
+      // After the porch transfer, each rung lies along the boot's X
+      // axis. Enclose the tread and the silicone toe in a rectangle.
+      if(rungPhase(clock,climb,pilot).steps<2)continue
+      for(const sole of pose.treads!){
+        const inv=sole.clone().invert().multiply(cabin)
+        close(inv.elements[0],-1)
+        for(const [j,centre] of rungs.entries()){
+          v.copy(centre).applyMatrix4(inv)
+          const dy=Math.max(0,-v.y,v.y-.118),dz=Math.max(0,-v.z-.1151,v.z-.2151)
+          assert(Math.hypot(dy,dz)>=radius-1e-6,'rung '+j+' at '+t)
+          if(Math.abs(v.y+radius)<1e-6&&Math.abs(v.z-access.toe)<1e-6)touched.add(j)
+        }
+      }
+    }
+    assert.equal(touched.size,access.treadCount-(climb?launchRung(pilot)-1:0))
   }
 })
 

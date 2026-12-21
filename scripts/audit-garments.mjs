@@ -9,6 +9,7 @@ import {returnCrew,pilotPorch,secondExit,secondPorch,crawlTime} from '../src/fli
 import {job,boardSite,buddyReturn} from '../src/flight/fieldwork.ts'
 import {lead,assistant,equipment} from '../src/world/moonwalk.ts'
 import {solvePose} from '../src/world/body.ts'
+import {tuckAnkles} from '../src/world/overshoe.ts'
 import {PressureCover} from '../src/cloth/cover.ts'
 import {PocketBinding} from '../src/cloth/pocketBinding.ts'
 import {thermalPattern} from '../src/cloth/suitPattern.ts'
@@ -46,6 +47,7 @@ for(const [actor,offset] of [0,secondExit].entries()){
     const pocket=part.pose.pocketFrame
     const start=performance.now()
     cover.update(rig,true,1/hz,MOON_G,part.pose.crawl??part.pose.aperture)
+    tuckAnkles(cover,rig)
     const {p}=cover
     if(pocket)binding.update(p,rig.chest,pocket,1/hz,MOON_G)
     if(j>50)timings.push(performance.now()-start)

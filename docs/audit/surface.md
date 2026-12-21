@@ -236,13 +236,13 @@ The [moving restraint](../../src/cloth/coverShape.ts) follows the joint centres,
 
 The GPU receives one lossless XYZ frame for the outer cover. All 4,814 texture corners, including duplicate addresses across panel seams, refer to the same 4,525 positions and normal samples. Each [vertex](../../src/gpu/surface.wgsl) reads the position and four material neighbours. A fold responds to compression measured against the neutral spans. The shadow, selection and colour passes use identical geometry. The pressure cover is interactive, so these live frames have no lossy video codec.
 
-Run `HZ=60 node --import tsx scripts/audit-garments.mjs` from the project root. The [audit](../../scripts/audit-garments.mjs) solves the pilot and commander separately along their ladder and hatch paths. The three runs exercise different input rates for the same fixed cloth step.
+Run `HZ=60 node --import tsx scripts/audit-garments.mjs` from the project root. The [audit](../../scripts/audit-garments.mjs) solves the pilot and commander separately along their ladder and hatch paths. On 21 December all three runs included the [gathered trouser hems](suits.md#lunar-overshoes). Each input rate uses the same fixed cloth step.
 
 | Quantity | 30 Hz | 60 Hz | 120 Hz |
 | --- | ---: | ---: | ---: |
 | Garment poses | 1,537 | 3,074 | 6,146 |
 | Faces checked | 13,716,188 | 27,432,376 | 54,846,904 |
-| Smallest triangle area, mm² | 0.219 | 0.178 | 0.063 |
+| Smallest triangle area, mm² | 0.173 | 0.039 | 0.033 |
 | Minimum frame clearance, mm | 5.4 | 5.4 | 5.4 |
 | Minimum open-door clearance, mm | 4.0 | 4.0 | 4.0 |
 | Minimum thigh to pocket back clearance, mm | 3.0 | 3.0 | 3.0 |

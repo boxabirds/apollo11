@@ -6,7 +6,7 @@ import {clearance,type Panel,type Lift} from './gloveContact.ts'
 import {closeFingers,type Shaft} from './glove.ts'
 import {supportTrunk} from './trunk.ts'
 import type {WornCamera} from './dataCamera.ts'
-import {ankleHeight} from './overshoe.ts'
+import {ankleHeight,releasedSole,swingOverSurface} from './overshoe.ts'
 import {armFloor} from './access.ts'
 import {adrift,type Drift} from './float.ts'
 import {supportLimit} from '../flight/soleSupport.ts'
@@ -76,6 +76,8 @@ export interface Pose{
   /** Desired palm normal (+Z) in world coordinates. */
   palmRight?:Vector3
   palmLeft?:Vector3
+  /** Freedom to rotate each airborne sole about the ankle. */
+  freeFoot?:number[]
   rail?:boolean
   aperture?:{cabin:Matrix4,door:Matrix4,active:number,still:number}
   reachLeft?:number
@@ -491,6 +493,10 @@ export function solveTrunk(base:Matrix4,pose:Pose,time:number,held=false){
       }
       legs=lowerBody()
     }
+  }
+  if(pose.freeFoot)for(const [i,b] of boots.entries()){
+    const turn=pose.rail||pose.crawl?releasedSole:swingOverSurface
+    b.sole=turn(b.sole,b.ankle,legs[i].leg.lower,pose.freeFoot[i])
   }
   return {eva,m,air,pelvis,lumbar,chest,helmet,boots,legs,plans}
 }

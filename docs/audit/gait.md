@@ -159,12 +159,14 @@ The [first exit account](https://apollojournals.org/alsj/a11/a11.step.html) and 
 
 | Interval | Earlier duration | Current duration | Earlier peak boot speed | Current peak boot speed |
 |---|---:|---:|---:|---:|
-| Commander, hatch to free walking | 36.06 s | 59.846 s | 5.09 m/s | 1.34 m/s |
-| Pilot, hatch to free walking | 8.53 s | 36.467 s | 5.09 m/s | 1.82 m/s |
-| Commander, pad to cabin | 16.17 s | 24.02 s | 2.70 m/s | 1.85 m/s |
-| Pilot, pad to cabin | 16.17 s | 24.02 s | 2.70 m/s | 1.82 m/s |
+| Commander, hatch to free walking | 36.06 s | 62.066 s | 5.09 m/s | 1.44 m/s |
+| Pilot, hatch to free walking | 8.53 s | 36.467 s | 5.09 m/s | 2.25 m/s |
+| Commander, pad to cabin | 16.17 s | 24.02 s | 2.70 m/s | 1.93 m/s |
+| Pilot, pad to cabin | 16.17 s | 24.02 s | 2.70 m/s | 2.24 m/s |
 
-Each outward sequence spends 10.201 s backing through the hatch, 14.218 s on eleven transfers and 1.147 s dropping to the pad. Only the commander holds the upper tread for an additional 6.75 s to [lower the equipment bay](mesa.md). The first drop reaches the footpad at 32.316 s. The commander tests the climb and then transfers left boot, voice call and right boot separately. The pilot makes an initial attempt 25.4 mm short before reaching the rung. Each ascent includes a 14.47 s climb with its initial jump and 9.55 s crawl. At 60 Hz all nine treads are visited during descent. Repeated samples at a rung move at most 0.50 mm and the largest fully engaged hand-marker error is 0.046 mm. The gloves can slide along a rail as intended. A grip-marker residual and the distance travelled along the rail are different measurements.
+The [ladder audit](../../scripts/audit-ladder.mjs) measured the current speeds at 60 Hz on 21 December, after the [overshoe revision](suits.md#lunar-overshoes). The two inbound durations start at the pad. Inbound speed measurements include the 3.17 s approach, where the pilot sidesteps over the rim. The sideways swing accounts for his peaks in both directions.
+
+Each outward sequence spends 10.201 s backing through the hatch, 14.218 s on eleven transfers and 1.147 s dropping to the pad. Only the commander holds the upper tread for an additional 6.75 s to [lower the equipment bay](mesa.md). The first drop reaches the footpad at 32.316 s. The commander tests the climb and then transfers left boot, voice call and right boot separately. The pilot makes an initial attempt 25.4 mm short before reaching the rung. Each ascent includes a 14.47 s climb with its initial jump and 9.55 s crawl. At 60 Hz all nine treads are visited during descent. Repeated samples at a rung move at most 0.023 mm and the largest fully engaged hand-marker error is 0.051 mm. The gloves can slide along a rail as intended. A grip-marker residual and the distance travelled along the rail are different measurements.
 
 The [handoff regression](../../tests/gaitTransitions.test.ts) follows the same boot plane and compressed stance as manual movement resumes. At 60 Hz the single-frame changes at the two exits fell from 22.29 to 0.07 mm at the commander’s knee and from 80.88 to 0.18 mm at the pilot’s knee. The largest wrist step at the pilot’s exit fell from 59.98 to 0.47 mm. When the pilot has finished stowing the reel, waiting at the table until the commander starts sealing the box avoids an immediate reversal. The pilot’s wrist moved 0.60 mm as the basalt task finished and 0.54 mm as sealing began, down from 67.73 and 56.05 mm.
 

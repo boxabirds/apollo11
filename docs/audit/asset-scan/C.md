@@ -1,5 +1,7 @@
 # Asset scan C: crew and suits (faces first)
 
+**21 December 2026 follow-up for S5.** The [lunar overshoe](../suits.md#lunar-overshoes) now has a ribbed silicone toe, bound woven upper, snap fasteners and mirrored buckles. A planted sole stays on its mark while the upper follows the shin. [Inspect the clasp, bend and tread](http://127.0.0.1:4197/?learn=overshoe). The S5 row below describes the earlier mesh.
+
 **20 December 2026 follow-up.** F1. Moving the front of the cap shell back 16 mm while preserving its rear edge clears both eyes. The packed mesh is checked against the uncovered face in tests/carrier.test.ts. Headless Chrome close-ups confirmed the fix in both command and lunar module cabins.
 
 17 December 2026 · clean export of HEAD `1d1e290` in `.work/ml-scan-C`, served on quintus (`~/moonlander-scanC`, vite 4273), headless Chrome, WebGPU, 1440 x 900, Easy, Auto play. One Chrome at a time. The simulation was frozen after loading (`flight.advance=()=>{}`) and the lens was placed by wrapping `world.frameCamera` (script `.work/asset-scan/C/shots.mjs`, shot lists `mkshots.mjs`, `mk3.mjs`). Face sizes on screen were measured by projecting two points of each head frame (chin, head-local y=0.06 m, and brow, y=0.235 m, both at z=0.09 m) through the live camera. Images: `.work/asset-scan/C/` (named crops) and `raw/`, `raw2/`, `raw3/` (full frames, JPEG).

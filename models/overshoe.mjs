@@ -74,8 +74,10 @@ function panel(j,a,extra=0){
   return [x,y,z]
 }
 function shell(d){
-  const rim=sections.length-1
-  d.loft('bootLining',sections.slice(0,14).map(([y],j)=>[y,arc(48,t=>{
+  // Recess the footbed below the pressure suit, including the low
+  // side of the hem when the upper flexes towards the toe.
+  const rim=sections.length-1,bed=10
+  d.loft('bootLining',sections.slice(0,bed+1).map(([y],j)=>[y,arc(48,t=>{
     const [x,,z]=panel(j,2*PI*t,-.006)
     return [x,z]
   }).slice(0,-1)]))
@@ -84,7 +86,7 @@ function shell(d){
     // Recess the lining and toe box under the moulded rubber flutes.
     const loop=(j,t,gap=0)=>panel(j,k*PI*t,gap-.0047*Math.min(1,Math.max(0,(10-j)/2)))
     d.sheet('chromel',arc(rim,(_,i)=>arc(24,t=>loop(i,t))),.004)
-    d.sheet('bootLining',arc(rim-13,(_,i)=>arc(24,t=>loop(i+13,t,-.005))),.003)
+    d.sheet('bootLining',arc(rim-bed,(_,i)=>arc(24,t=>loop(i+bed,t,-.005))),.003)
     d.tube('bootBinding',arc(32,t=>loop(rim,t,-.002)),.0047)
     d.tube('bootThread',arc(32,t=>loop(rim-1,t,.002)),.0012)
     // Vertical panel joins and narrow welt above the sole.

@@ -52,10 +52,12 @@ try{
     await bend(35,'narrow')
     await page.setViewportSize({width:1440,height:900})
   }
-  // Include the most folded hatch and porch poses, and the second step.
+  // Cover both transfers, first contact, high steps on the traverse
+  // and the return climb through the hatch.
   const cases=['109:17:15.65','109:19:03','109:20:13.93','109:22:52',
     '109:24:13.4','109:24:15','109:24:16.5','109:24:17.6','109:24:28.6',
-    '109:28:30','109:42:57']
+    '109:28:30','109:42:57','110:15:07.3','110:52:32.87',
+    '111:26:52','111:37:41']
   for(const t of (process.env.TIMES?.split(',')??cases)){
     await page.goto(base+'?present&diagnostics&t='+t)
     await page.waitForFunction(()=>window.flight?.s.phase==='eva'&&r.frame.names.slice(0,r.frame.count).includes('boot'),null,{timeout:32000})

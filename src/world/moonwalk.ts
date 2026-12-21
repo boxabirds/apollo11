@@ -71,21 +71,27 @@ export function ladder(s:State,time:number,buddy=false,climbing=false,release=fa
     const phase=swing?smooth(.088,.897,u):0
     const from=stair(planted),to=stair(start+1)
     const lift=Math.sin(phase*Math.PI)
+    // Most swings pass an intermediate rung. Lift off the tube before
+    // dropping the toe. The first and last moves span only one rise.
+    const double=from.y-to.y>1.5*access.rise
+    const clearance=mix(double?.232:.162,.113,smooth(.125,.82,phase))
     const location=from.lerp(to,phase)
     // Lead the tip out past the grating and settle on the ball of
     // the boot. Each rotation is zero throughout double support.
     const porch=planted<=0
-    // The second boot rolls over the toe while the hips lower.
+    // Swing the second boot past the edge before turning the instep
+    // towards the shin as the hips lower.
     // Drawing the heel straight back first would force the other
     // leg past full extension and make the trunk jerk sideways.
     const heel=porch&&i===1
     if(heel)location.z=mix(access.porchFoot,to.z,phase**1.52)
-    const away=(heel?.031:porch?.193:.147)*lift
-    location.y+=(heel?.044:porch?.116:.076)*lift
+    const away=(heel?.066:porch?.193:.164)*lift
+    location.y+=(heel?.044:porch?.116:clearance)*lift
     location.z+=away
     location.x=-k*(porch?mix(.149,access.foot,phase)+.083*lift:access.foot)
-    const pitch=porch?-.441-.63*(1-smooth(.113,.328,phase)):.37
-    return {location,away,pitch:heel?-1.066*Math.sin(Math.PI*phase**.62):pitch*lift}
+    const pitch=porch?-.441-.63*(1-smooth(.113,.328,phase)):.35
+    const free=porch?smooth(.115,.681,lift):0
+    return {location,away,free,pitch:heel?-1.066*Math.sin(Math.PI*phase**.62):pitch*lift}
   })
   const [a,b]=feet
   const mid=a.location.clone().lerp(b.location,.5)
@@ -124,6 +130,7 @@ export function ladder(s:State,time:number,buddy=false,climbing=false,release=fa
   if(steps<2.73)pose.aperture={cabin:hold,door:hatchFrames(hold,ingressHatch(s)).door,
     active:1-smooth(.72,2.73,steps),still:1-smooth(.02,.511,steps)}
   if(t<=0){
+    pose.freeFoot=feet.map(foot=>foot.free)
     pose.treads=feet.map(({location,pitch})=>
       face.clone().setPosition(location.applyMatrix4(hold)).multiply(X(pitch)))
   }
@@ -277,11 +284,17 @@ export function firstDescent(s:State,time:number,pilot=false):Actor{
   }
   return {frame,pose}
 }
-function walkingTreads(s:State,pilot:boolean,scripted=plantedFeet(s.astronaut,pilot,true)){
+function walkingTreads(s:State,pilot:boolean,scripted=plantedFeet(s.astronaut,pilot,true),free?:number[]){
   const gait=pilot?s.astronaut.partnerFeet:s.astronaut.feet
   const feet=scripted??gait?.pads.map(p=>p.sole)
   const a=s.astronaut,air=pilot?a.partnerJump?.h??0:a.h
   return feet?.map((p,i)=>{
+    // A choreographed step has its own clock. Use the swing that
+    // positions this sole, even when the walking gait is waiting.
+    if(free&&!air&&!gait?.liftoff){
+      const step=scripted?('swing' in p?p.swing:undefined):gait?.pads[i]
+      if(step?.moving)free[i]=smooth(.045,.287,step.u)*smooth(.95,.716,step.u)
+    }
     const m=bootContact(s,p,i,scripted?undefined:gait??undefined,air,pilot?{x:a.partnerX,z:a.partnerZ,dy:a.partnerJump?.dy??0}:a)
     return pilot||i?m:hookedBoot(s,m)
   })
@@ -311,7 +324,8 @@ export function lead(s:State):Actor{
   const crouch=stroke?.crouch??0
   const frame=M(d.x+a.x,ground(d.x+a.x,d.z+a.z)+(a.feet?.relief??0)+a.h,d.z+a.z).multiply(Y(a.heading))
   const speed=(a.work===job.contingency||a.work===job.station||a.work===job.inspection||a.work===job.fetch||a.work===job.reflector||a.work===job.bulk||a.work===job.seal||a.work===job.board)&&!a.staging?a.sweepSpeed:Math.hypot(a.dx,a.dz)
-  const pose:Pose={step:a.step,move:speed,eva:true,stride:a.feet??undefined,work:!!a.work&&!a.staging,treads:walkingTreads(s,false),contacts:{marks:a.prints,id:0,x:d.x,z:d.z},crouch,stroke,airborne:jump}
+  const freeFoot=[0,0]
+  const pose:Pose={step:a.step,move:speed,freeFoot,eva:true,stride:a.feet??undefined,work:!!a.work&&!a.staging,treads:walkingTreads(s,false,undefined,freeFoot),contacts:{marks:a.prints,id:0,x:d.x,z:d.z},crouch,stroke,airborne:jump}
   pose.taskSway=taskSway(a,false)
   return {frame,pose,gait:{...pose},clock:s.age}
 }
@@ -398,9 +412,9 @@ export function assistant(s:State):Actor|undefined{
   // move the pilot's pelvis from a walking stance to a tool stance.
   const work=a.done<job.coreB?settingUp(a)&&a.boxPrep!>0||!!a.work&&!a.staging&&a.work!==job.bulk&&!walkingWithLoads(a):a.foilTime>=5.915&&a.foilTime<collectFoilTime
   const planned=plantedFeet(a,true,true)
-  const treads=walkingTreads(s,true,planned)
+  const freeFoot=[0,0],treads=walkingTreads(s,true,planned,freeFoot)
   const pose:Pose={step:a.partnerStep,phase:2.61,move:a.partnerSpeed,eva:true,stride:a.partnerFeet??undefined,
-    work,treads,contacts:{marks:a.prints,id:1,x:d.x,z:d.z},look:.13*Math.sin(.61*s.age)}
+    work,treads,freeFoot,contacts:{marks:a.prints,id:1,x:d.x,z:d.z},look:.13*Math.sin(.61*s.age)}
   pose.taskSway=taskSway(a,true)
   if(hopping){
     const stroke=jumpStroke(hopping.delay,height,hopping.ago,a.partnerSpeed)

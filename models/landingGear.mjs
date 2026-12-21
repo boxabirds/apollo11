@@ -152,9 +152,9 @@ function stair(d){
   }
   const rung=.017
   for(let j=0;j<access.treadCount;j++){
-    const rise=j*access.rise,y=access.bottom-.032+rise,z=access.bottomZ-rise*slope
+    const rise=j*access.rise,top=access.bottom+rise,y=top-.032,z=access.bottomZ-rise*slope
     // Plain round tubes (AS11-40-5899), with their tops where the boots stand.
-    d.rod('aluminium',[-w,y+.027-rung,z],[w,y+.027-rung,z],rung,18)
+    d.rod('aluminium',[-w,top-rung,z],[w,top-rung,z],rung,20)
     for(const k of sides)d.cyl('steel',[k*(w+.017),y,z],.012,.021,8,[0,0,90])
   }
   d.frame([0,1.56,3.5537],[-30.98,0,0],()=>{

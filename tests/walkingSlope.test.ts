@@ -3,7 +3,8 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {Mission} from '../src/flight/mission.ts'
 import {stance,advanceStep} from '../src/flight/steps.ts'
-import {setTerrain} from '../src/flight/terrain.ts'
+import {supportLimit} from '../src/flight/soleSupport.ts'
+import {ground,setTerrain} from '../src/flight/terrain.ts'
 import {V} from '../src/gpu/geometry.ts'
 import {lead,assistant} from '../src/world/moonwalk.ts'
 import {solvePose} from '../src/world/body.ts'
@@ -21,7 +22,7 @@ test('unequal foot heights yield at the swinging knee with fixed contact soles',
   const m=Mission.start('eva','easy')
   const {s}=m,a=s.astronaut
   Object.assign(a,{ladder:1,exitTime:300,pilotAt:10,printAt:1})
-  let swing=0,jolt=0,slip=0,checks=0
+  let swing=0,jolt=0,slip=0,checks=0,turns=0
   for(const i of [47,12,71,79,2,3,4,8,10,19]){
     s.age=450
     const yaw=i*2.403,speed=[.69,.98,1.34,.43,.89][i%5]
@@ -47,16 +48,28 @@ test('unequal foot heights yield at the swinging knee with fixed contact soles',
       v=local.x-lateral;lateral=local.x
       for(const [index,foot] of pose.limbs.entries()){
         assert(foot.leg.flex>=0&&foot.leg.flex<=limits.knee_angle[1])
+        const sole=actor.pose.treads![index]
         if(!g.pads[index].moving){
-          const sole=actor.pose.treads![index]
           assert(foot.sole.equals(sole))
           slip=Math.max(slip,foot.leg.end.distanceTo(V(0,.128,0).applyMatrix4(sole)))
           checks++
+        }else if(foot.sole.elements[5]!==sole.elements[5]){
+          // The foot turns towards the shin without moving the ankle
+          // or levering the front of the boot into the slope.
+          const shin=V(0,1,0).transformDirection(foot.leg.lower)
+          const before=V(0,1,0).transformDirection(sole)
+          const after=V(0,1,0).transformDirection(foot.sole)
+          assert(after.dot(shin)>before.dot(shin)-1e-10)
+          assert(V(0,.128,0).applyMatrix4(foot.sole).distanceTo(foot.ankle)<1e-6)
+          assert(supportLimit(foot.sole)<=foot.sole.elements[13]+1e-9)
+          const toe=V(0,0,.2151).applyMatrix4(foot.sole)
+          assert(toe.y>ground(toe.x,toe.z))
+          turns++
         }
       }
     }
   }
-  assert(swing>.35&&checks>4500)
+  assert(swing>.35&&checks>4500&&turns>0)
   assert(jolt<.004,'second difference of lateral helmet displacement, m: '+jolt)
   assert(slip<.0001,'ankle to loaded boot error, m: '+slip)
 })

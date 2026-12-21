@@ -154,7 +154,7 @@ function crawl(s:State,clock:number,pilot:boolean,inbound:boolean):Actor{
   const knee=smooth(.286,.981,t)*(1-smooth(3.184,3.876,t))
   const frame=child(base,x,mix(3.253,3.72,smooth(2.68,4.17,t)),station-.0744*(1-smooth(0,.87,t)),0,yaw)
   const pose:Pose={step:0,move:0,eva:true,climb:1,look:.078*(1-tuck),neckPitch:.144*tuck+.245*low,
-    crawl:{pelvis,chest,tuck,clear,brace,cycle,knee,cabin:base,door:hatchFrames(base,ingressHatch(s)).door,closing:seal},treads:[]}
+    crawl:{pelvis,chest,tuck,clear,brace,cycle,knee,cabin:base,door:hatchFrames(base,ingressHatch(s)).door,closing:seal},treads:[],freeFoot:[]}
   const turn=child(base,x,0,station,0,yaw)
   for(const k of [-1,1]){
     const offset=.141*k*(1-smooth(3.534,4.136,t))+k*.016*tuck
@@ -165,7 +165,11 @@ function crawl(s:State,clock:number,pilot:boolean,inbound:boolean):Actor{
     const transfer=smooth(5.824+.31*k,7.33+.23*k,t)
     const foot=point(turn,k*.149,3.849,.012-.044*k+.08*pull-.089*seal)
     ankle.lerp(foot,transfer)
-    ankle.y+=.126*Math.sin(transfer*Math.PI)
+    // Raise the toe over the deck while turning to the flight station.
+    // Start turning the sole only after it clears the hatch sill.
+    const raised=smooth(4.92,5.55,t)*(1-smooth(6.28,6.85,t))
+    ankle.y+=.126*Math.sin(transfer*Math.PI)+.081*raised
+    pose.freeFoot!.push(smooth(4.87,5.32,t)*(1-smooth(6.71,7.24,t)))
     const orientFoot=blendFrame(sole,turn,transfer)
     const joint=point(pelvis,k*B.hip,0,0)
     const axis=ankle.sub(joint),length=axis.length()
