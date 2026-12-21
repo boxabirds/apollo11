@@ -15,7 +15,7 @@ import {solvePose,type Skeleton} from '../src/world/body.ts'
 import {origin,pos} from '../src/world/fieldKit.ts'
 import {jointAngles,shoulderLimit,stops} from '../src/world/handPose.ts'
 import {trunkAngles} from '../src/world/trunk.ts'
-import {holdingOn} from '../src/world/holding.ts'
+import {gesture,holdingOn} from '../src/world/holding.ts'
 
 // The pilot used to stand frozen in two waits: the lower flag staff in
 // his right glove until the commander joined him at the flag site, and
@@ -109,6 +109,16 @@ test('without anything of his own the pilot stands frozen in both waits',()=>{
     const {frozen,counted}=watch(what,false)
     assert(counted>wait/dt*.9,what+': he was not waiting')
     assert(frozen>counted*.5,what+': he was not frozen before: '+frozen+' of '+counted)
+  }
+})
+test('the staff comes to rest regularly regardless of when the previous job finished',()=>{
+  const s=Mission.field('flag','easy').s
+  let last=0
+  for(let i=0;i<3600;i++){
+    s.age=i
+    const g=gesture(s,'staff')
+    if(g.kind===0&&g.e===1)last=i
+    assert(i-last<30,'no rest for '+(i-last)+' seconds at '+i)
   }
 })
 test('waiting with the lower flag staff, he keeps hold of it and is never still for long',()=>{

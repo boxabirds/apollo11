@@ -29,7 +29,13 @@ type Gesture={kind:number,e:number,side:number,u:number}
 export function gesture(s:State,what:'staff'|'table'):Gesture{
   const time=s.age+salt[what]*1.3,k=Math.floor(time/slot),u=time/slot-k
   const list=turns[what][k&1]
-  return {kind:list[Math.floor(hash(k,salt[what])*list.length)],e:smooth(...fadeIn,u)*(1-smooth(...fadeOut,u)),
+  // One rest in each six slots (27.6 s), whatever time the pilot
+  // arrives. Independent draws could leave the point up for minutes.
+  // Keep the other two even slots varied and the odd turns independent.
+  const pair=hash(Math.floor(k/6),salt.staff)<.5
+  const kind=what==='staff'&&!(k&1)?k%6===0?0:pair===(k%6===2)?2:4:
+    list[Math.floor(hash(k,salt[what])*list.length)]
+  return {kind,e:smooth(...fadeIn,u)*(1-smooth(...fadeOut,u)),
     side:hash(k,salt[what]+1)<.5?-1:1,u}
 }
 /** For measurements: the same wait with and without it. */
