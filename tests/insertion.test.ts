@@ -14,6 +14,8 @@ import {School} from '../src/agc/school.ts'
 import {flightExercise} from '../src/agc/lessons.ts'
 import {readDisplay} from '../src/agc/computer.ts'
 import {keys} from '../src/agc/dsky.ts'
+import {cueDue} from '../src/ui/cabinGuide.ts'
+import {insideJob} from '../src/world/cabinAim.ts'
 import {brief} from '../src/ui/task.ts'
 import {Control} from '../src/ui/control.ts'
 import {tensionOf} from '../src/world/tension.ts'
@@ -262,6 +264,11 @@ for(const level of ['medium','hard'] as const){
       acted=false
       if(control.chime){chimes++;control.chime=false}
       assert.ok(!j.wrongEntry,'unexpected incorrect entry during '+j.stage)
+      if(j.stage==='authorise'){
+        assert.equal(cueDue(j),j.handover==='request')
+        assert.ok(insideJob(j))
+      }
+      if(j.stage==='ready')assert.equal(insideJob(j),level==='hard')
       seen.add(j.stage)
       const id=targetControl(j)
       if(id&&needsPlayer(j)&&n%10===0&&(j.stage!=='authorise'||j.handover==='request')){

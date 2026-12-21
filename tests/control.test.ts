@@ -8,6 +8,8 @@ import {firstView} from '../src/flight/firstStep.ts'
 import {posing} from '../src/flight/crater.ts'
 import {setTerrain} from '../src/flight/terrain.ts'
 import {neutral,type Difficulty,type Phase} from '../src/flight/state.ts'
+import {brief} from '../src/ui/task.ts'
+import {axes} from '../src/ui/axes.ts'
 import {Leash} from '../src/world/leash.ts'
 import {Control,headsUpSeconds,jobOf,playerJob,resultSeconds,returnSeconds,stuckSeconds,type Cue} from '../src/ui/control.ts'
 setTerrain(readFileSync('public/assets/world/tranquility.bin').buffer as ArrayBuffer)
@@ -89,7 +91,9 @@ test('every task can be handed over with Esc and the crew finishes it',()=>{
   for(const level of ['easy','medium'] as Difficulty[])for(const phase of level==='easy'?easy:harder.filter(p=>!easy.includes(p))){
     const g=given(level,phase),job=jobOf(g.m.s.phase),label=level+' '+phase
     assert(g.esc(),label)
-    assert.equal(g.control.cue.label,'I have control')
+    assert.equal(g.control.cue.label,'Computer has control')
+    assert.equal(g.control.said,'Computer has control.')
+    assert.equal(g.control.cue.line,'')
     assert(g.m.autoPlay)
     g.run(4*3600,()=>jobOf(g.m.s.phase)!==job)
     assert.equal(g.m.s.failure,'',label)
@@ -159,12 +163,27 @@ test('routine steps inside the player’s job keep the one handover, and the lab
   g.frame(false)
   assert.equal(changes,0,'one handover for the whole moonwalk')
   assert(looked>0&&acted>0,'both labels appear: look '+looked+', act '+acted)
-  // Then the result, then “I have control”, then grey.
+  // Then the result, then “Computer has control”, then grey.
   assert(g.cue.yours);assert.equal(g.cue.line,'Both astronauts are back in Eagle.')
   g.run(resultSeconds+frame)
-  assert(!g.cue.yours);assert.equal(g.cue.label,'I have control')
+  assert(!g.cue.yours);assert.equal(g.cue.label,'Computer has control')
   g.run(returnSeconds)
   assert.equal(g.control.step,'crew')
+})
+test('both docking approaches keep all six keys visible after the first input',()=>{
+  for(const phase of ['transpose','dock'] as const){
+    const g=new Game(start(phase,'medium'))
+    g.run(300,()=>g.m.s.docking.roll===0)
+    g.frame(true)
+    assert.equal(g.m.s.phase,phase)
+    assert.equal(g.cue.step,'yours')
+    const task=brief(g.m,['',''])!
+    assert.match(task.goal,/Forward \(E\).*Back \(Q\)/)
+    const controls=axes(g.m.s)
+    assert.equal(controls.length,6)
+    for(const [k,name] of controls)assert(task.detail.includes(name+' ('+k.toUpperCase()+')'))
+    for(let i=0;i<20;i++)assert(!g.frame(i%2===0).compact,'lost the keys during '+phase)
+  }
 })
 test('the keys shrink to "?" once used, and come back when the player seems stuck',()=>{
   const g=new Game(start('arm','easy'))

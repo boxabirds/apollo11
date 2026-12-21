@@ -214,6 +214,7 @@ async function missAndRetry(){
   await enter()
   await wait(()=>/Wait/.test(flight.s.cabin.message))
   assert.equal((await current()).stage,'authorise')
+  assert.equal(await page.locator('#insert-keys .due').count(),0)
   await snap('early')
   await wait(()=>flight.s.cabin.handover==='request')
   await snap('prompt')
@@ -245,9 +246,14 @@ async function missAndRetry(){
 async function authorise(){
   if(manual&&!pointer)await arrows(keyId('PRO'))
   await wait(()=>flight.s.cabin.handover==='request',null,100000)
+  if(!hard)await page.locator('#insert-keys .due').waitFor({timeout:1500})
   await snap('authorise')
   await enter(pointer)
   await stage('ready',4000)
+  if(!hard){
+    await wait(()=>world.mode===0,null,2500)
+    assert((await current()).time<GET.loi,'Medium releases the view before ignition')
+  }
   await stage('burn',9000)
   await delay(650)
   await snap('ignition')
@@ -392,6 +398,8 @@ async function complete(){
   assert.equal(readDisplay(j.flight.computer).program,'00')
   console.log(Math.round(low),Math.round(high),j.remaining,j.heights,j.ems.toFixed(1)+' ft/s EMS',j.pilotSteps,'player steps')
   if(!crew){
+    await wait(()=>document.querySelector('#control-label').textContent==='Computer has control',null,6500)
+    await snap('result')
     await action('pause','.tools')
     // The clock runs during the screenshot and the pointer travel to the menu.
     const original=await page.evaluate(()=>JSON.stringify(flight.s))

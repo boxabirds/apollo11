@@ -60,6 +60,11 @@ export class School{
     this.free=free
     this.points.push(structuredClone(this.computer))
   }
+  // The trainee has an independent clock. The DSKY can still be
+  // showing the previous second when the deadline passes.
+  get countdown(){
+    return this.deadline===undefined?undefined:Math.max(0,(this.deadline-this.computer.core.cycles)/cyclesPerSecond)
+  }
   get current(){return this.free?undefined:this.lesson.steps[this.step]}
   get complete(){return !this.free&&!this.current}
   get next(){return this.current?.keys[this.typed.length]}
@@ -68,7 +73,7 @@ export class School{
     return !!this.current&&!this.next&&!this.wrong
   }
   get status(){
-    if(this.failed)return 'Ignition missed. Retry this step and press PRO while 99 flashes, before zero.'
+    if(this.failed)return 'Ignition missed. The clock reached zero. Retry and press PRO while 99 flashes.'
     if(this.paused)return 'Computer paused'
     if(this.free)return this.panel.lights.includes('OPR ERR')?'OPR ERR · RSET acknowledges a rejected entry.':'Explore the keyboard. Reset restores the starting load.'
     if(this.complete)return this.lesson.result

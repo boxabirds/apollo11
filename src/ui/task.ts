@@ -70,8 +70,8 @@ export function brief(m:Mission,[button,hint,off]:[string,string,boolean?]):Brie
     title=lunar?'Fly Columbia to Eagle':'Dock with Eagle'
     goal=d.auto?(lunar?'Assisted approach. Use any translation control to fly Columbia yourself.':'The crew is flying the approach. Use any translation control to take over.'):
       d.closing>.25||d.az<-.001?hint+(hint.includes('0.25')?'':' Aim below 0.25 m/s at contact.'):
-      ringGoal+' Use Forward to move in and Back to slow below 0.25 m/s.'
-    detail='Use Left and Right for the horizontal offset, Up and Down for the vertical offset. Keep the moving orange ring inside the crosshairs. Tap Forward and Back. At contact stay within 0.18 m of center with less than 0.12 m/s of sideways motion.'
+      ringGoal+' Tap '+control(s,'Forward')+' to close and '+control(s,'Back')+' to slow below 0.25 m/s.'
+    detail='Use '+control(s,'Left')+' and '+control(s,'Right')+' for horizontal movement, '+control(s,'Up')+' and '+control(s,'Down')+' for vertical movement. Keep the orange ring inside the crosshairs. Tap '+control(s,'Forward')+' to close and '+control(s,'Back')+' to brake. At contact stay within 0.18 m of center with less than 0.12 m/s of sideways motion.'
     detail+=' The Cockpit view has the real sight: fly toward Eagle’s target until it fills the middle of the mark.'
     if(!d.auto)watch=['Closing','Target speed']
     if(!m.hard&&!d.auto)detail+=lunar?' Assist docking flies the approach for you.':' Assist docking hands the approach to the crew.'

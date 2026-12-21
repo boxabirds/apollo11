@@ -2,7 +2,7 @@ import {activeCabin} from '../flight/cabinFlight.ts'
 import {insertionResult,insertionIntro} from './insertion.ts'
 import type {Mission} from '../flight/mission.ts'
 import {offered,timed} from '../flight/handsOn.ts'
-import {phases,sequence,type Phase} from '../flight/state.ts'
+import {isDock,phases,sequence,type Phase} from '../flight/state.ts'
 import {keyLead,keyStarts,type Tension} from '../world/tension.ts'
 import {brief} from './task.ts'
 import {firstView} from '../flight/firstStep.ts'
@@ -67,8 +67,9 @@ const results:Record<string,string>={
 }
 export const resultOf=(job:string)=>results[job]??''
 
-/** Seconds of the return: the result alone, then "I have control". */
+/** Seconds of the return: the result alone, then "Computer has control". */
 export const resultSeconds=2.5,returnSeconds=5
+const computerControl='Computer has control'
 /** Wall-clock seconds before the turn that the heads-up is shown. */
 export const headsUpSeconds=20
 /** Without input for this long the player may be stuck, and the keys come back. */
@@ -150,7 +151,7 @@ export class Control{
   cede(m:Mission){
     if(this.step!=='given'&&this.step!=='yours')return false
     this.ceded=this.job
-    this.giveBack('The crew has it.')
+    this.giveBack('')
     // Asked for, so there is no result to wait for.
     this.age=resultSeconds
     this.cue=this.describe(m,'quiet','crew')
@@ -158,7 +159,7 @@ export class Control{
   }
   private giveBack(result:string){
     this.step='returning';this.age=0;this.result=result
-    this.said=result+' I have control.'
+    this.said=(result?result+' ':'')+computerControl+'.'
   }
   /** Leave the job behind, as after a jump in time or a new flight. */
   reset(){this.pilot=false;this.step='crew';this.job='';this.had=false;this.age=this.idle=0;this.used=false;this.ceded=''}
@@ -204,7 +205,7 @@ export class Control{
     const upcoming=until<keyLead
     const s=m.s,p=s.phase,step=this.step
     // The result comes first, still in the player's colours. Then the crew
-    // says "I have control" and label and corners fade to grey.
+    // says "Computer has control" and label and corners fade to grey.
     const told=step==='returning'&&this.age<resultSeconds
     const look=owner==='player'&&!told&&scripted(m,task)
     const yours=(owner==='player'||told)&&!look
@@ -212,7 +213,7 @@ export class Control{
     if(yours)label=this.pilot?'You control the pilot':s.astronaut.pilotWalk?'Pilot selected':'You have control'
     if(look)label=s.astronaut.pilotWalk?'Pilot selected · Crew working':'You can look around'
     if(step==='returning'){
-      if(!told)label='I have control'
+      if(!told)label=computerControl
       line=this.result
     }else if(!yours&&!look){
       const ahead=!m.autoPlay?coming(m,this.job,this.had):undefined
@@ -230,8 +231,9 @@ export class Control{
       if(mode==='key')line=s.cabin?.cutoff?insertionResult(s):'Lunar orbit insertion · Ignition'
     }
     const holding=step==='given'&&holdsClock.includes(p)&&!timed(s)
-    // The walking keys are the guide for the whole moonwalk: they never shrink to "?".
-    const compact=(yours||look)&&this.used&&this.idle<stuckSeconds&&p!=='eva'
+    // Keep all axes in view while docking or walking. The first input
+    // can be the separation command, before any translation key is used.
+    const compact=(yours||look)&&this.used&&this.idle<stuckSeconds&&p!=='eva'&&!isDock(p)
     return {mode,owner,step,label,yours,line,holding,compact,look}
   }
 }

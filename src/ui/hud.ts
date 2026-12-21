@@ -5,8 +5,8 @@ import {setupNote} from '../flight/coreSetup.ts'
 import {atWork,mobilityTask} from '../flight/mobility.ts'
 import {workProgress} from '../flight/operations.ts'
 import {axes} from './axes.ts'
-import {aim,goalSpeed,readout,Trend} from './aim.ts'
-import {asked,isCutoff,launchSteps,lunarOrbit,offered,timed,timedStep,untilMoment} from '../flight/handsOn.ts'
+import {aim,control,goalSpeed,readout,Trend} from './aim.ts'
+import {asked,isCutoff,launchSteps,lunarOrbit,moonReach,offered,timed,timedStep,untilMoment} from '../flight/handsOn.ts'
 import {routine} from '../flight/checklist.ts'
 import {brief,groundLabel,ringGoal,sightGoal} from './task.ts'
 import type {Cue} from './control.ts'
@@ -153,7 +153,7 @@ export function stepAction(m:Mission):[string,string,boolean?]{
           const stop=d.closing**2*s.telemetry.mass/(8*jetThrust)
           return ['Assist docking','Braking · '+stop.toFixed(2)+' m to stop at full thrust.']
         }
-        if(d.closing>=assistedCap-1e-6)return ['Assist docking','Speed limit reached. Hold Back to slow down.']
+        if(d.closing>=assistedCap-1e-6)return ['Assist docking','Speed limit reached. Hold '+control(s,'Back')+' to slow down.']
       }
       return [m.hard?'':s.docking.auto?'Take control':'Assist docking','Align both axes. Close below 0.25 m/s at contact.']
     case 'loi':return ['Start capture burn','Fire the service engine to enter lunar orbit.']
@@ -267,8 +267,6 @@ export function controls(s:State){
 }
 const number=(x:number)=>Number.isFinite(x)?x.toLocaleString('en-US',{maximumFractionDigits:x<10&&x>-10?2:1}):'—'
 // These gauges count the budget above the residual left in the tanks (about 3,385 kg in the S-IVB after TLI cutoff, Learn S-IVB), so 0 kg is not an empty stage.
-// Beyond this height the Earth pulls harder on an orbit than the Moon does, m.
-const moonReach=6.6e7
 const usable=new Set(['S-IC','S-II','S-IVB','Descent'])
 const wingOpen=.5 // fraction of the swing at which a seismometer wing looks open
 const distance=(x:number)=>x>=10000?number(x*.001)+' km':number(x)+' m'

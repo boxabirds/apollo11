@@ -67,12 +67,15 @@ for(const craft of ['cm','lm'] as const)for(const lesson of lessons(craft)){
     assert.match(s.status,/Wait/)
     through(s,0)
     const prompt=structuredClone(s.computer)
+    const left=s.countdown!
+    assert.ok(left>3.5&&left<5,lesson.id+' '+left)
     assert.equal(s.panel.verb,'99')
     assert.equal(s.panel.flash,true)
     assert.ok(!s.panel.lights.includes('PROG'))
     for(let n=0;n<2;n++){
       for(let i=0;i<600&&!s.failed;i++)s.tick(.017)
       assert.equal(s.failed,true)
+      assert.equal(s.countdown,0)
       assert.equal(s.input('PRO'),false)
       assert.equal(engineOn(s.computer),false)
       assert.match(s.status,/missed/)
@@ -81,6 +84,7 @@ for(const craft of ['cm','lm'] as const)for(const lesson of lessons(craft)){
       assert.equal(s.computer.core.cycles,time)
       assert.ok(s.retry())
       assert.deepEqual(s.computer,prompt)
+      assert.equal(s.countdown,left)
     }
     through(s,1,false,.017)
     assert.ok(engineOn(s.computer))

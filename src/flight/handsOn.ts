@@ -50,6 +50,8 @@ export function timedStep(m:Mission){
   return offered(m)?cutoff?'I’ll stop the engine':'I’ll launch Eagle':asked(m)?cutoff?'Stop engine':'Proceed':undefined
 }
 
+// Upper edge of the orbit readout, roughly the lunar sphere of influence in metres.
+export const moonReach=6.6e7
 /** The orbit around the Moon if the engine stopped now, in metres. */
 export function lunarOrbit(o:Orbit){
   const {peri,apo}=elements(MOON,o)

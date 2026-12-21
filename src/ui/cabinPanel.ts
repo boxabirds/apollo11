@@ -1,4 +1,4 @@
-import {assistance,CabinFocus,directions,neighbour,nextSkill,trimAction} from './cabinGuide.ts'
+import {assistance,cueDue,CabinFocus,directions,neighbour,nextSkill,trimAction} from './cabinGuide.ts'
 import {app,canvas,$,esc,markup,put,prefs,settingsChanged} from './kit.ts'
 import type {Camera} from '../gpu/geometry.ts'
 import {activeCabin} from '../flight/cabinFlight.ts'
@@ -187,7 +187,7 @@ class CabinPanel{
     const v=cam&&j&&(needsPlayer(j)||j.demonstrated)&&!m.autoPlay?this.target(j):undefined
     el.hidden=!v
     if(!v||!cam||!j)return
-    el.classList.toggle('selected',!!j.demonstrated||!this.focus.found||v.id!==targetControl(j))
+    el.classList.toggle('selected',!!j.demonstrated||!this.focus.found||!cueDue(j)||v.id!==targetControl(j))
     return this.place(el,cam,v)
   }
   private learn(j:CabinJob){
@@ -210,7 +210,9 @@ class CabinPanel{
     state.hidden=observe.hidden=meta.hidden=true
     if(!j){
       const job=s.cabin!
-      put(state,'Orbit secured · '+job.pilotSteps+' checks by you · '+job.crewSteps+' by crew'+(job.errors?' · '+job.errors+(job.errors===1?' correction':' corrections'):''))
+      const checks=job.level==='medium'?2:job.pilotSteps+job.crewSteps
+      const score=job.crew&&!job.pilotSteps?'The crew completed the burn':'You completed '+job.pilotSteps+' of '+checks+' checks'
+      put(state,'Orbit secured · '+score+(job.errors?' · '+job.errors+(job.errors===1?' correction':' corrections'):''))
       state.hidden=false
       markup(tools,'')
       markup(keys,!m.autoPlay&&m.practice.has('authorise')?button('again:authorise','Repeat ignition')+button('again:test','Repeat test'):'')
@@ -227,7 +229,7 @@ class CabinPanel{
     let message=display
     let buttons=''
     const want=targetAction(j)
-    const highlight=this.focus.found&&v?.id===targetControl(j)
+    const highlight=cueDue(j)&&this.focus.found&&v?.id===targetControl(j)
     if(asked&&!v&&want)message=display||'Tap a control or use the arrow keys'
     if(asked&&v){
       if(v.key){

@@ -10,6 +10,11 @@ export function assistance(j:CabinJob,p:Choices):Guidance{
   if(p.cabinHelp!=='Automatic')return p.cabinHelp
   return p.cabinSkill<=0?'Guided':p.cabinSkill===1?'Hints':'Checklist'
 }
+// The button remains usable before the request, so an early press can
+// get feedback. Only mark it due when Comanche has asked for approval.
+export function cueDue(j:CabinJob){
+  return j.stage!=='authorise'||j.handover==='request'
+}
 export function nextSkill(j:CabinJob,p:Choices){
   if(p.cabinHelp!=='Automatic'||j.level!=='hard'||j.crew)return p.cabinSkill
   if(j.errors||j.wrongEntry)return Math.max(0,p.cabinSkill-1)

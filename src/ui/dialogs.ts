@@ -166,16 +166,17 @@ export function pause(s:State,count=0,origin?:number){
 export function report(s:State,origin?:number,playingMusic=false,count=0){
   const st=s.stats
   if(s.phase==='return'&&s.failure.startsWith('Liftoff missed')){
-    dialog('Missed liftoff','<p>'+esc(s.failure)+'</p><p>Start at 5. Press A, S, then Enter.</p>'+
+    dialog('Missed liftoff','<p>'+esc(s.failure.replace(/^Liftoff missed\. /,''))+'</p><p>Retry starts 12 seconds before liftoff. At 5 seconds, press A, S, then Enter.</p>'+
       '<div class="menu-list">'+button('retry','Retry countdown','primary')+more(count)+backTo(origin)+button('quit','Main menu')+'</div>','plain',false)
     overlay.querySelector<HTMLButtonElement>('[data-do=retry]')?.focus({preventScroll:true})
     return
   }
   if(s.cabin&&s.failure){
     const missed=s.phase==='loi'&&s.time>=s.target-.01
+    const guidance=missed?s.failure.replace(/^Ignition missed\. /,''):s.failure
     dialog(missed?'Ignition missed':'Burn practice',
-      '<p class="result">'+esc(s.failure)+'</p>'+
-      (missed?'<p>The engine stayed off. Columbia is still on a flyby. Retry restores the final twelve seconds with the steering test complete.</p>':'')+
+      '<p class="result">'+esc(guidance)+'</p>'+
+      (missed?'<p>The engine stayed off, leaving Columbia on a flyby. Retry starts 12 seconds before ignition. Your steering checks are complete.</p>':'')+
       '<div class="menu-list">'+button('retry',missed?'Retry ignition':'Retry step','primary')+more(count)+backTo(origin)+button('quit','Main menu','btn')+'</div>',
       'plain',false)
     overlay.querySelector<HTMLButtonElement>('[data-do=retry]')?.focus({preventScroll:true})
@@ -236,7 +237,7 @@ export function manual(){
   <p>You fly as an original commander, not Neil Armstrong. The lunar module pilot assists with Eagle. For both dockings you take the command module pilot’s place, because he flew them on Apollo 11. You are asked only when there is something to steer, time or choose. The crew does the rest.</p>
   <h3>Controls</h3>
   ${data('Confirm action','Enter')}${data('Jump on the Moon','Space')}${data('Next event','N')}${data('Camera','C · drag · scroll')}${data('Cockpit or exterior','V')}${data('Pause or resume','Space · P')}${data('Give control to the crew, or menu','Esc')}${data('Hide or show the controls','Tab')}${data('Systems','I')}${data('Settings','Comma')}${data('Toggle sound','M')}
-  <h3>Who has control</h3><p>The label at the bottom says who is flying. Grey “Crew flying” means the crew has the controls, and it names what comes next. Before your turn it says what you will do. When the crew says “You have control”, the label turns orange, orange corners frame the picture and the keys you can use appear. Orange is only ever for what is yours. Nothing happens until your first input, and nothing counts down. You keep control to the end of the job, including any steps the crew does inside it. Then you see the result, the crew says “I have control” and the label turns grey.</p>
+  <h3>Who has control</h3><p>The label at the bottom says who is flying. Grey “Crew flying” means the crew has the controls, and it names what comes next. Before your turn it says what you will do. When the crew says “You have control”, the label turns orange, orange corners frame the picture and the keys you can use appear. Orange is only ever for what is yours. Nothing happens until your first input, and nothing counts down. You keep control to the end of the job, including any steps the crew does inside it. Then you see the result. The label turns grey and reads “Computer has control”.</p>
   <p>In a task, press Esc or select Give control to the crew to hand the job over. They finish it, and the next one is yours again. While you walk, Esc opens the menu. An orange outline on Take control means you can leave the job to the crew. If you take responsibility for ignition, meet the countdown. Missing it ends that attempt. Retry brings you back to the action with your earlier work intact. At key moments such as staging and touchdown the gauges and buttons step back and the pointer hides. Move the pointer, touch the screen or press a key to bring them back. The keys shrink to a small ? once you have used them. Select it to see them again. They also come back if you stop for a while. Select the goal or press ? for instructions. The top bar lets you pause and move through the mission. Select the time to enter an exact value or return to the saved flight. Choose Watch on the title screen, or Auto play in Settings, and the crew flies the whole mission while you look around. Select Take control to fly again.</p>
   <p>Press Tab to hide every control and reading. The flight carries on and every key, drag and button still works. Press Tab or Esc to bring them back, or on a touchscreen tap the small eye in the corner. Present, on the title screen, is a run of the mission for an audience or a recording: the crew flies from the chosen chapter, the director picks every view, and nothing appears over the picture. Radio subtitles appear only if Settings asks for them. It ignores every input except Esc, or a long press on a touchscreen, which returns to the title screen. It never changes your saved flight. Add ?present to the address to start one directly, with &chapter= for a chapter.</p>
   <h3>Camera</h3><p>Drag to look around. Hold Shift and drag to slide the camera sideways or up and down. On touchscreens, slide two fingers together to pan. Pinch or scroll to zoom. Double-click to recenter. C cycles the views. Select Cockpit or press V to look through a spacecraft window. Drag to turn your head. Select Exterior or press V again to go back.</p>

@@ -1,7 +1,7 @@
 import type {Brief} from './task.ts'
 import {currentLine,needsPlayer,targetControl,targetAction,type CabinJob,type Stage} from '../flight/cabinJob.ts'
 import {controlById} from '../flight/cabinControls.ts'
-import {lunarOrbit} from '../flight/handsOn.ts'
+import {lunarOrbit,moonReach} from '../flight/handsOn.ts'
 import {GET} from '../flight/transfer.ts'
 import type {State} from '../flight/state.ts'
 import {gimbalReadings} from '../world/cabinAim.ts'
@@ -91,7 +91,10 @@ export function insertionBrief(s:State,j:CabinJob):Brief{
       break
     case 'burn':
       title='Lunar orbit insertion'
-      goal=j.line?'Engine firing · Both banks on':'Ignition · Bank A firing'
+      if(j.level==='medium'){
+        const {high}=lunarOrbit(s.orbit)
+        goal=high>moonReach?'Engine firing · Still on a flyby':'Orbit closed · Watch the far end fall'
+      }else goal=j.line?'Engine firing · Both banks on':'Ignition · Bank A firing'
       detail=check
       break
     case 'secure':

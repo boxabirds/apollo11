@@ -20,7 +20,9 @@ export function gimbalReadings(j:CabinJob){
 }
 
 export function insideJob(j:CabinJob){
-  if(j.stage==='done')return false
+  // In Medium the approval releases the view. Start the glide in the
+  // remaining countdown so ignition is visible. Hard needs bank B next.
+  if(j.stage==='done'||j.stage==='ready'&&j.level==='medium')return false
   if(j.stage==='burn')return j.level==='hard'&&j.line===0
   return !j.cutoff||j.level==='hard'
 }

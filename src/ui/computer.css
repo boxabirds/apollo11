@@ -41,6 +41,8 @@
 .agc-info [data-key],.agc-guide button[aria-pressed=true],.agc-guide button[data-train=next]{font-weight:650;background:#c0e1fc;border-color:#c0e1fc;color:#0d263d}
 .agc-ship{display:grid;grid-template-columns:1fr 1fr;gap:6px}
 .agc-info{border:1px solid #93b9e138;border-radius:10px;background:#091622a6;padding:19px 17px;min-height:266px}
+.agc-progress{display:flex;align-items:baseline;justify-content:space-between;gap:6px;flex-wrap:wrap}
+#agc-clock{color:#fff;font:600 15px/1.2 var(--mono);font-variant-numeric:tabular-nums}
 .agc-info #agc-goal{margin:5px 0 9px;letter-spacing:-.02em;font-size:21px;line-height:1.18;outline:0}
 #agc-note{color:#d1e1f2;margin:0 0 14px;line-height:1.5}
 #agc-sequence{display:flex;flex-wrap:wrap;gap:4px}

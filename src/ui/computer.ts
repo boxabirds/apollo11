@@ -84,7 +84,7 @@ export class ComputerTraining{
         <div class="agc-ship">${pick('Columbia','cm')}${pick('Eagle','lm')}</div>
         <select aria-label="Practice exercise" id="agc-lesson"></select>
         <div class="agc-info">
-          <div id="agc-part" class="overline"></div>
+          <div class="agc-progress"><span id="agc-part" class="overline"></span><time id="agc-clock" role="timer" aria-label="Time to ignition" hidden></time></div>
           <div aria-live="polite" aria-atomic="true">
             <h3 id="agc-goal"></h3><p id="agc-note"></p>
           </div>
@@ -207,6 +207,9 @@ export class ComputerTraining{
   private refresh(){
     const s=this.sim,op=s.current
     this.drawPanel(s.panel)
+    const remaining=s.countdown,clock=get('#agc-clock')
+    clock.hidden=remaining===undefined
+    if(remaining!==undefined)put(clock,'T−'+(Math.ceil(remaining*10)/10).toFixed(1)+' s')
     const state=[s.step,s.status,s.crew,s.typed.join(' '),s.paused].join('/')
     if(state===this.changed)return
     this.changed=state

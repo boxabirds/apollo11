@@ -123,6 +123,7 @@ try{
         await snap('descent-99')
         await wait(()=>document.querySelector('#agc-mode').innerText==='Missed')
         await snap('descent-missed')
+        assert.equal(await page.locator('#agc-clock').textContent(),'T−0.0 s')
         await action('retry')
         await wait(()=>document.querySelector('#agc-mode').innerText!=='Missed')
         // Retry restores the computer to the request, including its
