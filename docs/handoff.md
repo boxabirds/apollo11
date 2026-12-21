@@ -4,11 +4,17 @@
 
 Start with the first lines and latest feedback rows in [the plan](plan.md), then check `git status --short` and `git log --oneline -20`. The baseline `9fa7b1c` is the whole pre-existing game including original music, offline assets and procedural model recipes. The repository is local. A commit can precede installation on the two local servers.
 
+## Translunar coast and docking on 21 December 2026
+
+[Try the outward coast](http://127.0.0.1:4197/?chapter=outward) and leave the speed on Auto. [Four views from the flight](audit/translunar-coast.jpg) show Earth receding from the window to the chart. Window and exterior share a lens and [one globe assembled from six Apollo 11 frames](audit/blue-marble.md#one-receding-earth-on-21-december). **B** opens the photograph on demand. **Esc** returns to flight.
+
+Both approaches keep the docking keys visible. Tap **E** to close, **Q** to slow down or back away, **A / D** to move left or right, and **W / S** to move up or down. Watch Closing against Target speed. **Esc** gives the task back. The grey handback reads **Computer has control**. The [braking test](../scripts/check-braking.mjs) covers keyboard and simultaneous touch input.
+
 ## Cabin training on 21 December 2026
 
 [How to fly the first job](audit/guidance-computer.md) · [Check the original programs](audit/guidance-computer.md#reproduce-the-comparison) · [Remaining cabin work](plan.md#hard-mode-fly-the-cabin-controls)
 
-Build `cf3ebf24ef8cc79` is installed on [4196](http://127.0.0.1:4196/) and [4197](http://127.0.0.1:4197/). All 1,523 manifest files verified on both origins. The 100 focused checks passed. Use 4197 to try the chapters without touching a flight on 4196. Starting a new flight replaces the autosave on that origin.
+Build `1ce8d2459c6df7f` is installed on [4196](http://127.0.0.1:4196/) and [4197](http://127.0.0.1:4197/). All 1,524 manifest files verified on both origins. The [flight checks](audit/guidance-computer.md#headless-browser-checks-on-21-december) identify the build used for each test. Use 4197 to try the chapters without touching a flight on 4196. Starting a new flight replaces the autosave on that origin.
 
 [Medium](http://127.0.0.1:4197/?chapter=loi&level=medium) and [Hard with Cabin controls](http://127.0.0.1:4197/?chapter=loi&level=hard&cabin=1) both open at lunar orbit insertion. Hard also has **Computer training** on the start and pause screens. The first 24 exercises cover 118 steps. **Help** during a computer request also offers practice on a copy while the flight stays paused. For the complete comparison with yaAGC run `node --import tsx scripts/check-computer.mjs --native`. The older WebAssembly reference lacks the radar interrupt for P63 ignition.
 

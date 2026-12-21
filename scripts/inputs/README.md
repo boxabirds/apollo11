@@ -9,6 +9,7 @@ A normal `npm run build` uses the committed game assets, music and source code. 
 | `body/` | Rajagopal model, two marker trials, motion data and [source notes](body/README.txt) from [OpenSim models at d9b05d4](https://github.com/opensim-org/opensim-models/tree/d9b05d470b1a481c222372c85b75772faf8f7792) | `python3 scripts/anatomy.py` with NumPy |
 | `ephemeris/` | Four original JPL Horizons responses for the Earth, Moon and Sun | `node scripts/horizons.mjs` and `node scripts/moon-motion.mjs` |
 | `stars/` | Yale Bright Star Catalogue, 5th revised edition (`bsc5.dat.gz`, from the Harvard–Smithsonian Center for Astrophysics, tdc-www.harvard.edu/catalogs/bsc5.html), and five JPL Horizons responses for Mercury, Venus, Mars, Jupiter and Saturn, July 1969 | `node scripts/stars.mjs` writes `public/assets/world/stars.bin` and `src/data/planets.json` |
+| `world/as11-*.jpg` | [Four NASA photographs](#apollo-11-earth-photographs) supplement the two Earth exposures in the game assets | `node --import tsx scripts/coast-earth.mjs` with ImageMagick and cwebp |
 | `world/blue-marble.jpg` | NASA July Blue Marble Next Generation topography, 21,600 × 10,800 | `node scripts/earth.mjs` with GDAL and cwebp. Allow 700 MB of temporary space. |
 | `world/*-utm.jpg` | USGS Cape launch pad and coast imagery in UTM zone 17N | `node scripts/cape.mjs` with GDAL |
 | `world/usda-1969-1kk-113.jp2` | USDA aerial photograph CYS-1KK-113 of Launch Complex 39, dated 27 December 1969 on the film. 5,413 × 5,399 pixels, about 2.2 m per pixel, black and white, not georeferenced. From the University of Florida Digital Collections, [Aerial photographs of Brevard County, 1969](https://ufdc.ufl.edu/UF00071730/00023), file `https://ufdcimages.uflib.ufl.edu/UF/00/07/17/30/00023/12009_1969_1KK_113.jp2`. The collection record states it is a work of the U.S. federal government, not subject to copyright (17 U.S.C. §105). | `uv run --with opencv-contrib-python-headless --with numpy python scripts/cape1969.py` after `node scripts/cape.mjs`, with cwebp |
@@ -41,3 +42,19 @@ The following operations need internet after a cache cleanup. Versioned identifi
 ## Verification on 16 December 2026
 
 Regenerating the motion, ephemeris and world data in a separate directory produced 61 byte-identical files. All 448 intercom working copies matched their committed MP3s. The 57 FLAC masters decoded to the exact PCM of their source WAVs. The historical reel check matched 25 cuts byte for byte and the other 23 by waveform correlation of at least 0.998. All 164 cached lunar ranges and 39 speech files passed their digest checks before removal. Only a small speech file was downloaded again to smoke-test restoration.
+
+## Apollo 11 Earth photographs
+
+Run `node --import tsx scripts/coast-earth.mjs` from the project root with ImageMagick and cwebp. This rebuilds `public/assets/world/apollo11-earth.webp` from the six NASA / Johnson Space Center photographs below, plus `world/earth.webp` and `world/clouds.webp` under `public/assets`. The [alignment notes](../../docs/audit/blue-marble.md#making-the-earth-map) give fitted geometry, estimated coverage, limitations and checks. The desktop and mobile games share one WebP file. No download is part of the build.
+
+| Exposure | Local source |
+| --- | --- |
+| [AS11-36-5337](https://images-assets.nasa.gov/image/as11-36-5337/as11-36-5337~orig.jpg) and [AS11-36-5355](https://images-assets.nasa.gov/image/as11-36-5355/as11-36-5355~orig.jpg) | Original scans already in `public/assets/world/` |
+| [AS11-36-5361](https://www.apollojournals.org/afj/ap11fj/photos/36-n/hr/as11-36-5361.jpg), [AS11-36-5362](https://www.apollojournals.org/afj/ap11fj/photos/36-n/hr/as11-36-5362.jpg), [AS11-36-5375](https://www.apollojournals.org/afj/ap11fj/photos/36-n/hr/as11-36-5375.jpg) | Original JPEGs in `scripts/inputs/world/` |
+| [AS11-44-6552](https://www.apollojournals.org/afj/ap11fj/photos/44-v/hr/as11-44-6552.jpg) | `scripts/inputs/world/as11-44-6552-disc.jpg`, a 1792 × 1792 crop of the Earth from a lunar orbit photograph |
+
+The [four additional registrations](../data/coast-photos.json) include SHA-256 for each file. The first two hashes are in the [builder](../coast-earth.mjs). For 6552 the 11,300 × 11,300 original has SHA-256 `d817d6244c295ab8f96cc0d43e2060c75165aa54160a5502629635793fb97b62`. The following lossless crop preserves the compressed JPEG blocks. The interior 1730 × 1730 pixels used in the projection decode identically in the full scan and the crop.
+
+```sh
+jpegtran -copy none -perfect -crop 1792x1792+3040+4880 -outfile scripts/inputs/world/as11-44-6552-disc.jpg as11-44-6552.jpg
+```

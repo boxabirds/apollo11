@@ -65,11 +65,11 @@ For Apollo 11, 208 usable radial gradients in green locate the bright atmospheri
 
 The game uses the last fit's approximate orientation with the journal-based distance. The 276 km difference illustrates sensitivity to calibration. Moving the adopted longitude by ±2° drops the score from 180.94 to at most 106.82 on Apollo 11 and from 286.89 to at most 176.01 on Apollo 17. The script requires a 1.5× advantage over these controls and a 95th percentile projection difference below 5 px. These differences measure **repeatability of two projections**, with shared assumptions. Modern coasts, cloud edges, scan distortion, approximate starting values and unknown lens offsets limit absolute accuracy.
 
-The Node check casts an independent quadratic ray against the ellipsoid and projects the hit through the [camera's packed film transform](../../src/world/marble.ts). In 16:9 and 9:19.5, the largest round-trip discrepancy was 0.00012 source pixels before texture filtering. This measures the camera calculation only. The shader approximates bright cloud heights at 7 km, fades oblique views and supplies missing coverage from a [modern globe](orbits.md#2-clouds-relief-and-daylight). Weather outside the original frame is illustrative.
+The Node check casts an independent quadratic ray against the ellipsoid and projects the hit through the [camera's packed film transform](../../src/world/marble.ts). In 16:9 and 9:19.5, the largest round-trip discrepancy was 0.00012 source pixels before texture filtering. This measures the camera calculation only. The gallery shader approximates bright cloud heights at 7 km, fades oblique views and supplies missing coverage from a [modern globe](orbits.md#2-clouds-relief-and-daylight). Weather outside the original frame is illustrative.
 
 ## The two departure views
 
-The [transfer sky](../../src/world/celestial.ts) draws the receding body from the simulated trajectory. The first view uses a modern Earth map and illustrative clouds. The later view can resolve detail from the Apollo 11 photographs. The Moon uses [LRO geography and relief](https://svs.gsfc.nasa.gov/4720/). The historical frames below test angular size, orientation and timing. The cabin's framing, exposure, lens movement and choice of window are reconstructions.
+The [transfer sky](../../src/world/celestial.ts) draws the receding body from the simulated trajectory. From the first window view to lunar arrival it uses [one Earth map assembled from six Apollo 11 photographs](#one-receding-earth-on-21-december). The Moon uses [LRO geography and relief](https://svs.gsfc.nasa.gov/4720/). The historical frames below test angular size, orientation and timing. The cabin's framing, exposure, lens movement and choice of window are reconstructions.
 
 The Node audit seeks 24 instants through the same [flight archive](../../src/flight/seek.ts) used by the clock. It checks the camera's Earth basis or lunar quaternion against the body-fixed direction of the spacecraft. The tolerance is 0.0001° for this coordinate transformation. The sky's phase can differ from the Sun–body–observer angle by up to 0.08° in this test because the sky uses the Sun seen from the vehicle. These numerical tolerances concern internal agreement. The photographs constrain the flight much more loosely.
 
@@ -147,21 +147,63 @@ The script verifies both hashes. It uses the rounded flight positions above, rec
 
 The score is the mean product of contrast values after band filtering, clipping and normalisation to unit RMS. It tests feature alignment and handedness. It cannot independently measure range or precise exposure time. The 0.699° discrepancy in the later frame is worth retaining. Unmeasured lens and scan offsets, lighting, approximate dates and trajectory error all contribute. These angles describe the two archived images. Changing cameras or rotating a hand-held camera changes them even if the spacecraft holds attitude. The flight keeps its integrated position and uses its own camera direction.
 
+## One receding Earth on 21 December
+
+[Fly the outward coast](http://127.0.0.1:4197/?chapter=outward) on Auto. Watch the window edges fall away. At the first clear exterior view Earth spans about 14% of the shorter dimension of the screen. It shrinks to 7.6% over Africa, then down to about 4% as the chart comes into view. The [side window](../../src/world/cockpit.ts) and the [exterior camera](../../src/world/navigation.ts) share a final 48.20° field of view on that shorter dimension. The exterior camera can still roll to match AS11-36-5355. Previously it also narrowed its lens to enlarge Earth to 30.4%. **B** or **Apollo 11 photograph** now gives the close-up on demand. **Esc** returns to the same flight.
+
+[![Window, exterior, Africa and transfer chart at the same screen scale](translunar-coast.jpg)](translunar-coast.jpg)
+
+### Making the Earth map
+
+One [4096 × 2048 texture](../../public/assets/world/apollo11-earth.webp) is ready before departure. Six exposures supply a geographically fixed view. The globe rotates according to the mission clock. No photograph switches on or off at a particular hour. The renderer samples this map from the window through the chart and the Moon's final terrain transition. It reduces the map to 2048 × 1024 on the single-sample path. The gallery has its own lens and original scans.
+
+The [offline builder](../../scripts/coast-earth.mjs) uses the two calibrations above plus [four more measurements](../../scripts/data/coast-photos.json). It projects each geodetic point on WGS 84 back into the original film. It corrects the colour balance, estimates the light before atmospheric scattering and discounts grazing views and night. It combines overlapping observations by location **once**, before the game starts. The [sky shader](../../src/gpu/marble.wgsl) restores sunlight and atmospheric extinction using the current Sun and eye. Bright clouds receive an approximate 7 km height. The [Learn picker](../../src/gpu/identifySky.wgsl) samples the same locations.
+
+| NASA / JSC exposure | GET used to estimate sunlight | Main contribution | Estimated share of the whole sphere |
+| --- | ---: | --- | ---: |
+| [AS11-36-5337](https://www.apollojournals.org/afj/ap11fj/04nav-housekeep.html) | 010:00:12 | Eastern Pacific and the Americas | 17.6% |
+| [AS11-36-5355](https://www.apollojournals.org/afj/ap11fj/05day2-mcc.html) | 023:02:50 | Africa, Europe and Arabia | 21.8% |
+| [AS11-36-5361](https://www.apollojournals.org/afj/ap11fj/05day2-mcc.html) | 028:06:35 | Atlantic and eastern South America | 10.0% |
+| [AS11-36-5362](https://www.apollojournals.org/afj/ap11fj/06day2-tv.html) | 029:32:42 | Atlantic and the Americas | 9.6% |
+| [AS11-36-5375](https://www.apollojournals.org/afj/ap11fj/07day2-laser.html) | 036:49:14 | Central Pacific | 6.1% |
+| [AS11-44-6552](https://www.apollojournals.org/afj/ap11fj/15day4-eagle-checkout.html) | 086:28:15 | Western Pacific and Australia at Earthrise | 12.4% |
+
+Times are registration estimates, including a shared Earthrise sequence time. Cloud motion between exposures, camera positions and white balance remain uncertain. The six photographs cover different days. We keep the resulting cloud patterns fixed to the rotating Earth. Incomplete coverage, especially over Asia, uses the existing July surface and cloud maps in the same texture. The photographs contribute about 77.5% by surface area. Projected onto the illuminated disc they supply an estimated 97% around GET 005:06, 96% at ten hours, 60% at nineteen hours and 85% at the Africa view. These are integration weights on a coarse orthographic grid. They do not measure photographic accuracy.
+
+### Reproducing the flight checks
+
+From the repository root, run `node --import tsx scripts/coast-earth.mjs` with ImageMagick and cwebp. It verifies the source hashes and prints the coverage estimates. The [source list](../../scripts/inputs/README.md#apollo-11-earth-photographs) includes instructions for reproducing the crop of AS11-44-6552. Two builds produced the same WebP, SHA-256 `31f49abdcecc8f5bfddce2a1749e30f00dbf0ce070171ce399332cb44209103b`.
+
+Run `python3 -B scripts/calibrate-earth.py --check-coast path/to/ne_50m_coastline.zip` using the Natural Earth archive described above. For each additional scan the check locates the outer edge of the atmosphere in green light, fits an ellipse and measures the signed change from land to ocean across sampled coastlines. Scores are comparable **within a row**. A higher score at the stored longitude than at either offset checks the sense of the projection. Frame 5375 has little clear land, so we rely on the predicted latitude and use a four-pixel smoothing scale there. The other three use one pixel.
+
+| Frame | Limb rays within 2 px | Fitted centre and radius in crop pixels | Score at −3° | Stored longitude | +3° |
+| --- | ---: | --- | ---: | ---: | ---: |
+| 5361 | 333 / 365 | 340.73, 339.61, 316.42 | 11.02 | 96.19 | 0.63 |
+| 5362 | 340 / 370 | 324.61, 324.12, 305.86 | 4.27 | 92.71 | 2.06 |
+| 5375 | 331 / 353 | 295.63, 295.42, 265.76 | −2.16 | 4.50 | 0.63 |
+| 6552 | 325 / 332 | 862.27, 862.81, 817.93 | −0.10 | 24.18 | −1.69 |
+
+The [offline departure check](../../scripts/check-departures.mjs) measures the angular diameter through the active lens at each animation frame from GET 005:06 through the turn to the chart. Run `GALLERY=1 node scripts/check-departures.mjs http://127.0.0.1:4197/` and repeat with `TOUCH=1`. The gallery run opens the photo by key or touch, checks that the original is already visible, and checks the flight camera again on return. With `GALLERY` omitted the run stays in flight throughout.
+
+| Offline build | Screen | Flight frames | Window | Glass clears | Africa | Chart transition |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| `2381b176cf92339` | 1512 × 900 | 262 | 27.4% | 14.0% | 7.6% | 3.7% |
+| `2381b176cf92339` | 390 × 844 touch emulation | 203 | 27.0% | 14.0% | 7.6% | 4.4% |
+
+No increase in apparent diameter or change of material occurred in either flight. The tests also followed the inward window and both arrivals. A [second check](../../tests/journey.test.ts) runs both map speeds at 60 Hz on wide and tall screens, verifies the same lens at the glass and the correct scale from the camera position, and checks that the material clears on exit.
+
 ## Projection in flight and checks at the lunar approach
 
-The [flight camera](../../src/world/marble.ts) transforms the observer and Sun into Earth-fixed directions after any change of viewpoint. For a visible surface point the [shader](../../src/gpu/marble.wgsl) projects its ellipsoid position into the registered scan. It uses a second, higher surface for the approximate parallax of bright clouds. Changes in solar incidence and atmospheric slant path modify the photographed light. Cloud cover in unresolved pixels and distant ocean highlights are approximations. The pictures have no absolute radiometric calibration.
-
-Film weight depends on both viewing angle and lighting. For angular offsets $v$ from the fitted camera and $s$ from the Sun at exposure, the two factors rise smoothly from zero to one over $0.57$ to $0.986$ in $\cos v$ and $0.72$ to $0.987$ in $\cos s$. A time factor falls from one to zero at three to five hours from exposure to prevent the same clouds returning on the next rotation. These are rendering choices. The two exposures cannot contribute simultaneously. The globe supplies all uncovered areas, including the limb and any terrain that was dark in the photograph. The player can move the camera continuously without playing back a pre-rendered transition.
-
-To repeat the [WebGPU check](../../scripts/check-transfer-earth.mjs), start a local Vite development server. From a second terminal pass its URL, for example `node scripts/check-transfer-earth.mjs http://127.0.0.1:5173/`. Chrome loads the local resources and Playwright then disables network access before the 34 measurements. The check uses the flight archive, camera transforms, renderer and Learn picker. It isolates the sky from spacecraft geometry and the player interface. The touch run emulates the viewport and sample count on the same computer. Physical phone performance remains untested here.
+The [WebGPU check](../../scripts/check-transfer-earth.mjs) uses the archive, renderer and Learn picker. Run a local Vite development server, then `node scripts/check-transfer-earth.mjs http://127.0.0.1:5173/`. Headless Chrome loads the local resources and Playwright disables network access before the 42 measurements. The check isolates the sky from the spacecraft and interface. The second column of results uses touch emulation on the same computer. Physical phone performance remains untested here.
 
 | Same camera, alternate rendering path | Mean absolute RGB difference at 1080 × 720 | At 400 × 848 touch |
-|---|---:|---:|
+| --- | ---: | ---: |
 | Pacific into rotated transfer axes | 0.0004 | 0.0003 |
 | Pacific through the cabin exterior pass | 0.0000 | 0.0000 |
-| Gallery 11 against the registered transfer camera | 0.0000 | 0.0000 |
-| Lunar globe against terrain at GET 075:33:20 | 0.7514 | 0.4131 |
+| Earth at lunar arrival across the terrain switch | 0.0000 | 0.0000 |
+| Gallery 11 against the relit globe at the fitted viewpoint, disc only | 7.3695 | 6.8488 |
+| Lunar globe against terrain at GET 075:33:20 | 0.7457 | 0.4080 |
 
-Differences are full-frame averages in 8-bit counts. The registration comparison holds the observer at the fitted position. A separate check at the simulated position verifies the selected plate and picked longitude. Gallery picks anywhere on the disk identify Earth and return the geodetic surface normal. Flight picks can also identify clouds, with bright neutral pixels acting as a proxy when film dominates.
+Differences are full-frame averages in 8-bit counts, except for the comparison with the single exposure. That comparison measures the disc directly, excluding blank sky. The live globe includes neighbouring exposures and relighting. The original gallery scan still uses its own projection. The checks also verify the picked longitude on the Pacific and Africa views. Bright neutral areas serve as a proxy for clouds.
 
 At GET 075:33:20 the Moon's radius divided by range is about 0.592. In this test the near globe shares the terrain's phase law, limb darkening and low-light response. Before the adjustment the desktop difference was 3.7626 counts and the night side appeared markedly darker. Small discrepancies remain where the projected relief mesh resolves craters, local elevations and shadows absent from the spherical disk.

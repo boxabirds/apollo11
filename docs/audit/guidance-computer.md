@@ -99,8 +99,13 @@ These runs used one headless Chrome at a time on the M5 Max. After the local ass
 | `cf3ebf24ef8cc79` | Hard, Hints, mouse | Operated the projected controls on all three panels. Used a copy for help, watched the crew, then entered the command. All 42 live checks passed. |
 | `cf3ebf24ef8cc79` | Fresh profiles | Both chapter links went through the first briefing. The two training links opened the right programs. Inspect Eagle opened the moonwalk. |
 | `cf3ebf24ef8cc79` | Training, 1280 × 832 keyboard | Completed all 24 exercises. A deliberately missed P63 ignition returned to flashing 99 62 and a successful repeat. Practising from pause preserved the whole flight. |
+| `d9a705d2c84a7f1` | Training at 390 × 844 | All 24 exercises passed with touch, including a late P63 attempt and retry. |
+| `b1c887aecb71009` | Medium, keyboard and 390 × 844 touch | Missed zero, retried at −12 s and completed both PRO requests. The orbit measured 111,766 × 315,075 m on both runs. |
+| `b1c887aecb71009` | Hard, 844 × 390 touch and 390 × 844 touch with Hints | Both completed 42 checks. The resulting orbit measured 111,766 × 315,072 m. |
+| `b1c887aecb71009` | Hard, Guided, mouse and one demonstration | The crew demonstrated the pitch control. The player completed 41 checks. Practice returned to the ignition request at −12 s. |
+| `b1c887aecb71009` | Hard, Esc at the first control | With no pilot checks the crew completed insertion at 111,765 × 314,832 m. |
 
-All four Hard pilot runs finished with 111,766 m at the low point and 315,071 to 315,075 m at the high point. Each showed +00002, +00000 and −00009 on the residual display and −6.7 ft/s on the entry monitor. Each replay preserved the original orbit, clock and computer. One early touch test tried to select a moving switch where the bottom card covered it. The test now waits for the control to settle over the canvas and fails if it stays obscured.
+The first four Hard pilot runs finished with 111,766 m at the low point and 315,071 to 315,075 m at the high point. Each showed +00002, +00000 and −00009 on the residual display and −6.7 ft/s on the entry monitor. Each replay preserved the original orbit, clock and computer. One early touch test tried to select a moving switch where the bottom card covered it. The test now waits for the control to settle over the canvas and fails if it stays obscured.
 
 Run each command separately against a local test server. Playwright uses a fresh browser context and leaves the normal profile alone.
 
@@ -112,4 +117,7 @@ node --import tsx scripts/check-insertion.mjs
 HARD=1 TOUCH=1 node --import tsx scripts/check-insertion.mjs
 HARD=1 GUIDE=Checklist node --import tsx scripts/check-insertion.mjs
 HARD=1 MOUSE=1 GUIDE=Hints COPY=1 node --import tsx scripts/check-insertion.mjs
+HARD=1 MOUSE=1 GUIDE=Guided DEMO=1 node --import tsx scripts/check-insertion.mjs
+HARD=1 CREW=1 node --import tsx scripts/check-insertion.mjs
+HARD=1 TOUCH=1 VIEWPORT=844x390 SHORT=1 node --import tsx scripts/check-insertion.mjs
 ```
