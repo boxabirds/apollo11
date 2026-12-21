@@ -2,11 +2,18 @@
 
 Start with the first lines and latest feedback rows in [the plan](plan.md), then check `git status --short` and `git log --oneline -20`. The baseline `9fa7b1c` is the whole pre-existing game including original music, offline assets and procedural model recipes. The repository is local. A commit can precede installation on the two local servers.
 
+## Surface work on 21 December 2026
+
+Build `e42219a4dbd4aae` is installed on [4196](http://127.0.0.1:4196/) and [4197](http://127.0.0.1:4197/). All 1,521 files in the offline manifest verified on both origins. Continue testing headlessly while the owner uses the browser.
+
+- W1(e), `3002790`. [Little West and box 1004](http://127.0.0.1:4197/?eva=crater), [film recovery after the basalt](http://127.0.0.1:4197/?eva=basalt) and [bag through the hatch](http://127.0.0.1:4197/?chapter=landed). [Evidence, estimates and checks](audit/surface-record.md#little-west-the-film-and-the-hatch-on-21-december). Continue with W1(f), the two times the TV cable caught the commander’s boot.
+- During the surface walk **Views** and **Shift+C** open the selector when the pilot is out. **C** cycles the available cameras. **V** switches to and from a helmet. The camera and the walking controls are independent.
+
 ## Surface work on 20 December 2026
 
-Build `981244f49dba879` is installed on [4196](http://127.0.0.1:4196/) and [4197](http://127.0.0.1:4197/). Both served all 1,514 offline files with matching digests. Continue using headless browsers while the owner uses the browser.
+Build `981244f49dba879` was installed on [4196](http://127.0.0.1:4196/) and [4197](http://127.0.0.1:4197/). Both served all 1,514 offline files with matching digests. Continue using headless browsers while the owner uses the browser.
 
-- W1(d), `4e9545f`. [Try the mobility trial and soil kicks](http://127.0.0.1:4197/?eva=bulk). [Evidence and verification](audit/surface-record.md#mobility-and-the-bulk-sample-on-20-december). All 147 focused tests passed. W1(e) is in progress, beginning with the pilot at the second container during the run to Little West.
+- W1(d), `4e9545f`. [Try the mobility trial and soil kicks](http://127.0.0.1:4197/?eva=bulk). [Evidence and verification](audit/surface-record.md#mobility-and-the-bulk-sample-on-20-december). All 147 focused tests passed. W1(e) followed on 21 December.
 - W1(c), `c527d7a`. [Play the science survey](http://127.0.0.1:4197/?eva=science). [Record and verification](audit/surface-record.md#the-science-photographs-on-20-december).
 - Five views, `100f370`. In [Inspect Eagle](http://127.0.0.1:4197/?eva=inspection) open **Views** or press **Shift+C** for either helmet, overhead together, or separate follow shots when apart. [Controls and tests](audit/surface-record.md#five-moonwalk-views-on-20-december). The complete suite passed 1,009 of 1,009 on `50769f4` before the science survey. Camera selection leaves walking control with the commander. The owner asked for these views during W1(c), so this part of W3 and W4 came forward.
 - W1(a), `948a039`, adds [Inspect Eagle](http://127.0.0.1:4197/?eva=inspection) between bulk sample collection and the science bay. See [evidence, choices and limits](audit/surface-record.md#playable-inspection-on-20-december). The commander's hand and the pilot's hand both meet the one camera. The return via the table is a reconstruction.
