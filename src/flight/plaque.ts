@@ -1,4 +1,4 @@
-import {blanketsOff} from './firstMinutes.ts'
+import {blanketsOff,plaqueSeconds} from './firstMinutes.ts'
 import {job} from './jobs.ts'
 import {walkPath,type Station} from './operations.ts'
 import {footSite,facingEagle} from './firstStep.ts'
@@ -17,7 +17,7 @@ import type {State} from './state.ts'
 // stood or which hand he used: those, the path and every second here are
 // ours. The equipment job waits for it at 4.21 s, as it waits for the
 // pilot on the ladder.
-export const plaqueSeconds=28
+export {plaqueSeconds}
 /** Seconds of the scene. */
 export const plaque={
   walk:[0,4.2] as const, // from the bay to the foot of the ladder

@@ -1,3 +1,4 @@
+import {bagTime} from '../src/flight/windTimes.ts'
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
@@ -140,12 +141,16 @@ test('the weigh bag, table, two keeper straps, four staff stops and shade follow
       }
     }
     // Neither case is opened at this point. The table takes the bag
-    // from the commander's glove, then the bottom hoop drops under 1/6 g.
+    // from the pilot’s glove, then the bottom hoop drops under 1/6 g.
     near(V(0,1,0).transformDirection(kit.lid).y,1)
     assert(bulk)
-    if(t>6.8&&t<11.48)near(c.pose.right!.distanceTo(pos(image('bulkHook'),0,0,-.091)),0)
-    if(t>11.48)near(origin(bulk.rim).distanceTo(origin(image('bulkClamp'))),0)
-    const fall=.5*MOON_G*Math.max(0,t-11.479)**2
+    // ALSJ 110:01:26. The commander is still making the panorama.
+    const b=bagTime(a,t)
+    if(b<8.636)near(local(image('mesaRack')).z,0)
+    if(b>9.516)near(local(image('mesaRack')).z,.356)
+    if(b>6.8&&b<11.48)near(p!.pose.right!.distanceTo(pos(image('bulkHook'),0,0,-.091)),0)
+    if(b>11.48)near(origin(bulk.rim).distanceTo(origin(image('bulkClamp'))),0)
+    const fall=.5*MOON_G*Math.max(0,b-11.479)**2
     near(origin(bulk.rim).distanceTo(origin(bulk.base)),Math.min(.42,.107+fall))
     for(const [i,start] of [12.984,14.577].entries()){
       if(t>start&&t<start+.47)near(p!.pose.left!.distanceTo(pos(image('swcStrap',i),.226,0,-.031)),0)

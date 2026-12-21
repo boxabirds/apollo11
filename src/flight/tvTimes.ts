@@ -1,5 +1,5 @@
 import {job} from './jobs.ts'
-import {plaqueSeconds} from './plaque.ts'
+import {plaqueSeconds} from './firstMinutes.ts'
 import {clamp,mix} from './math.ts'
 import type {State} from './state.ts'
 
@@ -74,16 +74,16 @@ export function tvClock(u:number){
   return tvEnd
 }
 
-type Crew=Pick<State['astronaut'],'work'|'workAt'|'staging'|'done'|'tvAt'>&{plaqueAt?:number}
+type Crew=Pick<State['astronaut'],'work'|'workAt'|'staging'|'done'|'tvAt'>&{plaqueAt?:number,windAt?:number}
 /** Seconds into the scene: none before it, all of it after it. Saves from
  * before the scene existed have no clock and start it at the hold. */
 export function tvTime(a:Crew){
   if(a.done>=job.station)return tvSeconds
   if(a.work!==job.station||a.staging||a.workAt<tvHold-1e-9)return 0
-  if(a.workAt>tvHold+1e-9)return tvSeconds
+  if(a.workAt>tvHold+1e-9&&!a.windAt)return tvSeconds
   return clamp(a.tvAt??0,0,tvSeconds)
 }
-export const deployingTv=(a:Crew)=>a.work===job.station&&!a.staging&&Math.abs(a.workAt-tvHold)<1e-9&&(a.plaqueAt??plaqueSeconds)>=plaqueSeconds&&tvTime(a)<tvSeconds
+export const deployingTv=(a:Crew)=>a.work===job.station&&!a.staging&&(Math.abs(a.workAt-tvHold)<1e-9||!!a.windAt)&&(a.plaqueAt??plaqueSeconds)>=plaqueSeconds&&tvTime(a)<tvSeconds
 /** The scene was played in this game, rather than left behind by an older save. */
 export const tvPlayed=(a:Crew)=>(a.tvAt??0)>=tvSeconds
 /** Where the camera is: on its support in the bay, in the commander's

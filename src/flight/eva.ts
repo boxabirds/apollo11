@@ -1,3 +1,5 @@
+import {takingWind,windStep} from './windTimes.ts'
+import {windPilot,windCommander} from './windCrew.ts'
 import {advanceCable} from './cableMotion.ts'
 import {helpWithCable,cableStop,stepToBoot,faceCore,facingPilot} from './cableSnags.ts'
 import {exchangingFilm,filmEnd,filmRoute,filmStart,onFilm} from './goldFilm.ts'
@@ -403,7 +405,7 @@ function work(s:State,dt:number,call:Callout){
     a.dx=a.dz=0
     // Wait for the photographer before starting a fresh egress. Never
     // send a pilot halfway down the ladder back to the hatch on reload.
-    if(id===job.station&&a.pilotAt<0){a.joined=true;a.pilotAt=s.age+walkOut}
+    if(id===job.station&&a.pilotAt<0){a.joined=true;a.windAt=0;a.pilotAt=s.age+walkOut}
     if(id===job.flag&&!a.legacyTransfer)a.mobility=prepare()
     if(id===job.fetch)a.survey=!a.legacyTransfer
     if(id===job.seal&&a.gold&&!a.legacyTransfer)a.filmAt=0
@@ -420,7 +422,8 @@ function work(s:State,dt:number,call:Callout){
   if(atPlaque)a.plaqueAt=Math.min(plaqueSeconds,(a.plaqueAt??0)+dt)
   const waiting=id===job.station&&(s.age<a.pilotAt+ladderTime||atPlaque)
   // Then, with the pilot at the bay, he sets up the television camera (tvDeploy.ts).
-  const camera=id===job.station&&last<=tvHold+1e-9&&tvTime(a)<tvSeconds
+  const wind=id===job.station&&!waiting?windStep(a,dt):undefined
+  const camera=wind==null&&id===job.station&&last<=tvHold+1e-9&&tvTime(a)<tvSeconds
   if(camera&&!waiting&&Math.abs(last-tvHold)<1e-9&&plaqueTime(a)>=plaqueSeconds)a.tvAt=Math.min(tvSeconds,(a.tvAt??0)+dt)
   const survey=surveyActive(a)
   if(returningForCamera(a))a.gold!.lift=Math.min(getCamera,a.gold!.lift+dt)
@@ -430,7 +433,7 @@ function work(s:State,dt:number,call:Callout){
   if(photographing)a.carryTime=Math.min(boulderStop,a.carryTime+dt)
   const closeup=onFilm(a)
   if(exchangingFilm(a))a.filmAt=Math.min(filmEnd,a.filmAt!+dt)
-  a.workAt=Math.min(finish,stop,cableStop(a,dt),closeup?filmStart:Infinity,meeting||atWork(a)?0:waiting?4.21:Infinity,camera&&!(Math.abs(last-tvHold)<1e-9&&a.tvAt>=tvSeconds)?tvHold:Infinity,id===job.contingency?samplerTimeStep(last,dt):isCore(id)?coreTimeStep(id===job.coreB,last,dt):survey?surveyStep(id,last,dt):id===job.reflector?alignTimeStep(last,dt):last+dt)
+  a.workAt=wind??Math.min(finish,stop,cableStop(a,dt),closeup?filmStart:Infinity,meeting||atWork(a)?0:waiting?4.21:Infinity,camera&&!(Math.abs(last-tvHold)<1e-9&&a.tvAt>=tvSeconds)?tvHold:Infinity,id===job.contingency?samplerTimeStep(last,dt):isCore(id)?coreTimeStep(id===job.coreB,last,dt):survey?surveyStep(id,last,dt):id===job.reflector?alignTimeStep(last,dt):last+dt)
   if(a.legacyTransfer&&id===job.board&&last<pilotInside&&a.workAt>=pilotInside)a.workAt+=secondLift-pilotInside
   if(a.workAt===stop)s.hold=true
   if(id===job.board&&last<padApproach)pilotPads(s,last,a.workAt,false)
@@ -447,12 +450,12 @@ function work(s:State,dt:number,call:Callout){
     const p=returningForCamera(a)?retrieving(a.gold!.lift):survey&&id===job.fetch?offloadCrew(surveyTime(a)):
       survey?deploymentCrew(a.workAt,scienceCrew(false,Math.min(surveyWalkStart,a.workAt))):
       meeting?outsideCrew(false,elapsedOutside(s)):ceremony?leadSpot(a,a.workAt):id===job.inspection?inspectionCrew(false,a.workAt):id===job.bulk?callWalk(a,false)??bulkCrew(a.workAt):id===job.seal?closeup?filmRoute(false,a.filmAt!):sealCrew(a.workAt):id===job.board?returnCrew(a.workAt):
-      id===job.station?(deployingTv(a)?tvSpot(tvTime(a)):unveiling(a)?plaqueSpot(setupCrew(false,4.21),plaqueTime(a)):setupCrew(false,a.workAt)):id===job.fetch?bayCrew(false,a.workAt):
+      id===job.station?(takingWind(a)?windCommander(a):deployingTv(a)?tvSpot(tvTime(a)):unveiling(a)?plaqueSpot(setupCrew(false,4.21),plaqueTime(a)):setupCrew(false,a.workAt)):id===job.fetch?bayCrew(false,a.workAt):
       id===job.reflector?scienceCrew(false,a.workAt):samplerPath(scoopTime(a.workAt))
     const step=Math.hypot(p.x-a.x,p.z-a.z)
     a.heading=p.heading+facingPilot(a);a.x=p.x;a.z=p.z
     a.sweepSpeed=step/dt
-    gait(s,0,step,.45,a.sweepSpeed,meeting||survey||closeup?dt:a.workAt-last)
+    gait(s,0,step,.45,a.sweepSpeed,meeting||survey||closeup||wind!=null?dt:a.workAt-last)
     s.stats.walked+=step
   }
   if(id===job.reflector&&last<seismicFlipAt&&a.workAt>=seismicFlipAt)call('seismic','seismic:tape')
@@ -847,7 +850,7 @@ function partner(s:State,dt:number){
       a.foilTime=clearTime(a,returnFoil,clock,Math.min(collectFoilTime,clock+dt),sharing?tableSpace:walkingSpace)
       heldUp(a,a.foilTime-clock,clock<collectFoilTime,dt)
     }
-    const p=a.work===job.flag?pilotSpot(a,a.workAt):roll?returnFoil(a.foilTime):a.done===job.contingency?(deployingTv(a)?tvPilotSpot(tvTime(a)):setupCrew(true,a.workAt)):stepToBoot(a,pilotRoute(a.work===job.coreB,tubeTime(a)))
+    const p=a.work===job.flag?pilotSpot(a,a.workAt):roll?returnFoil(a.foilTime):a.done===job.contingency?(takingWind(a)?windPilot(a):deployingTv(a)?tvPilotSpot(tvTime(a)):setupCrew(true,a.workAt)):stepToBoot(a,pilotRoute(a.work===job.coreB,tubeTime(a)))
     const step=Math.hypot(p.x-a.partnerX,p.z-a.partnerZ)
     a.partnerSpeed=Math.min(routeTop,step/dt)
     a.partnerX=p.x;a.partnerZ=p.z;a.partnerAngle=p.heading;a.partnerTurn=0

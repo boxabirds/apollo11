@@ -6,6 +6,7 @@ import assert from 'node:assert/strict'
 import {padAt,testAt} from '../src/flight/firstStep.ts'
 import {job,earlyMass,rockMass,coreMass} from '../src/flight/fieldwork.ts'
 import {deployStops,unloadStops} from '../src/flight/science.ts'
+import {photoOnWayBack,trip} from '../src/flight/crater.ts'
 import {bulkMass} from '../src/flight/bulk.ts'
 import {pilotPorch,magazineOff,secondLift,secondPorch,sealedAt} from '../src/flight/closeout.ts'
 import {chromium} from 'playwright'
@@ -147,10 +148,34 @@ async function run(){
   for(let id=inspection?job.inspection:science?job.fetch:job.contingency;id<=(inspection?job.inspection:science?job.reflector:job.board);id++){
     // A walk, a crew-initiated task at the player's feet and a user
     // decision all start differently. Act only while this step is offered.
-    await wait(id=>flight.s.astronaut.work===id||flight.s.astronaut.move||document.querySelector('#act')?.getClientRects().length,id)
-    if(await page.evaluate(()=>!flight.s.astronaut.work&&!flight.s.astronaut.move))await action()
-    await wait(id=>flight.s.astronaut.work===id||!flight.s.astronaut.move&&document.querySelector('#act')?.getClientRects().length,id,90000)
-    if(await page.evaluate(()=>!flight.s.astronaut.work))await action()
+    if(id===job.coreA){
+      // The trip to Little West comes between numbered jobs. The crew
+      // can start the panorama as we arrive. Never press Enter twice
+      // across it or wait for a walk which already finished.
+      let photographed=false
+      for(let offered=0;offered<6;offered++){
+        await wait(({id,pictures})=>{
+          const a=flight.s.astronaut
+          return a.work===id||a.trip===pictures||!a.work&&!a.move&&!a.h&&!a.dy&&document.querySelector('#act')?.getClientRects().length
+        },{id,pictures:trip.pictures},90000)
+        const [work,leg,label]=await page.evaluate(()=>[flight.s.astronaut.work,flight.s.astronaut.trip,document.querySelector('#act')?.textContent])
+        console.log('Little West',work,leg,label)
+        if(work===id)break
+        if(leg===trip.pictures){
+          await wait(()=>flight.s.astronaut.tripAt>2.7)
+          await shot('little-west')
+          photographed=true
+          await wait(t=>flight.s.astronaut.trip===t,trip.back)
+        }else await action()
+      }
+      assert(photographed,'expected the crater panorama at the nominal site')
+      assert.equal(await page.evaluate(()=>flight.s.astronaut.gold?.frame),photoOnWayBack)
+    }else{
+      await wait(id=>flight.s.astronaut.work===id||flight.s.astronaut.move||document.querySelector('#act')?.getClientRects().length,id)
+      if(await page.evaluate(()=>!flight.s.astronaut.work&&!flight.s.astronaut.move))await action()
+      await wait(id=>flight.s.astronaut.work===id||!flight.s.astronaut.move&&document.querySelector('#act')?.getClientRects().length,id,90000)
+      if(await page.evaluate(()=>!flight.s.astronaut.work))await action()
+    }
     await wait(id=>flight.s.astronaut.work===id&&!flight.s.astronaut.staging,id)
     if(id===job.board){
       await trail(id,[[4,'pilot-boarding'],[pilotPorch+3.54,'pilot-ingress'],[magazineOff-.32,'equipment-conveyor']])

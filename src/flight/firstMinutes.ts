@@ -86,3 +86,6 @@ export function outsideGuide(t:number){
     u<24?'The pilot is checking the landing pad and the ground under the engine.':
     'Photographing the north probe and the area behind the ladder.'
 }
+
+// The plaque immediately follows the blanket. Shared with the TV hold.
+export const plaqueSeconds=28

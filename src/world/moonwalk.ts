@@ -326,7 +326,7 @@ function workshop(s:State,f:Frame,delta:Matrix4|undefined,actor?:Actor,buddy?:Ac
   stereoCamera(f,s,station.table,actor,buddy)
   const sample=collect(s,f,station.table,station.box,actor,bag)
   const core=cores(s,f,station.table,station.box,actor,buddy)
-  const bulk=bulkCollection(s,f,station.table,core.handle,station.bulkBox,actor,bulkBag)
+  const bulk=bulkCollection(s,f,station.table,core.handle,station.bulkBox,actor,bulkBag,buddy)
   const wind=solarWind(f,s,station.box,buddy)
   if(delta){
     carryTools(f,start,delta)

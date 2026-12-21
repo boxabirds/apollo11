@@ -21,10 +21,9 @@ import {angle,clamp,mix,smooth} from './math.ts'
 // Where the record is silent (how he held it, the paths, which hand, and
 // every second between the calls) the choices are ours.
 //
-// The scene plays while the equipment job waits at tvHold, once the pilot
-// is at the bay, as the plaque waits at 4.21 s. The solar wind collector
-// that the pilot set up during the panorama (109:58:32 to 110:03:20) comes
-// after it here: the game has one man at a time at the bay.
+// Start while the equipment job waits at tvHold. As soon as the pilot
+// runs out of cable the table and collector proceed in parallel with
+// the panorama and the walk back. See windTimes.ts and windCrew.ts.
 export {tv,tvHold,tvSeconds,offBay,onHead,setDown,pilotTv,tvClock,tvStart,tvEnd,tvTime,deployingTv,tvStage} from './tvTimes.ts'
 import {tv,tvSeconds,offBay,onHead,setDown,pilotTv} from './tvTimes.ts'
 const met=(h:number,m:number,s:number)=>h*3600+m*60+s

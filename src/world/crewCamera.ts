@@ -1,3 +1,5 @@
+import {deployingTv,tv,tvTime} from '../flight/tvTimes.ts'
+import {markWind,stowTV,takingWind} from '../flight/windTimes.ts'
 import {onScoop,onHandle} from '../flight/cableSnags.ts'
 import {exchangingFilm} from '../flight/goldFilm.ts'
 import {angle,clamp,DEG,mix,smooth,smoother} from '../flight/math.ts'
@@ -70,6 +72,26 @@ export function gaze(s:State,actor:Actor,eye:ReturnType<typeof V>,pilot:boolean)
         (1-smooth(-.7,.81,a.tripAt)+smooth(panSeconds-.33,panSeconds+1.71,a.tripAt)):
       returningForCamera(a)?1-smooth(20.07,21.46,a.gold.lift):0
     if(!actor.pose.camera?.held)down=mix(.259,down,stoop)
+  }
+  if(!pilot&&deployingTv(a)){
+    // Once both hands are steady on the mast, sight across the top of
+    // the camera. Keep the sweep in view through Houston’s final trim.
+    const u=tvTime(a)
+    const pan=smooth(tv.look[1]-.35,tv.aim[0]+1.63,u)*(1-smooth(tv.final[1],tv.back[0],u))
+    down=mix(down,.149,pan)
+  }
+  if(takingWind(a)){
+    const t=a.windAt!
+    if(pilot){
+      // ALSJ 110:03:36. Look down alongside the pole to check its
+      // shadow. The head angle and the point on the ground are estimates.
+      const sight=smooth(stowTV-.41,stowTV+1.82,t)*(1-smooth(stowTV+3.04,stowTV+4.88,t))
+      down=mix(down,1.26,sight)
+      turn=-.492*sight
+    }else{
+      const photograph=smooth(markWind-5.07,markWind-2.81,t)*(1-smooth(stowTV-.73,stowTV+1.05,t))
+      down=mix(down,.061,photograph)
+    }
   }
   if(pilot&&settingUp(a)){
     const t=a.boxPrep!

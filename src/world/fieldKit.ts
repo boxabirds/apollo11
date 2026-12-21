@@ -1,3 +1,4 @@
+import {bagTime,takingWind} from '../flight/windTimes.ts'
 import {closeFingers} from './glove.ts'
 import {bailLift,bailFrame,drawBails,barHeight,barRadius} from './srcBail.ts'
 import {firstBoxX,lockFilm,liftAt,secondLift} from '../flight/closeout.ts'
@@ -118,7 +119,7 @@ function uncover(s:State,f:Frame,bench:Matrix4,actor?:Actor,pilot?:Actor){
   f.draw('sampleTable',panel)
   // The holder clears the lid after the operator lifts the unloaded
   // bag away. Damped slides and stop lengths are reconstructed.
-  f.draw('mesaRack',child(bench,0,0,.356*smooth(8.636,9.516,t)))
+  f.draw('mesaRack',child(bench,0,0,.356*smooth(8.636,9.516,bagTime(s.astronaut,t))))
   const support=hold(t,8.182,8.577,11.641,12.361)
   for(const x of [-.651,-.366]){
     const {edge,eye,grip}=tableTape(bench,panel,x,t)
@@ -140,6 +141,7 @@ function uncover(s:State,f:Frame,bench:Matrix4,actor?:Actor,pilot?:Actor){
     pilot.pose.neckPitch=.279*support
   }
   if(!actor)return
+  if(takingWind(s.astronaut))return
   if(t>13.89){
     // Clear the sealed second case and the extended bag frame before
     // turning to walk past the front edge of the bench.

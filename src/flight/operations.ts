@@ -1,3 +1,4 @@
+import {takingWind,kickAt} from './windTimes.ts'
 import {afterPull,beforeCut,snagClock,turnRight} from './cableSnags.ts'
 import {filmEvents,filmStart} from './goldFilm.ts'
 import {atWork,mobilityClock,finishFlag} from './mobility.ts'
@@ -11,20 +12,20 @@ import {afterPlaque,plaqueClock,plaqueSeconds,plaqueTime,unveiling} from './plaq
 import {deployingTv,tvClock,tvEnd,tvPlayed,tvTime} from './tvTimes.ts'
 import {staff} from '../data/flagKit.ts'
 import {ladderTime,exitCrawl,firstPad,repeatAt} from './ladder.ts'
-import {collectorPlanted,collectorReleased,stationDelay,stationSite} from './mesa.ts'
+import {buddyReturn,cdrStation,lmpStation,tableYaw,windSite,collectorPlanted,collectorReleased,stationDelay,stationSite} from './mesa.ts'
 import {inspectionClock} from './inspection.ts'
 import {openAt,firstCut,sealBulk,bulkSeconds,cycle} from './bulk.ts'
-import {magazineOff,lockFilm,secondLift,sealSeconds} from './closeout.ts'
+import {pilotPorch,pilotInside,secondExit,secondPorch,sealedAt,magazineOff,lockFilm,secondLift,sealSeconds} from './closeout.ts'
 import {fieldPath} from './tableRoute.ts'
 import {angle,clamp,mix,smooth} from './math.ts'
-import {job,buddyReturn,cdrStation,lmpStation,tableYaw,windSite,pilotPorch,pilotInside,secondExit,secondPorch,sealedAt} from './fieldwork.ts'
+import {job} from './jobs.ts'
 import type {State} from './state.ts'
 import {unloadClock,scienceBearing,bayObserver,bayPilot,seqSpot,carryEnd,traverseSeconds,unloadSeconds,seismicSite,reflectorSite,built,aboutSite,deployTurn,reflectorWalk,reflectorTip} from './science.ts'
 
 export type Spot={x:number,z:number}
 export type Station=Spot&{heading:number}
 export const kickPosition={x:5.565,z:2.579}
-export const kickAt=28.262+stationDelay
+export {kickAt}
 export const windStance={x:windSite.x+.474,z:windSite.z+.076,heading:-Math.PI/2}
 const benchPilot=stationSite(-.518,-.813)
 const backStep=stationSite(-.518,-1.037)
@@ -177,13 +178,16 @@ export function fieldClock(s:State){
   // The pilot began the first core during the run. Here the commander is
   // back for it, so carry on from the return without winding back.
   if(ran)time=tripClock(a.tripTime,time)
-  // Then the commander takes the television camera out while the job
-  // still waits at 4.21 s (tvDeploy.ts).
+  // The TV clock covers the panorama and the two collector pictures.
   if(deployingTv(a))return tvClock(tvTime(a))
+  if(takingWind(a)){
+    return a.workAt<collectorReleased?
+      mix(tvEnd,met(110,3,36),clamp((a.workAt-30.628)/(collectorReleased-30.628))):
+      mix(met(110,3,36),met(110,4,40),clamp((a.workAt-collectorReleased)/(kickAt-collectorReleased)))
+  }
   // The unveiling of the plaque, while the job waits at 4.21 s (plaque.ts).
   if(unveiling(a))return plaqueClock(plaqueTime(a),!!a.joined)
-  // The pilot's solar wind collector, 109:58:32 to 110:03:20, comes after
-  // the camera: the clock runs on from its end.
+  // Older stations finish the TV setup before starting the collector.
   if(id===job.station&&tvPlayed(a)&&a.workAt>4.21)return Math.max(tvEnd,stationClock(a.workAt))
   if(id===job.station&&a.plaqueAt===plaqueSeconds&&a.workAt>4.21&&a.workAt<8.18)
     return mix(afterPlaque,met(109,58,32),smooth(4.21,8.18,a.workAt))

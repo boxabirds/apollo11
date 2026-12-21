@@ -1,3 +1,5 @@
+import {takingWind} from '../flight/windTimes.ts'
+import {deployingTv} from '../flight/tvTimes.ts'
 import {settingUp} from '../flight/coreSetup.ts'
 import {cdrStation} from '../flight/mesa.ts'
 import {CrewViews,followsOne,helmetView,pilotView,view} from '../flight/crewViews.ts'
@@ -645,7 +647,7 @@ export class World{
       const sx=subject.x-d.x,sz=subject.z-d.z
       const shade=(1-smooth(1.35,3.51,Math.abs(sz)))*(1-smooth(7,17,sx))*smooth(0,2.3,sx)
       f.exposure=1.14+1.53*shade
-      if(pilot&&settingUp(a)){
+      if(pilot&&(settingUp(a)||takingWind(a)||deployingTv(a))){
         // The table sits in shade even with the suit sunlit. Let
         // the eye adapt as the pilot approaches the recessed bay.
         const bench=1-smooth(1.08,3.1,Math.hypot(sx-cdrStation.x,sz-cdrStation.z))

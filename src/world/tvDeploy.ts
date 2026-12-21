@@ -86,7 +86,7 @@ export function tvRig(s:State,bay:Matrix4,mesa:Matrix4,exit:Vector3,actor?:Actor
     if(u>=tv.mount[0])camera=between(held,onTop,smooth(tv.mount[0],onHead,u),.06)
     if(stage.camera==='tripod')camera=onTop
   }
-  if(active){release(actor,u);release(buddy,u)}
+  if(active&&!a.windAt){release(actor,u);release(buddy,u)}
   if(lead)commanderHands(s,u,lead,tripod,camera,mesa)
   const cable=cablePath(s,u,exit,camera,stage.camera,active?buddy:undefined)
   const rig={camera,tripod,legs:legsOpen,cable,at:s.age}

@@ -103,6 +103,7 @@ export function surfaceCrew(){
     plaqueAt:0,
     // Seconds into setting up the television camera (flight/tvDeploy.ts).
     tvAt:0,
+    windAt:undefined as number|undefined,
     // The run to Little West crater: its stage, time spent on the pictures
     // and the furthest point reached on the recorded clock.
     // Elapsed pilot time at box 1004 during the Little West excursion.

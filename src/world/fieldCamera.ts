@@ -1,3 +1,4 @@
+import {bagTime,takingWind,atTable,atRack,bagOut,backAtTable,markWind,stowTV} from '../flight/windTimes.ts'
 import {beforeCut,afterPull,pullAside,turnRight} from '../flight/cableSnags.ts'
 import {exchangingFilm,filmEnd} from '../flight/goldFilm.ts'
 import {lastScuff} from '../flight/errands.ts'
@@ -14,7 +15,7 @@ import {type State} from '../flight/state.ts'
 import {angle,clamp,DEG,mix,smooth} from '../flight/math.ts'
 import {job,scoopTime,closeAt,dropAt,inspectAt,inspecting,rockFocus,isCore,strokesAt,pullAt,tasks,pilotRoute} from '../flight/fieldwork.ts'
 import {type Tracking,composeView} from './firstCamera.ts'
-import {origin,pos,type Actor} from './fieldKit.ts'
+import {origin,pos,tableTape,stationFrame,type Actor} from './fieldKit.ts'
 import type {Field} from './moonwalk.ts'
 import {surveyActive,surveyTime} from '../flight/scienceSurvey.ts'
 import {seismicSite,reflectorSite,traverseSeconds,unloadClock,deployTurn} from '../flight/science.ts'
@@ -535,20 +536,46 @@ export function fieldCamera(f:Frame,s:State,view:Tracking,aspect:number,actor:Ac
       const offset=V(2.95*Math.sin(az),.645,2.95*Math.cos(az))
       const low=now(clock,26.174,27.846,29.318,30.953)
       composeView(view,aim,offset.multiplyScalar(widen),46,progress)
-      // Keep the lens in the gap between the two suits. Track the
-      // folded bag, the two table eyes and the red retaining straps.
-      const loading=1-smooth(8.49,10.952,t)
-      const overhead=now(t,7.983,8.897,9.598,10.517)
-      const collector=smooth(12.271,13.353,t)
-      const out=smooth(16.77,18.42,t)
-      const plate=now(t,10.287,10.941,11.443,12.276)
-      const centre=pos(bench,-.516,.097-.034*plate,-.273)
-      const throat=field.bulk?pos(field.bulk.rim,0,-.045,-.065):pos(station.box,0,.195,0)
-      centre.lerp(throat,loading+.747*plate*(1-loading))
-      centre.lerp(pos(bench,-.439,.454+.106*smooth(13.977,14.614,t),-.178),collector)
-      centre.lerp(pos(frame,0,.206,0),out)
-      stage(centre,bench,-.145-.349*collector-.051*plate+.30*loading,.608-.477*loading-.02*collector-.206*plate+.152*overhead,
-        -.146-.23*collector-.039*out+.162*plate-.068*loading+.134*overhead,48+8*loading-4*collector+5*plate,bay,Math.max(1,.73/aspect)**.37)
+      if(takingWind(a0)&&field.bulk){
+        // From the tripod look along the row of equipment, clear of the
+        // pilot’s right shoulder. He pulls both tapes before he picks up
+        // the weigh bag. Its clock can stop while he changes position.
+        const u=a0.windAt!,b=bagTime(a0,t)
+        const tape=tableTape(bench,stationFrame(s),-.5085,t).grip
+        const lift=smooth(8.6,10.92,t)
+        const aim=pos(bench,-.51,.052+.37*lift,-.348)
+        aim.lerp(tape,.49*now(t,8.32,8.66,11.03,11.87))
+        const load=smooth(atTable+3.75,atRack+.42,u)
+        const straps=smooth(bagOut-.38,backAtTable+.54,u)
+        const out=smooth(15.29,16.44,t)
+        const rim=pos(field.bulk.rim,0,-.034,-.066)
+        rim.y-=.119*smooth(11.36,12.411,b)
+        aim.lerp(rim,load)
+        aim.lerp(pos(bench,-.414,.451+.104*smooth(13.977,14.614,t),-.215),straps)
+        aim.lerp(pos(frame,0,.312-.106*smooth(17.31,18.49,t),0),out)
+        const wide=Math.max(1,.81/aspect)**.51
+        const offset=V(-.148,.798,-.039)
+        offset.lerp(V(-.406,.404,-.238),load)
+        offset.lerp(V(-.408,.327,-.251),straps)
+        // As the staff turns across his chest, cross above his forearm.
+        offset.lerp(V(-.151,.939,.03),smooth(16.01,17.975,t))
+        stage(aim,bench,offset.x,offset.y,offset.z,52-8*straps+4*out,1-smooth(18.72,20.38,t),wide)
+      }else{
+        // Keep the lens in the gap between the two suits. Track the
+        // folded bag, the two table eyes and the red retaining straps.
+        const loading=1-smooth(8.49,10.952,t)
+        const overhead=now(t,7.983,8.897,9.598,10.517)
+        const collector=smooth(12.271,13.353,t)
+        const out=smooth(16.77,18.42,t)
+        const plate=now(t,10.287,10.941,11.443,12.276)
+        const centre=pos(bench,-.516,.097-.034*plate,-.273)
+        const throat=field.bulk?pos(field.bulk.rim,0,-.045,-.065):pos(station.box,0,.195,0)
+        centre.lerp(throat,loading+.747*plate*(1-loading))
+        centre.lerp(pos(bench,-.439,.454+.106*smooth(13.977,14.614,t),-.178),collector)
+        centre.lerp(pos(frame,0,.206,0),out)
+        stage(centre,bench,-.145-.349*collector-.051*plate+.30*loading,.608-.477*loading-.02*collector-.206*plate+.152*overhead,
+          -.146-.23*collector-.039*out+.162*plate-.068*loading+.134*overhead,48+8*loading-4*collector+5*plate,bay,Math.max(1,.73/aspect)**.37)
+      }
       // Show the witness bands advancing through each glove. Move
       // to the reel only after the last section has been checked.
       const staff=now(t,18.451,20.239,24.496,25.67)
@@ -560,9 +587,26 @@ export function fieldCamera(f:Frame,s:State,view:Tracking,aspect:number,actor:Ac
       stage(pos(buddy.frame,-.071,1.209,.491),Y(lateral),.349,.337,1.305,43,staff,close)
       const spool=origin(field.wind.head).lerp(origin(field.wind.reel),.587)
       stage(spool,buddy.frame,.383,.257,.831,42,grip,close)
-      const hook=now(t,26.526,28.982,29.571,32.361)
+      const hook=takingWind(a0)?now(t,26.526,28.982,29.313,29.981):now(t,26.526,28.982,29.571,32.361)
       const foot=origin(field.wind.foot)
       stage(foot,Y(windStance.heading),-.836,.258,.301,41,hook,close)
+      if(takingWind(a0)&&!manual){
+        // Once the foil is hooked, pull back along the line of the
+        // photographs, keeping the staff and both suits in the frame.
+        const picture=now(a0.windAt!,markWind-7.75,markWind+.51,stowTV-.43,stowTV+5.23)
+        if(picture){
+          // Stay on one side of the line between them as the commander
+          // turns away. Passing behind his pack would hide the pilot.
+          const surveyor=pos(actor.frame,0,1.18,0),foil=pos(buddy.frame,0,1.14,.194)
+          const line=surveyor.clone().sub(foil).setY(0).normalize()
+          const shoulder=V(-line.z,0,line.x)
+          const pair=foil.lerp(surveyor,.43)
+          const offset=surveyor.sub(pair).addScaledVector(line,2.97)
+          offset.addScaledVector(shoulder,1.82*clamp(aspect/.831,.78,1))
+          offset.y+=.535
+          composeView(view,pair,offset.multiplyScalar(widen),35,picture)
+        }
+      }
       const hand=origin(field.early.grip),base=origin(field.early.stake)
       const center=base.clone().lerp(hand,.486)
       center.y+=.126;stake=center
@@ -636,7 +680,8 @@ export function fieldCamera(f:Frame,s:State,view:Tracking,aspect:number,actor:Ac
     }
     if(deployingTv(s.astronaut))tvShots(s,view,actor,widen)
     f.macroFocus+=.32*active*(1-release)+.224*(together+tab)
-    f.exposure=mix(f.exposure,mix(2.41,1.08,outside),focus)+5.761*now(clock,26.471,27.943,29.28,30.788)+active*1.932
+    const shade=takingWind(a0)?now(a0.windAt!,atTable-1.39,atTable+.11,backAtTable+4.73,backAtTable+9.16):0
+    f.exposure=mix(f.exposure,mix(2.41+.85*shade,1.08,outside),focus)+5.761*now(clock,26.471,27.943,29.28,30.788)+active*1.932
     f.shadowAt.lerp(view.at,focus)
     f.shadowWidth=mix(24,5.61,focus)
     f.shadowDepth=mix(340,22,focus)
@@ -966,7 +1011,7 @@ function documentScience(s:State,f:Frame,view:Tracking,actor:Actor,buddy:Actor,a
 function tvShots(s:State,view:Tracking,actor:Actor,widen:number){
   const u=tvTime(s.astronaut),rig=lastRig(s)
   if(!rig)return
-  const q=smooth(0,1.5,u)*(1-smooth(tvSeconds-1.5,tvSeconds,u))
+  const q=smooth(0,1.5,u)*(1-(s.astronaut.windAt?smooth(0,atTable+.07,s.astronaut.windAt):smooth(tvSeconds-1.5,tvSeconds,u)))
   const me=origin(actor.frame).add(V(0,1.15,0)),cam=origin(rig.camera)
   const out=(heading:number,r:number,h:number)=>V(Math.sin(heading)*r,h,Math.cos(heading)*r)
   const way=(d:number)=>{const a=along(d-1.5),b=along(d+1.5);return Math.atan2(b.x-a.x,b.z-a.z)}

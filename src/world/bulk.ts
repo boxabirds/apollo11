@@ -1,3 +1,4 @@
+import {bagTime,takingWind} from '../flight/windTimes.ts'
 import {onScoop} from '../flight/cableSnags.ts'
 import {offer} from '../flight/cableTools.ts'
 import type {Matrix4} from 'three'
@@ -370,13 +371,14 @@ function pack(f:Frame,at:number,box:Matrix4,home:Matrix4,actor?:Actor){
   return {rim:bag,lid,packed:rotate,hook}
 }
 
-export function bulkCollection(s:State,f:Frame,table:Matrix4,extension:Matrix4,box:Matrix4,actor?:Actor,bag?:SampleBag){
+export function bulkCollection(s:State,f:Frame,table:Matrix4,extension:Matrix4,box:Matrix4,actor?:Actor,bag?:SampleBag,pilot?:Actor){
   if(s.astronaut.legacyTransfer)return
   const at=phase(s,job.bulk),n=bulkStroke(at)
   const active=s.astronaut.work===job.bulk&&!s.astronaut.staging
   const q=sampling(s,at,table,extension,active?actor:undefined)
-  const stage=phase(s,job.station)
-  const deploy=stage<12.411?hang(table,q.receiving,stage,stage>6.033?actor:undefined):null
+  const stage=bagTime(s.astronaut,phase(s,job.station))
+  const hanging=takingWind(s.astronaut)?pilot:actor
+  const deploy=stage<12.411?hang(table,q.receiving,stage,stage>6.033?hanging:undefined):null
   const packing=pack(f,at,box,deploy?.rim??q.receiving,active?actor:undefined)
   const {pan,tool,receiving}=q
   // The weigh-bag hook remains on its stop between lifts. Keep the

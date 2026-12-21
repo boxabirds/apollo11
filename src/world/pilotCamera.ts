@@ -1,3 +1,4 @@
+import {windPhoto} from '../flight/windTimes.ts'
 import {framingEagle} from '../flight/crater.ts'
 import type {Matrix4,Vector3} from 'three'
 import {M,V,child} from '../gpu/geometry.ts'
@@ -52,14 +53,15 @@ export function inspectionPhoto(s:State,actor:Actor,pilot:boolean){
   const drive=!pilot&&a.gold&&a.work===job.coreA&&!a.staging
   const early=!pilot&&firstMinutes(s)
   const science=!pilot&&surveyActive(s.astronaut)
-  if(!early&&!science&&!back&&!drive&&!inspectingEagle(a))return
-  const t=back?a.gold!.frame:early?elapsedOutside(s):science?surveyTime(a):a.workAt
+  const foil=!pilot&&windPhoto(a)
+  if(!foil&&!early&&!science&&!back&&!drive&&!inspectingEagle(a))return
+  const t=foil?a.windAt!:back?a.gold!.frame:early?elapsedOutside(s):science?surveyTime(a):a.workAt
   // 5962 looks back at Eagle. 5963–64 show the first core being
   // driven, before extraction (ALSJ closeout, 111:15:13–46).
-  const shot=back?{frame:5962,t:1.83,target:{x:0,z:0,y:3}}:
+  const shot=foil|| (back?{frame:5962,t:1.83,target:{x:0,z:0,y:3}}:
     drive?{frame:t<13?5963:5964,t:t<13?10.96:14.32,target:{x:a.partnerX,z:a.partnerZ,y:1.13}}:
     science?sciencePhoto(a):early?descentPhotos.find(e=>Math.abs(t-e.t)<.58):
-    exposures.find(e=>e.pilot===pilot&&Math.abs(t-e.t)<.58)
+    exposures.find(e=>e.pilot===pilot&&Math.abs(t-e.t)<.58))
   if(!shot||Math.abs(t-shot.t)>=.58)return
   const q=1-smooth(.095,.58,Math.abs(t-shot.t))
   // On the first frame of a reach, easing can round to zero.

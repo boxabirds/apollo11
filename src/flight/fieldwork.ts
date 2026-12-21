@@ -7,7 +7,8 @@ import records from '../data/collection.json' with {type:'json'}
 import {tableEnd,kitGate,flagSeconds,flagHolds,spreadAt} from './flagProgram.ts'
 import {ceremonyEnd,photoAt,calledAt,presidentAt,thanksAt} from './ceremonyTimes.ts'
 import {plaque,plaqueTime,unveiling} from './plaque.ts'
-import {deployingTv,tvGuide,tvTime} from './tvDeploy.ts'
+import {takingWind,windGuide} from './windTimes.ts'
+import {deployingTv,tvGuide,tvTime,tvLine} from './tvDeploy.ts'
 import {exitCrawl,firstPad,pilotStep,repeatAt} from './ladder.ts'
 import {sealSeconds,boardTime,closeoutGuide,recoverFilm,lockFilm} from './closeout.ts'
 import {inspectionEnd,nearTable,surveyStops,surveyGuide} from './inspection.ts'
@@ -181,6 +182,7 @@ export function fieldGuide(s:State):[string,string,boolean?]{
         elapsed<firstPad?'The pilot is descending the ladder.':
         elapsed<repeatAt?'The pilot is checking the return jump.':'The pilot is trying the bottom rung again.']
     }
+    if(takingWind(s.astronaut)&&!tvLine(s.time))return ['',windGuide(s.astronaut)]
     if(deployingTv(s.astronaut))return ['',tvGuide(tvTime(s.astronaut),s.time)]
     if(unveiling(s.astronaut)){
       const u=plaqueTime(s.astronaut)

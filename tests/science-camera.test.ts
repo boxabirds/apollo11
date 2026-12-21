@@ -6,50 +6,17 @@ import type {Matrix4,Vector3} from 'three'
 import {Mission} from '../src/flight/mission.ts'
 import {job} from '../src/flight/fieldwork.ts'
 import {setTerrain} from '../src/flight/terrain.ts'
-import {V,M,Frame} from '../src/gpu/geometry.ts'
+import {V,Frame} from '../src/gpu/geometry.ts'
 import {fieldCamera,SurveyLens} from '../src/world/fieldCamera.ts'
 import {World} from '../src/world/world.ts'
 import {origin,pos} from '../src/world/fieldKit.ts'
 import {lead,assistant,equipment,seismicStation} from '../src/world/moonwalk.ts'
 import {solvePose} from '../src/world/body.ts'
-import {sightLine,SightMesh} from './sight-line.ts'
-import {skin} from '../scripts/contact-mesh.mjs'
-import {PressureCover} from '../src/cloth/cover.ts'
-import {MOON_G} from '../src/flight/dynamics.ts'
+import {sightLine} from './sight-line.ts'
+import {FreeArm} from './sight-arm.ts'
 import type {Skeleton} from '../src/world/body.ts'
 
 setTerrain(Uint8Array.from(readFileSync('public/assets/world/tranquility.bin')).buffer)
-
-// Check the arm opposite the active contact. The hand actually gripping
-// a handle is expected to cover the handle centre for part of each shot.
-class FreeArm{
-  cloth=new PressureCover()
-  ids:number[]
-  sleeve:SightMesh
-  glove=SightMesh.read('glove')
-  world=M()
-  upper=M()
-  constructor(readonly side:number){
-    const {indices,limb}=this.cloth.pattern
-    this.ids=limb.find(l=>l.side===side)!.arm.flat()
-    const rank=new Map(this.ids.map((id,j)=>[id,j])),triangles:number[]=[]
-    for(let i=0;i<indices.length;i+=3){
-      const a=rank.get(indices[i]),b=rank.get(indices[i+1]),c=rank.get(indices[i+2])
-      if(a!==undefined&&b!==undefined&&c!==undefined)triangles.push(a,b,c)
-    }
-    this.sleeve=new SightMesh('sleeve',this.ids.length,triangles)
-  }
-  update(rig:Skeleton,dt:number){
-    const limb=rig.limbs.find(a=>a.k===this.side)!
-    this.upper=rig.chest
-    this.cloth.update(rig,true,dt,MOON_G)
-    this.sleeve.points.forEach((v,i)=>v.fromArray(this.cloth.p,3*this.ids[i]))
-    this.sleeve.refit()
-    let i=0
-    skin(limb,this.world,p=>this.glove.points[i++].copy(p))
-    this.glove.refit()
-  }
-}
 
 test('both pallet rings, releases, the pip pin and loaded bars stay visible past the suit and SEQ doors',()=>{
   const m=Mission.field('science','easy'),s=m.s,a=s.astronaut

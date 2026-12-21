@@ -1,3 +1,5 @@
+import {solvePose} from '../src/world/body.ts'
+import {windPhoto} from '../src/flight/windTimes.ts'
 import {meetingEnd,walkOut} from '../src/flight/firstMinutes.ts'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
@@ -10,18 +12,19 @@ import {DEG} from '../src/flight/math.ts'
 import {setTerrain} from '../src/flight/terrain.ts'
 import {Frame,V} from '../src/gpu/geometry.ts'
 import {fieldCamera,SurveyLens} from '../src/world/fieldCamera.ts'
-import {origin} from '../src/world/fieldKit.ts'
+import {origin,pos} from '../src/world/fieldKit.ts'
 import {lowerStage,surfaceFrame} from '../src/world/lander.ts'
 import {equipment,lead,assistant} from '../src/world/moonwalk.ts'
 import {World} from '../src/world/world.ts'
 import {SightMesh} from './sight-line.ts'
 
 setTerrain(Uint8Array.from(readFileSync('public/assets/world/tranquility.bin')).buffer)
-test('the collector to flag move decelerates at the pin and never threads the lens through the bracket',()=>{
+test('the panorama to collector to flag move decelerates at the pin and never threads the lens through the bracket',()=>{
   const m=Mission.field('station','easy'),s=m.s,a=s.astronaut
   const f=new Frame(new Map()),lens=new SurveyLens()
   const w:World=Object.assign(Object.create(World.prototype),{lens,mode:0,yaw:0,pitch:0,zoom:1,panX:0,panY:0})
   const obstacles=['stair','strut','strutPair','truss','flagBracket','flagPin','flagWrap','piston','shoe','flagSpring']
+  const suit=['helmet','lifeSupport','torso'].map(name=>SightMesh.read(name))
   const shapes=new Map(obstacles.map(id=>[id,SightMesh.read(id)]))
   const meshes:[SightMesh,Matrix4][]=[]
   f.draw=(id,frame)=>{
@@ -35,13 +38,14 @@ test('the collector to flag move decelerates at the pin and never threads the le
   for(let i=0;i<8000+(tvSeconds+walkOut+meetingEnd)*60;i++){
     if(s.hold||i%30===0&&a.ladder>=1&&!a.move&&!a.work)m.act()
     m.step(1/60)
-    if(a.work!==job.station||a.staging||a.workAt<18)continue
+    if(a.work!==job.station||a.staging||a.workAt<18&&!a.windAt)continue
     const t=a.workAt
     if(t>58.25)break
     f.reset();f.clock=s.age;f.mode=3;meshes.length=0
     const actor=lead(s),pilot=assistant(s)
     if(t>54.52)lowerStage(f,craft,2,0,true,s.descent.impact)
     const field=equipment(s,f,actor,pilot)
+    const watch=a.windAt&&a.windAt>59&&a.windAt<80?solvePose(actor.frame,actor.pose,s.age):undefined
     for(const aspect of [390/844,1472/848,844/390]){
       const view={at:origin(actor.frame),eye:origin(actor.frame).add(V(-2,1,4)),fov:55}
       lens.work.track(s,0)
@@ -55,6 +59,29 @@ test('the collector to flag move decelerates at the pin and never threads the le
         if(speed>peak){peak=speed;time=t}
       }
       last.set(aspect,axis)
+      if(t>8.58&&t<11.6&&a.windAt){
+        // Both lifting loops must stay in the picture.
+        for(const glove of [pilot!.pose.left!,pilot!.pose.right!]){
+          const h=glove.clone().applyMatrix4(f.cam.vp)
+          assert(Math.abs(h.x)<.94&&Math.abs(h.y)<.8&&h.z>0&&h.z<1,'glove '+h.toArray()+' at '+t+' aspect '+aspect)
+        }
+      }
+      if(watch){
+        const u=a.windAt!
+        const suitFrame=[watch.helmet,watch.chest,watch.chest]
+        assert(eye.distanceTo(origin(watch.chest))>.91,'crossed camera track at '+u)
+        for(const [i,mesh] of suit.entries())for(const target of [pos(pilot!.frame,0,1.27,0),origin(field.wind.head)]){
+          const hidden=mesh.obstruction(suitFrame[i],eye,target)
+          assert(!hidden,hidden+' at '+u+' aspect '+aspect)
+        }
+      }
+      if(windPhoto(a)){
+        // See the photographer as well as the collector during both shots.
+        for(const subject of [pos(actor.frame,0,1.52,0),pos(pilot!.frame,0,1.27,0),origin(field.wind.head)]){
+          const h=subject.applyMatrix4(f.cam.vp)
+          assert(Math.abs(h.x)<.95&&Math.abs(h.y)<.8&&h.z>0&&h.z<1,'picture '+h.toArray()+' at '+t+' aspect '+aspect)
+        }
+      }
       if(t<=54.52)continue
       assert(meshes.some(([mesh])=>mesh.name==='flagBracket'))
       rays++
