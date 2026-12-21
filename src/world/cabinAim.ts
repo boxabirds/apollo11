@@ -30,6 +30,14 @@ const display={x:dsky.x,y:dsky.y,height:.364}
 const gpi={x:-626,y:-213,height:.234}
 const overview={x:-545,y:-115,height:.72}
 function aim(j:CabinJob,focus?:string):Point{
+  if(focus==='area'){
+    // The less assisted views show the working area without singling
+    // out the correct control. A tap or arrow choice brings it closer.
+    const panel=controlById.get(targetControl(j)??'')?.panel
+    if(panel===1)return {x:-783,y:-136,height:.68}
+    if(panel===3)return {x:554,y:-180,height:.49}
+    return display
+  }
   const target=focus??targetControl(j),v=target&&controlById.get(target)
   if(!focus&&j.stage==='stroke')return gpi
   if(!focus&&j.level==='medium'&&j.stage==='enable')return overview

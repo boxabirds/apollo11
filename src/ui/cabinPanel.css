@@ -61,3 +61,16 @@
 .cabin-opt button{font-size:14px;color:#add7ff;min-height:32px;text-decoration:underline;text-underline-offset:3px}
 .panel.practice .menu-list button{justify-content:space-between}
 .panel.practice .menu-list kbd{margin-left:auto;font-size:12px;font-variant-numeric:tabular-nums}
+.task-panel .check-notes{margin:0 0 5px;display:grid;gap:6px;font-size:14px;color:#cbe4fa}
+.check-notes>div{display:grid;grid-template-columns:90px 1fr;gap:8px;align-items:baseline}
+.check-notes dt{font:12px var(--mono);text-transform:uppercase;color:#9db5cf}
+.check-notes dd{margin:0;font-size:14px}
+.task-panel .setting.cabin-help{padding:7px 0;gap:10px}
+.cabin-help select{font:inherit;font-size:15px;background:#15283c;color:#eef7ff;border:1px solid #62819e;border-radius:5px;padding:7px}
+.task-panel .check-help{margin:1px 0 5px;font-size:14px}
+#cab-over,#cab-tip{position:fixed;z-index:4;top:0;left:0;pointer-events:none;border:2px solid #c6e1fb;border-radius:6px}
+#cab-over{box-shadow:0 0 4px #010810;background:#bedfff14}
+#cab-tip{z-index:5;width:min(265px,72vw);padding:12px 14px;background:#071423f5;color:#d3e7fc;font-size:14px;font-weight:400;line-height:1.35;border:1px solid #88abcb70;box-shadow:0 6px 30px #0005;text-align:left}
+#cab-tip strong,#cab-tip small{display:block}
+#cab-tip strong{font-weight:600;color:white;margin-bottom:4px}
+#cab-tip small{margin-top:6px;font:12px var(--mono);color:#b7d8fa}

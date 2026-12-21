@@ -1,3 +1,4 @@
+import type {CabinHelp} from './cabinGuide.ts'
 import {discardPractice} from './practiceStore.ts'
 import { User, Hand, Ruler, GraduationCap, Sun, ZoomIn, ZoomOut, Volume2, VolumeX, Settings, Maximize, Minimize, Rocket, Pause, Play, BookOpen, Layers3, Orbit, Flag, Check, ChevronDown, ChevronRight, ChevronLeft, ChevronsRight, ArrowRight, X, RotateCcw, House, Camera, Gauge, SlidersHorizontal, ListChecks, FastForward, Rewind, Menu, SkipForward, ArrowUp, ArrowDown, ArrowLeft, Search, Headphones, Radio, TriangleAlert, MousePointer2, CircleHelp, Footprints, MapPin, Moon, Earth, Clock, Signal, Crosshair, CircleCheck, AudioLines, Scan, PanelTop, BatteryCharging, Zap, Disc, Satellite, Eye, EyeOff, Projector, Keyboard, Move, ScrollText, type IconNode } from 'lucide'
 import {signedGET} from '../flight/missionTime.ts'
@@ -49,7 +50,7 @@ const oldMusic:Record<number,number>={1:.42,2:.252,3:.1764,4:.33}
 const defaultMusic=.09,mixVersion=5
 // Cabin and suit sound starts off until the owner has listened to it.
 export const defaultAmbience=.3
-export const defaults=()=>({level:'easy' as Difficulty,flag:'us',cabinControls:false,voice:'auto',autoPlay:false,flightBriefing:true,walkBriefing:true,music:true,musicVolume:defaultMusic,volume:.77,audio:true,radio:true,authentic:true,generated:true,jumpLaugh:false,realisticSound:true,ambience:false,ambienceVolume:defaultAmbience,keys:true,tones:true,mixVersion,captions:true,presentCaptions:false,quality:'auto',shake:true,sensitivity:1,fps:false,learn:false,technical:false,
+export const defaults=()=>({level:'easy' as Difficulty,flag:'us',cabinControls:false,cabinSkill:0,cabinHelp:'Automatic' as CabinHelp,voice:'auto',autoPlay:false,flightBriefing:true,walkBriefing:true,music:true,musicVolume:defaultMusic,volume:.77,audio:true,radio:true,authentic:true,generated:true,jumpLaugh:false,realisticSound:true,ambience:false,ambienceVolume:defaultAmbience,keys:true,tones:true,mixVersion,captions:true,presentCaptions:false,quality:'auto',shake:true,sensitivity:1,fps:false,learn:false,technical:false,
   // The player has dragged the picture once, so "Drag to look around" has done its job.
   looked:false,
   // The pointer at the Learn button has been seen, or Learn opened (learnHint.ts).

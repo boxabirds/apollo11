@@ -6,6 +6,7 @@ fn segment(p:vec2f,aa:f32)->f32 {
 }
 fn electrodes(p:vec2f,code:u32,px:f32)->f32{
   let aa=clamp(px/.01,.032,.26);
+  if(code==12u){return 1.-smoothstep(.48-aa,.48+aa,length(p*vec2f(1.,1.333)));} // EMS decimal point
   let bits=array<u32,12>(63u,6u,91u,79u,102u,109u,125u,7u,127u,111u,64u,64u)[min(11u,code)];
   let a=segment(vec2f(p.x,p.y-.866),aa);
   let b=segment(vec2f((p.y-.436)*1.6,p.x-.66),aa);

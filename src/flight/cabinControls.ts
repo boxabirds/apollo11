@@ -22,7 +22,9 @@ const indicator=(panel:number,x:number,y:number,id:string,name:string,positions:
   const [u,v]=desk.place(panel,x,y)
   const fit=desk.switches.find(s=>s.panel===panel&&s.x===u&&s.y===v)
   if(!fit)throw Error('Unplaced control '+name)
-  const item:CabinControl={id:'cm.p'+panel+'.'+id,name,panel,x:u,y:v,positions:positions.split('|'),initial,kind,detail,topic:fit.topic}
+  // The same switch can have a different use during launch and a burn.
+  const topic=id==='lv-sps-ind'?'meters':id==='ems-mode'?'sps-controls':fit.topic
+  const item:CabinControl={id:'cm.p'+panel+'.'+id,name,panel,x:u,y:v,positions:positions.split('|'),initial,kind,detail,topic}
   live.set(fit,item)
   instruments.push(item)
   return item.id
@@ -66,7 +68,7 @@ function wheel(u:number,axis:string){
 }
 export const trimLabel=(tenths:number)=>(tenths<0?'−':'+')+(Math.abs(tenths)/10).toFixed(1)+'°'
 export const cm={
-  indicator:indicator(1,1242,1259,'lv-sps-ind','LV/SPS IND','SII/SIVB|GPI','GPI','Select GPI to read pitch and yaw on the two dual scales.'),
+  indicator:indicator(1,1242,1259,'lv-sps-ind','LV/SPS IND','SII/SIVB|GPI','GPI','GPI shows nozzle pitch and yaw. SII/SIVB reads the launch vehicle, already gone.'),
   pitch:drive(1276,'PITCH'),yaw:drive(1310,'YAW'),
   pitch1:motor(1251,'PITCH',1),yaw1:motor(1321,'YAW',1),
   pitch2:motor(1286,'PITCH',2),yaw2:motor(1365,'YAW',2),
@@ -78,8 +80,8 @@ export const cm={
   trans:indicator(1,1232,930,'trans-contr-pwr','TRANS CONTR PWR','ON|OFF','OFF','Supply power to the translation controller.'),
   sc:indicator(1,1178,1015,'sc-cont','SC CONT','CMC|SCS','CMC','Select the guidance computer to steer the spacecraft.'),
   limit:indicator(1,1129,930,'limit-cycle','LIMIT CYCLE','ON|OFF','ON','Disable the stabilisation limit cycle before firing.'),
-  scale:indicator(1,1085,856,'fdai-scale','FDAI SCALE','5/1|5/5|50/15','5/5','Change the attitude error and rate scales on the flight director.'),
-  ems:indicator(1,1342,592,'ems-mode','EMS MODE','NORMAL|STBY','STBY','Start the independent acceleration monitor for the burn.')
+  scale:indicator(1,1085,856,'fdai-scale','FDAI SCALE','5/1|5/5|50/15','5/5','With 50/15 the ball shows up to 50° roll error and 15° pitch or yaw error. The rate limits are 50° and 10° per second.'),
+  ems:indicator(1,1342,592,'ems-mode','EMS MODE','NORMAL|STBY|BACKUP / VHF RNG','STBY','NORMAL counts down from 2910.8 ft/s. STBY holds the reading. The lower position is for entry backup or ranging.')
 }
 export const keyId=(key:Key)=>'cm.p2.dsky.'+({'−':'minus','+':'plus','KEY REL':'key-rel'}[key as string]??key.toLowerCase())
 for(const [u,v,key] of desk.dskyKeys){

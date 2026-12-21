@@ -3,6 +3,8 @@
 // overrides or direct changes to the mission. A full run takes a while.
 // TOUCH=1 uses the touch layout instead of keys. QUIET=1 omits captures.
 // AUTO_PLAY=1 chooses the crew option in Settings and sends no controls after Start.
+// LEVEL=medium or LEVEL=hard with AUTO_PLAY=1 verifies the entire flight
+// with the lunar orbit job, including its actual ignition and cutoff.
 // ONLINE=1 leaves the network connected.
 // AUTOMATIC_RECOVERY=1 leaves the release and righting sequence to the crew.
 // node --import tsx scripts/check-flight.mjs http://127.0.0.1:4197/
@@ -15,6 +17,9 @@ import {job,earlyMass,rockMass,coreMass} from '../src/flight/fieldwork.ts'
 import {bulkMass} from '../src/flight/bulk.ts'
 
 const env=process.env,phone=!!env.TOUCH,auto=env.AUTO_PLAY==='1',online=env.ONLINE==='1'
+const difficulty=env.LEVEL??'easy'
+assert(['easy','medium','hard'].includes(difficulty))
+assert(auto||difficulty==='easy','Manual flight here checks Easy. Use check-insertion for the two cabin jobs.')
 const profile=phone?'touch':'desktop'
 const out=join(env.CHECK_DIR||'artifacts/flight',profile)
 mkdirSync(out,{recursive:true})
@@ -66,7 +71,8 @@ async function setup(){
   await tap('.dialog-actions [data-do=close]')
   await hit('flags')
   await hit('flag:gb')
-  await hit('level:easy')
+  await hit('level:'+difficulty)
+  if(difficulty==='hard')await pg.locator('#cabin-controls').check()
   await hit('start')
   await pg.waitForFunction(()=>!!window.flight&&!!document.querySelector('#act'))
   const version=await pg.evaluate(()=>{
@@ -74,13 +80,19 @@ async function setup(){
     // Isolate the frames around a screenshot. Count those frames in the
     // unfiltered result as well. Quiet runs contain only ordinary frames.
     let last=0,phase,work=-1,t0=0,prevTime=-Infinity
-    window.stampRun={rows,marks,geometry,backwards:[],stops:[],cabins:[],scores:[],started:performance.now()}
+    window.stampRun={rows,marks,geometry,backwards:[],insertion:[],stops:[],cabins:[],scores:[],started:performance.now()}
     function track(now){
       const s=window.flight?.s
       if(!s)return
       const a=s.astronaut
       if(flight.autoPlay&&(s.hold||!document.getElementById('task')?.hidden)&&!stampRun.stops.length)
         stampRun.stops.push([s.phase,s.time,s.hold])
+      const j=s.cabin
+      if(j&&j.stage!==stampRun.insertion.at(-1)?.stage){
+        stampRun.insertion.push({stage:j.stage,time:s.time,mode:world.mode,crew:j.crew,
+          pilot:j.pilotSteps,checks:j.crewSteps,errors:j.errors,pitch:j.pitchChecked,yaw:j.yawChecked,
+          engine:!!(j.flight.computer.core.channels[0o11]&0o10000),cutoff:j.cutoff,ems:j.ems,heights:j.heights})
+      }
       if(world.mode===2&&!stampRun.cabins.includes(s.phase))stampRun.cabins.push(s.phase)
       for(const key of ['touchdown-score','moonwalk-score','splashdown-score']){
         if(s.flags.includes(key)&&!stampRun.scores.some(v=>v.key===key))stampRun.scores.push({key,phase:s.phase,time:s.time})
@@ -107,7 +119,7 @@ async function setup(){
     return {version:document.documentElement.dataset.bundle,physical:[innerWidth*devicePixelRatio,innerHeight*devicePixelRatio],samples:r.samples,offline:!navigator.onLine,fullscreen:!!document.fullscreenElement,level:flight.s.level,flag:flight.s.flag,phase:flight.s.phase}
   })
   console.log(stamp(),profile,version)
-  assert(version.offline!==online&&version.fullscreen&&version.flag==='gb'&&version.phase==='arm'&&version.level==='easy')
+  assert(version.offline!==online&&version.fullscreen&&version.flag==='gb'&&version.phase==='arm'&&version.level===difficulty)
   return version
 }
 async function state(){
@@ -202,7 +214,7 @@ async function collect(){
   const data=await pg.evaluate(()=>{
     const {rows,geometry,backwards}=stampRun,{astronaut:a,stats,sea,heat,power,log}=flight.s
     return {geometry:Array.from(geometry),backwards,rows,stats,flag:flight.s.flag,
-      autoPlay:flight.autoPlay,stops:stampRun.stops,cabins:stampRun.cabins,scores:stampRun.scores,
+      level:flight.s.level,insertion:stampRun.insertion,autoPlay:flight.autoPlay,stops:stampRun.stops,cabins:stampRun.cabins,scores:stampRun.scores,
       eva:{done:a.done,printed:a.prints.length,mass:a.sampleMass,flag:a.flag,station:a.seismic,array:a.laser,rock:a.sample},
       recovered:{released:sea.released,inverted:sea.inverted,pumpAt:sea.pumpAt,filled:sea.filled,stableAt:sea.stableAt,stableTime:sea.stableTime,drogue:heat.drogue,mains:heat.mains},
       power:power.energy,time:flight.s.time,radio:log.map(c=>[c.time,c.line,...(c.delivered||[]).map(x=>x.mode)]),
@@ -233,7 +245,23 @@ function verify(report){
     assert.deepEqual(report.stops,[])
   }
   // Both directed transfer departures now begin inside Columbia.
-  assert.deepEqual(report.cabins,['park','outward','approach','rise','inward'])
+  assert.equal(report.level??'easy',difficulty)
+  const cabin=difficulty==='hard'?['loi','capture','orbit']:difficulty==='medium'?['loi']:[]
+  assert.deepEqual(report.cabins,['park','outward',...cabin,'approach','rise','inward'])
+  const stages=report.insertion??[]
+  if(difficulty==='easy')assert.deepEqual(stages,[])
+  else{
+    assert.deepEqual(stages.map(v=>v.stage),[
+      ...difficulty==='hard'?['program','prepare','align']:[],
+      'test','stroke','enable','count','monitor','count','authorise','ready','burn',
+      'secure','residuals','orbitCheck','confirmOrbit','idle','done'
+    ])
+    assert(stages.every(v=>v.crew&&!v.pilot&&!v.errors))
+    const on=stages.find(v=>v.stage==='burn'),done=stages.at(-1)
+    assert(on.engine&&on.pitch&&on.yaw&&on.time>=GET.loi&&on.time-GET.loi<1)
+    assert(!done.engine&&Math.abs(done.cutoff-GET.loi-357.53)<.1)
+    assert(done.heights[0]>150&&done.heights[1]>55&&Math.abs(done.ems+6.8)<.55)
+  }
   // The moonwalk loops and has no one-shot flag (sound/score.ts).
   assert.deepEqual(report.scores.map(n=>[n.key,n.phase]),[
     ['touchdown-score','landed'],['splashdown-score','splash']

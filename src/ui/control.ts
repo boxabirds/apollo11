@@ -224,7 +224,8 @@ export class Control{
       if(mode==='key')line=(upcoming?keyStarts[next(p)]:keyStarts[p])??phases[p]
     }
     if(activeCabin(s)){
-      if(owner==='crew')label='Crew flying'
+      if(s.cabin?.demonstrated)label='Crew demonstration'
+      else if(owner==='crew')label='Crew flying'
       else if(!told)label=s.cabin?.stage==='burn'&&!s.cabin.line?'You have control':task?'You have control':'Crew working'
       if(mode==='key')line=s.cabin?.cutoff?insertionResult(s):'Lunar orbit insertion · Ignition'
     }

@@ -8,7 +8,7 @@ import {gimbalReadings} from '../world/cabinAim.ts'
 import {readDisplay} from '../agc/computer.ts'
 
 const pages:Record<Stage,string>={
-  program:'3',prepare:'3',align:'4',test:'4',stroke:'4',enable:'4',count:'5',monitor:'5',authorise:'5',ready:'5',
+  program:'3',prepare:'3',align:'4',test:'4',stroke:'4',enable:'4',count:'5',monitor:'4',authorise:'5',ready:'5',
   burn:'5',secure:'6',residuals:'6',orbitCheck:'6',confirmOrbit:'6',idle:'6',done:'6'
 }
 const test='A pivoting nozzle steers Columbia. The computer swings it both ways before you commit to six minutes of thrust. Verb 50 asks you to do something. Noun 25 gives the code. 00204 means the engine steering test.'
@@ -28,14 +28,14 @@ export function insertionIntro(level:string){
 export function insertionBrief(s:State,j:CabinJob):Brief{
   const t=GET.loi-s.time,asked=needsPlayer(j),line=currentLine(j),want=targetAction(j)
   const id=targetControl(j),item=id?controlById.get(id):undefined
-  const page='F5-'+pages[j.stage]
+  const page='F5-'+(j.stage==='prepare'&&j.line>=10?'4':pages[j.stage])
   const p=readDisplay(j.flight.computer)
   let pressure=page+' · '+(item?'Panel '+item.panel:'Columbia')
   let title='',goal='',detail='',action=asked&&want?want:''
   if(asked&&line&&item){
     title=item.name
     goal=want==='OPEN'?'Lift the guard on '+title:title+' → '+line.to
-    detail=line.why+' '+item.detail
+    detail=line.why+(item.detail!==line.why?' '+item.detail:'')
     if(want==='OPEN')action='Lift guard'
     if(j.stage==='burn')detail='Bank A is firing. '+detail+' '+check
     if(j.stage==='residuals')detail=residual+' '+detail
@@ -59,13 +59,14 @@ export function insertionBrief(s:State,j:CabinJob):Brief{
     case 'stroke':{
       const g=gimbalReadings(j)
       title='Watch both needles'
-      goal='Watch for ±2° · Pitch '+signed(g.pitch)+'   Yaw '+signed(g.yaw)
+      goal='Watch for ±2° · Pitch '+(j.pitchChecked?'checked':signed(g.pitch))+'   Yaw '+(j.yawChecked?'checked':signed(g.yaw))
+      if(j.pitchChecked&&j.yawChecked)goal='Both axes at trim · Waiting for 06 40'
       detail=test+' Both needles should travel about two degrees either side of zero, then settle.'
       break
     }
     case 'prepare':case 'enable':
       title='Engine checks'
-      goal=j.crewStep||'Crew setting up the engine'
+      goal=j.level==='medium'?'Pitch and yaw checked · Crew preparing ignition':j.crewStep||'Crew setting up the engine'
       detail=line?.why??prop
       break
     case 'monitor':
@@ -123,6 +124,11 @@ export function insertionBrief(s:State,j:CabinJob):Brief{
       goal=insertionResult(s)
       detail=residual
       break
+  }
+  if(j.stage==='burn'||j.stage==='secure'||j.stage==='residuals'){
+    const speed=j.ems.toFixed(1).replace('-','−')
+    pressure+=' · EMS '+speed+' ft/s'
+    if(j.stage==='residuals')detail+=' The separate EMS counts down from a slightly lower setting to allow for thrust after shutdown. A small negative reading is expected.'
   }
   if(asked&&j.wrongEntry){
     goal=j.stage==='orbitCheck'||j.stage==='program'?'Repeat the command from VERB':'Check the display or retry this step'

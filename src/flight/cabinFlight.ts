@@ -1,5 +1,5 @@
 import {cabinJob,lead,lighting,needsPlayer,tickCabin,ignitionFailure,type CabinJob,type CabinMode} from './cabinJob.ts'
-import {bankReady,motorReady} from './cabinControls.ts'
+import {bankReady,cm,motorReady} from './cabinControls.ts'
 import {accelerate,engineOn} from './loiComputer.ts'
 import {captureBurn,captureTarget} from './guidance.ts'
 import {lunarCoast} from './lunarGravity.ts'
@@ -43,6 +43,7 @@ export function openInsertion(s:State,level:CabinMode,ignition:Orbit){
 
 export function cabinPace(j:CabinJob,t:number,fast:boolean,rate:number){
   const to=GET.loi-t
+  if(j.demonstrated)return 1
   if(j.stage==='burn'){
     // Let the player see ignition, confirm bank B, and watch cutoff.
     if(-to<8||j.line===0||j.burn.duration+to<8)return 1
@@ -60,7 +61,7 @@ export function beforeIgnition(m:Mission,j:CabinJob,next:number,dt:number){
   m.clock(next)
   tickCabin(j,next,dt)
   if(next>=GET.loi-12&&['enable','monitor'].includes(j.stage)){
-    m.fail(j.stage==='monitor'?'The independent monitor is still in standby. Set EMS MODE to NORMAL when the countdown blanks.':
+    m.fail(j.stage==='monitor'?'The independent monitor is off. Set EMS MODE to NORMAL when the countdown blanks.':
       'Ignition checks incomplete. Prepare the injector valves and steering controls before the final countdown.')
     return
   }
@@ -82,12 +83,17 @@ export function startBurn(m:Mission,j:CabinJob){
 // advance with the same step, including during acceleration and rewind.
 export function guidanceStep(m:Mission,j:CabinJob,next:number,dt:number,pitch:number,theta:number,speed:number,mass:number){
   const s=m.s
-  accelerate(j.flight,dt,pitch,s.orbit.theta-theta,(speed+s.orbit.v)/2,j.burn.yaw??0,
-    G0*j.burn.isp*Math.log(mass/s.telemetry.mass))
+  const impulse=G0*j.burn.isp*Math.log(mass/s.telemetry.mass)
+  // The EMS integrates the longitudinal acceleration independently of
+  // the AGC's inertial axes and quantised accelerometer pulses. The SPS
+  // model includes tail-off in the total impulse, with no separate ramp.
+  if(j.control.position[cm.ems]==='NORMAL')j.ems-=impulse/.3048
+  accelerate(j.flight,dt,pitch,s.orbit.theta-theta,(speed+s.orbit.v)/2,j.burn.yaw??0,impulse)
   tickCabin(j,next,dt)
   if(!bankReady(j.control,'A')&&!bankReady(j.control,'B'))return m.fail('Thrust lost. Keep a valve bank enabled until cutoff.')
   if(!motorReady(j.control,'pitch')||!motorReady(j.control,'yaw'))return m.fail('Steering lost. Keep the gimbal motors running until cutoff.')
   if(!engineOn(j.flight.computer)){
+    if(!j.line)return m.fail('Second bank missed. After ignition, lift the guard and set ΔV THRUST B to NORMAL.')
     s.target=next
     return true
   }

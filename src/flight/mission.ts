@@ -1,5 +1,5 @@
 import {activeCabin,beforeIgnition,cabinPace,guidanceStep,openInsertion,startBurn} from './cabinFlight.ts'
-import {lead,needsPlayer,operate,operateKey,stopped,tickCabin,type Stage} from './cabinJob.ts'
+import {demonstrate,interrupted,lead,needsPlayer,operate,operateKey,stopped,tickCabin,type Stage} from './cabinJob.ts'
 import type {Key} from '../agc/dsky.ts'
 import {wireSeconds} from './cableSnags.ts'
 import {filmEnd} from './goldFilm.ts'
@@ -172,6 +172,7 @@ export class Mission {
         }
         return ok
       },
+      show:()=>demonstrate(j,this.s.time),
       key:(name:Key)=>operateKey(j,name,this.s.time)
     }
   }
@@ -1130,7 +1131,7 @@ export class Mission {
     // Asked to line up the reflector, the crew works while the clock waits.
     if(s.hold&&s.astronaut.crewAligns&&aligning(s))crewAlignment(s,interval)
     if(s.failure||!s.running||s.hold)return
-    const cabin=activeCabin(s),stage=cabin?.stage
+    const cabin=activeCabin(s),stage=cabin?.stage,cabinLine=cabin?.line
     // A lunar rest can cover many hours in one frame. Split the coast
     // before the countdown so a missed liftoff retries the count itself.
     if(p==='return'&&s.order&&t<GET.liftoff-12&&t+interval>GET.liftoff-12){
@@ -1403,7 +1404,12 @@ export class Mission {
     s.stats.speed=Math.max(s.stats.speed,speed(s.orbit))
     s.stats.highest=Math.max(s.stats.highest,s.orbit.r-EARTH.radius)
     s.stats.maxHeat=Math.max(s.stats.maxHeat,s.heat.peakFlux)
+    if(cabin){
+      const failure=interrupted(cabin,next)
+      if(failure){this.fail(failure);return}
+    }
     if(cabin&&stage!==cabin.stage)this.cabinMark()
+    else if(cabin&&cabinLine!==cabin.line&&needsPlayer(cabin))this.checkpoint=copy(s)
     if((s.target||p==='count')&&s.time>=s.target-1e-6){s.time=s.target;this.event()}
   }
   /** Hurry toward the next event without leaving out anything on the way.

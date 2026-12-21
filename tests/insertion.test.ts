@@ -15,6 +15,7 @@ import {keys} from '../src/agc/dsky.ts'
 import {brief} from '../src/ui/task.ts'
 import {Control} from '../src/ui/control.ts'
 import {tensionOf} from '../src/world/tension.ts'
+import {fdaiScale,panelReadings} from '../src/world/cabin.ts'
 import {gimbalReadings} from '../src/world/cabinAim.ts'
 import {packSave,unpackSave} from '../src/flight/snapshot.ts'
 import {FlightRecording} from '../src/flight/recording.ts'
@@ -46,6 +47,9 @@ function checkOrbit(m:Mission){
   assert.equal(display(m).program,'00')
   assert.ok(Math.abs(j.cutoff-GET.loi-357.53)<.08)
   assert.equal(j.remaining.length,3)
+  // Collins read out minus 6.8 ft/s. Fixed step sampling and the
+  // fitted engine impulse allow a few tenths either side.
+  assert.ok(Math.abs(j.ems+6.8)<.55,'EMS after cutoff '+j.ems)
   assert.ok(j.remaining.every(v=>/^[+−]\d{5}$/.test(v)&&Math.abs(Number(v.replace('−','-')))<=15))
   assert.ok(j.heights)
   const {high,low}=lunarOrbit(s.orbit)
@@ -97,6 +101,52 @@ test('the chapter seed and the normal assisted mission are unchanged until the j
     assert.ok(brief(m,['',''])?.pressure.includes('F5-'))
   }
 })
+test('the three settings of each indicator match the panel and change the readings',()=>{
+  const c=newControls()
+  assert.equal(c.position[cm.ems],'STBY')
+  assert.ok(setControl(c,cm.ems,'BACKUP / VHF RNG',0))
+  assert.ok(setControl(c,cm.ems,'NORMAL',0))
+  assert.deepEqual(fdaiScale(c.position[cm.scale]),{error:[5,5,5],rate:[5,5,5]})
+  assert.ok(setControl(c,cm.scale,'50/15',0))
+  assert.deepEqual(fdaiScale(c.position[cm.scale]),{error:[50,15,15],rate:[50,10,10]})
+  assert.ok(setControl(c,cm.scale,'5/1',0))
+  assert.deepEqual(fdaiScale(c.position[cm.scale]),{error:[5,5,5],rate:[1,1,1]})
+})
+
+test('the entry monitor counts independent of navigation, the ball moves and missing the second bank retries at ignition',()=>{
+  const m=start('hard')
+  m.setAutoPlay(true)
+  reach(m,'burn',512)
+  m.setAutoPlay(false)
+  const j=m.s.cabin!
+  const startBall=panelReadings(m.s).ball
+  assert.equal(j.ems,2910.8)
+  assert.equal(j.control.position[cm.ems],'NORMAL')
+  assert.equal(j.line,0)
+  assert.ok(m.cabin!.set(cm.bankB,'OPEN'))
+  m.step(60)
+  const readings=panelReadings(m.s)
+  assert.ok(readings.rate.some(v=>Math.abs(v)>.001))
+  assert.ok(Math.abs(startBall.pitch-readings.ball.pitch)>.0005)
+  assert.ok(j.ems>2300&&j.ems<2600)
+  const before=j.ems,v=Math.hypot(...j.flight.velocity)
+  setControl(j.control,cm.ems,'STBY',m.s.time)
+  m.step(2)
+  assert.equal(j.ems,before)
+  assert.ok(Math.hypot(...j.flight.velocity)>v)
+  m.step(305)
+  assert.match(m.s.failure,/Second bank/)
+  m.retry()
+  assert.equal(m.s.time,GET.loi)
+  assert.equal(m.s.cabin!.ems,2910.8)
+  assert.ok(engineOn(m.s.cabin!.flight.computer))
+  assert.ok(m.cabin!.set(cm.bankB,'OPEN'))
+  assert.ok(m.cabin!.set(cm.bankB,'NORMAL'))
+  m.setAutoPlay(true)
+  reach(m,'done',425)
+  checkOrbit(m)
+})
+
 test('the test actually moves both sets of pointers and returns both to zero',()=>{
   const m=start(),j=m.s.cabin!
   assert.equal(numbers(m),'5025')
@@ -115,7 +165,25 @@ test('the test actually moves both sets of pointers and returns both to zero',()
     assert.ok(Math.abs(values.at(-1)!)<.01)
   }
   assert.ok(j.pitchChecked&&j.yawChecked)
+  assert.deepEqual(j.sweep,{pitch:3,yaw:3})
   assert.equal(j.stage,'enable')
+})
+test('losing one direction on a gimbal fails the test and restores the unbroken motors',()=>{
+  const m=start(),j=m.s.cabin!
+  m.cabin!.key('PRO')
+  // The first burst goes directly to +1.9929°. Disconnect before
+  // that command, reconnect at the negative excursion about 2 s in.
+  j.control.motors[cm.pitch1]=j.control.motors[cm.pitch2]=false
+  m.step(2.3)
+  assert.ok(j.flight.pitch<0)
+  j.control.motors[cm.pitch1]=j.control.motors[cm.pitch2]=true
+  m.step(22)
+  assert.equal(j.sweep.pitch,1)
+  assert.ok(!j.pitchChecked&&j.yawChecked)
+  assert.match(m.s.failure,/Pitch did not complete/)
+  m.retry()
+  assert.equal(m.s.cabin!.stage,'test')
+  assert.ok(motorReady(m.s.cabin!.control,'pitch'))
 })
 test('leaving the test incomplete stops before ignition and restores the complete offer',()=>{
   const m=start()

@@ -48,6 +48,9 @@ import {app,overlay,canvas,prefs,percent,settingsChanged,selected,fieldStart,sel
 import {home} from './ui/home.ts'
 import {brief} from './ui/task.ts'
 import {Control} from './ui/control.ts'
+import {controlById} from './flight/cabinControls.ts'
+import {targetControl} from './flight/cabinJob.ts'
+import {helpOptions} from './ui/cabinGuide.ts'
 import {cabinPanel} from './ui/cabinPanel.ts'
 import {activeCabin} from './flight/cabinFlight.ts'
 import type {Stage} from './flight/cabinJob.ts'
@@ -102,11 +105,14 @@ controls.cabinKey=e=>{
 // A tap can select a physical switch. Dragging and pinching keep their
 // usual camera behaviour, including a drag that starts on a key cap.
 let panelTap:{x:number,y:number,id:number}|undefined
+canvas.addEventListener('pointerleave',()=>cabinPanel.hover())
 canvas.addEventListener('pointerdown',e=>{
+  cabinPanel.hover()
   panelTap=e.isPrimary&&e.button===0&&flight&&activeCabin(flight.s)&&playing()&&world?.mode===2?
     {x:e.clientX,y:e.clientY,id:e.pointerId}:undefined
 })
 canvas.addEventListener('pointermove',e=>{
+  if(playing()&&flight&&world?.mode===2&&activeCabin(flight.s))cabinPanel.hover(e)
   if(panelTap&&Math.hypot(panelTap.x-e.clientX,panelTap.y-e.clientY)>7)panelTap=undefined
 })
 canvas.addEventListener('pointercancel',()=>{panelTap=undefined})
@@ -490,7 +496,7 @@ function show(name:string,back=''){
   if((name==='jump'||name==='restored')&&flight)pausedAt(flight.s,name==='restored')
   if(name==='task'&&flight){
     const task=brief(flight,stepAction(flight))
-    if(task)panel.task(task)
+    if(task)panel.task(task,activeCabin(flight.s))
     else close()
   }
   if(name==='systems'&&flight)panel.systems(flight.s)
@@ -676,6 +682,7 @@ async function action(id:string){
         const point=name==='again'?m.practice.get(arg as Stage):m.checkpoint
         const view=point&&practice.viewFor(point)
         frozen=false
+        m.setAutoPlay(prefs.autoPlay)
         if(name==='again')m.repeat(arg as Stage)
         else m.retry()
         if(view&&world)Object.assign(world,view)
@@ -806,13 +813,20 @@ async function action(id:string){
     case 'task':
       if(m&&!modal&&brief(m,stepAction(m)))show('task')
       break
+    case 'control-learn':{
+      const j=m&&activeCabin(m.s)
+      if(modal!=='task'||!j)break
+      const topic=controlById.get(targetControl(j)??'')?.topic
+      if(topic){initialSubject=topic;show('learn','task')}
+      break
+    }
     case 'task-act':
       if(modal!=='task'||!m||!brief(m,stepAction(m))?.action)break
       close()
       return action(activeCabin(m.s)?'panel:find':'act')
     case 'panel':
       if(!m||!world||m.autoPlay||!playing()||!activeCabin(m.s))break
-      if(arg==='find'){
+      if(arg==='find'||arg==='show'){
         cockpitDirector.findPanel(world)
         exteriorMove.reset()
       }
@@ -873,6 +887,11 @@ let pressing:ReturnType<typeof setTimeout>|undefined
 // Come before every other listener, so that no key or drag gets through.
 window.addEventListener('keydown',e=>{
   if(e.metaKey||e.ctrlKey||e.altKey)return
+  if(modal==='task'&&flight&&activeCabin(flight.s)&&(e.key.toLowerCase()==='l'||e.key==='?')){
+    e.preventDefault();e.stopImmediatePropagation()
+    if(!e.repeat)void action(e.key==='?'?'close':'task-act')
+    return
+  }
   if(e.key==='Tab'&&!presenting&&app.querySelector('.flight-switches :popover-open'))return
   const what=pictureKey(e.key,e.shiftKey,{presenting,hidden:bare,flying:!!flight&&!modal&&!starting})
   if(what==='pass')return
@@ -987,6 +1006,16 @@ document.addEventListener('input',e=>{
   if(isBriefing(t.id)){
     prefs[t.id]=t.checked
     settingsChanged()
+  }
+  if(t.id==='cabin-help'&&modal==='task'&&flight){
+    const help=helpOptions.find(o=>o===t.value)
+    if(help){
+      prefs.cabinHelp=help
+      settingsChanged()
+      cabinPanel.resetFocus()
+      show('task')
+      $('#cabin-help').focus({preventScroll:true})
+    }
   }
   if(t.id==='cabin-controls'){prefs.cabinControls=t.checked;settingsChanged()}
   if(t.id==='auto-play'){

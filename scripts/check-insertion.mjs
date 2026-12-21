@@ -1,5 +1,6 @@
 // Use a fresh, offline Chrome profile. No injected inputs or clock changes.
-// CHECK_DIR=artifacts/insertion [HARD=1] [TOUCH=1] [CREW=1] [SHORT=1]
+// CHECK_DIR=artifacts/insertion [HARD=1] [TOUCH=1 | MOUSE=1] [CREW=1] [SHORT=1]
+// [GUIDE=Automatic|Guided|Hints|Checklist] [DEMO=1] [VIEWPORT=390x844]
 // node --import tsx scripts/check-insertion.mjs http://127.0.0.1:4197/
 import assert from 'node:assert/strict'
 import {mkdirSync,writeFileSync} from 'node:fs'
@@ -9,9 +10,12 @@ import {GET} from '../src/flight/transfer.ts'
 import {controlById,keyId,cm} from '../src/flight/cabinControls.ts'
 import {targetControl,targetAction} from '../src/flight/cabinJob.ts'
 import {readDisplay} from '../src/agc/computer.ts'
+import {directions,neighbour} from '../src/ui/cabinGuide.ts'
+import {panelPoint} from '../src/world/cabinAim.ts'
 import {lunarOrbit} from '../src/flight/handsOn.ts'
 
 const e=process.env,hard=!!e.HARD,level=hard?'hard':'medium',touch=!!e.TOUCH,crew=!!e.CREW
+const pointer=touch||!!e.MOUSE,guide=e.GUIDE||'Automatic',manual=hard&&['Hints','Checklist'].includes(guide)
 const root=process.argv[2]??'http://127.0.0.1:4197/',out=e.CHECK_DIR||'artifacts/insertion/'+[level,touch?'touch':'keys',crew?'crew':'fly'].join('-')
 const viewport=e.VIEWPORT?{width:+e.VIEWPORT.split('x')[0],height:+e.VIEWPORT.split('x')[1]}:touch?{width:390,height:844}:{width:1280,height:832}
 mkdirSync(out,{recursive:true})
@@ -60,8 +64,44 @@ const canvasTarget=async(id)=>{
   assert.equal(p.tag,'CANVAS',id+' is obscured at '+JSON.stringify(p))
   return p
 }
+// Compute the contact from the actual view-projection matrix. This
+// also works when a checklist leaves the target unmarked.
+async function projected(id){
+  const v=controlById.get(id)
+  const p=await page.evaluate(([a,b,c])=>{
+    const d=r.frame.cam.vp.elements
+    const row=i=>a*d[i]+b*d[i+4]+c*d[i+8]+d[i+12]
+    const rect=document.querySelector('#viewport').getBoundingClientRect()
+    const x=rect.left+rect.width*.5*(1+row(0)/row(3))
+    const y=rect.top+rect.height*.5*(1-row(1)/row(3))
+    const el=document.elementFromPoint(x,y)
+    return {x,y,tag:el?.tagName,top:el?.outerHTML.slice(0,146)}
+  },panelPoint(v.x,v.y,v.key?.007:.022).toArray())
+  assert.equal(p.tag,'CANVAS',id+' hidden at '+JSON.stringify(p))
+  return p
+}
+async function arrows(id){
+  if(!(await current()).id){
+    await press('ArrowRight')
+    await wait(()=>!document.querySelector('#cab-focus').hidden)
+  }
+  const from=controlById.get((await current()).id)
+  const walk=new Map([[from,[]]])
+  for(const [v,path] of walk){
+    if(v.id===id){
+      for(const k of path)await press(k)
+      await canvasTarget(id)
+      return
+    }
+    for(const k in directions){
+      const next=neighbour(v,k)
+      if(!walk.has(next))walk.set(next,[...path,k])
+    }
+  }
+  throw Error('Cannot reach '+id+' from '+from.id)
+}
 async function tapControl(id){
-  const {x,y}=await canvasTarget(id)
+  const {x,y}=await projected(id)
   if(touch)await page.touchscreen.tap(x,y)
   else await page.mouse.click(x,y)
 }
@@ -70,10 +110,25 @@ async function checkHelp(){
   else await press('?')
   await page.locator('.task-panel').waitFor()
   const t=(await current()).time
+  if(hard){
+    assert.equal(await page.locator('#cabin-help').inputValue(),'Automatic')
+    if(guide!=='Automatic'){
+      await page.selectOption('#cabin-help',guide)
+      assert.equal(await page.locator('#cabin-help').inputValue(),guide)
+    }
+    if(!e.SHORT){
+      await action('control-learn','.task-panel')
+      await wait(()=>window.study?.slug==='agc')
+      await snap('learn')
+      await press('Escape')
+      await page.locator('.task-panel').waitFor()
+    }
+  }
   await delay(410)
   await snap('help')
   assert.equal((await current()).time,t)
-  await action('task-act','.task-panel')
+  if(!pointer)await press('l')
+  else await action('task-act','.task-panel')
   await wait(()=>world.mode===2&&!document.querySelector('.task-panel'))
 }
 async function start(){
@@ -95,7 +150,7 @@ async function start(){
   await snap('start')
   await canvasTarget(hard?keyId('VERB'):keyId('PRO'))
   await checkHelp()
-  if(!touch){
+  if(!pointer){
     await press('c')
     await wait(()=>world.mode!==2)
     await delay(850)
@@ -114,7 +169,7 @@ async function start(){
   }
 }
 async function enter(test=false){
-  if(touch){
+  if(pointer){
     if(test)await tapControl(keyId('PRO'))
     else await action('act','#insert-keys')
   }else await press('Enter')
@@ -155,9 +210,10 @@ async function missAndRetry(){
   }
 }
 async function authorise(){
+  if(manual&&!pointer)await arrows(keyId('PRO'))
   await wait(()=>flight.s.cabin.handover==='request',null,100000)
   await snap('authorise')
-  await enter()
+  await enter(pointer)
   await stage('ready',4000)
   await stage('burn',9000)
   await delay(650)
@@ -187,11 +243,11 @@ async function medium(){
 async function operate(id,to,j){
   const v=controlById.get(id)
   if(v.key){
-    if(touch)await tapControl(id)
+    if(pointer)await tapControl(id)
     else await press('Enter')
     return
   }
-  if(touch){
+  if(pointer){
     await tapControl(id)
     if(v.kind!=='wheel'){
       const index=to==='OPEN'?0:v.positions.indexOf(to)
@@ -201,13 +257,13 @@ async function operate(id,to,j){
   }
   const n=to==='OPEN'?0:v.positions.indexOf(to)-v.positions.indexOf(j.control.position[id])
   for(let k=0;k<Math.abs(n);k++){
-    if(touch)await action(n<0?'panel:up':'panel:down','#insert-keys')
+    if(pointer)await action(n<0?'panel:up':'panel:down','#insert-keys')
     else await press(n<0?'Shift+ArrowUp':'Shift+ArrowDown')
   }
   await enter()
 }
 async function hardJob(){
-  if(!e.SHORT&&!touch){
+  if(!e.SHORT&&!pointer){
     await press('ArrowDown')
     await wait(()=>document.querySelector('#cab-focus').classList.contains('selected'))
     await press('l')
@@ -246,12 +302,13 @@ async function hardJob(){
     }
     last=mark
     const v=controlById.get(id)
-    await delay(v.key&&j.cursor>0?240:id===cm.he1||id===cm.limit?1350:850)
-    if(!seen.has(j.stage)||[cm.trimP,cm.he1,cm.bankA,cm.bankB].includes(id)){
+    await delay(v.key&&j.cursor>0?240:id===cm.he1||id===cm.limit||id===cm.ems||id===cm.bankB&&to==='OPEN'?1350:900)
+    if(e.EACH||!seen.has(j.stage)||[cm.trimP,cm.he1,cm.bankA,cm.bankB].includes(id)){
       await snap(j.stage+'-'+j.line+'-'+(to==='OPEN'?'guard':'step'))
       seen.add(j.stage)
     }
-    await canvasTarget(id)
+    if(manual&&!pointer)await arrows(id)
+    else if(!manual)await canvasTarget(id)
     if(v.key==='PRO'&&['secure','residuals'].includes(j.stage)){
       for(let n=0;n<20;n++){
         const display=await dsky()
@@ -279,13 +336,14 @@ async function complete(){
   const j=s.cabin
   assert.equal(s.phase,'orbit')
   assert(Math.abs(j.cutoff-GET.loi-357.54)<.12,'burn '+(j.cutoff-GET.loi))
+  assert(Math.abs(j.ems+6.8)<.55,'EMS '+j.ems)
   const {low,high}=lunarOrbit(s.orbit)
   assert(low>100000&&low<120000&&high>290000&&high<337000)
   if(crew)assert.equal(j.pilotSteps,0)
   else if(hard)assert(j.pilotSteps>30)
   else assert.equal(j.pilotSteps,2)
   assert.equal(readDisplay(j.flight.computer).program,'00')
-  console.log(Math.round(low),Math.round(high),j.remaining,j.heights,j.pilotSteps,'player steps')
+  console.log(Math.round(low),Math.round(high),j.remaining,j.heights,j.ems.toFixed(1)+' ft/s EMS',j.pilotSteps,'player steps')
   if(!crew){
     await action('pause','.tools')
     // The clock runs during the screenshot and the pointer travel to the menu.
@@ -310,14 +368,15 @@ async function complete(){
 }
 try{
   await start()
-  if(crew){
-    if(touch)await click('#hand-over')
+  if(e.START_ONLY)console.log('checked start and help')
+  else if(crew){
+    if(pointer)await click('#hand-over')
     else await press('Escape')
     await wait(()=>flight.autoPlay&&flight.s.cabin.crew)
     await snap('handed-back')
   }else if(hard)await hardJob()
   else await medium()
-  await complete()
+  if(!e.START_ONLY)await complete()
   assert.deepEqual(issues,[])
   console.log('passed',level,viewport,crew?'handover':'player')
 }catch(error){

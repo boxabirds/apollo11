@@ -1,6 +1,6 @@
 // Apollo 11 CSM Operations Checklist F5-3 through F5-6. See the Flight
 // Journal times and handbook notes in docs/audit/guidance-computer.md.
-import {advanceComputer,key,readDisplay} from '../agc/computer.ts'
+import {advanceComputer,displayReady,key,readDisplay} from '../agc/computer.ts'
 import type {Key} from '../agc/dsky.ts'
 import {type Orbit} from './dynamics.ts'
 import {type Burn} from './guidance.ts'
@@ -25,6 +25,9 @@ export interface CabinJob {
   demonstrated?:boolean
   acceptedByCrew?:boolean
   wrongEntry?:boolean
+  releaseAt?:number
+  interruptedAt?:number
+  recoveryAt?:number
   entryAt?:number
   message:string
   messageAt:number
@@ -33,7 +36,9 @@ export interface CabinJob {
   crewStep:string
   crewAt:number
   cutoff:number
+  ems:number
   trimChecked:boolean
+  sweep:{pitch:number,yaw:number}
   pitchChecked:boolean
   yawChecked:boolean
   remaining:string[]
@@ -78,8 +83,8 @@ const enable:Line[]=[
   line(cm.scale,'50/15','Use the wide error and rate scales during thrusting.',-167),
   line(cm.bankA,'NORMAL','Enable the first bank of injector valves for ignition.',-120)
 ]
-const monitor=[line(cm.ems,'NORMAL','The blank countdown is expected. Start the independent entry monitor to measure velocity change.',-35)]
-const second=[line(cm.bankB,'NORMAL','Bring in the backup bank after ignition.',4)]
+const monitor=[line(cm.ems,'NORMAL','The countdown goes blank 35 seconds before ignition. Start the independent velocity monitor.',-35)]
+const second=[line(cm.bankB,'NORMAL','After ignition enable the second bank of injector valves. The crew did this about four seconds into the burn.',4)]
 const after:Line[]=[
   line(cm.bankA,'OFF',secure,1),line(cm.bankB,'OFF',secure,2),
   line(cm.pitch1,'OFF',off,5),line(cm.yaw1,'OFF',off,6),
@@ -89,7 +94,7 @@ const reset:Line[]=[
   line(cm.direct1,'OFF','Isolate direct rotation power after thrusting.',14),
   line(cm.direct2,'OFF','Isolate the second direct rotation supply.',15)
 ]
-function lines(stage:Stage){
+export function lines(stage:Stage){
   switch(stage){
     case 'prepare':return before
     case 'enable':return enable
@@ -120,7 +125,7 @@ export function targetControl(job:CabinJob){
   const k=computerKey(job)
   return k?keyId(k):currentLine(job)?.id
 }
-export const needsPlayer=(job:CabinJob)=>!job.crew&&job.stage!=='done'&&
+export const needsPlayer=(job:CabinJob)=>!job.crew&&!job.demonstrated&&job.stage!=='done'&&
   (job.level==='hard'||job.stage==='test'||job.stage==='authorise')
 export function targetAction(job:CabinJob){
   const item=currentLine(job)
@@ -135,7 +140,8 @@ function go(job:CabinJob,stage:Stage,t:number){
   job.stage=stage;job.line=job.cursor=0;job.since=t
   job.nextCrew=t+.45
   job.handover=stage
-  job.acceptedAt=job.entryAt=job.wrongEntry=undefined
+  job.interruptedAt=job.releaseAt=job.recoveryAt=undefined
+  job.acceptedAt=job.entryAt=job.wrongEntry=job.demonstrated=undefined
   job.message=''
 }
 export function say(job:CabinJob,t:number,text:string){
@@ -159,8 +165,10 @@ export function cabinJob(level:CabinMode,at:Orbit,burn:Burn,mass:number):CabinJo
   const t=GET.loi-lead(level),medium=level==='medium'
   const job:CabinJob={level,control:newControls(),flight:insertion(at,burn,mass,t,medium),
     stage:medium?'test':'program',since:t,line:0,cursor:0,crew:false,pilotSteps:0,crewSteps:0,errors:0,message:'',messageAt:0,handover:'start',
-    nextCrew:t+.5,crewStep:'',crewAt:0,cutoff:0,trimChecked:false,pitchChecked:false,yawChecked:false,
-    remaining:[],startOrbit:{...at},burn,mass}
+    nextCrew:t+.5,crewStep:'',crewAt:0,cutoff:0,trimChecked:false,sweep:{pitch:0,yaw:0},pitchChecked:false,yawChecked:false,
+    // Collins set the Entry Monitor System to the PAD value. Its own
+    // accelerometer counts propulsive impulse down in feet per second.
+    ems:2910.8,remaining:[],startOrbit:{...at},burn,mass}
   if(medium){
     supplies(job,t)
     servoCheck(job,t)
@@ -184,7 +192,7 @@ export function operate(j:CabinJob,id:string,to:string,t:number,byCrew=false){
   const item=controlById.get(id),c=j.control,next=currentLine(j)
   if(!item||item.kind==='fixed')return say(j,t,item?.detail??'Unknown control.')
   if(item.key)return operateKey(j,item.key,t,byCrew)
-  if(!byCrew&&(j.crew||j.level!=='hard'))return say(j,t,'The crew handles this switch.')
+  if(!byCrew&&(j.crew||j.demonstrated||j.level!=='hard'))return say(j,t,'The crew handles this switch.')
   if(!setControl(c,id,to,t))return say(j,t,item.kind==='guard'?'Lift the guard first.':'Check the switch position.')
   j.message=''
   if(!next||next.id!==id)return say(j,t,item.name+' · '+to+'. Check the current line.')
@@ -193,6 +201,7 @@ export function operate(j:CabinJob,id:string,to:string,t:number,byCrew=false){
   if(byCrew)crew(j,t,'Crew · '+item.name+' '+to)
   if(byCrew)j.crewSteps++;else j.pilotSteps++
   j.line++
+  j.demonstrated=undefined
   j.nextCrew=t+.6
   if(j.stage==='prepare'){
     if(id===cm.yaw&&(!j.crew||t>=GET.loi-462)){
@@ -229,7 +238,8 @@ export function operateKey(j:CabinJob,k:Key,t:number,byCrew=false){
   if(k==='PRO'&&j.acceptedAt!==undefined&&t-j.acceptedAt<1)return false
   if(k==='ENTR'&&j.entryAt!==undefined&&t-j.entryAt<.25)return false
   if(!key(computer,k))return say(j,t,'Let the computer finish the previous entry.')
-  if(k==='PRO')j.acceptedAt=t
+  if(k==='PRO'&&expected===k)j.acceptedAt=t
+  if(!byCrew&&k!==expected&&k!=='RSET'&&k!=='KEY REL'&&k!=='CLR'&&!j.wrongEntry)j.errors++
   j.acceptedByCrew=byCrew
   if(byCrew)crew(j,t,'Crew · '+k)
   j.nextCrew=t+.4
@@ -250,23 +260,63 @@ export function operateKey(j:CabinJob,k:Key,t:number,byCrew=false){
     else j.entryAt=undefined
   }else if(k!==expected&&k!=='RSET'&&k!=='KEY REL'){
     j.wrongEntry=true
-  }else if(k==='RSET')j.wrongEntry=false
+  }else if(k==='RSET'||k==='KEY REL')j.wrongEntry=false
+  return true
+}
+/** Let the crew perform one entire operation on the live controls.
+ * A guard and its switch form one line. A program entry spans several
+ * keystrokes. Completion comes from the same feedback as a manual try. */
+export function demonstrate(j:CabinJob,t:number){
+  if(!needsPlayer(j)||!targetControl(j)||j.wrongEntry||j.acceptedAt!==undefined)return false
+  j.demonstrated=true
+  j.nextCrew=t+.48
+  j.message=''
+  crew(j,t,'Crew demonstration')
   return true
 }
 function automatic(j:CabinJob,t:number){
   if(needsPlayer(j)||t<j.nextCrew)return
+  const c=j.flight.computer
+  if(j.crew&&(j.wrongEntry||j.releaseAt!==undefined)){
+    if(c.queue.length||c.pressed)return
+    if(j.releaseAt===undefined){
+      // Acknowledge before giving a monitor its display back. A program
+      // change is a different matter and cannot be undone with RSET.
+      j.recoveryAt??=t
+      key(c,'RSET')
+      j.releaseAt=t+.35
+      crew(j,t,'Crew · Acknowledging the entry')
+    }else if(t>=j.releaseAt){
+      key(c,'KEY REL')
+      crew(j,t,'Crew · Returning the display to the program')
+      j.releaseAt=j.wrongEntry=j.entryAt=j.acceptedAt=undefined
+      j.cursor=0
+      j.nextCrew=t+.8
+    }
+    return
+  }
   const line=currentLine(j)
   if(line){
     const due=(j.cutoff||GET.loi)+line.at
-    if(t>=due||j.crew&&j.stage==='enable'&&t>GET.loi-65){
-      operate(j,line.id,targetAction(j)!,t,true)
+    if(j.demonstrated||t>=due||j.crew&&j.stage==='enable'&&t>GET.loi-65){
+      const action=targetAction(j)!
+      if(operate(j,line.id,action,t,true)&&action==='OPEN'){
+        crew(j,t,'Crew · Guard lifted')
+        j.nextCrew=t+.55
+      }
     }
     return
   }
   const k=computerKey(j)
   if(!k)return
-  if(j.stage==='authorise'&&t<GET.loi-3.6||j.stage==='test'&&t<GET.loi-208)return
-  if(j.stage==='confirmOrbit'&&t-j.since<4)return
+  if(j.stage==='authorise'&&(j.handover!=='request'||t<GET.loi-3.6))return
+  if(j.stage==='test'&&!j.demonstrated&&t<GET.loi-208)return
+  if(j.stage==='align'){
+    const p=readDisplay(c)
+    if(!p.flash||p.verb!=='50'||p.noun!=='18')return
+  }
+  if(j.acceptedAt!==undefined&&!j.wrongEntry)return
+  if(j.stage==='confirmOrbit'&&t-j.since<4&&!j.demonstrated)return
   if(j.stage==='secure'||j.stage==='residuals'){
     const p=readDisplay(j.flight.computer)
     if(!p.flash||p.verb!=='16'||p.noun!==(j.stage==='secure'?'40':'85'))return
@@ -289,8 +339,14 @@ export function tickCabin(j:CabinJob,t:number,dt:number){
   if(!j.cutoff&&stage!=='burn')steering(f,dt)
   if(j.cutoff)advanceComputer(c,dt)
   if(stage==='stroke'){
-    if(Math.abs(f.pitch)>1.7&&motorReady(j.control,'pitch'))j.pitchChecked=true
-    if(Math.abs(f.yaw)>1.7&&motorReady(j.control,'yaw'))j.yawChecked=true
+    // The checklist requires both excursions on both axes and a return
+    // to trim. Seeing one peak or a dead motor at zero is insufficient.
+    for(const axis of ['pitch','yaw'] as const){
+      const powered=motorReady(j.control,axis)
+      const v=f[axis]
+      if(powered&&Math.abs(Math.abs(v)-2)<.1)j.sweep[axis]|=v<0?1:2
+      j[axis==='pitch'?'pitchChecked':'yawChecked']=powered&&j.sweep[axis]===3&&Math.abs(v)<.05
+    }
   }
   if(j.stage==='count'&&t>=GET.loi-12)go(j,'authorise',t)
   if(stage==='program'||stage==='align'||stage==='test'||stage==='stroke'||stage==='authorise'||j.cutoff&&stage!=='done'){
@@ -298,7 +354,10 @@ export function tickCabin(j:CabinJob,t:number,dt:number){
     if(stage==='program'&&p.program==='40'&&p.flash&&p.verb==='50'&&p.noun==='18')go(j,'prepare',t)
     if(stage==='align'&&p.flash&&p.verb==='50'&&p.noun==='25'&&p.registers[0].trim()==='00204')go(j,'test',t)
     if(stage==='test'&&j.acceptedAt!==undefined&&!p.flash&&t-j.since>.05)go(j,'stroke',t)
-    if(stage==='stroke'&&p.verb==='06'&&p.noun==='40'&&j.pitchChecked&&j.yawChecked)go(j,'enable',t)
+    if(stage==='stroke'&&p.verb==='06'&&p.noun==='40'&&j.pitchChecked&&j.yawChecked){
+      go(j,'enable',t)
+      crew(j,t,'Pitch and yaw checked · Both back at trim')
+    }
     if(stage==='authorise'&&p.verb==='99'&&p.noun==='40'&&p.flash)j.handover='request'
     // The one-second display refresh briefly drops FLASH even when
     // the request is outstanding. Require a key and a settled response.
@@ -316,7 +375,7 @@ export function tickCabin(j:CabinJob,t:number,dt:number){
       go(j,'confirmOrbit',t)
     }
     if(stage==='confirmOrbit'&&p.flash&&p.verb==='37')go(j,'idle',t)
-    if(stage==='idle'&&p.program==='00')go(j,'done',t)
+    if(stage==='idle'&&p.program==='00'&&!p.flash&&!p.verb.trim()&&displayReady(c))go(j,'done',t)
   }
   if(j.level==='hard'&&j.entryAt!==undefined&&t-j.entryAt>2&&!j.wrongEntry){
     j.wrongEntry=true
@@ -324,6 +383,36 @@ export function tickCabin(j:CabinJob,t:number,dt:number){
     j.entryAt=undefined
   }
   automatic(j,t)
+}
+export function interrupted(j:CabinJob,t:number){
+  if(j.stage==='done')return
+  if(j.stage==='stroke'&&t-j.since>24){
+    const axis=!j.pitchChecked&&!j.yawChecked?'Pitch and yaw':j.pitchChecked?'Yaw':'Pitch'
+    return axis+' did not complete the steering check. Check motor power and run the test again.'
+  }
+  if(j.stage==='test'&&j.acceptedAt===undefined){
+    const p=readDisplay(j.flight.computer)
+    if(!p.flash&&p.verb==='06'&&p.noun==='40'){
+      return 'Steering test bypassed. At 50 25 and 00204, ENTR skips the test. Press PRO to move the nozzle.'
+    }
+  }
+  if(j.stage!=='program'){
+    const p=j.flight.computer.core.relays[11]
+    // During the lamp test PROG reads 88. Normal blanking at T−35
+    // leaves 40 in this register. Check the decoded program only on
+    // unexpected pairs, so an interrupted P40 cannot wait indefinitely.
+    if(p!==15*32+21&&p!==29*32+29){
+      const program=readDisplay(j.flight.computer).program
+      if(/^\d\d$/.test(program)&&program!=='40'&&program!=='88'&&!(program==='00'&&j.stage==='idle')){
+        j.interruptedAt??=t
+        if(t-j.interruptedAt>.6)return 'Program '+program+' replaced P40. Retry the step and follow the flashing request.'
+      }
+    }else j.interruptedAt=undefined
+  }
+  if(j.crew&&j.recoveryAt!==undefined&&t-j.recoveryAt>18&&
+    ['program','align','secure','residuals','orbitCheck','confirmOrbit','idle'].includes(j.stage)){
+    return 'The crew could not recover the requested display. Retry the step before making a new entry.'
+  }
 }
 export function ignitionFailure(j:CabinJob){
   if(!j.pitchChecked||!j.yawChecked)return 'The engine steering check was incomplete. Run the test and watch both axes return to trim.'

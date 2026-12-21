@@ -1,4 +1,6 @@
 import {cm,controlById,fits} from '../flight/cabinControls.ts'
+import type {CabinJob} from '../flight/cabinJob.ts'
+import {burnPitch} from '../flight/guidance.ts'
 import {readDisplay} from '../agc/computer.ts'
 import {aimCabin,gimbalReadings} from './cabinAim.ts'
 import {lensRange} from './lensLimits.ts'
@@ -144,13 +146,38 @@ export function panelReadings(s:State) {
   // In the climb they follow the pitch, yaw and roll programmes. The error needles show the
   // steering offset from the pitch programme, the rate needles the turn rates in °/s.
   const climbing=between(p,'arm','sivb')
-  const ball=(p==='outward'||p==='inward')&&s.path?coastBall(s):
+  const insertion=s.cabin&&insertionAttitude(s,s.cabin)
+  const ball=insertion?insertion.ball:(p==='outward'||p==='inward')&&s.path?coastBall(s):
     {pitch:pitch*DEG,yaw:climbing?towerYaw(t)*DEG:0,roll:climbing?climbRoll(t):0}
   const error=[0,climbing?s.trim:0,0]
-  const rate=climbing&&t>0?(['roll','pitch','yaw'] as const).map(k=>slope(u=>climbAngles(u)[k],t)/DEG):[0,0,0]
+  const rate=insertion?insertion.rate:climbing&&t>0?(['roll','pitch','yaw'] as const).map(k=>slope(u=>climbAngles(u)[k],t)/DEG):[0,0,0]
   return {program,display,velocity,vertical:o.u,height,pitch,ball,sps,pointers,dials,powered,warnings,lamps,error,rate}
 }
 const spsPressure=100 // per cent chamber pressure at rated thrust
+
+// Use the same inertial frame as the computer's accelerometers. The
+// solver flies the commanded thrust axis exactly and has no axial roll
+// command, so the error needles stay centred. Hold the last attitude
+// after cutoff. No gyro noise or artificial steering error is added.
+function insertionAttitude(s:State,j:CabinJob){
+  const a=j.burn,b=j.flight.basis
+  const elapsed=Math.max(0,(j.cutoff||s.time)-GET.loi)
+  const pitch=burnPitch(a,elapsed)*DEG,yaw=(a.yaw??0)*DEG
+  const cp=Math.cos(pitch),sp=Math.sin(pitch),cy=Math.cos(yaw),sy=Math.sin(yaw)
+  // The basis contains radial, forward and orbit normal, in that order.
+  const axis=(k:number)=>cy*(sp*b[k]+cp*b[k+3])+sy*b[k+6]
+  const x=axis(0),y=axis(1),z=axis(2)
+  const ball={pitch:Math.atan2(-z,x),yaw:Math.asin(clamp(y,-1,1)),roll:0}
+  if(j.stage!=='burn')return {ball,rate:[0,0,0]}
+  const {v,r}=s.orbit
+  const p=(elapsed<a.duration?(a.endAngle-a.startAngle)*DEG/a.duration:0)-v/r
+  const w=a.thrust*sy/s.telemetry.mass/v
+  // Differentiate the nose direction as both the orbit and its plane turn.
+  const slope=(k:number)=>cy*p*(cp*b[k]-sp*b[k+3])+w*(cy*cp*b[k+6]-sy*b[k+3])
+  const dp=(z*slope(0)-x*slope(2))/(x*x+z*z)/DEG
+  const dy=slope(1)/Math.cos(ball.yaw)/DEG
+  return {ball,rate:[dp*y,dp*Math.cos(ball.yaw),dy]}
+}
 
 function coastBall(s:State){
   const body=coastOrientation(s,s.time).multiply(X(-TAU/4)).multiply(cabinBody)
@@ -177,8 +204,14 @@ const lensSize=(v:Lamp)=>v.w*64+v.h,lensSpot=(v:Lamp)=>(v.x+panelEdge[0])*1024+v
 const ballFit=.86,ballDepth=.5 // the housing on the drawing is 177 mm across
 // The last mark of each edge scale is 40 mm out on the ball model, the scale itself 81 mm.
 const markReach=40*ballFit,scaleEdge=81*ballFit+4 // mm
-// Full-scale deflection, degrees and °/s. Not taken from a source for the climb.
-const errorSpan=5,rateSpan=5
+// MDC-1, J-15. Each row is roll, pitch and yaw. The climb retains
+// the previous 5/5 assumption, in degrees and degrees per second.
+const wide={error:[50,15,15],rate:[50,10,10]}
+const normal={error:[5,5,5],rate:[5,5,5]}
+const fine={error:normal.error,rate:[1,1,1]}
+export function fdaiScale(setting?:string){
+  return setting==='50/15'?wide:setting==='5/1'?fine:normal
+}
 // Needles cross the ball between its face and the fixed symbol: the 7.5 mm orange
 // pointer drawn 50 mm long and 1.5 mm wide, its tip 5 mm short of the centre.
 const needleDepth=.03,indexDepth=.029,needleStretch=6.7,needleThin=.27,needleMid=33 // m, m, -, -, mm
@@ -219,12 +252,13 @@ export function drawCabin(f:Frame,s:State,m:Matrix4,crew?:CrewMember[],boarding?
   const b=child(m,0,1.57,.038,60*DEG)
   f.draw('instrumentPanel',b,1,0,false)
   const put=(x:number,y:number,z=0,turn=0)=>child(b,x/1000,y/1000,z,0,0,turn)
+  const span=fdaiScale(s.cabin?.control.position[cm.scale])
   for(const {x,y} of desk.fdai){
     f.draw('flightBall',put(x,y).scale(V(ballFit,ballFit,ballDepth)),cmBall+r.ball.yaw,-r.ball.pitch,false,-r.ball.roll)
     // Roll at the top, pitch at the right, yaw at the bottom: error needles over the
     // ball and rate indices on the edge scales (CSM News Reference, p. 86B).
-    const [er,ep,ey]=r.error.map(v=>clamp(v/errorSpan,-1,1)*markReach)
-    const [qr,qp,qy]=r.rate.map(v=>clamp(v/rateSpan,-1,1)*markReach)
+    const [er,ep,ey]=r.error.map((v,i)=>clamp(v/span.error[i],-1,1)*markReach)
+    const [qr,qp,qy]=r.rate.map((v,i)=>clamp(v/span.rate[i],-1,1)*markReach)
     const needle=(u:number,v:number,turn:number)=>f.draw('cmPointer',put(x+u,y+v,needleDepth,turn).scale(V(needleStretch,needleThin,1)),1,0,false)
     needle(er,needleMid,-Math.PI/2);needle(needleMid,ep,Math.PI);needle(ey,-needleMid,Math.PI/2)
     const index=(u:number,v:number,turn:number)=>f.draw('cmPointer',put(x+u,y+v,indexDepth,turn),1,0,false)
@@ -280,6 +314,12 @@ export function drawCabin(f:Frame,s:State,m:Matrix4,crew?:CrewMember[],boarding?
   const figures=(panel:number,places:number[],v:number,n:number,size?:number)=>
     places.forEach((u,i)=>digit(panel,u,v,Math.floor(n/10**(places.length-1-i))%10,size))
   if(s.cabin){
+    const {ems}=s.cabin
+    if(s.cabin.control.position[cm.ems]!=='BACKUP / VHF RNG'){
+      digit(1,1449,679,ems<0?10:11,.79)
+      figures(1,[1465,1481,1497,1513,1532],679,Math.round(Math.abs(ems)*10),.79)
+      digit(1,1522.5,686,12,.28)
+    }
     const panel=readDisplay(s.cabin.flight.computer)
     const row=(at:number[],v:number,text:string)=>{
       for(let i=0;i<at.length;i++){

@@ -59,7 +59,7 @@ export const making:Library={
     ],
     technical:[
       'Burn directions, engine efficiency and the landing guidance were fitted so that the assisted flight reaches the recorded states. Agreement with the record is therefore partly by design. It is not independent proof of the model.',
-      'Columbia’s main panel follows the handbook drawing, but its side panels are simplified and its switches do not work. The cockpits run a selected part of the real computer programs. They do not run the Apollo Guidance Computer software.'
+      'Columbia’s main panel follows the handbook drawing. The side panels are simplified. During lunar orbit insertion the working switches and keyboard let you train on the command module’s original flight software. Computer training also runs Eagle’s program. Elsewhere the flight model supplies the readings.'
     ],
     model:'Engine plumes are drawn more visible than they would be in a vacuum.',
     photo:frame(5847,'The surface seen from Eagle after landing. The game’s landing is compared with the recorded one.'),
@@ -140,7 +140,7 @@ export const making:Library={
     plain:[
       'You start as an invented commander and choose the flag. On the surface you can also walk as the lunar module pilot. Apollo 11 carried United States markings and was commanded by Neil Armstrong.',
       'Some tasks give you control that the crew did not have. The Saturn rocket steered itself and separated its own stages. Here you approve those events.',
-      'You can also stop the engine that puts Columbia into lunar orbit, and the one that sends her home. On Apollo 11 the computer was in charge of both, and the crew stood by to do it by hand. On the way home Michael Collins threw the switches in the same second as the computer. At the liftoff from the Moon you work the three controls that Neil Armstrong and Buzz Aldrin shared. Before entry you turn the heat shield forward, as Michael Collins did by hand.',
+      'The computer stops Columbia’s engine during lunar orbit insertion in Medium and in Hard with Cabin controls. The training job combines work shared by three crew members. The other flight options let you time cutoff yourself. The return burn also offers manual cutoff. On Apollo 11 the computer controlled both burns, and the crew stood by to stop them by hand. On the way home Michael Collins threw the switches in the same second as the computer. At the liftoff from the Moon you work the three controls that Neil Armstrong and Buzz Aldrin shared. Before entry you turn the heat shield forward, as Michael Collins did by hand.',
       'You change places for the dockings. Michael Collins flew both of them from Columbia, so the game hands you his controls. After leaving the Moon you are first in Eagle and then, for the last 18 metres, in Columbia.'
     ],
     technical:[

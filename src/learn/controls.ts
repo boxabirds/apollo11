@@ -77,7 +77,7 @@ export const controls:Library={
       'The main display grouped controls by task. Metal loops between the switches stopped a knee or a glove from moving them. Hinged covers guarded the ones that fired explosives or armed the main engine. Panels 4 to 10 wrapped round the outer couches, and more controls filled the lower equipment bay.',
       tex`In the reconstruction the main face is about $2.12\times0.88\,\mathrm m$. The three couch centrelines are $0.61\,\mathrm m$ apart. The two attitude balls share one input. Their agreement here is no independent navigation check.`
     ],
-    model:'Panels 1, 2 and 3 follow the handbook drawing for Columbia and its sister ships. The side panels and the lower bay are simplified. Some gauges rest at fixed readings. Use flight commands and the systems panel to operate the simulation. The switches are for inspection.',
+    model:'Panels 1, 2 and 3 follow the handbook drawing for Columbia and its sister ships. The side panels and the lower bay are simplified. Some gauges rest at fixed readings. Choose Hard and enable Cabin controls to use the switches for entering lunar orbit. In Medium you operate PRO and the crew handles the switches. Other jobs use the usual flight commands.',
     photo:panel,sources:[handbook,main,csm('flight data file',93)],related:['launch-controls','fdai','dsky','meters','couch']
   },
   'lm-console':{
@@ -145,9 +145,9 @@ export const controls:Library={
       tex`The flight director attitude indicator combined an attitude sphere with attitude-error and body-rate indications. Pointing error is an angle. Rate is its change per second. At $2^\circ/\mathrm s$, correcting a $12^\circ$ error takes at least 6 s if acceleration and braking time are ignored.`,
       tex`The angle between the velocity and thrust directions is $\alpha=\cos^{-1}(\hat{\mathbf v}\cdot\hat{\mathbf T})$. The contribution to speed change is $(T/m)\cos\alpha$. At $\alpha=180^\circ$ the entire thrust opposes the motion.`
     ],
-    model:'On the crossings Columbia’s balls follow the true attitude on all three axes, measured as for the slow thermal roll: pitch 90°, yaw 0°. The small triangle at the edge marks roll. In other phases they show pitch. Eagle’s show pitch and roll. The two markers beside the left ball show steering trim. Selectable reference frames and the rate scales are omitted.',
+    model:'During lunar orbit insertion the balls follow the engine axis in the computer’s reference frame. The flight model tracks the commanded attitude exactly. FDAI SCALE changes how far the needles move. At 50/15 the pitch and yaw scales cover 15° of error and 10° per second of rotation. Roll covers 50° and 50° per second. On the crossings both balls follow the slow thermal roll. Eagle shows pitch and roll.',
     photo:drawing('fdai',242,'P-245',
-      'The ball gives the attitude. The short pointers at the rim show how fast it changes. The longer needles show how far the crew should turn.'),sources:[csm('attitude indicators',238),csm('display sources',242),lm('reference axes',8)],related:['imu','gdc','scs','burn','lm-programs']
+      'The ball gives the attitude. The short pointers at the rim show how fast it changes. The longer needles show how far the crew should turn.'),sources:[ref('Apollo Operations Handbook, FDAI scale, panel 1 J-15','https://www.apollojournals.org/afj/aoh/aoh-v1-3-cont-disp.pdf#page=59'),csm('attitude indicators',238),csm('display sources',242),lm('reference axes',8)],related:['imu','gdc','scs','burn','lm-programs']
   },
   dsky:{
     title:'Reading the green digits',category:flight,
@@ -159,7 +159,7 @@ export const controls:Library={
       tex`Verb 06 displays decimal data. In Eagle’s P64, noun 64 uses the top register for seconds and a window angle in degrees. The second row shows signed vertical speed in tenths of a foot per second. A reading of $-00050$ means $-5.0\,\mathrm{ft/s}=-1.524\,\mathrm{m/s}$. The third row shows altitude in feet.`,
       tex`In the simulated Columbia display, noun 62 gives speed and radial speed in ft/s, then height in tenths of a nautical mile. A final row of $+01000$ gives $100\,\mathrm{nmi}=185.2\,\mathrm{km}$. Always check the noun before interpreting scale or sign.`
     ],
-    model:'The local flight model drives the digits. The keypad and programme selection are illustrative. Columbia shows noun 62 during launch and the injection burn and noun 43 under the parachutes. The data rows are blank in other phases.',
+    model:'Use Computer training under Hard to operate either keypad. During lunar orbit insertion in Medium or Hard with Cabin controls, the command module computer drives these digits and responds to the keys. In other scenes the flight model supplies selected readings, including noun 62 during launch and the injection burn and noun 43 under the parachutes.',
     photo:optics,sources:[display,dsky,p64,p66],related:['agc','lm-programs','lpd','velocity']
   },
   agc:{
@@ -172,7 +172,7 @@ export const controls:Library={
       tex`The Block II computer had 36,864 fixed words and 2,048 erasable words. Each carried 15 information bits plus parity. The erasable information content was $2{,}048\times15/8=3{,}840$ conventional bytes. Number formats, scaling and memory banks mattered more to the programmer than a byte count.`,
       'The executive scheduled jobs by priority. Interrupts could temporarily take control of the processor. During overload, protected work could restart from recorded points while less critical work was discarded.'
     ],
-    model:'The simulator implements mission modes, cues and dynamics directly. It does not execute the original computer’s binary instructions.',
+    model:'Computer training runs the original programs for Columbia and Eagle, Comanche 055 and Luminary 099. During the first lunar orbit burn in Medium or Hard with Cabin controls, Comanche checks the steering, waits for permission to light the engine and commands cutoff using the simulated accelerometer pulses. The simulation supplies the initial navigation values and the spacecraft dynamics. Other live mission phases use their own guidance models.',
     photo:{file:'controls/core-rope.jpg',caption:'A simplified memory circuit. At the first core, only the top wire passes through the ring. The four wires store the pattern 1000.',
       credit:'NASA · Computers in Spaceflight, figure 2-1',url:'https://www.nasa.gov/wp-content/uploads/static/history/computers/Ch2-5.html'},sources:[ntrs('MIT, Characteristics of the Apollo Guidance Computer',19660019469,120),csm('onboard computer',263),lm('LM guidance computer',39)],related:['dsky','imu','lm-alarm','ags']
   },
@@ -228,7 +228,7 @@ export const controls:Library={
       tex`A simple damping law is $\tau=-K\omega$, with angular rate $\omega$, gain $K>0$ and opposing torque $\tau$. A single rigid axis with inertia $J$ then has time constant $J/K$. This continuous law explains the sign of damping. Flight jets fired in discrete pulses.`,
       tex`For a deadband of $\pm1^\circ$, an initial drift of $0.05^\circ/\mathrm s$ takes 20 s to move from the centre to a limit. Sensor noise, minimum impulse and rate limits change the correction pattern.`
     ],
-    model:'Steering assistance and mode changes depend on mission phase and difficulty. There is no separate simulation of the complete analogue control circuitry.',
+    model:'At lunar orbit insertion the drive switches select a working motor for each axis. Turn the controls to AUTO for backup. Other steering assistance depends on mission phase and difficulty. The analogue circuits are simplified.',
     photo:drawing('scs',246,'P-247',
       'The gyro assemblies report the rate of turn. Follow the path across the diagram to the switching electronics and the small jets at right.'),sources:[csm('deadband and rate controls',99),csm('attitude control',245),lm('manual attitude control',32)],related:['gdc','rcs-controls','fdai','thrust-control']
   },
@@ -242,7 +242,7 @@ export const controls:Library={
       tex`For thrust $\mathbf T$ applied at a displacement $\mathbf r$ from the mass centre the moment is $\boldsymbol\tau=\mathbf r\times\mathbf T$. A $0.05\,\mathrm m$ perpendicular miss at $40\,\mathrm{kN}$ produces $2{,}000\,\mathrm{N\,m}$.`,
       tex`Eagle’s simulated meter displays $T/(mg_\mathrm{Moon})$. A value of 1 balances lunar weight only upright. At tilt $\theta$, the vertical component is $T\cos\theta$, so steady hover at $30^\circ$ requires a ratio of $1.155$ neglecting roll and curvature.`
     ],
-    model:'The guidance model sets thrust direction and vehicle attitude. The gimbal actuators and moving propellant inside each tank are simplified.',
+    model:'At lunar orbit insertion in Medium or Hard with Cabin controls, P40 commands the test excursions. Watch the two indicators swing about two degrees either way. During the burn the flight model supplies attitude and thrust direction. The actuators and moving propellant inside the tanks are simplified.',
     photo:drawing('thrust-control',247,'P-248',
       'A small hand movement tilts the engine. The pitch example is above and the yaw example below. The tilt in each drawing shows how the thrust changes direction.'),sources:[csm('thrust vector control',248),lm('descent engine control',21),lm('ascent steering',10)],related:['sps-controls','descent-engine','ascent-engine','lm-stick']
   },
@@ -292,6 +292,7 @@ export const controls:Library={
     title:'Reading pairs of needles',category:flight,
     plain:[
       'First read the label, then the scale, then the two pointers. A pair might compare a command with its response or let the crew check related quantities together. A pointer near the bottom can mean almost empty, almost zero or simply no electrical power.',
+      'In lunar orbit insertion, set LV/SPS IND to GPI. Find pitch and yaw on the paired gauges. The test moves each pair about two degrees either side of zero. Check that both come back.',
       'Watch the two markers beside the left attitude ball during a steering correction. The right one shows where the trim is being sent. The left one takes time to catch up.'
     ],
     technical:[
@@ -306,15 +307,16 @@ export const controls:Library={
     title:'Getting the main engine ready for a burn',category:flight,
     plain:[
       'SPS is the service propulsion system. Before a burn the astronauts checked the fuel and oxidiser supplies, tank pressure, the position of the steerable engine and the start time. The engine had to light again after long stretches of weightlessness.',
+      'The entry monitor (EMS) also checks burns. The crew set its counter to 2,910.8 ft/s. Select NORMAL when the computer countdown goes blank. The counter falls as the engine slows Columbia. A little thrust continues after the valves close, so the crew allowed for a small negative reading. Collins reported −6.8 ft/s.',
       'Helium pushed the liquids towards the engine. The two propellants ignited on contact. A short push from the smaller thrusters could settle floating liquid against the outlets before the main burn.'
     ],
     technical:[
-      tex`The simulated engine has thrust $T=91.19\,\mathrm{kN}$ and specific impulse $I_\mathrm{sp}=314.5\,\mathrm s$. Its mass flow at steady thrust is $\dot m=T/(I_\mathrm{sp}g_0)=29.57\,\mathrm{kg/s}$. A 20 s burn would consume about 591 kg, before start and stop transients.`,
-      tex`Dividing by the initial model load of $18{,}400\,\mathrm{kg}$ gives a change of about 3.2 percentage points on the two counters. A fuel or oxidiser shortage in a real tank could limit a burn earlier than this combined reading suggests.`
+      tex`The nominal engine has thrust $T=91.19\,\mathrm{kN}$ and specific impulse $I_\mathrm{sp}=314.5\,\mathrm s$. Its mass flow at steady thrust is $\dot m=T/(I_\mathrm{sp}g_0)=29.57\,\mathrm{kg/s}$. A 20 s burn would consume about 591 kg, before start and stop transients.`,
+      tex`Dividing by the initial model load of $18{,}508\,\mathrm{kg}$ gives a change of about 3.2 percentage points on the two counters. The fitted insertion burn uses $94.17\,\mathrm{kN}$ and $315.07\,\mathrm s$ to match the recorded consumption and velocity change. A fuel or oxidiser shortage in a real tank could limit a burn earlier than this combined reading suggests.`
     ],
-    model:'The game uses a common propellant mass for this engine. Both counters show that one figure. Individual tank pressures and mixture imbalance are not resolved.',
+    model:'The game uses a common propellant mass for this engine. Both counters show that one figure. Tank pressures and mixture imbalance are simplified. The EMS counts the simulated thrust impulse independently of the computer. The model includes the final impulse in the burn total.',
     photo:drawing('sps-controls',110,'Panel 3A',
-      'Panel 3A on the right side of the command module. Look for the two rows of digits below the pressure meters showing how much propellant remains.'),sources:[csm('SPS panel',110),csm('service propulsion',205)],related:['sps','burn','thrust-control','capture']
+      'Panel 3A on the right side of the command module. Look for the two rows of digits below the pressure meters showing how much propellant remains.'),sources:[csm('SPS panel',110),csm('service propulsion',205),ref('Flight Journal, LOI-1 data at 072:53:54','https://www.apollojournals.org/afj/ap11fj/11day4-approach.html'),ref('Flight Journal, engine cutoff and EMS reading','https://www.apollojournals.org/afj/ap11fj/12day4-loi1.html')],related:['sps','burn','thrust-control','capture']
   },
   lpd:{
     title:'The landing point on the glass',category:flight,
@@ -398,7 +400,7 @@ export const controls:Library={
       'Code 1202 meant the executive could find no free core set for another job. Code 1201 indicated no free vector accumulator area. The rendezvous radar interface could generate repeated counter activity when two AC references were out of phase. The overload exposed scheduling limits while the descent code was busy.',
       tex`The mission report lists 1202, 1202, 1201, 1202 and 1202 at approximately 317, 357, 553, 578 and 593 s after ignition. The smallest gap was 15 s. Recorded computer times and times when the crew spoke the codes can differ by several seconds.`
     ],
-    model:'The MASTER and PROG lamps replay five events, with a five-second display interval each. For those five seconds the computer display shows Verb 05 Noun 09 with the code in the top row, as Aldrin keyed it. Processor interrupts and restarts are explained here and omitted from the flight solver.',
+    model:'The MASTER and PROG lamps replay five events, with a five-second display interval each. For those five seconds the computer display shows Verb 05 Noun 09 with the code in the top row, as Aldrin keyed it. In Computer training, choose Eagle and a 1201 or 1202 exercise. The instructor occupies the corresponding computer resources in orbit. A new job then triggers the original executive’s alarm and restart. The practice load omits the radar fault that caused the historical overload.',
     photo:{file:'controls/lm-alarm.png',credit:'Grumman / NASA · R-71A',
       url:lm('keyboard and display',42).url,
       caption:'Find PROG in the right column of lights. It warned that the computer had a program alarm. The numbers in this drawing illustrate a display layout.',label:'Panel'},
