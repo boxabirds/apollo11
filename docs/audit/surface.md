@@ -251,6 +251,10 @@ The pocket binding error at either rim stayed below 0.000011 mm in those samples
 
 A WebGPU [boarding replay](../../scripts/check-boarding.mjs) recorded 1,895 camera samples at each of 1,512 × 924 and 412 × 892 with both crew and both boxes retained through sealing. See [the pilot climbing](../../artifacts/checks/suits/boarding-pilot-climb.png), [the same cover through the hatch](../../artifacts/checks/suits/boarding-pilot-crawl.png), [the phone view](../../artifacts/checks/suits/phone-boarding-pilot-crawl.png) and [the commander following](../../artifacts/checks/suits/boarding-commander-climb.png).
 
+### Boarding on 21 December
+
+The [offline replay](../../scripts/check-boarding.mjs) in `41f892f` starts at the basalt and follows both astronauts into Eagle. It uses the actual controls, lets the crew complete both pauses at the film magazine and waits for the camera to finish moving through the helmet, TV and director choices. On `3d25261c51d5521` the 1,512 × 924 desktop and 412 × 892 touch emulation each recorded 1,894 samples over 94.40 seconds of boarding. The longest gap was 0.05 seconds of simulated time. Both reached job 13 complete with no reported errors.
+
 ### Flag and solar wind collector
 
 The [flag solver](../../src/cloth/flag.ts) uses the science report’s 36 × 61 inch nylon stock. The visible panel has a 0.83 m hoist based on the [photographic measurements](https://www.apollojournals.org/alsj/a11/a11Photogrammetry.html#4.4). The 1.1938 m support leaves 1.1328 m between the hinge and the end fitting. That is 26.9% shorter than the 1.5494 m fabric width. The [equipment audit](flag.md) describes two pulls on the stuck slider. Gravity, the accelerating support and bending memory drive the cloth. There is no wind.
