@@ -61,7 +61,9 @@ function rehearse(radius){
   // deployed flag, including the two flexible cloth roots.
   const kit=ship.constructor.field('station','easy',ship.s.flag),a=kit.s.astronaut
   let gate
-  for(let tick=0;tick<18000&&a.done<3;tick++){
+  // The pilot's descent, TV panorama and collector now share the
+  // station rehearsal. The planted flag is reached at about 344 s.
+  for(let tick=0;tick<420*60&&!tape.planted&&a.done<3;tick++){
     if(kit.s.failure)throw Error(kit.s.failure)
     if(kit.s.hold&&a.work===2&&a.workAt>20)gate=a.workAt
     if(kit.s.hold||tick%30===0&&!a.move&&!a.work)kit.act()
@@ -69,7 +71,7 @@ function rehearse(radius){
     if(a.work===2&&gate&&a.workAt>=gate+9.4&&!tape.liner)tape.liner=structuredClone(kit.s)
     if(a.work===3&&a.workAt>=22.9&&!tape.planted)tape.planted=structuredClone(kit.s)
   }
-  if(!tape.liner||!tape.planted)throw Error('Flag rehearsal incomplete')
+  if(!tape.liner||!tape.planted)throw Error('Flag rehearsal stopped at job '+a.work+' after '+a.workAt+' s')
   tape.station=ship.constructor.field('flag','easy',ship.s.flag).s
   // A branch under direct control uses real switch and stick inputs.
   // Brief opposing commands produce a small bank, then a lateral drift.
@@ -77,8 +79,8 @@ function rehearse(radius){
   m.toggleManual()
   m.s.level='hard'
   for(let i=0;i<180;i++){
-    const z=i<38?1:i<65?-1:0
-    m.step(1/60,{x:0,y:0,z,step:0,roll:0,jump:false})
+    const x=i<38?1:i<65?-1:0
+    m.step(1/60,{x,y:0,z:0,step:0,roll:0,jump:false})
   }
   if(!m.s.descent.manual||m.s.failure)throw Error('Manual rehearsal failed')
   save('manual')

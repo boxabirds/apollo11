@@ -121,7 +121,9 @@ export class Picker{
         scene.setBindGroup(0,frame===f?cabin:cameraBind)
         scene.setBindGroup(1,materials)
         for(const list of [frame.draws,frame.domes])for(const {mesh,exterior,start,count} of list){
-          if(exterior||names[start]==='commandPanes')continue
+          // Leave the separate LPD etchings pickable. The clear plies
+          // must not hide the dust and terrain visible between the lines.
+          if(exterior||names[start]==='commandPanes'||names[start]==='lmPanes')continue
           scene.setVertexBuffer(0,mesh.vertices)
           scene.setIndexBuffer(mesh.indices,'uint32')
           scene.drawIndexed(mesh.length,count,0,0,start)

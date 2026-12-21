@@ -1036,6 +1036,9 @@ const trenchFire=26.;
 // Close-range lunar soil. A separate entry point avoids reserving the
 // entire vehicle material register set for each terrain fragment.
 @fragment fn mare(in:Varyings)->@location(0) vec4f{
+  return lunarGround(in);
+}
+fn lunarGround(in:Varyings)->vec4f{
   let pos=in.pos;
   let view=g.eye.xyz-pos;
   let dist=length(view);
@@ -1491,6 +1494,9 @@ fn plaque(p:vec3f,obj:mat4x4f,n0:vec3f,px:f32)->LmFinish{
   // Measure the covered patch before neighbouring pixels can take
   // different material branches. Both axes are in local mesh metres.
   let filmSpan=max(length(dpdx(p)),length(dpdy(p)));
+  // In the generic pipeline a centimetre fragment shares the ground
+  // material. Its UV height and the soil shadow must survive that path.
+  if(!launchSite&&!localMoon&&k==19&&g.geo.x==3.){return lunarGround(in);}
   let belt=select(0.,smoothstep(562.,964.,length(pos.xz)),!localMoon&&k==19);
   if(!localMoon&&!launchSite&&(k==43||belt>=1.)){
     return vec4f(lunarSurface(pos,v,px),min(60000.,dot(-view,g.forward.xyz)));
