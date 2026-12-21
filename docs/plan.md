@@ -14,6 +14,9 @@ Each new request goes here when received. A development feature stays open until
 
 | Received in UTC | Request | Status and next verification |
 | --- | --- | --- |
+| 21 Dec, 17:20 | Policy for all astronaut interactions with objects | [Realistic motion, collisions and gravity](handoff.md#policy-for-astronaut-motion-and-objects) apply throughout the simulation. |
+| 21 Dec, 17:14 | Make the flag and all other tools respond to actual grasps and lunar gravity | In progress. Verify grasp, working load, handover, release and set-down. |
+| 21 Dec, 17:09 | Stop tools and hands passing through the chest camera | In progress. Measure the actual meshes, body, sleeves and gloves throughout both crew routes. |
 | 21 Dec, 15:16 | Give the boots close-up detail and fix the ankle passing through | [Watch the step](http://127.0.0.1:4197/?present&t=109:24:13) or [bend the boot](http://127.0.0.1:4197/?learn=overshoe). The [overshoes](audit/suits.md#lunar-overshoes) flex with the shins. Both crew clear the footpad rim in both directions. |
 | 21 Dec | Start Present at a chosen time | [A precise link](http://127.0.0.1:4197/?present&t=102:45:32.125). Pause to copy a fresh one. [Checked offline](../scripts/check-presentation-time.mjs) before launch, on the coast, in descent and on the surface. |
 | 21 Dec | Check the dust at touchdown | [Film and measurements](audit/erosion.md#engine-cutoff-during-present-on-21-december) support a quick clearing near the pads with brief outward motion. |

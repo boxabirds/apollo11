@@ -4,6 +4,14 @@
 
 Start with the first lines and latest feedback rows in [the plan](plan.md), then check `git status --short` and `git log --oneline -20`. The baseline `9fa7b1c` is the whole pre-existing game including original music, offline assets and procedural model recipes. The repository is local. A commit can precede installation on the two local servers.
 
+## Policy for astronaut motion and objects
+
+The owner requires realistic motion whenever astronauts work with objects, including **collisions and gravity**. This applies to both crew members, every tool and each viewpoint. The task clock can tell the crew when to reach. A grasp, fixture, joint or supporting surface must explain how the object moves.
+
+- Check the approach, finger closure, support under load, handover and release. A missed grip leaves the object on its support. Unsupported objects retain their momentum and respond to local gravity.
+- Include worn gear, especially the projecting camera, when checking the hands, sleeves, the other astronaut, the lander, tools and terrain. Distinguish intended contact from penetration.
+- Check the actual moving geometry at working speed and in close-up, including a missed grasp and a loss of support. Keep player controls, replay, pause, time links and retry consistent with the same action.
+
 ## Present, photography and boot motion on 21 December 2026
 
 Build `b30a2b327869ea4` is installed on [4196](http://127.0.0.1:4196/) and [4197](http://127.0.0.1:4197/). Both origins passed all 1,524 HTTP digest checks. TypeScript, the production build and all 1,181 automated tests passed. [Headless playback checks](audit/performance.md#present-and-photography) cover the animated tracks, the speed fade, time links, photo downloads and star stability. The full unattended flight on `c7b86371cd35a50` took 50 min 27 s through all 40 phases. After the final ankle and ladder changes, we checked the whole guided moonwalk at 60 Hz and repeated the presentation and photo controls offline.
