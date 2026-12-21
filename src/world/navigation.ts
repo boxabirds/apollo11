@@ -3,7 +3,8 @@ import {Quaternion,type Vector3} from 'three'
 import {M,V,X,Z,type Camera,type Frame} from '../gpu/geometry.ts'
 import {angle as wrap,clamp,DEG,mix,smooth,smoother} from '../flight/math.ts'
 import {EARTH,MOON} from '../flight/dynamics.ts'
-import {moonAt} from '../flight/transfer.ts'
+import {GET,moonAt} from '../flight/transfer.ts'
+import {magnitude} from '../flight/ephemeris.ts'
 import type {State} from '../flight/state.ts'
 import type {Point,transit} from '../flight/journey.ts'
 import {earthPhotos} from '../data/earthPhotos.ts'
@@ -15,6 +16,7 @@ import {lightDeparture} from './marble.ts'
 type Journey=ReturnType<typeof transit>
 export type Controls={yaw:number,pitch:number,panX:number,panY:number,zoom:number}
 const origin=V()
+const departureSpan=magnitude(moonAt(GET.clearance))
 function worldToMoon(f:Frame){
   const phi=f.latitude*DEG,lambda=f.longitude*DEG
   const up=V(Math.cos(phi)*Math.cos(lambda),Math.cos(phi)*Math.sin(lambda),Math.sin(phi))
@@ -122,25 +124,50 @@ export function transferCamera(f:Frame,s:State,q:Journey,controls:Controls,amoun
   const c=f.cam,aspect=c.aspect,near=capturePose(c)
   const b=centres(f),axes=synodic(s,b)
   const {x,y,z,span}=axes,out=s.phase==='outward'
-  const tilt=1.24*smooth(1.04,2.05,1/aspect)
+  const tilt=(out?Math.max(1.24,Math.atan(1/aspect)):1.24)*smooth(1.04,2.05,1/aspect)
   const rotation=new Quaternion().setFromRotationMatrix(M().makeBasis(x,y,z).multiply(Z(-tilt)))
   const midpoint=.5,offset=(out?.084:-.063)*(1-smooth(.28,.92,tilt))
   const aim=b.earth.clone().addScaledVector(x,span*midpoint).addScaledVector(y,span*offset)
-  const tangent=Math.tan(16*DEG)
-  const fit=Math.max((Math.cos(tilt)+.08)/(.79*aspect),(Math.sin(tilt)+.22)/.76)
-  const map=adjust({rotation,aim,distance:.5*span*fit/tangent,tangent,near:.05,shift:0},controls)
+  // Limit off-axis distortion during the pan on a panoramic display.
+  const tangent=Math.tan(16*DEG)/(out?Math.max(1,aspect/2):1)
+  // Leave at least 60% of the departure span across the short edge.
+  // Otherwise on ultrawide displays the map zooms back in on Earth.
+  const fit=Math.max((Math.cos(tilt)+.08)/(.79*aspect),(Math.sin(tilt)+.22)/.76,
+    out?.60/Math.min(1,aspect):0)
+  // The Moon is approaching Earth. Hold the chart observer at the
+  // same range from Earth while the real separation decreases.
+  const reference=out?departureSpan:span
+  const distance=Math.sqrt((.5*reference*fit/tangent)**2+
+    (midpoint**2+offset**2)*(reference**2-span**2))
+  const map={rotation,aim,distance,tangent,near:.05,shift:0}
+  let arrival=q.arrive
+  if(out&&q.full&&arrival>0){
+    // First track across the chart until the last of Earth has left
+    // the frame. Measure the nearest edge along the Earth–Moon axis.
+    const u=span*midpoint/distance,v=span*offset/distance
+    const edge=Math.min((aspect*tangent+v*Math.sin(tilt))/Math.cos(tilt),
+      (tangent-v*Math.cos(tilt))/Math.sin(tilt))
+    const pan=smoother(0,.20,arrival)
+    const slide=mix(u,edge+.2*tangent*Math.min(1,aspect),pan)
+    // A sphere at the edge stretches by sec(angle). Back the camera
+    // away by that ratio to keep the disc from growing as it leaves.
+    map.distance*=Math.hypot(1,slide,v)/Math.hypot(1,u,v)*(1+.01*pan)
+    aim.copy(b.earth).addScaledVector(x,slide*map.distance).addScaledVector(y,v*map.distance)
+    arrival=clamp((arrival-.17)/.83)
+  }
+  adjust(map,controls)
   let pose=map
   if(q.pull<1){
     const t=smoother(0,1,q.pull)
     pose=q.full?lockArc(adjust(watch(f,s,b,q.lookBack??1),controls),map,t,out?b.earth:b.moon):lockArc(near,map,t)
-  }else if(q.arrive>0){
+  }else if(arrival>0){
     // Acquire the tracking direction while the body is still behind the
     // vehicle. Leaving the turn until close range loses the limb entirely.
-    const t=smoother(0,1,q.arrive)
-    pose=lockArc(map,near,t,origin,smoother(0,q.eclipse?.5:.76,q.arrive))
+    const t=smoother(0,1,arrival)
+    pose=lockArc(map,near,t,origin,smoother(0,q.eclipse?.5:.76,arrival))
     const eye=V(0,0,pose.distance).applyQuaternion(pose.rotation).add(pose.aim).normalize()
     const zenith=(out?b.moon:b.earth).clone().normalize().negate()
-    const track=smoother(.12,.49,q.arrive)*smoother(.93,.64,q.arrive)
+    const track=smoother(.12,.49,arrival)*smoother(.93,.64,arrival)
     // The view of the Moon's shadow already faces the Moon.
     const tip=new Quaternion().slerp(new Quaternion().setFromUnitVectors(eye,zenith),q.eclipse?0:.41*track)
     pose.rotation.premultiply(tip)

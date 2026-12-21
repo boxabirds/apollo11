@@ -9,6 +9,7 @@
 // AUTOMATIC_RECOVERY=1 leaves the release and righting sequence to the crew.
 // node --import tsx scripts/check-flight.mjs http://127.0.0.1:4197/
 import {chromium} from 'playwright'
+import {recordDeparture,checkDeparture} from './coast-trace.mjs'
 import assert from 'node:assert/strict'
 import {mkdirSync,writeFileSync,readFileSync} from 'node:fs'
 import {join} from 'node:path'
@@ -75,23 +76,19 @@ async function setup(){
   if(difficulty==='hard')await pg.locator('#cabin-controls').check()
   await hit('start')
   await pg.waitForFunction(()=>!!window.flight&&!!document.querySelector('#act'))
+  await recordDeparture(pg)
   const version=await pg.evaluate(()=>{
     const rows=[],marks=[],geometry=new Set()
     // Isolate the frames around a screenshot. Count those frames in the
     // unfiltered result as well. Quiet runs contain only ordinary frames.
     let last=0,phase,work=-1,t0=0,prevTime=-Infinity
-    window.stampRun={rows,marks,geometry,backwards:[],departure:[],insertion:[],stops:[],cabins:[],scores:[],started:performance.now()}
+    window.stampRun={rows,marks,geometry,backwards:[],insertion:[],stops:[],cabins:[],scores:[],started:performance.now()}
     function track(now){
       const s=window.flight?.s
       if(!s)return
       const a=s.astronaut
       if(flight.autoPlay&&(s.hold||!document.getElementById('task')?.hidden)&&!stampRun.stops.length)
         stampRun.stops.push([s.phase,s.time,s.hold])
-      if(s.phase==='outward'&&s.time>=18360&&s.time<=91000){
-        const f=r.frame.outside??r.frame,c=f.cam
-        const size=Math.tan(Math.asin(f.params[202]))/(Math.tan(c.fov*Math.PI/360)*Math.min(c.aspect,1))
-        stampRun.departure.push({time:s.time,size,atlas:f.params[201],sky:f.mode})
-      }
       const j=s.cabin
       if(j&&j.stage!==stampRun.insertion.at(-1)?.stage){
         stampRun.insertion.push({stage:j.stage,time:s.time,mode:world.mode,crew:j.crew,
@@ -219,7 +216,8 @@ async function collect(){
   const data=await pg.evaluate(()=>{
     const {rows,geometry,backwards}=stampRun,{astronaut:a,stats,sea,heat,power,log}=flight.s
     return {geometry:Array.from(geometry),backwards,rows,stats,flag:flight.s.flag,
-      departure:stampRun.departure,level:flight.s.level,insertion:stampRun.insertion,autoPlay:flight.autoPlay,stops:stampRun.stops,cabins:stampRun.cabins,scores:stampRun.scores,
+      departure:window.coastTrace.disc,cleared:window.coastTrace.cleared,
+      level:flight.s.level,insertion:stampRun.insertion,autoPlay:flight.autoPlay,stops:stampRun.stops,cabins:stampRun.cabins,scores:stampRun.scores,
       eva:{done:a.done,printed:a.prints.length,mass:a.sampleMass,flag:a.flag,station:a.seismic,array:a.laser,rock:a.sample},
       recovered:{released:sea.released,inverted:sea.inverted,pumpAt:sea.pumpAt,filled:sea.filled,stableAt:sea.stableAt,stableTime:sea.stableTime,drogue:heat.drogue,mains:heat.mains},
       power:power.energy,time:flight.s.time,radio:log.map(c=>[c.time,c.line,...(c.delivered||[]).map(x=>x.mode)]),
@@ -253,8 +251,9 @@ function verify(report){
   assert.equal(report.level??'easy',difficulty)
   const cabin=difficulty==='hard'?['loi','capture','orbit']:difficulty==='medium'?['loi']:[]
   assert.deepEqual(report.cabins,['park','outward',...cabin,'approach','rise','inward'])
-  // Older reports do not contain the outward camera samples.
-  if(!env.RECHECK||report.departure){
+  // Early reports stop at the first chart frame or have no trace.
+  if(!env.RECHECK||'cleared' in report)checkDeparture(report.departure,report.cleared)
+  else if(report.departure){
     const d=report.departure
     assert(d[0].size>.22&&d[0].sky===1&&d.at(-1).size<.05&&d.at(-1).sky===7)
     for(const [i,row] of d.entries()){

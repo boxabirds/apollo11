@@ -536,27 +536,49 @@ test('both transfer arcs keep the departure in view, keep the ship on arrival, a
     m.fast=fast
     w.reset()
     const previous=new Map<number,Quaternion>()
-    const size=new Map<number,number>()
+    const size=new Map<number,{scale:number,major:number}>()
+    const cleared=new Set<number>()
+    const aspects=out&&!fast?[16/9,390/844,32/9,1/4]:[16/9,390/844]
     let count=0
     // The map hands over to the ship at the Moon's shadow. A fast crossing goes on to the approach.
     const handover=out?fast?approachAt:shadowStart:Infinity
     while(s.phase===phase&&s.time<handover&&count++<1900){
       const q=transit(s,0,fast)
-      if(q.departure===undefined)for(const aspect of [16/9,390/844]){
+      if(q.departure===undefined)for(const aspect of aspects){
         f.reset()
         w.draw(f,s,aspect,s.age)
         const c=f.cam
         const {b}=transferCamera(f,s,q,w)
         if(out)checkCoastEarth(f)
-        if(out&&q.full&&q.pull<1){
-          const scale=Math.tan(Math.asin(f.earthSize))/(Math.tan(c.fov*DEG/2)*Math.min(aspect,1))
+        const tangent=Math.tan(c.fov*DEG/2),depth=c.forward.dot(f.earth)
+        const radius=f.params[transferPacket+2]
+        // Keep measuring until the trailing limb has left the frustum.
+        const visible=(axis:typeof c.right,t:number)=>
+          Math.abs(axis.dot(f.earth))<=depth*t+radius*Math.hypot(1,t)
+        const seen=visible(c.right,tangent*aspect)&&visible(c.up,tangent)
+        if(out&&q.full&&!seen){
+          assert(q.arrive>0,'Earth left before the turn')
+          cleared.add(aspect)
+        }
+        if(out&&q.full&&seen){
+          assert(!cleared.has(aspect),'Earth re-entered during the turn')
+          const lens=tangent*Math.min(aspect,1)
+          const scale=Math.tan(Math.asin(f.earthSize))/lens
+          // At the edge of a wide screen perspective stretches the
+          // disc. Project the two outer tangent rays as well.
+          const angle=c.forward.angleTo(f.earth),r=Math.asin(radius)
+          const major=(Math.tan(angle+r)-Math.tan(angle-r))/(2*lens)
           const last=size.get(aspect)
-          if(last)assert(scale<=last+1e-7,'outbound Earth grew at '+s.time+' from '+last+' to '+scale)
+          if(last){
+            const where='outbound Earth grew at '+s.time+' (aspect '+aspect+')'
+            assert(scale<=last.scale+1e-7,where+' from '+last.scale+' to '+scale)
+            assert(major<=last.major+1e-7,where+' across the screen from '+last.major+' to '+major)
+          }
           if(q.lookBack!=null){
             close(Math.tan(c.fov*DEG/2)*Math.min(aspect,1),Math.tan(.597)*.658)
             if(q.portrait!=null)assert(scale>.074&&scale<.078)
           }
-          size.set(aspect,scale)
+          size.set(aspect,{scale,major})
         }
         const view=projection(c,aspect,1)
         const subject=view(q.full&&q.pull<1?(out?b.earth:b.moon):V())
@@ -575,7 +597,8 @@ test('both transfer arcs keep the departure in view, keep the ship on arrival, a
       }
       m.advance(1/60,neutral())
     }
-    assert(count<1900&&previous.size===2)
+    assert(count<1900&&previous.size===aspects.length)
+    if(out&&!fast)assert.equal(cleared.size,aspects.length)
   }
 })
 

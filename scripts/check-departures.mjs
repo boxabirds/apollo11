@@ -1,14 +1,17 @@
 // Exercise both real transfer windows on the offline WebGPU path.
+// WIDE=1 runs just the outward flight on a 32:9 screen.
 import {chromium} from 'playwright'
 import {directStart} from './flight-start.mjs'
+import {chartEnd,recordDeparture,checkDeparture} from './coast-trace.mjs'
 import {mkdirSync,writeFileSync} from 'node:fs'
 import assert from 'node:assert/strict'
 const base=process.argv[2]??'http://127.0.0.1:'+(process.env.PORT??4197)+'/'
 const dir=process.env.CHECK_DIR??'artifacts/checks/departures'
 mkdirSync(dir,{recursive:true})
 const phone=!!Number(process.env.TOUCH)
-const prefix=phone?'phone-':''
-const viewport=phone?{width:390,height:844}:{width:1512,height:900}
+const wide=!!Number(process.env.WIDE)
+const prefix=phone?'phone-':wide?'wide-':''
+const viewport=phone?{width:390,height:844}:wide?{width:2304,height:648}:{width:1512,height:900}
 const browser=await chromium.launch({channel:'chrome',headless:true})
 const ctx=await browser.newContext({isMobile:phone,hasTouch:phone,deviceScaleFactor:1,viewport})
 const pg=await ctx.newPage(),issues=[]
@@ -29,25 +32,11 @@ async function start(phase){
   await wait(()=>flight.s.order)
 }
 try{
-  for(const phase of ['inward','outward']){
+  for(const phase of wide?['outward']:['inward','outward']){
     const earth=phase==='outward'
     await start(phase)
     await wait(()=>document.querySelector('.departure-pass')&&world.mode===2)
-    if(earth)await pg.evaluate(()=>{
-      // Measure the apparent diameter on every presented frame. Use
-      // the exterior pass while still behind the three window panes.
-      window.disc=[]
-      function sample(){
-        const f=r.frame.outside??r.frame,c=f.cam
-        if(flight.s.time>=18360&&!(window.opened&&f.mode===9)){
-          const radius=f.params[202]
-          const size=Math.tan(Math.asin(radius))/(Math.tan(c.fov*Math.PI/360)*Math.min(c.aspect,1))
-          disc.push({get:flight.s.time,size,atlas:f.params[201],angle:c.forward.angleTo(f.earth),fov:c.fov,mode:f.mode})
-        }
-        if(flight.s.phase==='outward'&&flight.s.time<91000)requestAnimationFrame(sample)
-      }
-      requestAnimationFrame(sample)
-    })
+    if(earth)await recordDeparture(pg)
     const stats=[]
     const times=earth?[5.3,6.5,8.25,10.27]:[136.35,136.6,137,137.48]
     for(let i=0;i<times.length;i++){
@@ -86,19 +75,38 @@ try{
       // Only the explicit gallery command may enlarge the photograph.
       // Pausing here must leave the same world camera on return.
       if(process.env.GALLERY){
-        await pg.evaluate(()=>{window.opened=true})
         if(phone)await click('.earth-pass button')
         else await pg.keyboard.press('b')
         await wait(()=>document.querySelector('.marble')&&r.frame.mode===9)
-        const held=await pg.evaluate(()=>({time:flight.s.time,id:r.frame.params[136],opacity:r.frame.params[137]}))
+        const held=await pg.evaluate(()=>({time:flight.s.time,id:r.frame.params[136],opacity:r.frame.params[137],fov:r.frame.cam.fov}))
         assert.equal(held.id,11)
         assert.equal(held.opacity,1)
         await shot('original')
+        const select=which=>click('.marble [data-mb="'+which+'"]')
+        await select('in')
+        await wait(fov=>r.frame.cam.fov<fov*.9,held.fov)
+        await select('scan')
+        await wait(()=>{
+          const img=document.querySelector('.earth-negative:not([hidden]) img')
+          return img?.naturalWidth>0&&img.src.endsWith('/as11-36-5355.jpg')
+        })
+        await select('globe')
+        // The other expedition is a deliberate choice in the viewer.
+        // Neither its photograph nor the manual zoom can affect the flight.
+        await select('17')
+        await wait(()=>r.frame.params[136]===17&&r.frame.params[137]===1)
+        assert.equal(await pg.evaluate(()=>flight.s.time),held.time)
+        const comparison=await pg.evaluate(()=>r.frame.cam.fov)
+        await select('in')
+        await wait(fov=>r.frame.cam.fov<fov*.9,comparison)
         if(phone)await click('.marble [data-do="close"]')
         else await pg.keyboard.press('Escape')
         await wait(()=>!document.querySelector('.marble')&&r.frame.mode===7)
-        assert(await pg.evaluate(t=>flight.s.time-t<10,held.time))
-        await pg.evaluate(()=>{window.opened=false})
+        assert(await pg.evaluate(t=>{
+          const f=r.frame,c=f.cam
+          const lens=Math.tan(c.fov*Math.PI/360)*Math.min(c.aspect,1)
+          return flight.s.time-t<10&&f.params[201]===11&&Math.abs(Math.tan(Math.asin(f.earthSize))/lens-.0756)<.001
+        },held.time))
         console.log('Opened Apollo 11 photograph and resumed at',held.time)
       }
     }
@@ -108,21 +116,7 @@ try{
     await wait(()=>r.frame.cam.eye.length()>3e8&&document.querySelector('.travelled')?.getAttribute('d')?.length>100)
     await pg.waitForTimeout(1550)
     await shot(phase+'-chart')
-    if(earth){
-      const disc=await pg.evaluate(()=>window.disc)
-      writeFileSync(dir+'/'+prefix+'disc.json',JSON.stringify(disc))
-      assert(disc[0].get<21000&&disc.at(-1).get>90000)
-      assert(disc[0].size>.22&&disc.at(-1).size<.05)
-      const window=disc.filter(d=>d.mode===1),outside=disc.filter(d=>d.mode===7)
-      assert(window.length&&outside.length)
-      for(const [i,r] of disc.entries()){
-        assert.equal(r.atlas,11)
-        assert(r.size>0)
-        if(i)assert(r.size<=disc[i-1].size+1e-6,'Earth enlarged at '+JSON.stringify(disc.slice(i-1,i+1)))
-        if(r.get<82975)assert(r.angle<.0003,'Earth off centre at '+r.get)
-      }
-      console.log(disc.length,'frames',disc[0].size,window.at(-1).size,disc.find(d=>d.get>=82960).size,disc.at(-1).size)
-    }
+    if(earth)await wait(end=>flight.s.time>=end,chartEnd)
     const view=await pg.evaluate(()=>{
       const f=r.frame,c=f.cam
       return {range:c.eye.length(),disk:f.earthSize,moon:f.moonSize,
@@ -132,12 +126,17 @@ try{
     assert(view.range>3e8&&view.disk<.026&&view.moon<.008)
     assert(view.line.endsWith(view.marker.slice(10,-1)),view.marker)
     await wait(()=>r.frame.cam.eye.length()<10000)
+    if(earth){
+      const {disc,cleared}=await pg.evaluate(()=>window.coastTrace)
+      writeFileSync(dir+'/'+prefix+'disc.json',JSON.stringify(disc))
+      checkDeparture(disc,cleared)
+    }
     await shot(phase+'-return')
     await wait(p=>flight.s.phase!==p,phase)
     assert.equal(await pg.evaluate(()=>flight.s.phase),earth?'loi':'service')
     assert.equal(await pg.evaluate(()=>flight.s.failure),'')
   }
-  console.log(await pg.evaluate(()=>document.documentElement.dataset.bundle),'offline departure windows, chart, portrait and both arrivals passed')
+  console.log(await pg.evaluate(()=>document.documentElement.dataset.bundle),wide?'ultrawide departure passed':'offline departure windows, chart, portrait and both arrivals passed')
   assert.deepEqual(issues,[])
 } finally{
   if(issues.length)console.log(issues)
