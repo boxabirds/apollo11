@@ -2,7 +2,7 @@
 // and mission advance through the last tasks. Fixed intervals allow named
 // frames at the same instants on both devices. Pass a dev URL with LIVE=1.
 import assert from 'node:assert/strict'
-import {job} from '../src/flight/fieldwork.ts'
+import {inspectAt,job} from '../src/flight/fieldwork.ts'
 import {pilotPorch,magazineOff,recoverFilm,lockFilm,secondLift,secondExit,secondPorch,secondLanding,sealedAt,boardTime} from '../src/flight/closeout.ts'
 import {chromium} from 'playwright'
 import {directStart} from './flight-start.mjs'
@@ -44,12 +44,19 @@ async function check(phone){
     }
     await press('start')
     await wait(id=>window.flight?.s.phase==='eva'&&flight.s.astronaut.done===id,job.coreB)
-    await page.evaluate(board=>{
-      const q=window.audit={board,gate:4.1,frames:0,errors:[],time:0,maxStep:0}
+    await page.evaluate(({board,inspectAt})=>{
+      const q=window.audit={board,inspectAt,gate:4.1,frames:0,errors:[],time:0,maxStep:0}
       const {s}=flight,a=s.astronaut
-      flight.advance=(_,controls)=>{
+      const advance=flight.advance.bind(flight)
+      const boarding=()=>a.work===board&&!a.staging
+      flight.advance=(dt,controls)=>{
+        if(boarding()&&a.workAt>=q.gate)return
+        // advance() initiates the crew's routine jobs. Keep the real
+        // controls and dwell timers, including the two magazine stops.
+        const start=boarding()?a.workAt:0
+        advance(Math.min(dt,1/30),controls)
         for(let i=0;i<18&&s.running&&!s.failure&&!s.hold&&s.phase==='eva';i++){
-          if(a.work===audit.board&&!a.staging&&(a.workAt>=q.gate||i>=3))break
+          if(boarding()&&(a.workAt>=q.gate||a.workAt-start>=.05-1e-8))break
           flight.step(1/60,controls)
         }
       }
@@ -67,11 +74,15 @@ async function check(phone){
         }
         if(!f.cam.eye.toArray().every(Number.isFinite))q.errors.push(['eye',q.time])
       }
-    },job.board)
+    },{board:job.board,inspectAt})
     for(let n=0;n<14;n++){
       await wait(()=>{
         const a=flight.s.astronaut,b=document.querySelector('#act')
-        return a.work===audit.board&&!a.staging||!a.move&&(!a.work||flight.s.hold)&&b&&!b.hidden&&!b.disabled
+        if(a.work===audit.board&&!a.staging)return true
+        // The HUD can briefly retain the previous label while the
+        // crew takes over. Only walks and inspecting the rock need input.
+        if(a.move||!b?.getClientRects().length||b.disabled)return false
+        return a.work?flight.s.hold&&a.workAt===audit.inspectAt:b.textContent.startsWith('Walk to ')
       })
       if(await page.evaluate(()=>flight.s.astronaut.work===audit.board&&!flight.s.astronaut.staging))break
       const before=await page.evaluate(()=>{
@@ -101,19 +112,19 @@ async function check(phone){
       await shot(name)
       if(t===recoverFilm||t===lockFilm){
         assert(await page.evaluate(()=>flight.s.hold))
-        if(phone)await press('act')
-        else await page.keyboard.press('Enter')
-        await wait(()=>!flight.s.hold)
+        // Both magazine stops are crew jobs. Let advance() run
+        // the dwell before allowing the next view.
       }
       if(name==='inside'||name==='latch'){
         await press('view')
         await press('view')
-        await wait(()=>world.mode===2)
-        await page.waitForTimeout(750)
+        await wait(()=>world.mode===2&&world.moonMove.progress===1)
         await shot(name+'-visor')
         await press('view')
-        await wait(()=>world.mode===0)
-        await page.waitForTimeout(750)
+        // The deployed TV camera follows the helmet in the cycle.
+        await wait(()=>world.mode===3)
+        await press('view')
+        await wait(()=>world.mode===0&&world.moonMove.progress===1)
       }
     }
     await page.evaluate(()=>audit.gate=Infinity)
