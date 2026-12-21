@@ -4,6 +4,14 @@
 
 Start with the first lines and latest feedback rows in [the plan](plan.md), then check `git status --short` and `git log --oneline -20`. The baseline `9fa7b1c` is the whole pre-existing game including original music, offline assets and procedural model recipes. The repository is local. A commit can precede installation on the two local servers.
 
+## Present, photography and boot motion on 21 December 2026
+
+Build `b30a2b327869ea4` is installed on [4196](http://127.0.0.1:4196/) and [4197](http://127.0.0.1:4197/). Both origins passed all 1,524 HTTP digest checks. TypeScript, the production build and all 1,181 automated tests passed. [Headless playback checks](audit/performance.md#present-and-photography) cover the animated tracks, the speed fade, time links, photo downloads and star stability. The full unattended flight on `c7b86371cd35a50` took 50 min 27 s through all 40 phases. After the final ankle and ladder changes, we checked the whole guided moonwalk at 60 Hz and repeated the presentation and photo controls offline.
+
+- [Watch the first step](http://127.0.0.1:4197/?present&t=109:24:13) or [bend the boot in Learn](http://127.0.0.1:4197/?learn=overshoe). The [suit notes](audit/suits.md#lunar-overshoes) explain which dimensions are measured, how the cover fits and how to test the rim clearance. The 9.4-second clip and three stills are in `artifacts/checks/overshoe/` in this checkout.
+- [Start Present at the tower](http://127.0.0.1:4197/?present). **Esc** or a long press pauses. Resume, take a photo, copy a link at this time or return to the menu. Press **H** from a flight or presentation to freeze the scene and save a clean local PNG. **Tab** still hides the live controls. [All controls](../README.md#watch-and-take-photos).
+- [Watch Eagle land](http://127.0.0.1:4197/?present&t=102:45:32). [The dust and probe checks](audit/erosion.md#engine-cutoff-during-present-on-21-december) support quick clearing and three probes. The leg carrying the ladder has no probe.
+
 ## Translunar coast and docking on 21 December 2026
 
 [Try the outward coast](http://127.0.0.1:4197/?chapter=outward) and leave the speed on Auto. [Four views from the flight](audit/translunar-coast.jpg) show Earth receding from the window to the chart. Window and exterior share a lens and [one globe assembled from six Apollo 11 frames](audit/blue-marble.md#one-receding-earth-on-21-december). The chart keeps Earth receding even on a 32:9 screen. The camera moves the last edge of Earth out of frame before closing in on Columbia. The photos leave gaps, so the texture includes fixed reconstructed areas. **B** opens the photograph on demand. **Esc** returns to flight.
@@ -16,9 +24,9 @@ Both approaches keep the docking keys visible. Tap **E** to close, **Q** to slow
 
 [How to fly the first job](audit/guidance-computer.md) · [Check the original programs](audit/guidance-computer.md#reproduce-the-comparison) · [Remaining cabin work](plan.md#hard-mode-fly-the-cabin-controls)
 
-Build `4cecb50999e1364` is installed on [4196](http://127.0.0.1:4196/) and [4197](http://127.0.0.1:4197/). All 1,524 manifest files verified on both origins. All 1,169 automated tests passed, along with TypeScript and the [Earth and Moon calibration checks](audit/blue-marble.md). The [cabin checks](audit/guidance-computer.md#headless-browser-checks-on-21-december) and [offline update test](audit/performance.md#updating-an-installed-flight) identify the build used for each test.
+Build `4cecb50999e1364` was installed on [4196](http://127.0.0.1:4196/) and [4197](http://127.0.0.1:4197/). All 1,524 manifest files verified on both origins. All 1,169 automated tests passed, along with TypeScript and the [Earth and Moon calibration checks](audit/blue-marble.md). The [cabin checks](audit/guidance-computer.md#headless-browser-checks-on-21-december) and [offline update test](audit/performance.md#updating-an-installed-flight) identify the build used for each test.
 
-The [continuous offline flights](audit/performance.md#flights-with-the-guidance-computer) passed on Medium in the installed build and on Hard in `1ce8d2459c6df7f`. Both completed 40 phases and 13 moonwalk tasks in Auto play. The headless runs averaged about 14 fps. Visible playback and a physical phone remain untested.
+The [continuous offline flights](audit/performance.md#flights-with-the-guidance-computer) passed on Medium in `4cecb50999e1364` and on Hard in `1ce8d2459c6df7f`. Both completed 40 phases and 13 moonwalk tasks in Auto play. The headless runs averaged about 14 fps. Visible playback and a physical phone remain untested.
 
 Use 4197 to try the chapters without touching a flight on 4196. Starting a new flight replaces the autosave on that origin.
 

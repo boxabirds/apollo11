@@ -32,6 +32,18 @@ In **Hard**, select **Cabin controls** for the first burn into lunar orbit. The 
 
 A late ignition fails the task. **Retry** takes you back to the countdown with the earlier checks complete. To repeat a task you already passed, pause the flight and choose **Practise a task**. Return to the original flight from the pause menu.
 
+## Watch and take photos
+
+Choose **Present** on the main menu for an uninterrupted flight with sound. [Start at the launch tower](http://127.0.0.1:4196/?present) with `?present` or use `?present&t=HHH:MM:SS` for a specific mission time. The hours count from liftoff and can exceed 24. Direct links can start silently under browser autoplay rules. Present leaves the saved flight alone.
+
+- [Final descent](http://127.0.0.1:4196/?present&t=102:45:32) starts just before touchdown.
+- [First step](http://127.0.0.1:4196/?present&t=109:24:13) shows the boot leaving the footpad. [Inspect the overshoe](http://127.0.0.1:4196/?learn=overshoe) and move **Ankle bend** to see how the cuff moves.
+- [Outward coast](http://127.0.0.1:4196/?present&chapter=outward) follows the receding Earth and the route to the Moon.
+
+The multiplier fades out at real time. The mission clock appears briefly at key events. Press **Esc** or hold a finger on the picture to pause. Choose **Resume**, **Photo mode**, **Copy link at this time** or **Return to main menu**.
+
+During flight or Present, press **H** to freeze the view. Drag or use the arrows to pan, scroll or pinch to zoom, and press **Q** or **E** to roll. **G** toggles the grid and **0** resets the view. **Save PNG** downloads the clean picture to your device. **Done** or **Esc** restores the original view and playback state.
+
 ## Controls
 
 | Action | Keyboard and mouse | Touch |
@@ -53,7 +65,9 @@ A late ignition fails the task. **Retry** takes you back to the countdown with t
 | Inspect a specimen | Drag to turn, + and − zoom, L changes light, 0 resets | Turn, pinch or use the inspection tools |
 | Study a part | K, then click it | Tap the graduation cap, then the object |
 | Dismiss a prompt and let the crew fly on | Esc | Let the crew carry on |
-| Presentation mode, only the picture | Tab, then Tab or Esc to return | Menu, then tap to return |
+| Hide live controls | Tab, then Tab or Esc to return | Menu, then tap to return |
+| Pause a presentation | Esc | Touch and hold the picture |
+| Take a photo | H, then Enter to save | Pause, choose Photo mode, then Save PNG |
 | Instruments, mute, settings and menu | I, M, comma and Esc when no prompt is showing | Gauge, speaker, gear and menu |
 | Play or pause | P | Play button in the top bar |
 | Go back or forward 10 seconds | [ or ], add Shift for one minute | Top bar arrows |

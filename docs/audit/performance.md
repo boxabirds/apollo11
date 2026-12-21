@@ -2,6 +2,46 @@
 
 The [offline flight check](../../scripts/check-flight.mjs) starts with an empty Chrome profile, waits for the service worker to verify the cache, disables networking and reloads. It uses the normal controls and adaptive mission time from boarding to recovery. It records the mission clock and animation frame intervals without jumping chapters. Page intervals include browser scheduling, simulation, rendering and presentation delays. A headless run cannot measure physical display scan-out.
 
+## Present and photography
+
+On 21 December 2026, headless Chrome on the M5 Max ran build `c7b86371cd35a50` from the offline cache. The browser used separate disposable profiles. A phone-sized viewport and emulated touch exercise the mobile interface. Physical phone behaviour and audio quality still require device checks.
+
+The full **Present** run on `c7b86371cd35a50` lasted 50 min 27 s from the access arm to the final recovery frame. The separate Auto play setting was off when the menu opened. All 40 phases ran in order, including the two transfer charts, 13 surface jobs, both dockings and flotation after an inverted splashdown. There were no commands after starting, no holds, clock reversals, saves or browser errors. At the end the picture remained visible without an interactive mission report. Both score cues fired. The [flight check](../../scripts/check-flight.mjs) records game events and cannot judge the sound mix.
+
+This run recorded 43,579 frame intervals at 2,560 × 1,664, with four antialiasing samples. The median interval was 66.7 ms and the 95th percentile was 133.3 ms. The average was 14.4 frames/s. The machine was also running CPU tests, so this is a continuity check under load. The surface took 28 min 13 s. Eagle touched down at T+102:45:40 with a vertical velocity of −0.51 m/s. The recovery sequence began at T+195:18:35.
+
+- [Both transfer charts](../../scripts/check-presentation.mjs) kept the flight path and hid the interactive controls. Visible orange pixels increased from 1,334 to 1,971 outbound and 486 to 1,315 inbound. The speed multiplier crossed intermediate opacity values on the way back to zero. The clock appears on entry and for four viewing seconds at the Director’s key events. Esc and touch hold both paused, resumed, then returned to an unchanged saved mission.
+- [Time links](../../scripts/check-presentation-time.mjs) opened at T+102:45:32.125, T−000:00:04, T+109:24:13 and T+045:00:00. The copied link reproduced the paused mission time to a millisecond. The manual copy fallback and rejection of an out-of-range time also passed. The link identifies a point in the guided flight. It cannot reproduce a player’s free walk, camera position or decisions.
+- [Photo mode](../../scripts/check-photo.mjs) paused the mission and rendered from the original eye at the native pixel dimensions. Chrome downloaded 1,440 × 880 and 780 × 1,688 PNGs. Both matched the bare canvas exactly, including a repeat after a pan, zoom, roll and reset with the guide grid on. We checked a cockpit capture and the return to normal flight, a previously paused flight and a paused presentation. The exported image omits interface layers such as the navigation chart.
+- [Boot inspection](../../scripts/check-overshoe.mjs) checked the separate Learn model and the heel, toe and cuff framing in Present. See the [suit and motion tests](suits.md#lunar-overshoes).
+
+Build `b30a2b327869ea4` includes the final ankle and ladder changes. It passed all 1,181 automated tests. We repeated both transfer charts, the pause and fade checks, time links and local PNG downloads on that build. The separate boot check exercised the Learn controls and took photos at 15 mission times, from the crawl out to the climb back into Eagle. In the [60 Hz surface check](suits.md#check-the-fit) both crew completed the guided route without a detected crossing between the trouser cloth and the boots. The [boarding replay](../../scripts/check-boarding.mjs) reached cabin sealing after 94.40 simulated seconds on both desktop (1,895 samples) and touch emulation (1,894). The full launch-to-recovery timing above belongs to the earlier build.
+
+### Moving stars
+
+[The sky check](../../scripts/check-stars.mjs) pans across isolated catalogue stars in eighth-pixel increments over three horizontal pixels at fixed exposure. For each star it divides the range of the brightest pixel’s luminance by the mean peak. Here are medians for stars of visual magnitude 4 or brighter. The desktop subset contained 15 stars. The larger touch sample contained 29. Two frames with no camera motion matched at every tested scale.
+
+| Internal render scale | Desktop before | Desktop after | Emulated touch after |
+| --- | ---: | ---: | ---: |
+| 100% | 24.1% | 0.7% | 1.9% |
+| 76% | 15.7% | 5.7% | 6.4% |
+| 54% | 15.9% | 1.6% | 3.9% |
+
+A compact profile distributes the light over neighbouring samples. The post pass recognises stellar pixels and avoids shifting energy between them with edge smoothing and dithering. The trade-off is a slightly softer peak. Resampling at reduced resolution and the limited number of display levels for faint stars still permit small variations.
+
+Run one headless Chrome at a time on `quintus` against port 4197. The final command uses **Present** from the home screen with the separate Auto play setting off.
+
+```sh
+node scripts/check-presentation.mjs
+node scripts/check-presentation-time.mjs
+node scripts/check-overshoe.mjs
+node --import tsx scripts/check-boarding.mjs http://127.0.0.1:4197/
+node scripts/check-photo.mjs
+node scripts/check-stars.mjs
+TOUCH=1 SIZE=2 CHECK_DIR=artifacts/checks/starlight-touch node scripts/check-stars.mjs
+PRESENT=1 QUIET=1 CHECK_DIR=artifacts/checks/present-flight node --import tsx scripts/check-flight.mjs
+```
+
 ## Desktop
 
 The Apple M2 has ten GPU cores and 16 GB of unified memory. Each desktop test uses a fullscreen 1280 × 832 CSS pixel viewport at device pixel ratio 2, with the game set to High. The checks require a fixed **2560 × 1664** output throughout. Four coverage samples per pixel resolve solid silhouettes. The atmosphere and other auxiliary buffers may have separate resolutions. The game remains usable without the timestamp-query feature used by the optional [profiler](../../scripts/profile-flight.mjs).

@@ -157,3 +157,11 @@ A comparison also found a lighting difference between the two lunar ground shade
 The [headless rehearsal](../../scripts/check-erosion.mjs) now allows 420 mission seconds for the flag after the changes to the pilot’s descent, the TV panorama and the collector. The flag frame arrived at about 344 s. The manual bank check now moves the roll axis and measured 1.143°. The 0.4° minimum is unchanged.
 
 The 1,812 × 1,046 desktop, 412 × 898 touch viewport at 1.5× and 1,280 × 832 desktop at 2× all restored the same offline checkpoint, 17.6 seconds after hatch release. TypeScript and 40 focused tests passed.
+
+## Engine cutoff during Present on 21 December
+
+[Start just before contact](http://127.0.0.1:4197/?present&t=102:45:32). Watch the ground between and then beyond the four footpads. [NASA’s notes on the 16 mm landing film](https://www.nasa.gov/wp-content/uploads/static/history/alsj/a11/video11.html) describe the visible dust clearing within seconds of touchdown. The loss of contrast close to Eagle ends quickly. Material already launched continues moving outwards. Scoured ground and deposited dust remain.
+
+A headless Chrome run started in Final descent at 174 m and kept tracking through engine cutoff. The peak of the airborne dust profile moved from 2.56 m to 8.69 m at 0.15 s, 15.44 m at 0.32 s and 39.69 m at 0.87 s. A weak signal remained at 1.55 s. By the 2.28 s sample, all columns in the 64 m field were clear. These times use the effect’s own clock. Present accelerates mission time after landing. The calculated distances and times describe this run, and the film constrains the visible duration. No extra haze was added.
+
+Three legs carry surface contact probes. The forward leg with the ladder has a bare pad. See the [Apollo 11 press kit, p. 97](https://science.nasa.gov/wp-content/uploads/2023/09/Apollo_11.pdf#page=101) and the [three simulated probe paths](scour.md).

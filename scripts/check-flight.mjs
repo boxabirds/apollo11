@@ -3,6 +3,8 @@
 // overrides or direct changes to the mission. A full run takes a while.
 // TOUCH=1 uses the touch layout instead of keys. QUIET=1 omits captures.
 // AUTO_PLAY=1 chooses the crew option in Settings and sends no controls after Start.
+// PRESENT=1 starts Present from the menu with Auto play disabled in settings.
+// The crew must reach the last frame with no prompt, report or save.
 // LEVEL=medium or LEVEL=hard with AUTO_PLAY=1 verifies the entire flight
 // with the lunar orbit job, including its actual ignition and cutoff.
 // ONLINE=1 leaves the network connected.
@@ -17,7 +19,7 @@ import {GET} from '../src/flight/transfer.ts'
 import {job,earlyMass,rockMass,coreMass} from '../src/flight/fieldwork.ts'
 import {bulkMass} from '../src/flight/bulk.ts'
 
-const env=process.env,phone=!!env.TOUCH,auto=env.AUTO_PLAY==='1',online=env.ONLINE==='1'
+const env=process.env,phone=!!env.TOUCH,present=env.PRESENT==='1',auto=present||env.AUTO_PLAY==='1',online=env.ONLINE==='1'
 const difficulty=env.LEVEL??'easy'
 assert(['easy','medium','hard'].includes(difficulty))
 assert(auto||difficulty==='easy','Manual flight here checks Easy. Use check-insertion for the two cabin jobs.')
@@ -62,7 +64,8 @@ async function setup(){
   await ready()
   await hit('settings')
   if(!phone)await pg.selectOption('#quality','high')
-  if(auto)await pg.locator('#auto-play').check()
+  if(present)assert(!await pg.locator('#auto-play').isChecked())
+  else if(auto)await pg.locator('#auto-play').check()
   else{
     await pg.locator('#flightBriefing').uncheck()
     await pg.locator('#walkBriefing').uncheck()
@@ -74,8 +77,9 @@ async function setup(){
   await hit('flag:gb')
   await hit('level:'+difficulty)
   if(difficulty==='hard')await pg.locator('#cabin-controls').check()
-  await hit('start')
+  await hit(present?'present':'start')
   await pg.waitForFunction(()=>!!window.flight&&!!document.querySelector('#act'))
+  if(present)await pg.waitForSelector('.hud.presentation',{state:'attached'})
   await recordDeparture(pg)
   const version=await pg.evaluate(()=>{
     const rows=[],marks=[],geometry=new Set()
@@ -207,15 +211,17 @@ async function run(){
     }
     await wait(247)
   }
-  await pg.waitForFunction(()=>!!document.querySelector('.panel')&&stampRun.rows.at(-1).phase==='complete')
+  await pg.waitForFunction(isPresent=>stampRun.rows.at(-1).phase==='complete'&&
+    (isPresent?document.querySelector('.hud.presentation')&&!document.querySelector('.panel'):!!document.querySelector('.panel')),present)
   await wait(250)
-  await shot('report')
+  await shot(present?'last-frame':'report')
   return commands
 }
 async function collect(){
   const data=await pg.evaluate(()=>{
     const {rows,geometry,backwards}=stampRun,{astronaut:a,stats,sea,heat,power,log}=flight.s
     return {geometry:Array.from(geometry),backwards,rows,stats,flag:flight.s.flag,
+      presentation:!!document.querySelector('.hud.presentation'),
       departure:window.coastTrace.disc,cleared:window.coastTrace.cleared,
       level:flight.s.level,insertion:stampRun.insertion,autoPlay:flight.autoPlay,stops:stampRun.stops,cabins:stampRun.cabins,scores:stampRun.scores,
       eva:{done:a.done,printed:a.prints.length,mass:a.sampleMass,flag:a.flag,station:a.seismic,array:a.laser,rock:a.sample},
@@ -242,6 +248,7 @@ function verify(report){
   assert.deepEqual(all,required)
   assert.deepEqual(backwards,[])
   assert(report.fullscreen&&!report.saved)
+  assert.equal(!!report.presentation,present)
   if(auto){
     assert(report.autoPlay)
     assert.deepEqual(report.commands,[])

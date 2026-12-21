@@ -91,11 +91,21 @@ async function run(touch){
     assert(b.get>t&&b.length>a.length+30&&b.point!==a.point&&b.orange>a.orange)
     // Force real time through the existing diagnostic handle in this
     // disposable profile and check the transition in the rendered DOM.
-    await pg.evaluate(()=>{flight.rate=1})
-    await wait(()=>flight.indicatedRate===1&&!document.querySelector('.present-speed').classList.contains('shown'))
-    const opacity=()=>pg.evaluate(()=>+getComputedStyle(document.querySelector('.present-speed')).opacity)
-    await pg.waitForTimeout(190)
-    assert(await opacity()>0&&await opacity()<.76)
+    const fade=await pg.evaluate(async()=>{
+      const speed=document.querySelector('.present-speed')
+      const values=[+getComputedStyle(speed).opacity]
+      const start=performance.now()
+      flight.rate=1
+      while(performance.now()-start<12000){
+        await new Promise(requestAnimationFrame)
+        if(flight.indicatedRate!==1||speed.classList.contains('shown'))continue
+        const value=+getComputedStyle(speed).opacity
+        values.push(value)
+        if(!value)break
+      }
+      return values
+    })
+    assert(fade[0]>.65&&fade.some(v=>v>0&&v<.76)&&fade.at(-1)===0,'Speed fade '+fade.join(', '))
     await wait(()=>Array.from(document.querySelectorAll('.present-time span')).every(x=>+getComputedStyle(x).opacity===0))
     await snapshot('real-time')
     await pause()

@@ -4,7 +4,7 @@
 
 **Updated 21 December 2026** · Work after the handover is in [Current work](#current-work). The clean rebuild reproduced the installed game after disk cleanup. See [input recovery](../scripts/inputs/README.md) and [handover](handoff.md). The [coast camera](audit/blue-marble.md#one-receding-earth-on-21-december) passed both offline transfers on desktop and in touch emulation, plus a 32:9 outward flight. See the [continuous flight results](audit/performance.md#21-december-2026). Try the [rock study](http://127.0.0.1:4197/?learn=sample-10072) and [sampling scene](http://127.0.0.1:4197/?eva=basalt) on the preview server.
 
-[Play the local build](http://127.0.0.1:4196/) or [try a flight in a separate save slot](http://127.0.0.1:4197/). Current installed build `4cecb50999e1364`. Refresh for an update. The [double-click launcher](../Play%20Apollo%2011.command) starts the local server without internet. Once the offline cache is loaded, the game needs no external services.
+[Play the local build](http://127.0.0.1:4196/) or [try a flight in a separate save slot](http://127.0.0.1:4197/). Current installed build `b30a2b327869ea4`. Refresh for an update. The [double-click launcher](../Play%20Apollo%2011.command) starts the local server without internet. Once the offline cache is loaded, the game needs no external services.
 
 [Continue development](handoff.md) for the current work, local servers, build commands and recovery notes. Local Git history begins at `9fa7b1c`.
 
@@ -14,6 +14,16 @@ Each new request goes here when received. A development feature stays open until
 
 | Received in UTC | Request | Status and next verification |
 | --- | --- | --- |
+| 21 Dec, 15:16 | Give the boots close-up detail and fix the ankle passing through | [Watch the step](http://127.0.0.1:4197/?present&t=109:24:13) or [bend the boot](http://127.0.0.1:4197/?learn=overshoe). The [overshoes](audit/suits.md#lunar-overshoes) flex with the shins. Both crew clear the footpad rim in both directions. |
+| 21 Dec | Start Present at a chosen time | [A precise link](http://127.0.0.1:4197/?present&t=102:45:32.125). Pause to copy a fresh one. [Checked offline](../scripts/check-presentation-time.mjs) before launch, on the coast, in descent and on the surface. |
+| 21 Dec | Check the dust at touchdown | [Film and measurements](audit/erosion.md#engine-cutoff-during-present-on-21-december) support a quick clearing near the pads with brief outward motion. |
+| 21 Dec | Show speed above 1× and the clock at key moments in Present | [Playback checks](../scripts/check-presentation.mjs) cover the T+ clock, acceleration and the fade to real time on both crossings. |
+| 21 Dec | Check the contact probe count | [Eagle had three](https://science.nasa.gov/wp-content/uploads/2023/09/Apollo_11.pdf#page=101). The ladder leg is correct without a probe. |
+| 21 Dec | Freeze and reframe a photograph, save it locally | **H** or **Photo mode** in either pause menu. [Offline downloads](../scripts/check-photo.mjs) matched the clean canvas on desktop and emulated touch. |
+| 21 Dec | Steady the stars as the camera moves | [Measured](../scripts/check-stars.mjs) median peak variation in bright stars fell from 24.1% to 0.7% at native desktop resolution. |
+| 21 Dec | Pause Present and return to the menu | **Esc** or hold the screen for 0.8 seconds. Resume or choose **Return to main menu**. Checked with an existing saved flight. |
+| 21 Dec | Show the animated transfer orbit in Present | [Outward](http://127.0.0.1:4197/?present&chapter=outward) and [inward](http://127.0.0.1:4197/?present&chapter=inward) curves grow with the spacecraft. Verified in rendered pixels. |
+| 21 Dec | Watch the entire mission without interaction | Choose **Present** on the home screen, or add [`?present`](http://127.0.0.1:4197/?present) for a direct start. [Controls and links](../README.md#watch-and-take-photos). |
 | 21 Dec, 10:46 | Keep Earth receding through the exterior view and use one Apollo 11 map | [Installed](http://127.0.0.1:4197/?chapter=outward). [One map from six photographs](audit/blue-marble.md#one-receding-earth-on-21-december) with fixed coverage between exposures. [Window to chart](audit/translunar-coast.jpg) passed on desktop, touch and ultrawide. The same map supplies the reflection on Columbia and the far side of the Apollo 11 photo viewer. **B** opens the optional close-up. |
 | 21 Dec, 10:45 | Handback says **Computer has control** | Installed and checked in [both control states](../tests/control.test.ts) and in the browser after **Esc**. |
 | 21 Dec, 10:44 | Show the docking keys | Both approaches keep **E / Q** forward and back, **A / D** left and right, **W / S** up and down in view. The [braking check](../scripts/check-braking.mjs) exercised the speed limit, keyboard brake and simultaneous touch input. |
