@@ -1,4 +1,4 @@
-import {preparingTube,tubeTime,settingUp} from '../flight/coreSetup.ts'
+import {preparingTube,tubeTime,settingUp,takeAt,readyAt} from '../flight/coreSetup.ts'
 import {type Matrix4} from 'three'
 import {toolGrip} from './toolGrip.ts'
 import {job,coreMass,coreSites,coreColumns,pullAt,isCore} from '../flight/fieldwork.ts'
@@ -257,7 +257,16 @@ export function cores(s:State,f:Frame,table:Matrix4,box:Matrix4,actor?:Actor,pil
       pose.carrying=walk+bring
       // Keep the grip fixed on the shaft. Give the low end room to
       // swing outside the knee, then tuck in as the site is reached.
-      const depart=child(frame,.286+.103*balance,1.134-.047*walk,.269+.136*balance,-.138+.445*walk,.054-.532*walk)
+      // Once both tools are clear, he may wait a long time for the
+      // commander. Alternate his weight between boots, adjusting the
+      // two loads with the shoulders. Ease out on the job clock so
+      // a player can start the walk at any point in the motion.
+      const waiting=id?0:smooth(takeAt+2.69,readyAt,prep)*
+        (1-smooth(.024,1.56,a.workAt))
+      const shift=waiting*Math.sin(1.663*s.age)
+      const test=waiting*(.5+.5*Math.sin(2.08*s.age))
+      const depart=child(frame,.286+.103*balance+.046*shift,1.134-.047*walk+.079*test,
+        .269+.136*balance-.035*test,-.138+.445*walk-.093*test,.054-.532*walk)
       const carry=toolGrip(pilot,depart,1,{mass:unloaded,length:tubeTop,offset:tubeMoment/unloaded-returnY},walk)
         .multiply(M(0,-returnY,0))
       // Slide the lower end clear of the other tube before lifting.
@@ -286,7 +295,7 @@ export function cores(s:State,f:Frame,table:Matrix4,box:Matrix4,actor?:Actor,pil
       }
       current=tube
       // Keep the hammer in the pilot's right hand for the walk back.
-      const holdingFrame=child(frame,-.375,.968,.344,.527,.483)
+      const holdingFrame=child(frame,-.375+.054*shift,.968+.058*shift,.344+.039*test,.527-.108*shift,.483)
       const hang=toolGrip(pilot,holdingFrame,-1,{mass:coreTools.hammer,length:.391,offset:0},walk+bring)
         .multiply(M(0,-holding,0))
       const swing=pilotHammer(pilot,driveFrame,drive)
@@ -320,7 +329,11 @@ export function cores(s:State,f:Frame,table:Matrix4,box:Matrix4,actor?:Actor,pil
       pose.reach+=.073*give-.021*hit
       pose.axisWeight=66+97*hit+146*give
       pose.neckPitch=.29*hit*(1-drive.hand)-.238*flip*(1-smooth(24,25,t))
-      pose.look=.17*hit
+      pose.look=.17*hit+.09*shift
+      pose.neckPitch+=.139*test
+      pose.trunkYaw+=.126*shift
+      pose.shift+=.052*shift
+      pose.crouch+=.062*test
       // Brace the shaft below the T. A half-bar offers only 62 mm
       // beside the central boss, too little for a pressure glove.
       // The extension settles the last 12 mm against the thumb as

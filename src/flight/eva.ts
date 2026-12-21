@@ -378,8 +378,10 @@ function work(s:State,dt:number,call:Callout){
     // Let a pivot finish before gripping something fixed to the lander.
     // Otherwise the bespoke tool choreography starts on a different foot.
     if(a.feet?.pads.some(p=>p.moving)||a.feet&&(a.feet.speed>.044||id===job.fetch&&a.feet.cadence>.057))return
+    // The swing of his arms decays with cadence, even after the sole
+    // touches down. Let it settle before the approach to the ladder.
     if((id===job.fetch||id===job.board||isCore(id)||id===job.flag)&&a.partnerFeet&&
-       (a.partnerFeet.speed>.044||a.partnerFeet.pads.some(p=>p.moving)||id===job.fetch&&a.partnerFeet.cadence>.057))return
+       (a.partnerFeet.speed>.044||a.partnerFeet.pads.some(p=>p.moving)||(id===job.fetch||id===job.board)&&a.partnerFeet.cadence>.057))return
     if(id===job.board||isCore(id)){
       const ready=id===job.coreA&&a.boxPrep!=null
       if(ready&&a.boxPrep!==readyAt)return
@@ -740,6 +742,14 @@ function partner(s:State,dt:number){
     // Let go of the bench before crossing to the other side. A
     // frozen hold clock would keep turning him toward the commander
     // throughout the walk and even during the cassette transfer.
+    if(onFilm(a)){
+      // Waiting for the commander to clear the table, or back at the
+      // foot of the ladder while he returns to the sample container.
+      // Free the arms only after he has let go of the table.
+      const t=a.filmAt!
+      const free=a.workAt>1.8&&t<3.35||t>49.65
+      a.pilotRest=clamp((a.pilotRest??0)+(free?dt:-1.5*dt),0,pilotEase)
+    }
     holdClock(a,dt)
     const step=Math.hypot(call.x-a.partnerX,call.z-a.partnerZ)
     a.partnerSpeed=step/dt

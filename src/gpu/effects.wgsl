@@ -92,6 +92,10 @@ fn smokeBefore(pos:vec4f)->f32{
 }
 @fragment fn fx(in:Billboard)->@location(0) vec4f{return weathered(in);}
 @fragment fn identifyParticle(in:Billboard)->@location(0) vec4f{
+  // The wide lens glow in flameGlow is additive light. Let the
+  // player select the object behind it. The separate volume pass
+  // identifies the actual exhaust stream.
+  if(i32(in.prop.x)==4){discard;}
   let rgba=particle(in);
   if(rgba.a<.125&&dot(rgba.rgb,vec3f(.269,.628,.103))<.217){discard;}
   return vec4f(0.,0.,0.,-200.-in.prop.x);

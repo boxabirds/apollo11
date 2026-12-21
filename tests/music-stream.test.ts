@@ -114,3 +114,38 @@ test('a stream asked for while the game is paused waits for the clock',async()=>
   assert(!made[0].playing)
   ctx.set('running');assert(made[0].playing)
 })
+
+// Chromium rejects a pending play() on the next turn after pause().
+const abort=()=>Object.assign(new Error('interrupted'),{name:'AbortError'})
+test('a pause during the first read keeps the piece for resume',async()=>{
+  for(const fast of [false,true]){
+    const {ctx,streams,made}=rig(),el=made[0],play=el.play.bind(el)
+    el.play=()=>{el.play=play;return Promise.reject(abort())}
+    const opening=streams.start('/a.mp3',true,1)
+    ctx.set('suspended')
+    if(fast)ctx.set('running')
+    const {deck,end}=await opening
+    assert.equal(end,Infinity)
+    assert(deck.live)
+    if(!fast)ctx.set('running')
+    assert.equal(el.src,'/a.mp3')
+    assert(el.playing)
+  }
+})
+test('a cancelled play cannot clear a later play of the same file',async()=>{
+  const {streams,made}=rig(),el=made[0],play=el.play.bind(el)
+  el.play=()=>{el.play=play;return Promise.reject(abort())}
+  const opening=streams.start('/a.mp3',true,1)
+  const second=streams.start('/b.mp3',true,1)
+  const last=streams.start('/a.mp3',true,1)
+  assert.equal((await opening).end,0)
+  await second
+  assert.equal((await last).end,Infinity)
+  assert(el.playing)
+})
+test('a file error without a pause still reaches the player',async()=>{
+  const {streams,made}=rig()
+  made[0].play=()=>Promise.reject(abort())
+  await assert.rejects(streams.start('/a.mp3',true,1),{name:'AbortError'})
+  assert.equal(made[0].src,'')
+})

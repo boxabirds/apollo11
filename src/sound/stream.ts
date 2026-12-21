@@ -26,6 +26,7 @@ export type Deck={
   /** Still wanted. A released deck is only fading out. */
   live:boolean,
   unlocked:boolean,
+  opening?:{paused:boolean},
   onended?:()=>void
 }
 /** Thrown when the browser wants a tap before the element may play. */
@@ -66,11 +67,15 @@ export class Streams{
     const running=this.ctx.state==='running'
     for(const deck of this.decks){
       if(!deck.path)continue
-      if(!running)deck.el.pause()
+      if(!running){
+        if(deck.opening)deck.opening.paused=true
+        deck.el.pause()
+      }
       else if(deck.live||deck.until>this.ctx.currentTime)void deck.el.play().catch(()=>undefined)
     }
   }
   private idle(deck:Deck){
+    deck.opening=undefined
     deck.live=false;deck.path='';deck.onended=undefined
     deck.fade.gain.cancelScheduledValues(0)
     deck.fade.gain.value=0
@@ -89,10 +94,20 @@ export class Streams{
     deck.el.loop=loop
     deck.el.src=path
     if(this.ctx.state==='running'){
+      // A pause can reject play() even after the clock has resumed.
+      // Track this read, since the next cue can reuse the same URL.
+      const opening={paused:false}
+      deck.opening=opening
       try{await deck.el.play()}catch(e){
-        if(deck.path===path)this.idle(deck)
-        throw (e as Error)?.name==='NotAllowedError'?new Blocked('Music waits for a tap'):e
+        if(deck.opening!==opening)return {deck,end:0}
+        const name=(e as Error)?.name
+        if(!opening.paused||name!=='AbortError'){
+          this.idle(deck)
+          throw name==='NotAllowedError'?new Blocked('Music waits for a tap'):e
+        }
       }
+      if(deck.opening!==opening)return {deck,end:0}
+      deck.opening=undefined
     }
     if(deck.path!==path||!deck.live)return {deck,end:0}
     const t=this.ctx.currentTime,gain=deck.fade.gain

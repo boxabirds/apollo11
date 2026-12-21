@@ -137,7 +137,8 @@ export class Music{
   private async stream(path:string,cue:Cue,generation:number,loop:boolean,flag:string|undefined,flags:string[]){
     const ramp=streamRamp
     const {deck,end}=await this.streams.start(path,loop,ramp,()=>{if(this.current?.deck===deck)this.current=undefined})
-    if(generation!==this.generation||!end){
+    if(!end)return
+    if(generation!==this.generation){
       // Superseded while the file opened.
       if(deck.live&&deck.path===path)this.streams.release(deck,0)
       return
