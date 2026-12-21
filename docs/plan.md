@@ -1,8 +1,8 @@
 # Apollo 11 playable build schedule
 
-**Updated 20 December 2026** · Work after the handover is in [Current work](#current-work). The clean rebuild reproduced the installed game after disk cleanup. See [input recovery](../scripts/inputs/README.md) and [handover](handoff.md). The camera update passed both offline transfers on desktop and in touch emulation. Earlier full-flight results are listed under pass 6. Try the [rock study](http://127.0.0.1:4197/?learn=sample-10072) and [sampling scene](http://127.0.0.1:4197/?eva=basalt) on the preview server.
+**Updated 21 December 2026** · Work after the handover is in [Current work](#current-work). The clean rebuild reproduced the installed game after disk cleanup. See [input recovery](../scripts/inputs/README.md) and [handover](handoff.md). The camera update passed both offline transfers on desktop and in touch emulation. Earlier full-flight results are listed under pass 6. Try the [rock study](http://127.0.0.1:4197/?learn=sample-10072) and [sampling scene](http://127.0.0.1:4197/?eva=basalt) on the preview server.
 
-[Play the local build](http://127.0.0.1:4196/) or [try a flight in a separate save slot](http://127.0.0.1:4197/). Current installed build `981244f49dba879`. Refresh for an update. The [double-click launcher](../Play%20Apollo%2011.command) starts the local server without internet. Once the offline cache is loaded, the game needs no external services.
+[Play the local build](http://127.0.0.1:4196/) or [try a flight in a separate save slot](http://127.0.0.1:4197/). Current installed build `58b0da80e1639ed`. Refresh for an update. The [double-click launcher](../Play%20Apollo%2011.command) starts the local server without internet. Once the offline cache is loaded, the game needs no external services.
 
 [Continue development](handoff.md) for the current work, local servers, build commands and recovery notes. Local Git history begins at `9fa7b1c`.
 
