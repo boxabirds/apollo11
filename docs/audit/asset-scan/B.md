@@ -101,3 +101,20 @@ The material named in the original audit needs correcting. [NASA TN D-7564, pp. 
 B13 is partly fixed in `9bc5b2c`. See the [bay and the collector in close-up](foil-scenes.jpg). The earlier shader already had a 37 cm layer, but it used different scales on hanging sheets and wrapped struts. The two now agree in metres. A 10.3 cm tile adds a finer set of pleats to the bright film close to the camera. At 1,024 source texels this gives about 9,940 samples per metre before filtering. The large folds still follow the existing geometry. Adjacent facets share reflected light at a grazing angle. The shadow and colour passes use the same geometry.
 
 In the [headless test](../../../scripts/check-thermal-skin.mjs), `PAN=1 ONLY=bay,strut,rear,leg` takes eight quarter-pixel steps at 1,440 × 900. The fraction of pixels that changed more than 40 brightness levels in a step went from 0.168% to 0.130% at the strut and from 0.341% to 0.303% at the rear. It rose from 0.859% to 0.915% looking along the ladder leg, with the flag and the crew in the background. The close views retain some speckling on thin edges. This is a sampling test in a headless browser. The fine wrinkles and their strength are reconstructed.
+
+## Columbia after entry on 21 December
+
+**B6 and X3 improved in `df0ab14`.** [The comparison](columbia-recovery.jpg) shows the earlier and current finish in the same light. Below are the hatch and the far side. The broad discoloured patches and dark areas around the jets follow [S69-21294](https://images-assets.nasa.gov/image/S69-21294/S69-21294~orig.jpg), [S69-21698](https://images-assets.nasa.gov/image/s69-21698/s69-21698~orig.jpg) and [S69-21783](https://images-assets.nasa.gov/image/S69-21783/S69-21783~orig.jpg). The photographs and the game have different lighting. The film is coated Kapton, as described in [NASA TN D-7564](https://ntrs.nasa.gov/api/citations/19740007423/downloads/19740007423.pdf#page=9). This corrects the material name in the original B6 row.
+
+The model keeps the seams from orbit. Intact strips reflect the sky and sea, while exposed patches scatter the light. The outside of the closed hatch uses the same coordinates as the surrounding cone for the marks. Its own seams, glass, fasteners and lining remain separate. Four energy totals from the aft shield guide the result. The cone uses an angular interpolation with less heating on the lee side and more influence from the shoulder near the base. Heat flow on the cone, the sizes of the marks and where individual strips come away are estimates. Older saves without the full profile use the scalar heating history.
+
+The [offline check](../../../scripts/check-thermal-skin.mjs) removes one recorded load at a time and then restores it with the ocean and the finished cloud map held still. The restored mean brightness agreed to 0.001 levels on a 0–255 scale in each view.
+
+| View | Absorbed energy in the rehearsal, MJ/m² | Mean absolute brightness change |
+| --- | ---: | ---: |
+| Hatch, windward | 156.24 | 9.140 |
+| Far side, lee | 76.38 | 3.763 |
+| Side, flank | 103.64 | 6.781 |
+| Jet, shoulder | 166.19 | 0.902 |
+
+With eight quarter-pixel steps, 0.115% of pixels at the hatch and 0.003% by the jets changed by over 40 levels per step. Build `64713a53945998c` passed TypeScript, 44 focused tests, all 56 finish views and [both recovery runs](../../../scripts/check-recovery.mjs), including offline replay.

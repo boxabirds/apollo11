@@ -82,3 +82,7 @@ High 6 (X1–X6), medium 11 (X7–X17), low 9 (X18–X26, of which X26 is a non-
 ## Reproduce
 
 Clean tree `.work/ml-scan-E` (HEAD 1d1e290). Scripts: `.work/asset-scan/E/tools/shots.mjs` with `plan1.json` (park, separate, outward, loi), `plan2.json` (pdi, tei, inward, service, splash) and `plan3.json` (dawn at TLI, Earthrise), plus `sheet.py` for side-by-side images. They were run on quintus in `~/moonlander-scanE`; vite was stopped afterwards.
+
+## Recovered hull on 21 December
+
+X3 improved in `df0ab14`. [Columbia after entry](B.md#columbia-after-entry-on-21-december) records the photographs, the four heat totals and the limits of the estimate. See the [same view before and after the change](columbia-recovery.jpg).
