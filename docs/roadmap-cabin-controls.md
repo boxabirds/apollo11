@@ -1,12 +1,12 @@
 # Hard mode: fly the cabin controls
 
-Roadmap for row 5q of [the plan](plan.md#hard-mode-fly-the-cabin-controls). Written 17 December 2026 from the owner's request: “in advanced (the Hard level), I'd like the challenge to actually use the controls in the cabins. That will require some guidance though; big job. Might need a split screen so you can admire progress from an external view.” Nothing here is built. The order is sequence and dependency only.
+Roadmap for row 5q of [the plan](plan.md#hard-mode-fly-the-cabin-controls). Written 17 December 2026 from the owner's request: “in advanced (the Hard level), I'd like the challenge to actually use the controls in the cabins. That will require some guidance though; big job. Might need a split screen so you can admire progress from an external view.” The inventory is the 17 December baseline. Follow the [live plan](plan.md#hard-mode-fly-the-cabin-controls) and [numbered decisions](decisions.md) for current status.
 
 ## The challenge
 
 In Hard, each job the player owns is done with the real controls in the cabin, in the order of the real checklist for that job: switches and their guard covers, circuit breakers, rotary knobs and thumbwheels, the DSKY keys with verbs and nouns, the hand controllers, and in Eagle the engine arm and start, the ACA and TTCA, the abort guidance, the landing radar and the propellant valves. The game checks the result against the real procedure, line by line. The crew does the lines that the record gives to someone else, reads the challenge for the player's lines, and helps when asked. A control set wrong has its real effect on the flight model, and the crew says what it cost.
 
-Easy and Medium keep the jobs they have now. The same switches move in the cabin when the crew does the work, so every level shows the real controls in use.
+Easy keeps its jobs. [Medium](training.md) gives the player the steering test and authorisation during the first lunar orbit burn. The same switches move in the cabin when the crew does the work, so every level shows the real controls in use.
 
 ## What exists today
 
@@ -24,11 +24,11 @@ Easy and Medium keep the jobs they have now. The same switches move in the cabin
 
 ## Phases
 
-Each phase lists what it needs before it can start. **Decision** marks a phase that waits for the owner; the decisions are written out under [Decisions](#decisions). Under the plan's current rule, new features wait until the full flights of step 4 pass, so H1 starts after that unless the owner says otherwise.
+The full flights of step 4 passed on 20 December. The original D1 to D6 references below link to the [numbered decisions](decisions.md).
 
-### H0. Decisions — needs: nothing. **Decision.**
+### H0. Decisions
 
-D1 to D6 below. H1 and H2 can start once D1 and D5 are settled. H5 waits for D4, H6 for D2 and D3.
+The owner settled 1–5 and 12. The first cabin job and Medium trial can proceed. Only H5 waits for decision 6.
 
 ### H1. Control model — needs: H0 (D1, D5).
 
@@ -51,7 +51,7 @@ D1 to D6 below. H1 and H2 can start once D1 and D5 are settled. H5 waits for D4,
 ### H3. Automation path and the crew's hands — needs: H1.
 
 - One function sets a control, used by the player's input, by the crew, by Auto play, by Present and by the scripts: for example `flight.cabin.set(id, position)` and `flight.cabin.key('PRO')` under `?diagnostics`. The UI goes through the same call after picking.
-- In Easy, Medium, Auto play and Present the crew sets the controls of each job at the recorded times, so the cabin shows them being set.
+- In Easy, Auto play and Present the crew sets the controls at the recorded times. In Medium the crew covers the remaining steps, so the cabin shows them being set.
 - The crew's hand reaches the control for each line they do. The rules allow careful hand-posed arm movement: contact within the existing tolerances, joints inside `armature.ts`, timing from the Journal, checked as 10 frames per second strips.
 
 ### H4. Guidance — needs: H1, H2, H3; D2 and D3 for timed steps.
@@ -62,7 +62,7 @@ D1 to D6 below. H1 and H2 can start once D1 and D5 are settled. H5 waits for D4,
 - Help levels, changed by how the player is doing and never by a timer: 1, card, highlight and head turn; 2, card, and the highlight only after a wrong control or when asked; 3, card only. Good runs move down a level, mistakes move up, and the player can set it.
 - Show me: the crewman whose line it is does it while the view watches his glove. The line counts as the crew's in the result.
 - Mistakes: the wrong control is allowed and has its effect. The crewman catches it as the real cross-check did, says what it costs, and the player can put it back while that still helps. Guarded and pyrotechnic switches cannot be undone, which the tooltip says before the guard is lifted.
-- The game waits for the player except where history cannot wait (D2). No countdowns.
+- Keep actual deadlines. A late burn fails the task. Explain the cause and let the player repeat just that action.
 - The result at the end of the job: lines done by you, by the crew, and mistakes with their cost.
 - Each job's checklist is a data file: each line with its control, expected position, who does it, and its source (document and page, or GET in the Journal). A test compares the file with the source text kept beside it.
 
@@ -81,7 +81,7 @@ The first SPS burn into lunar orbit, from the Operations Checklist page F5-3 to 
 
 ### H7. Playtest and tune — needs: H6.
 
-Line count, wording, help levels, how mistakes feel. Settle what the D2 waiting point feels like in play. Only then copy the pattern.
+Line count, wording, help levels, how mistakes feel. Check how quickly a player can retry the missed action. Only then copy the pattern.
 
 ### H8. The rest of Columbia — needs: H7; more panels for some jobs.
 
@@ -94,7 +94,7 @@ The other Columbia jobs in flight order (catalogue below). Modelling the panels 
 
 ### H10. The computer — needs: D3; grows with each job.
 
-The verbs, nouns and programs each job uses, or an emulated guidance computer if D3 chooses it.
+Full training with the original programs as a reference, live help and recovery from errors. See [scope and tests](training.md#hard-training).
 
 ### Through every phase: tests, accessibility, performance
 
@@ -140,17 +140,15 @@ Lines from the Journal, read for this roadmap (times are GET; all on panels 1 to
 | 075:56:17 | Noun 85 residuals: minus 1, minus 1, plus 1; not trimmed; EMS shows minus 6.8 | Aldrin, Collins |
 | 075:57 | Rotation Control Power Direct two Off; gimbal circuit breakers open; Verb 82; P00 | crew |
 
-Still to extract before H6: the checklist pages F5-3 and F5-4 and Flight Plan page 3-46a, the exact DSKY sequence for P40 (the page names only the 99 flash, Proceed and Noun 85), and the handbook's description of what each of these controls does. The player's lines would be the ones the tape gives to Collins; the crew keeps Aldrin's and Armstrong's and every line off panels 1 to 3.
+Use the [F5 checklist scans](https://apollojournals.org/afj/ap11fj/a11-csmocindex.html), [Flight Plan 3-46a](https://apollojournals.org/afj/ap11fj/a11fp/a11-fp-3-046a.jpg) and [training procedure](training.md) to cross-check the control data. The player's lines would be the ones the tape gives to Collins; the crew keeps Aldrin's and Armstrong's and every line off panels 1 to 3.
 
 ### What the player sees
 
-Columbia coasts towards the Moon with the engine already turned into the direction of travel. The label says “Lunar orbit insertion is next. You'll set up the engine.” When the crew says “You have control”, the picture parts: the cabin slides into the larger pane, and in the smaller one the camera leaves through the left window, swings round and settles on the service module's engine bell with the grey Moon beyond.
+The Director moves into Columbia before the crew hands over. The player can look outside with **C**. In Hard with **Cabin controls**, the card identifies the current checklist page and tells the player what to check. Help can find a control and explain it. Only the controls the player owns use orange. The first line concerns the two gimbal drives. The next calls lead to the primary and backup motor checks, trim, computer steering test and engine setup.
 
-A card appears at the bottom: “Operations Checklist F5-3 · P40 SPS thrusting”. Its first line for the player reads TVC GMBL DRIVE PITCH, YAW, AUTO. Two levers on the left of panel 1 glow orange, and at the first help level the head turns towards them. Hovering shows each name and what it does. The player clicks each lever down. Collins's voice reads the line, the card ticks it and moves to the gimbal motors. When the player sets the trim thumbwheels to plus 1.0 and minus 0.2, the bell in the outside pane tips to that angle and comes back as the trim returns to zero.
+At the DSKY the player accepts the test, watches the indicators and waits for **99 40**. **PRO** authorises ignition. A missed ignition fails the task. Give a short explanation and **Retry**. Keep earlier completed work. At ignition, the second thrust bank comes in. Monitor chamber pressure and speed, then secure the engine after shutdown and read the residuals. Show the result in the actual orbit.
 
-The player works through the lines while the crew calls theirs and their hands do them. At the DSKY a display flashes and the player presses PRO. Thirty-five seconds before ignition the DSKY goes blank. At five seconds 99 flashes; the player presses PRO again. The engine lights on bank A, the outside pane fills with the flame, and the player brings in bank B with the second Delta-V Thrust switch. For six minutes the ΔV counter on the EMS runs down while the Moon turns past below. At shutdown the player throws both Delta-V Thrust switches off and switches off the four gimbal motors as Aldrin answers each one. The residuals come up on the DSKY, and Collins decides not to trim them, as he did. The card lists what the player did, what the crew did and any mistake with its cost, the crew says “I have control”, and the two panes close back into one view.
-
-What the outside pane shows follows the handbook once it has been read; the bell's movement with the trim is still to be checked there. A mistake, as an example: leave a Delta-V Thrust switch off and the engine stays dark at ignition time. Aldrin says so; the player can still throw it, and the burn starts late, with its effect on the orbit shown as today. This depends on how the handbook describes the switch, which is still to be read.
+[Medium](training.md#medium-at-lunar-orbit-insertion) gives the player the steering test and authorisation, with the rest done by the crew. A second live pane is optional work under decision 6.
 
 ## Catalogue of jobs, in flight order
 
@@ -179,67 +177,31 @@ The game job is from `src/ui/control.ts`. “Panels” says whether the controls
 
 ## Decisions
 
+The [numbered record](decisions.md) contains the problem, solution and proposed actions for each choice. Earlier phase references use these anchors.
+
 ### D1. Which job is the first slice
 
-**Problem.** The two suggested first jobs barely use the cabin or cannot yet. The burn for the Moon was flown by the Saturn's computer; panel 2 offers XLUNAR INJECT/SAFE and little else. Powered descent needs Eagle's panels, and today's are a 64-switch schematic with generic labels. Columbia's panels 1 to 3 are traced from the handbook with 204 switches, and the Journal records the LOI-1 switch calls one by one with times; three of its lines (Main Bus Tie, TVC Servo Power, the gimbal circuit breakers) are off those panels.
-
-**Solution.** The first slice is LOI-1, from checklist page F5-3 to the residuals. The crew does the three off-panel lines and says so.
-
-**Action.**
-1. Approve LOI-1 as the slice. *Needs your decision.*
-2. Approve the crew doing the off-panel lines in the slice, until those panels are modelled. *Needs your decision.*
-3. Extract checklist pages F5-3 and F5-4, Flight Plan 3-46a and the handbook's SPS controls section into the slice's data file. *I or a helper do this on approval.*
+**1 approved.** Columbia, LOI-1, panel 1 to 3 with the crew doing the three off-panel calls.
 
 ### D2. What happens when the player is slow before a burn
 
-**Problem.** Ignition time is set by orbital mechanics. The agreed rule is that the game waits and never counts down. The Journal's record of switch calls for LOI-1 starts at 075:30:55, 19 minutes before ignition at 075:49:51, and has about 30 lines; a new player at help level 3 may not finish in time. Today Hard has nobody covering a missed cutoff.
-
-**Solution.** Two choices. (a) The mission clock waits at a set point before ignition until the preparation lines are done, then runs the last stretch at 1× as history did: DSKY blank at 35 s, 99 at 5 s. (b) Hard is real time throughout: if the player is not ready, the computer's 99 waits, the burn is late, and the orbit pays for it, as it does now for a late cutoff.
-
-**Action.**
-1. Choose (a), (b), or (a) at help levels 1 and 2 and (b) at level 3. *Needs your decision.*
-2. If (a), say where the wait point is: I will not invent the number. A natural candidate is before the 35-second blank. *Needs your decision.*
+**4 settled.** A late burn fails. Retry returns to the action. Every task can be practised again.
 
 ### D3. How real the computer is
 
-**Problem.** The slice needs at least P40 with its Proceed, the 99 flash, Noun 85, Verb 82 and P00. Today both DSKYs show digits computed from the game state and the keys do nothing. Emulating the real flight software would be the physical cause rather than a script, but it would have to be wired to the game's platform, engine and jets, survive seeks, saves and time acceleration, and be checked against the flight. Whether a suitable emulation of the Apollo 11 programs exists and can run in the browser has not been checked for this roadmap.
-
-**Solution.** For the slice, a scripted subset per job: the verbs, nouns and programs that job uses, with the same keys and displays, and a polite refusal for any other entry. Decide on emulation after the slice, with a separate feasibility check.
-
-**Action.**
-1. Approve the scripted subset for the slice. *Needs your decision.*
-2. A feasibility check of emulating the guidance computer, to report what it would take. *Needs your decision on whether to spend effort on it.*
+**5 settled.** [Full training](training.md#hard-training) in both spacecraft, with on-the-fly guidance.
 
 ### D4. The split screen: layout and budget
 
-**Problem.** The renderer draws one camera per frame. A second live view means a second scene render. The launch already takes up to 1.3 times its old frame time on an M5 Max, and 1.48 in the chase view at 12 s (row 4k); phones are unmeasured.
-
-**Solution.** In a cabin job the cabin view is primary and the exterior is a smaller live pane drawn at lower resolution, directed as described in H5. The player can swap the two.
-
-**Action.**
-1. Choose the landscape layout: side by side, about two thirds and one third, or an inset in a corner. *Needs your decision.*
-2. Choose the portrait layout: stacked with the cabin on top, or the exterior as a strip. *Needs your decision.*
-3. Set the budget: the largest frame time increase allowed with the split screen open, and the smallest acceptable resolution for the small pane. I will not invent these numbers. *Needs your decision.*
-4. Whether the split screen is offered outside Hard cabin jobs, for example as a view option anywhere. *Needs your decision.*
-5. Prototype both layouts and measure them against the budget. *I do this on approval.*
+**6 pending.** Prototype only after approval. The first job works with one view.
 
 ### D5. What Hard means while the catalogue is incomplete
 
-**Problem.** The 18 jobs will not all have cabin checklists for a long time; Eagle's need the panels rebuilt first. Meanwhile Hard would mix cabin jobs with today's abstract keys.
-
-**Solution.** Either Hard gains cabin jobs one at a time and keeps today's keys for the rest, or the cabin jobs live in a separate setting (for example “Cabin controls” under Hard) until enough jobs exist.
-
-**Action.**
-1. Choose one of the two. *Needs your decision.*
+**2 approved.** Cabin controls are optional under Hard. Keep the existing controls for other jobs.
 
 ### D6. Keys
 
-**Problem.** Tab already hides the controls for presentation, Space pauses in flight and Enter confirms. A cabin job needs keys to move focus, operate, choose the other position and ask for help.
-
-**Solution.** Arrow keys move focus across the panel, Enter operates, Shift with an arrow picks a position of a three-position switch, one free letter jumps to the current line's control and another asks the crew to show it.
-
-**Action.**
-1. Accept these, or name other keys. *Needs your decision only if you want different keys.*
+**7 suggested default.** Arrows move, Enter operates and Shift with an arrow chooses a position. Preserve Tab, Space and C.
 
 ## Risks and open questions
 

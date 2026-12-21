@@ -184,3 +184,32 @@ In `f624ff6`, go to [Inspect Eagle](http://127.0.0.1:4197/?eva=inspection). Open
 [Walking](../../src/flight/crewWalk.ts) keeps the two men in their own positions. The pilot has steering, momentum, hopping, ground contact and life support demand. The commander moves to the next operation. The instrument carry, joint handling and the pilot’s separate jobs take precedence over free walking. The camera can change wearer immediately. The control cue distinguishes a pending request from a free walk. This gives control of walking while the crew still perform the checklist gestures themselves.
 
 [Tests](../../tests/crew-walk.test.ts) cover changes of walker, the full sequence of jobs with the pilot selected, collision, moving hops, life support, a packed save and a fractional rewind. In a separate simulation the pilot returned successfully from eight directions at each of six stops. The longest of the 48 routes took 20.5 simulated seconds. The suite on the handover revision before the paused cue change passed all 1,059 tests. The [headless test](../../scripts/check-crew-walk.mjs) took the pilot during a camera exchange, walked, hopped, reloaded offline in midair, selected **Resume**, separated the crew and brought them back together. It also handed back to the commander. Both desktop and touch emulation passed on build `b919876657c0513` after fixing the missing control cue on a paused reload. No physical phone was used.
+## Camera motion on 21 December
+
+The [five views](moonwalk-views.jpg) let you stop a task and watch it from either helmet or from outside. To watch the move between shots, start [Inspect Eagle](http://127.0.0.1:4197/?eva=inspection), choose **Together** and follow the team to the science equipment. When they split up, choose **Follow pilot**. The overhead shot returns when they meet. You can choose a helmet during the move.
+
+The first full walk showed where a series of stills had missed trouble.
+
+- A new glove target could turn a helmet by 51° in one frame. The [automatic gaze](../../src/world/crewCamera.ts) now turns at up to 2.85 radians per second. The eyes still follow the suit. Your own drag takes effect on the same frame, even during pause.
+- In between survey photographs the commander kept looking down at the stereo camera in his other hand. He now looks ahead and then down while placing it on the boulder. The [checks](../../tests/crew-camera.test.ts) cover both sides of all 18 exposures during unloading and the start of the walk.
+- The pilot could already be beside the table when the job changed. The follow camera took a 1.68 m step. It now takes at least 0.8 seconds to close the full distance. The Director also eases from the hatch to the pilot as he appears.
+- The [Director](../../src/world/fieldCamera.ts) now leaves the second flag photograph directly for the walking shot. In the sampling kit shot, it keeps turning in the same direction as the bag rises opposite the lens. With 144 starting bearings at 30 Hz on each of two screen shapes, the largest turn leaving the flag was 3.21° per frame. The largest turn at the rack was 10.27°. The [rack test](../../tests/tool-camera.test.ts) repeats the pickup at 5° intervals.
+
+### Measuring the whole walk
+
+The [camera trace](../../scripts/audit-director.mjs) runs the Easy moonwalk from the hatch through boarding with the real scene and camera code. It omits GPU drawing. Each run advances in steps of 1/30 s through all 13 jobs, including the time between jobs. The numbers include the flight to the pilot when he emerges, the return to the commander after the pilot boards, and the moves between Together and each follow shot. They describe the unaccelerated simulation. Browser performance is measured [separately](performance.md).
+
+Each row compares the worst change across 61,239 frames per run. The eye and rotation maxima can be in different frames.
+
+| Selection | Wide turn | Wide eye travel | Tall turn | Tall eye travel |
+| --- | ---: | ---: | ---: | ---: |
+| Director, automatic changes off | 8.16° | 0.661 m | 8.16° | 0.756 m |
+| Automatic changes after at least 20 s wide or 30 s tall | 7.19° | 0.663 m | 7.19° | 0.733 m |
+| Commander helmet | 5.44° | 0.215 m | 5.44° | 0.215 m |
+| Pilot helmet | 9.13° | 0.270 m | 9.13° | 0.270 m |
+| Together and follow commander | 4.39° | 0.590 m | 4.23° | 0.668 m |
+| Together and follow pilot | 4.45° | 0.558 m | 4.29° | 0.644 m |
+
+Run `REALTIME=1 HZ=30 VIEW=commanderHelmet node --import tsx scripts/audit-director.mjs`. Repeat with `pilotHelmet`, `commander`, `pilot` and `director`. Use `ASPECT=.462` for portrait and add `SWITCH_AFTER=20` or `SWITCH_AFTER=30` on the optional Director runs. All twelve stayed under the regression limits of 12° and 0.85 m per frame at 30 Hz. These limits catch abrupt changes. They do not measure comfort on a physical display.
+
+On `f77486cc63f8f0b`, headless WebGPU checks also exercised the [view selector](../../scripts/check-crew-views.mjs), [walking handover](../../scripts/check-crew-walk.mjs), [return to the cabin](../../scripts/check-boarding.mjs) and [map](../../scripts/check-lunar-map.mjs). Both desktop and emulated touch runs passed. All 1,091 tests passed. The owner chose **C** for switching views.
