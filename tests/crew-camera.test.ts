@@ -1,3 +1,5 @@
+import {view,helmetView} from '../src/flight/crewViews.ts'
+import {nearest,farthest,lensRange} from '../src/world/lensLimits.ts'
 import {bayCrew} from '../src/flight/operations.ts'
 import {stepAcross} from '../src/flight/coreSetup.ts'
 import assert from 'node:assert/strict'
@@ -14,7 +16,7 @@ import {exchanges,inspectionCrew} from '../src/flight/inspection.ts'
 import {handoverFrame} from '../src/world/pilotCamera.ts'
 import {lead,assistant,equipment} from '../src/world/moonwalk.ts'
 import {origin,pos} from '../src/world/fieldKit.ts'
-import {angle} from '../src/flight/math.ts'
+import {angle,clamp} from '../src/flight/math.ts'
 
 setTerrain(Uint8Array.from(readFileSync('public/assets/world/tranquility.bin')).buffer)
 const person=(x:number,z:number,h=0)=>({frame:M(x,h,z).multiply(Y(1)),pose:{step:0,move:0,eva:true}})
@@ -101,6 +103,52 @@ test('a crossing clears Eagle, remains continuous after a second selection and r
     assert.equal(move.progress,1)
     assert(peak<22,'peak speed '+peak)
     if(!redirect)assert(Number.isFinite(above)&&above>7.1,'height over Eagle '+above)
+  }
+})
+
+test('all five views leave from the displayed pan and zoom and arrive at the selected helmet',()=>{
+  const s=new Mission('easy').s
+  s.phase='eva'
+  s.descent.x=s.descent.z=0
+  const a=person(7,2)
+  const shots=[view.together,view.commander,view.pilot,view.commanderHelmet,view.pilotHelmet]
+  for(const aspect of [.46,1.62])for(const mode of shots)for(const zoom of [nearest,farthest]){
+    const b=person(mode===view.together?10:22,3)
+    const f=new Frame(new Map()),c=f.cam
+    const w:World=Object.assign(Object.create(World.prototype),{aspect,mode,lens:new SurveyLens(),moonMove:new MoonMove(),
+      zoom,yaw:2.8,pitch:.21,panX:-2.2,panY:zoom===nearest?-1.8:1.8})
+    const fromPilot=mode===view.pilot||mode===view.pilotHelmet
+    const wearer=fromPilot?b:a
+    if(helmetView(mode)){
+      const eye=eyes(wearer,0)
+      w.look(f,eye.clone().add(V(.4,.07,-1)),eye,79*clamp(zoom,...lensRange),false)
+    }else{
+      const {eye,at,fov}=mode===view.together?together(a,b,aspect):new FollowSuit().shot(wearer,s,0,fromPilot)
+      if(mode!==view.together)w.body=at.clone()
+      w.look(f,at,eye,fov)
+    }
+    w.frameCamera(f,s)
+    const start=c.eye.clone(),look=c.forward.clone(),up=c.up.clone(),lens=c.fov
+    f.cameraClock=7
+    w.changeMoonView(fromPilot?view.commanderHelmet:view.pilotHelmet,f)
+    assert.deepEqual([w.zoom,w.pitch,w.yaw,w.panX,w.panY],[1,0,0,0,0])
+    const finish=eyes(fromPilot?a:b,0),end=finish.clone().add(V(0,-.14,1))
+    for(let i=0;i<=240;i++){
+      c.vertical.set(0,1,0)
+      w.look(f,end,finish,79,false)
+      w.moonMove.update(c,s,7+i/60)
+      w.frameCamera(f,s)
+      assert(c.vp.elements.every(Number.isFinite))
+      if(!i){
+        assert(c.eye.distanceTo(start)<1e-8)
+        assert(c.forward.distanceTo(look)<1e-8&&c.up.distanceTo(up)<1e-8)
+        assert(Math.abs(c.fov-lens)<1e-8)
+      }else assert(c.forward.angleTo(look)*60<5,'frame turn at '+[aspect,mode,zoom,i])
+      assert(c.eye.y>ground(c.eye.x,c.eye.z))
+      look.copy(c.forward)
+    }
+    assert.equal(w.moonMove.progress,1)
+    assert(c.eye.distanceTo(finish)<1e-8&&c.target.distanceTo(end)<1e-8)
   }
 })
 
