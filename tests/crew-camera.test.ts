@@ -1,3 +1,4 @@
+import {bayCrew} from '../src/flight/operations.ts'
 import {stepAcross} from '../src/flight/coreSetup.ts'
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
@@ -152,5 +153,24 @@ test('the pilot follow view sees past the pack to the lid and both extension and
       const local=cam.ndc(sight)
       assert(Math.abs(local.x)<.96&&Math.abs(local.y)<.75,'table cropped at '+[aspect,t,local.x,local.y])
     }
+  }
+})
+test('the bay shot sees the handles beyond the pilot’s backpack',()=>{
+  const s=new Mission('easy').s,a=s.astronaut
+  s.phase='eva';s.age=140
+  Object.assign(a,{ladder:1,work:job.fetch,done:job.inspection,pilotAt:10})
+  for(const t of [4.6,11,17,21.8,25,31,35]){
+    a.workAt=t
+    const p=bayCrew(true,t)
+    Object.assign(a,{partnerX:p.x,partnerZ:p.z,partnerAngle:p.heading})
+    const actor=assistant(s)!,center=origin(actor.frame)
+    const {eye}=new FollowSuit().shot(actor,s,0,true)
+    // A handle 50 cm ahead of the suit should clear a 32 cm half-width.
+    const hand=pos(actor.frame,0,1.2,.5)
+    const ray=eye.clone().sub(hand).setY(0).normalize()
+    const gap=center.clone().sub(hand).setY(0)
+    gap.addScaledVector(ray,-Math.max(0,ray.dot(gap)))
+    assert(gap.length()>.32,'pack at '+[t,gap.length()])
+    assert(Math.hypot(eye.x-s.descent.x,eye.z-s.descent.z)>5.3,'Eagle at '+t)
   }
 })

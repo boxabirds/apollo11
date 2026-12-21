@@ -125,7 +125,7 @@ function command(m:Mission,run:()=>void){
 }
 function syncHud(dt:number,force=false){
   if(!flight||!world)return
-  hud.refresh(flight,world.mode,dt,force,frozen,world.views.group)
+  hud.refresh(flight,world.mode,dt,force,frozen,world.views.group,world.crewDirector.delay,world.fieldView)
   playback.update(flight.s,frozen,!flight.autoPlay&&(!flight.s.running||flight.s.hold)&&!flight.boarding&&!routine(flight))
 }
 function refresh(){syncHud(0,true)}
@@ -474,16 +474,27 @@ async function action(id:string){
   const [name,arg]=id.split(':')
   if(!modal&&!frozen&&!mixing(name)&&!['mute','play','rewind','forward'].includes(name))audio.tone()
   const m=flight
-  if(m&&world&&renderer&&!modal&&m.s.phase==='eva'&&['crew-view','view','cockpit'].includes(name)){
+  if(m&&world&&renderer&&!modal&&m.s.phase==='eva'&&['crew-view','view','cockpit','director-interval'].includes(name)){
     const list=document.getElementById('crew-views')
     if(list?.matches(':popover-open'))list.hidePopover()
     const {views}=world,tv=tvAvailable(m.s)
     const now=views.sync(m.s,world.mode)
-    const next=name==='view'?views.next(now,tv):name==='cockpit'?views.toggle(now):Number(arg)
+    const frame=renderer.frame,director=world.crewDirector,before=world.fieldView
+    const timing=name==='director-interval'
+    if(timing){
+      const delay=Number(arg)
+      if(views.group==='solo'||delay!==0&&delay!==20&&delay!==30)return
+      director.delay=delay
+    }
+    const next=timing?0:name==='view'?views.next(now,tv):name==='cockpit'?views.toggle(now,before):Number(arg)
     if(!viewChoices(views.group,tv).includes(next))return
     cockpitDirector.manual()
     exteriorMove.reset()
-    if(world.mode!==next)world.changeMoonView(next,renderer.frame)
+    if(next===0){
+      if(!director.delay)director.reset()
+      else director.update(m.s,views.group,frame.cameraClock??frame.clock)
+    }
+    if(world.mode!==next||before!==world.fieldView)world.changeMoonView(next,frame)
     views.sync(m.s,next)
     refresh()
     return
@@ -765,7 +776,7 @@ function handover(m:Mission,dt:number){
   if(controls.points.size&&!prefs.looked){prefs.looked=true;settingsChanged()}
   if(control.chime){control.chime=false;if(prefs.tones)audio.tone(handoverTone.hz,handoverTone.seconds,handoverTone.gain)}
   if(control.said){hud.announce(control.said);control.said=''}
-  hud.cue(cue,prefs.looked,m.s.phase==='eva'&&!!world&&pilotView(world.mode))
+  hud.cue(cue,prefs.looked,m.s.phase==='eva'&&!!world&&pilotView(world.fieldView))
   return cue
 }
 // Point out Learn once, a few seconds into the first flight (learnHint.ts).
@@ -824,6 +835,7 @@ document.addEventListener('click',e=>{
 })
 document.addEventListener('input',e=>{
   const t=e.target as HTMLInputElement
+  if(t.id==='director-interval')void action('director-interval:'+t.value).catch(error)
   if(t.dataset.slider==='volume'){
     prefs.volume=+t.value
     put($('#volume-percent'),percent(prefs.volume))
@@ -934,7 +946,7 @@ function draw(now:number){
           })
         }
       }
-      w.syncMoonView(m.s,f)
+      w.syncMoonView(m.s,f,leash.key||controls.steering)
       if(cockpitDirector.update(w,m,dt)){
         exteriorMove.reset()
         refresh()
@@ -948,7 +960,7 @@ function draw(now:number){
       }
       if(clock-saved>3){saved=clock;save()}
       finish()
-    }else {leash.hold();w.syncMoonView(m.s,f)}
+    }else {leash.hold();w.syncMoonView(m.s,f,true)}
     if(!chart.draw(m,r,w,visual)){
       w.draw(f,m.s,aspect,visual,m.speedFactor)
       w.frameCamera(f,m.s)
@@ -956,7 +968,7 @@ function draw(now:number){
       exteriorMove.update(f.cam,dt)
       // The broadcast look settles in as the camera arrives at the TV.
       f.television*=exteriorMove.progress
-      hud.marker(m.s,f.cam,pilotView(w.mode))
+      hud.marker(m.s,f.cam,pilotView(w.fieldView))
       if(w.lens.active)hud.scale(f.cam,w.lens.light)
       // Holding on through a key moment: point to what the director is showing.
       arrow.update(playing()&&leash.key&&w.holding&&!helmetView(w.mode)&&!w.lens.active?f.cam:undefined,w.subject)

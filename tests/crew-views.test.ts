@@ -80,3 +80,10 @@ test('V returns from the selected helmet to the appropriate exterior view',()=>{
   s.astronaut.partnerZ=1
   assert.equal(v.toggle(v.sync(s,4)),1)
 })
+test('V follows the subject of the automatic view and comes back to the director',()=>{
+  const s=walk(),v=new CrewViews()
+  s.astronaut.partnerZ=21
+  const helmet=v.toggle(v.sync(s,view.director),view.pilot)
+  assert.equal(helmet,view.pilotHelmet)
+  assert.equal(v.toggle(v.sync(s,helmet)),view.director)
+})

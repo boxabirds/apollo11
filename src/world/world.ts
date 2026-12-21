@@ -1,3 +1,4 @@
+import {CrewDirector} from '../flight/crewDirector.ts'
 import {takingWind} from '../flight/windTimes.ts'
 import {deployingTv} from '../flight/tvTimes.ts'
 import {settingUp} from '../flight/coreSetup.ts'
@@ -92,6 +93,8 @@ export class World{
   panY=0
   mode=0
   readonly views=new CrewViews()
+  readonly crewDirector=new CrewDirector()
+  get fieldView(){return this.mode===view.director?this.crewDirector?.shot??view.director:this.mode}
   readonly moonMove=new MoonMove()
   private readonly followSuit=new FollowSuit()
   /** The player is dragging, pinching or scrolling the camera. */
@@ -139,22 +142,27 @@ export class World{
     this.dockingGuard=0;this.approachOrigin=undefined;this.hardDockAt=-1e4
     this.panX=this.panY=0
     this.visorHeading=undefined
-    if(full){this.mode=0;this.views?.reset();this.moonMove?.reset()}
+    if(full){this.mode=0;this.views?.reset();this.moonMove?.reset();this.crewDirector?.reset()}
     this.followSuit?.reset()
   }
   changeMoonView(mode:number,f:Frame){
     this.moonMove.begin(f.cam,f.cameraClock??f.clock)
     this.reset(false)
     this.mode=mode
+    if(mode!==view.director)this.crewDirector?.reset()
   }
-  syncMoonView(s:State,f:Frame){
+  syncMoonView(s:State,f:Frame,held=false){
     const from=this.views.group,mode=this.views.sync(s,this.mode)
     if(s.phase!=='eva'){
       this.moonMove.reset()
+      this.crewDirector.reset()
       if(mode!==this.mode)this.reset()
       return
     }
-    if(mode!==this.mode||mode===view.together&&from!==this.views.group)this.changeMoonView(mode,f)
+    const director=this.crewDirector,before=director.shot
+    if(mode===view.director&&director.delay)
+      director.update(s,this.views.group,f.cameraClock??f.clock,held||this.holding||this.moonMove.progress<1)
+    if(before!==director.shot||mode!==this.mode||mode===view.together&&from!==this.views.group)this.changeMoonView(mode,f)
   }
   next(tv=false){this.reset(false);this.mode=nextView(this.mode,tv)}
   // No limit while the player holds the camera. The director takes it back.
@@ -543,7 +551,8 @@ export class World{
     f.shadowAt.set(x,y+3,z)
     if(ascent&&local)lowerStage(f,surfaceFrame(d.x,d.floor,d.z),2,0,true,d.impact)
     if(ascent&&local)liftoffDebris(f,surfaceFrame(d.x,d.floor,d.z),s.time-GET.liftoff)
-    const interior=inEagle(s,this.mode)
+    const mode=s.phase==='eva'?this.fieldView:this.mode
+    const interior=inEagle(s,mode)
     if(!interior){
       const support=settling&&d.impact?{sink:d.impact.sink,settled:compression}:d.impact
       eagle(f,craft,!ascent,2,h,onFloor,s.phase==='eva'&&ingressHatch(s),false,support)
@@ -559,7 +568,7 @@ export class World{
     let eye=at.clone().add(V(11,4.11,13))
     const eva=s.phase==='eva'
     this.lens.active=false
-    this.lens.work.track(s,this.mode)
+    this.lens.work.track(s,mode)
     let lens=58
     if(local&&(onFloor||ascent||h<42))f.tracks={marks:a.prints,x:d.x,z:d.z,
       detail:eva?{x:d.x+footSite-.05,z:d.z+footWidth}:undefined}
@@ -583,8 +592,8 @@ export class World{
     const field=h<240&&(onFloor||ascent)?equipment(s,f,actor,undefined,this.bag?.shape,this.pouch?.shape,this.bulkBag?.shape,ascent?undefined:craft):undefined
     // Finish the pilot's hand and body poses before locating either eye.
     if(field)seismicStation(s,f,field.buddy)
-    const helmet=eva&&helmetView(this.mode)
-    const pilot=pilotView(this.mode)&&field?.buddy
+    const helmet=eva&&helmetView(mode)
+    const pilot=pilotView(mode)&&field?.buddy
     if(a.work===job.bulk&&!a.staging&&field?.bulk&&f.tracks){
       // Reuse the core renderer’s small detail patch for the active
       // blade. Suppress remeshing during accelerated overhead traverses.
@@ -599,22 +608,22 @@ export class World{
       at=center.clone().add(V(0,1.03-.49*a.h,0))
       // From a rear quarter, swinging in behind him as he walks (chase.ts).
       eye=at.clone().add(V(walkOffset.x,walkOffset.y,walkOffset.z).applyMatrix4(Y(this.chase?.follow(s,f.clock)??landingYaw)))
-      if(!this.mode&&a.ladder>=1)this.body=center.clone().add(V(0,1.03-.49*a.h,0))
+      if(!mode&&a.ladder>=1)this.body=center.clone().add(V(0,1.03-.49*a.h,0))
       const task=a.work>0&&a.work<=job.reflector
       const focus=task?smooth(0,.713,a.workAt)*(1-smooth(-.823,0,a.workAt-tasks[a.work-1].seconds)):0
-      if(task&&this.mode===0){
+      if(task&&mode===0){
         const reach=a.work===job.flag?.51:.32
         const close=.246*focus
         at.addScaledVector(V(Math.sin(a.heading)*reach,a.work===job.flag?.19:-.143,Math.cos(a.heading)*reach),focus)
         eye.lerp(at,close);eye.y+=.484*focus
       }
-      if(this.mode===view.together){
-        if(field?.buddy&&this.views?.group==='together'){
+      if(mode===view.together){
+        if(field?.buddy&&(this.views?.group==='together'||this.mode===view.director)){
           const shot=together(actor,field.buddy,this.aspect)
           at=shot.at;eye=shot.eye;lens=shot.fov
         }else eye=at.clone().add(V(0,16,2))
       }
-      if(followsOne(this.mode)){
+      if(followsOne(mode)){
         const shot=this.followSuit.shot(pilot||actor,s,f.clock,!!pilot)
         at=shot.at;eye=shot.eye;lens=shot.fov;this.body=at.clone()
       }
@@ -653,16 +662,16 @@ export class World{
         const bench=1-smooth(1.08,3.1,Math.hypot(sx-cdrStation.x,sz-cdrStation.z))
         f.exposure=mix(f.exposure,helmet?2.92:2.36,bench)
       }
-      f.shadowAt.copy(this.mode===view.together?at:subject)
+      f.shadowAt.copy(mode===view.together?at:subject)
       f.shadowWidth=28
-      if(!this.mode||inMacro(s)&&this.views?.group==='solo'){
+      if(!mode||inMacro(s)&&this.views?.group==='solo'){
         const shot={at,eye,fov:lens}
-        if(!this.mode){
+        if(!mode){
           stepCamera(f,s,shot,this.aspect,center)
           if(a.ladder<1)bayView(shot,craft,a.exitTime,this.aspect)
         }
-        if(field)fieldCamera(f,s,shot,this.aspect,actor,field,this.lens,this.mode!==0,this.playback)
-        if(!this.mode&&field)boardingCamera(f,s,shot,this.aspect,actor,field.buddy,field.station.activeBox,field.station.film?.back)
+        if(field)fieldCamera(f,s,shot,this.aspect,actor,field,this.lens,mode!==0,this.playback)
+        if(!mode&&field)boardingCamera(f,s,shot,this.aspect,actor,field.buddy,field.station.activeBox,field.station.film?.back)
         lens=shot.fov
       }
     }
@@ -673,44 +682,44 @@ export class World{
       if(park>0){
         const shot={at,eye,fov:lens}
         const aim=V(0,3.45,0).applyMatrix4(craft)
-        composeView(shot,aim,this.mode===1?V(0,16,2):V(11,4.11,13),47,park)
+        composeView(shot,aim,mode===1?V(0,16,2):V(11,4.11,13),47,park)
         lens=shot.fov
         f.shadowAt.lerp(V(x,y+3,z),park)
         f.shadowWidth=mix(f.shadowWidth,42,park)
         f.exposure=mix(f.exposure,1,park)
       }
     }
-    if(s.phase==='final'&&!this.mode)approachView({at,eye,fov:47},craft,h,this.aspect)
-    if(this.mode===1&&!actor)eye=at.clone().add(V(0,16,2))
+    if(s.phase==='final'&&!mode)approachView({at,eye,fov:47},craft,h,this.aspect)
+    if(mode===1&&!actor)eye=at.clone().add(V(0,16,2))
     if(ascent&&!interior){
       const settle=ease(211,12,s.target-s.time)
       const shot={at,eye,fov:47}
       const aim=V(0,4.7,0).applyMatrix4(craft)
-      if(!this.mode)ascentEarth(shot,f,s,this.aspect,aim)
+      if(!mode)ascentEarth(shot,f,s,this.aspect,aim)
       else composeView(shot,aim,V(0,16,2),47,settle)
       lens=shot.fov
     }
-    const departure=!this.mode&&(ascent||s.phase==='return')
+    const departure=!mode&&(ascent||s.phase==='return')
     if(departure){
       const view={at,eye,fov:ascent?lens:47}
       siteEarth(view,f,s,this.aspect,V(x,y,z))
       lens=view.fov
     }
     if(interior)lmView(f,s,craft,this.crew,this.aspect,this.yaw,this.pitch,this.zoom,this.shake)
-    else this.look(f,at,eye,eva?helmet?mix(79*clamp(this.zoom,...lensRange),lens,f.examine):lens:departure?lens:47,!helmet&&this.mode!==2)
+    else this.look(f,at,eye,eva?helmet?mix(79*clamp(this.zoom,...lensRange),lens,f.examine):lens:departure?lens:47,!helmet&&mode!==2)
     if((s.phase==='final'||s.phase==='landed'||departure&&h<36)&&!interior){
       const eye=f.cam.eye
       const bottom=ground(eye.x,eye.z)+.147
       if(eye.y<bottom){eye.y=bottom;f.cam.build(this.aspect)}
     }
     if(eva&&!helmet){
-      if((!this.mode||followsOne(this.mode))&&a.ladder>=1)clearEagle(f.cam.eye,f.cam.target,d,1-this.lens.work.amount)
+      if((!mode||followsOne(mode))&&a.ladder>=1)clearEagle(f.cam.eye,f.cam.target,d,1-this.lens.work.amount)
       // Clearing Eagle draws the lens in. Not into the suit (chase.ts).
       standClear(f.cam.eye,this.body,this.zoomed(f),this.own)
       f.cam.eye.y=Math.max(f.cam.eye.y,ground(f.cam.eye.x,f.cam.eye.z)+mix(.17,.006,f.examine))
       f.cam.build(this.aspect)
     }
-    if(this.mode===3){
+    if(mode===3){
       // The broadcast picture, a view the player chose: the camera's own
       // place, aim and lens. The renderer gives it the slow-scan look.
       const tv=televisionView(s,this.aspect)

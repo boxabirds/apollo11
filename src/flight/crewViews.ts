@@ -28,6 +28,11 @@ export function viewName(mode:number,group:Group){
   if(mode===view.tv)return 'TV camera'
   return group==='solo'?'Tracking':'Director'
 }
+export function cameraLabel(mode:number,group:Group,subject=mode){
+  if(mode===view.director&&subject!==mode)
+    return 'Director · '+(subject===view.together?'Together':subject===view.pilot?'Pilot':'Commander')
+  return viewName(mode,group)
+}
 export function pilotOutside(s:State){
   const a=s.astronaut
   return s.phase==='eva'&&a.pilotAt>=0&&s.age>=a.pilotAt&&
@@ -48,14 +53,17 @@ export class CrewViews{
   private follow:number=view.commander
   private state?:State
   private exterior:number=view.director
-  reset(){this.group='solo';this.follow=view.commander;this.exterior=view.director;this.state=undefined}
-  toggle(mode:number){
+  private returnToDirector=false
+  reset(){this.group='solo';this.follow=view.commander;this.exterior=view.director;this.state=undefined;this.returnToDirector=false}
+  toggle(mode:number,subject=mode){
     if(helmetView(mode)){
+      if(this.returnToDirector)return view.director
       if(mode===view.pilotHelmet&&this.exterior!==view.pilot&&this.group==='apart')return view.pilot
       return this.group==='together'&&followsOne(this.exterior)?view.together:
         this.group==='apart'&&this.exterior===view.together?this.follow:this.exterior
     }
-    return mode===view.pilot?view.pilotHelmet:view.commanderHelmet
+    this.returnToDirector=mode===view.director&&subject!==mode
+    return subject===view.pilot?view.pilotHelmet:view.commanderHelmet
   }
   next(mode:number,tv:boolean){
     const choices=viewChoices(this.group,tv)
@@ -65,7 +73,7 @@ export class CrewViews{
     if(this.state!==s){this.reset();this.state=s}
     this.group=grouping(s,this.group)
     if(s.phase!=='eva')return mode>=view.pilotHelmet?view.director:mode
-    if(!helmetView(mode))this.exterior=mode
+    if(!helmetView(mode)){this.exterior=mode;this.returnToDirector=false}
     if(this.group==='solo'){
       if(followsOne(this.exterior))this.exterior=view.director
       if(mode===view.pilotHelmet)return view.commanderHelmet

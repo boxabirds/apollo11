@@ -168,7 +168,11 @@ export class FollowSuit{
     // Beside Eagle a view from directly behind shows only the pack.
     // Come around the end of the table before the latches open.
     const bench=pilot&&settingUp(s.astronaut)?1-smooth(1.08,3.1,Math.hypot(dx-cdrStation.x,dz-cdrStation.z)):0
-    const yaw=toward+angle(radial-toward)*(1-smooth(4,9,Math.hypot(dx,dz)))-1.452*bench
+    // Stay on the sunlit flank during unloading. Looking straight
+    // along the bay normal puts both latches behind the backpack.
+    const a=s.astronaut
+    const bay=pilot&&a.work===job.fetch&&!a.staging?1-smooth(.5,4,a.carryTime):0
+    const yaw=toward+angle(radial-toward)*(1-smooth(4,9,Math.hypot(dx,dz)))-1.452*bench+1.16*bay
     const dt=clamp(clock-this.last,0,.1)
     this.last=clock
     if(this.yaw==null)this.yaw=yaw

@@ -647,6 +647,8 @@ body:has(.hud[data-mode=quiet]) #viewport:active{cursor:grabbing}
 #crew-views button[aria-pressed=false] .ico{visibility:hidden}
 #crew-views button[aria-pressed=true]{background:#223b51;color:#c9eaff}
 #crew-views button:is(:focus-visible,:hover){background:#304a64}
+#crew-views .director-timing{display:grid;gap:5px;margin:6px 9px 3px;padding-top:10px;border-top:1px solid var(--rule);font-size:14px;color:#c7e1f6}
+#director-interval{font:inherit;font-size:15px;min-height:44px;padding:0 8px;border-radius:6px;border:1px solid var(--rule);background:#132537;color:#f4f8ff}
 #crew-views small{display:block;margin:7px 10px 0;padding:10px 0 4px;border-top:1px solid var(--rule);color:#b5c9da;font:12px var(--mono)}
 @media(max-height:480px){
   #crew-views{top:calc(var(--safeT) + 7px);max-height:calc(100dvh - var(--safeT) - var(--safeB) - 14px)}

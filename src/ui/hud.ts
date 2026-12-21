@@ -48,7 +48,7 @@ import {ground} from '../flight/terrain.ts'
 import {V,type Camera} from '../gpu/geometry.ts'
 import {app,$,icon,tool,learnTool,put,markup,duration,levels,prefs,two,esc} from './kit.ts'
 import {cameras} from '../world/world.ts'
-import {viewChoices,viewName,grouping,type Group} from '../flight/crewViews.ts'
+import {cameraLabel,viewChoices,viewName,grouping,type Group} from '../flight/crewViews.ts'
 import {tvAvailable,tvViewName,viewTip} from '../flight/television.ts'
 import {tvStage} from '../flight/tvDeploy.ts'
 import {learnHintText} from './learnHint.ts'
@@ -677,7 +677,7 @@ export class Hud{
     const box=$('#radio')
     if(box){box.hidden=true;delete box.dataset.markup;box.replaceChildren()}
   }
-  refresh(m:Mission,mode:number,dt:number,force=false,frozen=false,group:Group=grouping(m.s)){
+  refresh(m:Mission,mode:number,dt:number,force=false,frozen=false,group:Group=grouping(m.s),interval=0,subject=mode){
     const s=m.s,e=s.telemetry,p=s.phase
     this.cuffs?.refresh(s,!m.autoPlay&&this.shown?.owner==='player'?'commander':undefined)
     if(!force&&this.cache===p&&dt<=0)return
@@ -729,7 +729,7 @@ export class Hud{
     const trim=aligning(s)
     app.classList.toggle('aligning',trim)
     const unoccupied=m.autoPlay||p==='eva'&&(field||s.astronaut.ladder<1||firstView(s))&&!trim
-    const token=p+String(s.manualInjection)+String(s.descent.manual)+String(mode)+String(isDock(p)&&!!s.docking.roll)+String(s.docking.contactAge>=0)+String(unoccupied)+Number(trim)+Number(cabinSeats(s).pilot)+Number(prefs.keys)+axes(s).length+(p==='eva'?group+String(tvAvailable(s))+tvStage(s.astronaut).camera:'')
+    const token=p+String(s.manualInjection)+String(s.descent.manual)+String(mode)+String(isDock(p)&&!!s.docking.roll)+String(s.docking.contactAge>=0)+String(unoccupied)+Number(trim)+Number(cabinSeats(s).pilot)+Number(prefs.keys)+axes(s).length+(p==='eva'?group+interval+subject+String(tvAvailable(s))+tvStage(s.astronaut).camera:'')
     if(this.cache!==token){
       this.cache=token
       put($('.program'),two(chapterIndex(p)+1)+' / '+levels[s.level])
@@ -747,7 +747,11 @@ export class Hud{
         const rows=choices.map(id=>'<button data-do="crew-view:'+id+'" aria-pressed="'+(id===mode)+'">'+
           '<span>'+viewName(id,group)+'</span>'+icon('Check',17)+'</button>').join('')
         const status=group==='together'?'Working together':'Working apart'
-        markup(list,'<div>'+status+'</div>'+rows+'<small>C cycles views · V toggles helmet</small>')
+        const timing='<label class="director-timing">Director switches after a task'+
+          '<select id="director-interval" aria-label="Automatic director switches">'+
+          [0,30,20].map(d=>'<option value="'+d+'"'+(d===interval?' selected':'')+'>'+(d?'At least '+d+' mission seconds':'Off')+'</option>').join('')+
+          '</select></label>'
+        markup(list,'<div>'+status+'</div>'+rows+timing+'<small>C cycles views · V toggles helmet</small>')
       }else if(list.matches(':popover-open'))list.hidePopover()
       cockpit.hidden=paired||!hasCockpit(s)
       if(!cockpit.hidden){
@@ -757,7 +761,7 @@ export class Hud{
         cockpit.setAttribute('aria-label',cockpit.title)
         markup(cockpit,icon(mode===2?'Orbit':'PanelTop',17)+'<span>'+label+'</span>')
       }
-      put($('.view-name'),inCabin(s,mode)?(cabinSeats(s).pilot?'CM pilot seat':'Commander seat'):inEagle(s,mode)?'Eagle · CDR':p==='arm'?['Access arm','Gantry','Crew'][mode]:p==='eva'?mode===3?tvViewName(tvStage(s.astronaut).camera):viewName(mode,group):cameras[mode])
+      put($('.view-name'),inCabin(s,mode)?(cabinSeats(s).pilot?'CM pilot seat':'Commander seat'):inEagle(s,mode)?'Eagle · CDR':p==='arm'?['Access arm','Gantry','Crew'][mode]:p==='eva'?mode===3?tvViewName(tvStage(s.astronaut).camera):cameraLabel(mode,group,subject):cameras[mode])
       const view=$('[data-do=view]'),tip=paired?'Change camera (C) · '+viewChoices(group,tvAvailable(s)).map(id=>viewName(id,group)).join(', '):viewTip(s)
       if(view.title!==tip){view.title=tip;view.setAttribute('aria-label',tip)}
       $('#act').classList.toggle('manual',m.hard)
