@@ -45,19 +45,19 @@ The [Columbia load and accelerometers](../../src/flight/loiComputer.ts) and [fli
 
 ## Exercises with the original programs
 
-Select **Hard**, then **Computer training** on the start screen or while paused. Direct starts open [Columbia](http://127.0.0.1:4197/?computer=cm) or [Eagle](http://127.0.0.1:4197/?computer=lm). The practice computer is isolated from the flight. **Show me** operates the same keys. **Retry step** restores the checkpoint. Free practice accepts commands outside the current exercise. The [Apollo 11 manual](https://www.ibiblio.org/apollo/Documents/AcElectronicsApollo11.pdf#page=110) gives the crew displays and codes. These exercises teach the documented subset below.
+Select **Hard**, then **Computer training** on the start screen or while paused. Direct starts open [Columbia](http://127.0.0.1:4197/?computer=cm) or [Eagle](http://127.0.0.1:4197/?computer=lm). The practice computer is isolated from the flight. In either flight level, open **Help → Practise this command with flight paused** on a computer step. Work with a copy of the instrument, then return to the same instruction. The real command remains yours. An unfinished key sequence starts at its checkpoint. Ignition practice includes the approach to the five-second window. **Try it myself** after a demonstration goes back to the first step the crew performed. Only completing a whole exercise yourself adds a tick. **Show me** operates the same keys. **Retry step** restores the checkpoint. Free practice accepts commands outside the current exercise. The [Apollo 11 manual](https://www.ibiblio.org/apollo/Documents/AcElectronicsApollo11.pdf#page=110) gives the crew displays and codes. These exercises teach the documented subset below.
 
-| Computer | Exercises at badf734 | Boundary |
+| Computer | Exercises at e4ce238 | Boundary |
 | --- | --- | --- |
 | Both | Six per craft. Lights and digits, monitor and release, time entry with errors and correction, octal inspection of TIME1, recovery from a cold start with 01107, P52 reference selection | P52 ends at the star request before optical acquisition and marking. |
-| Columbia | Two more. P30 manual vector load through P40 and the engine test, P40 ignition | Fly the chapter for the burn, engine safing, residuals and orbital check. |
+| Columbia | Four more. P30 manual vector load through P40, direct P40 selection and steering test, P40 ignition, residuals and orbit check through P00 | The post-cutoff exercise starts from a completed crew burn. Fly the chapter for the switches and actual burn. |
 | Eagle | Eight more. V82, missing inertial platform in P63, P63 setup, 1202 and 1201 recovery, P12 setup, P63 and P12 ignition | The ignition drills finish at the command to start. Eagle's live descent and ascent still use the flight model. |
 
 The [Eagle load](../../src/agc/trainingLoad.ts) transforms the simulated lunar orbit into a local inertial basis at the event. It uses the LM-5 site vector and approximate up and pole directions at the two epochs. Read the [LM-5 prelaunch load](https://www.ibiblio.org/apollo/Documents/Luminary99PadLoads.pdf) alongside [Luminary's address table](https://www.ibiblio.org/apollo/listings/Luminary099/ERASABLE_ASSIGNMENTS.agc.html). The 70 words at 2402–2507 supply braking, approach and ignition constants. ZOOMTIME at 3422 is 5050 octal, or 26 seconds. The landing time comes from the simulation. [P63](https://www.ibiblio.org/apollo/listings/Luminary099/THE_LUNAR_LANDING.agc.html) solves its own ignition time. The exercise requires the landing antenna to move to position 1 and models the radar service interrupt. The ALT lamp warns that there is no measured height yet. This is a pre-ignition case without a radar lock.
 
 For 1202, occupy all eight core sets before requesting a job. For 1201, occupy all five vector accumulator areas. The original [executive](https://www.ibiblio.org/apollo/listings/Luminary099/EXECUTIVE.agc.html) raises the alarm and restarts. The trainee reads the code, acknowledges it and verifies a fresh calculation. This isolates resource exhaustion. The electrical cause and exact timing of the flight's rendezvous radar interference remain outside the exercise.
 
-The three ignition drills run the preparation procedure once and advance the computer clock to 12 seconds before the event. The offline build caches this state. The checkpoint at the flashing request allows another attempt within seconds. Repeated failure must preserve the computer, contact state and time available for the decision.
+The three ignition drills run the preparation procedure once and advance the computer clock to 12 seconds before the event. The offline build caches this state and the first settled reading after cutoff in a crew flight. The checkpoint at the flashing request allows another attempt within seconds. Repeated failure must preserve the computer, contact state and time available for the decision.
 
 ## Reproduce the comparison
 
@@ -68,15 +68,15 @@ node --import tsx --test tests/{agc,lessons,insertion,cabin-guide,cabin-sight}.t
 node --import tsx scripts/check-computer.mjs --native
 ```
 
-The [comparison script](../../scripts/check-computer.mjs) verifies SHA-256 digests of external data before use. [webAGC](https://github.com/michaelfranzl/webAGC/tree/0575ea7a1231e3948bae7d2c22a6ac146da0c38d) supplies the three independent binaries. Without `--native` its older WebAssembly build checks 21 exercises. It skips the last part of P63 because it predates the radar interrupt in yaAGC. Use the native check for all 22. For an offline comparison, append a directory holding `Comanche055.bin`, `Luminary099.bin` and `Validation.bin`. Put `yaAGC.wasm` there for the older check or the four files named in the [native builder](../../scripts/agc-reference.mjs) in a `cpu26` subdirectory.
+The [comparison script](../../scripts/check-computer.mjs) verifies SHA-256 digests of external data before use. [webAGC](https://github.com/michaelfranzl/webAGC/tree/0575ea7a1231e3948bae7d2c22a6ac146da0c38d) supplies the three independent binaries. Without `--native` its older WebAssembly build checks 23 exercises. It skips the last part of P63 because it predates the radar interrupt in yaAGC. Use the native check for all 24. For an offline comparison, append a directory holding `Comanche055.bin`, `Luminary099.bin` and `Validation.bin`. Put `yaAGC.wasm` there for the older check or the four files named in the [native builder](../../scripts/agc-reference.mjs) in a `cpu26` subdirectory.
 
-On 21 December both 36,864-word flight images agreed word for word after accounting for parity and physical bank order. We ran each CPU from cold, delivered the same external loads, keys, discretes and accelerometer pulses and compared central registers 0–7 and the engine bit **after every memory cycle**. After each run call we compared all 2,048 erasable words and display relays 1–12. A different result stops the check. The native run with fetched sources and the repeat with cached sources gave identical results.
+On 21 December both 36,864-word flight images agreed word for word after accounting for parity and physical bank order. We ran each CPU from cold, delivered the same external loads, keys, discretes and accelerometer pulses and compared central registers 0–7 and the engine bit **after every memory cycle**. After each run call we compared all 2,048 erasable words and display relays 1–12. A different result stops the check. The initial 22 exercises produced identical results with fetched and cached sources. The 24-exercise run used the same verified inputs from disk.
 
-| Trace at badf734 | Memory cycles | Observed agreement |
+| Trace at e4ce238 | Memory cycles | Observed agreement |
 | --- | ---: | --- |
 | Validation binary | 6,000,000 | First six million cycles |
 | Basic commands, each craft | 2,577,066 | Lamp test, alarms, monitor, release and idle |
-| Columbia practice | 52,787,195 | 8 exercises, 44 steps |
+| Columbia practice | 105,833,238 | 10 exercises, 52 steps |
 | Eagle practice | 65,251,832 | 14 exercises, 66 steps including both alarms and radar service |
 | Medium, automatic crew | 51,935,288 | Engine on at 19,268,044 and off at 49,777,311 |
 | Hard, automatic crew | 76,654,933 | Engine on at 43,980,577 and off at 74,490,699 |
@@ -87,3 +87,29 @@ On 21 December both 36,864-word flight images agreed word for word after account
 | Hard | 357.550 s | +0.1, +0.2, −0.9 | −6.89 |
 
 The command edges are processor cycles. Flight times include quantisation at the physics step. Agreement checks processor execution under these inputs. Both comparison runs share the same spacecraft model and starting loads. Independent flight data remains necessary for judging those inputs. Full optics, navigation, other burns, entry, rendezvous and Eagle's powered flight still need live integration and procedure tests.
+
+## Headless browser checks on 21 December
+
+These runs used one headless Chrome at a time on the M5 Max. After the local assets were ready, Playwright disconnected the profile from the network. [Public links](../../scripts/check-training-links.mjs) used default settings. The longer [instrument checks](../../scripts/check-insertion.mjs) and [practice checks](../../scripts/check-training.mjs) skipped the introduction. A simulated touchscreen verifies tap input and layout. It does not measure a physical phone.
+
+| Build | Check | Result |
+| --- | --- | --- |
+| `841ec989593f06f` | Hard, Guided via Automatic, keyboard and 390 × 844 touch | Both completed 42 checks, returned the computer to P00 and repeated ignition from 12 seconds out. |
+| `841ec989593f06f` | Hard, Checklist, keyboard | Completed the same 42 checks using arrows to move focus. |
+| `cf3ebf24ef8cc79` | Hard, Hints, mouse | Operated the projected controls on all three panels. Used a copy for help, watched the crew, then entered the command. All 42 live checks passed. |
+| `cf3ebf24ef8cc79` | Fresh profiles | Both chapter links went through the first briefing. The two training links opened the right programs. Inspect Eagle opened the moonwalk. |
+| `cf3ebf24ef8cc79` | Training, 1280 × 832 keyboard | Completed all 24 exercises. A deliberately missed P63 ignition returned to flashing 99 62 and a successful repeat. Practising from pause preserved the whole flight. |
+
+All four Hard pilot runs finished with 111,766 m at the low point and 315,071 to 315,075 m at the high point. Each showed +00002, +00000 and −00009 on the residual display and −6.7 ft/s on the entry monitor. Each replay preserved the original orbit, clock and computer. One early touch test tried to select a moving switch where the bottom card covered it. The test now waits for the control to settle over the canvas and fails if it stays obscured.
+
+Run each command separately against a local test server. Playwright uses a fresh browser context and leaves the normal profile alone.
+
+```sh
+node --import tsx scripts/check-training-links.mjs
+ALL=1 node --import tsx scripts/check-training.mjs
+ALL=1 TOUCH=1 node --import tsx scripts/check-training.mjs
+node --import tsx scripts/check-insertion.mjs
+HARD=1 TOUCH=1 node --import tsx scripts/check-insertion.mjs
+HARD=1 GUIDE=Checklist node --import tsx scripts/check-insertion.mjs
+HARD=1 MOUSE=1 GUIDE=Hints COPY=1 node --import tsx scripts/check-insertion.mjs
+```

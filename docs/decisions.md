@@ -2,7 +2,9 @@
 
 Updated 21 December 2026. **1–5 and 12 are settled. No answer is needed to continue.** The next optional choice is [6, two views at once](#6-how-should-the-cabin-and-outside-views-share-the-screen). [7](#7-cabin-keys--only-if-you-want-a-different-layout) has a default. [8–11](#later-moonwalk-choices) can wait. The numbers stay with the decisions.
 
-[Try the first job and check the computer coverage](audit/guidance-computer.md) · [Medium design](training.md)
+[Try Medium](http://127.0.0.1:4197/?chapter=loi&level=medium) · [Try Hard with Cabin controls](http://127.0.0.1:4197/?chapter=loi&level=hard&cabin=1) · [Computer coverage](audit/guidance-computer.md) · [Medium design](training.md)
+
+Starting a chapter on 4197 replaces the test save there. The main flight on 4196 has its own save.
 
 ## Settled
 

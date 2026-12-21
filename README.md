@@ -12,6 +12,9 @@ Choose **Easy** for automatic assists, **Medium** for manual timing with crew ti
 
 | Try this | What to look for |
 | --- | --- |
+| [Lunar orbit insertion in Medium](http://127.0.0.1:4197/?chapter=loi&level=medium) | Press PRO to test steering. Watch both needles return. Press PRO again when **99 40** flashes to authorise ignition. |
+| [Cabin controls in Hard](http://127.0.0.1:4197/?chapter=loi&level=hard&cabin=1) | Operate Columbia’s three main panels, select P40, fly the burn and measure your orbit. [Checklist and flight data](docs/audit/guidance-computer.md) |
+| [Columbia’s computer](http://127.0.0.1:4197/?computer=cm) and [Eagle’s computer](http://127.0.0.1:4197/?computer=lm) | Practise the real keypad and programs offline. Try the lamp test with **VERB 35 ENTR**, or rehearse the short ignition window. |
 | [Third stage restart](http://127.0.0.1:4196/?chapter=park) | Watch the ground track, Earth’s shadow and the rising Sun. |
 | [Transposition and docking](http://127.0.0.1:4196/?chapter=separate) | Turn Columbia around, approach Eagle and capture the drogue. |
 | [Earth orbit from inside Columbia](http://127.0.0.1:4196/?chapter=park&view=cockpit) | Look out toward Earth. Press V to move outside again. |
@@ -25,11 +28,18 @@ Choose **Easy** for automatic assists, **Medium** for manual timing with crew ti
 
 A chapter link selects a starting point. Starting a new flight replaces the previous autosave for that browser profile and address. **Resume** continues an existing save. Select the **mission clock** to preview a time, pick an event or enter a signed time such as `T−000:00:06.25` or `109:24:15`. The clock follows a guided reconstruction and lets you return to your original flight.
 
+In **Hard**, select **Cabin controls** for the first burn into lunar orbit. The usual controls apply elsewhere. **Computer training** is available from the Hard start screen and pause menu. During a computer command, open Help to practise on a copy of the current computer. The mission stays paused. **Show me** demonstrates the command. **Try it myself** lets you fly it.
+
+A late ignition fails the task. **Retry** takes you back to the countdown with the earlier checks complete. To repeat a task you already passed, pause the flight and choose **Practise a task**. Return to the original flight from the pause menu.
+
 ## Controls
 
 | Action | Keyboard and mouse | Touch |
 | --- | --- | --- |
 | Confirm an action | Enter | Orange action button |
+| Move between cabin controls | Arrows to focus, L to find the requested control | Tap a control or Find |
+| Choose a switch position | Shift with an arrow, then Enter | Tap the switch, then the position |
+| Get help or watch the crew operate a control | ? or D | Help or Show me |
 | See instructions | ? | Tap Hands on |
 | Walk and turn on the Moon | W forward, S backward, A and D turn, Shift+W to lope | Stick forward or back. Turn with the stick. Push fully forward to lope. |
 | Sidestep | Q and E or Shift+A and Shift+D | Side arrows |
@@ -89,6 +99,7 @@ The production build stages files in `.local/publish/`, calculates SHA-256 diges
 - [Sculta](https://github.com/wrong-nebula/sculta) generates the rigid assemblies and suit patterns from [procedural designs](models/). Run `npm run models` or rebuild a single assembly with `node scripts/models.mjs gripGauge`. The exporter checks the solids and writes inspectable Sculta source, GLB and PNG previews in `artifacts/models/`. Packed meshes go into `public/assets/models/`.
 - `npm run flag-motion` regenerates the compressed flag sequence. [Geometry and cloth](docs/audit/surface.md) describes the spatial transform, temporal differences and measured reconstruction error. [Gait](docs/audit/gait.md), [joint limits](docs/audit/arms.md) and [hardware](docs/audit/suits.md) cover the live crew models.
 - The [flight code](src/flight/), [WebGPU passes](src/gpu/), [world](src/world/) and [guide](src/learn/) are separate. The engineering reports give reproducible commands and references for each model.
+- [Compare the guidance computers](docs/audit/guidance-computer.md#reproduce-the-comparison) with the original programs using `node --import tsx scripts/check-computer.mjs --native`. This optional comparison requires a compiler. The game and normal builds work offline.
 - Run `node scripts/check-offline.mjs` to interrupt an update, then recover and relaunch offline. With the game served locally, run `node --import tsx scripts/check-flight.mjs http://127.0.0.1:4196/` to fly the guided mission. Prefix the command with `TOUCH=1` for emulated touch or `QUIET=1` to omit screenshots while measuring frame times.
 
 ## Historical scope and credits

@@ -4,7 +4,7 @@
 
 **Updated 21 December 2026** · Work after the handover is in [Current work](#current-work). The clean rebuild reproduced the installed game after disk cleanup. See [input recovery](../scripts/inputs/README.md) and [handover](handoff.md). The camera update passed both offline transfers on desktop and in touch emulation. Earlier full-flight results are listed under pass 6. Try the [rock study](http://127.0.0.1:4197/?learn=sample-10072) and [sampling scene](http://127.0.0.1:4197/?eva=basalt) on the preview server.
 
-[Play the local build](http://127.0.0.1:4196/) or [try a flight in a separate save slot](http://127.0.0.1:4197/). Current installed build `f77486cc63f8f0b`. Refresh for an update. The [double-click launcher](../Play%20Apollo%2011.command) starts the local server without internet. Once the offline cache is loaded, the game needs no external services.
+[Play the local build](http://127.0.0.1:4196/) or [try a flight in a separate save slot](http://127.0.0.1:4197/). Current installed build `cf3ebf24ef8cc79`. Refresh for an update. The [double-click launcher](../Play%20Apollo%2011.command) starts the local server without internet. Once the offline cache is loaded, the game needs no external services.
 
 [Continue development](handoff.md) for the current work, local servers, build commands and recovery notes. Local Git history begins at `9fa7b1c`.
 
@@ -16,7 +16,7 @@ Each new request goes here when received. A development feature stays open until
 | --- | --- | --- |
 | 21 Dec, 07:05 | [12. Medium trial](decisions.md#12-medium--playable-trial-approved) | [Lunar orbit insertion](audit/guidance-computer.md) now gives the player the steering test and ignition, with a single handover. |
 | 21 Dec, 07:03 | [4. Late ignition and repeatable tasks](decisions.md#4-timing-and-retry--decided-by-the-owner) | The deadline stays fixed. [Retry](audit/flight.md#tasks-timed-or-flown-by-hand) restores the last opportunity. Pause opens the list of earlier actions for practice. |
-| 21 Dec, 07:03 | [5. Full computer training](decisions.md#5-guidance-computer-in-hard--decided-by-the-owner) | [First 22 exercises and the first live job](audit/guidance-computer.md). The full curriculum and links to the other live jobs remain open. |
+| 21 Dec, 07:03 | [5. Full computer training](decisions.md#5-guidance-computer-in-hard--decided-by-the-owner) | [First 24 exercises and the first live job](audit/guidance-computer.md). The full curriculum and links to the other live jobs remain open. |
 | 21 Dec | [1–3. Start with Columbia in Hard and use C for the moonwalk views](decisions.md) | Optional Cabin controls start with panels 1–3. [C cycles the available views](audit/surface-record.md#five-moonwalk-views-on-20-december). |
 | 20 Dec, 22:06 | Both helmet views, one overhead view together, two separate views apart | [Installed and checked headlessly](audit/surface-record.md#five-moonwalk-views-on-20-december). Use Views or Shift+C. |
 | 15 Dec, before 18:53 | Keep playing and updating on an intermittent network | **Verified.** [Offline tests](../scripts/check-offline.mjs) interrupted an update, rejected a damaged file, restored the previous build offline and resumed without fetching unchanged media. The current build checks for missing files. Settings shows when the local copy is ready. |
@@ -121,7 +121,7 @@ Each new request goes here when received. A development feature stays open until
 
 Open [Inspect Eagle](http://127.0.0.1:4197/?eva=inspection) and choose **Views** or press **Shift+C**. Compare [both helmets and the view from above](audit/moonwalk-views.jpg) during the [camera exchange](audit/asset-scan/D.md#lunar-data-camera-on-21-december). When the astronauts split up, choose who to follow. **C** cycles views. **V** toggles a helmet.
 
-The [three offline flights](audit/performance.md#21-december-2026) in step 4 passed on 21 December. See [the handover](handoff.md) for the builds and test results.
+On the previous surface build, the [three offline flights](audit/performance.md#21-december-2026) in step 4 passed on 21 December. See [the handover](handoff.md) for the builds and test results.
 
 | Work | Latest result |
 | --- | --- |
@@ -130,7 +130,7 @@ The [three offline flights](audit/performance.md#21-december-2026) in step 4 pas
 | Moonwalk cameras | The [five views](audit/moonwalk-views.jpg) work [during pause](audit/surface-record.md#helmet-optics-on-21-december). [Full walks](audit/surface-record.md#camera-motion-on-21-december) checked the motion. You normally choose who to follow. [Director](audit/surface-record.md#optional-director-on-21-december) can make that choice for you. |
 | Landing site | [Shadows](audit/asset-scan/D.md#cast-shadows-on-21-december) follow the crew over [uneven ground](audit/asset-scan/D.md#soil-at-boot-height-on-21-december). [Eagle’s footpads](audit/asset-scan/D.md#footpads-on-21-december) settle into the soil. You can [select moving dust through the window](audit/erosion.md#looking-through-the-window-on-21-december) in Learn. |
 | Hardware | [Columbia’s outer covering](audit/asset-scan/B.md#columbia-on-21-december), [Eagle’s blankets](audit/asset-scan/B.md#eagles-blankets-on-21-december) and the [solar wind collector](audit/asset-scan/D.md#solar-wind-foil-on-21-december) are installed. [Columbia after entry](audit/asset-scan/B.md#columbia-after-entry-on-21-december) uses the flight’s heat history. |
-| [Owner decisions](decisions.md) | W6 covers the additional rocks, cabin preparation, photographs and radio clips. [Cabin training](training.md) is under way. Decisions 1–5 and 12 are settled. |
+| [Owner decisions](decisions.md) | W6 covers the additional rocks, cabin preparation, photographs and radio clips. [The first cabin job](audit/guidance-computer.md) is installed. Decisions 1–5 and 12 are settled. |
 
 **Camera rule, set by the player on 16 December:** every change of view is a transition through 3D space, sped up if needed. Cuts interrupt an interactive 3D educational game. The one exception is a stretch where basically nothing happens: repeated orbits and travel between Earth and the Moon. This replaces earlier notes here that said explicit time jumps may cut.
 
@@ -203,11 +203,11 @@ Row 5q. In Hard, each job the player owns is done with the real controls in the 
 | H3 | One call sets a control for the player, the crew, Auto play, Present and the scripts (`flight.cabin` under `?diagnostics`); the crew's hands reach the controls they set | H1 | Shared command path in use. Individual crew reaches remain open. |
 | H4 | Guidance: checklist card with the real wording and its page, the target lit in the cabin, challenge and response, help levels that follow how the player is doing and never a timer, Show me, mistakes caught by the crew with their cost, each job's checklist as a data file with its sources | H1 to H3, 4, 5 | The card shows the source page, current and adjacent calls, hints and the result. Spoken challenges and a line-by-line source test remain open. |
 | H5 | Split screen: cabin and exterior both live, landscape and portrait, swap without a jump, open and close as 3D moves, the director frames what the last switch did, measured against a budget | 6 | Optional prototype awaiting decision |
-| H6 | First slice: the burn into lunar orbit, Operations Checklist F5-3 to the residuals | H1 to H4, 1, 4 and 5 | [First job implemented](audit/guidance-computer.md). Offline desktop and touch checks under way. Owner playtest remains open. |
+| H6 | First slice: the burn into lunar orbit, Operations Checklist F5-3 to the residuals | H1 to H4, 1, 4 and 5 | [First job implemented](audit/guidance-computer.md). Headless keyboard, mouse and emulated touch have flown all 42 checks in Hard. Owner playtest remains open. |
 | H7 | Playtest and tune: length, wording, help levels, how mistakes feel | H6 | Tune the first job from playtest observations before extending it to other jobs. |
 | H8 | The rest of Columbia's jobs, and the panels outside 1 to 3 they need, circuit breakers first | H7 | Not started |
 | H9 | Eagle's panels rebuilt from the LM handbooks, then the LM jobs from activation to rendezvous | H7; the rebuild can start after H1 | Not started |
-| H10 | Full guidance computer training with contextual help in Columbia and Eagle | 5 | [Both original programs](audit/guidance-computer.md#what-runs) run offline. The initial 22 exercises and two P40 crew traces agreed with yaAGC. Full training remains open. |
+| H10 | Full guidance computer training with contextual help in Columbia and Eagle | 5 | [Both original programs](audit/guidance-computer.md#what-runs) run offline. The first 24 exercises and two P40 crew traces agreed with yaAGC. Full training remains open. |
 
 Throughout: every job finishable by keyboard alone and tested twice, through the UI and through `flight.cabin`; the card readable by a screen reader; colour never the only cue; nothing allocated per frame for picking or highlight; the split screen measured at launch and entry on the M5 Max and a slower machine.
 
