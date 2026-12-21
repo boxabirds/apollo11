@@ -137,9 +137,10 @@ export class Camera {
   ndc(p:Vector3){return p.clone().applyMatrix4(this.vp)}
 }
 export type Packet={mesh:Mesh,start:number,count:number,shadow:boolean,exterior:boolean}
-// Lunar sample sites add persistent deposited material. Upload only
-// the active prefix, including when no grains are visible in flight.
-export const MAX_DRAWS=6144
+// The last scoop can fill 6,144 slots before either flag cloth is drawn.
+// Allow for the entire rock field, old spills, two active loads and
+// hardware (surface-capacity.test.ts). Only the used prefix is uploaded.
+export const MAX_DRAWS=16384
 export const objectBytes=MAX_DRAWS*24*4
 export const MAX_EFFECTS=2048
 export const surfaceBytes=65536*3*4
@@ -297,7 +298,8 @@ export class Frame {
   }
   cloth(mesh:Mesh,matrix:Matrix4,grid:{p:Float32Array;w:number;h:number;wrap:boolean},shade=1,variant=0,cast=true,name=''){
     const pos=this.texels*3
-    if(pos+grid.p.length>this.fabrics.length||this.count>=MAX_DRAWS)throw Error('Cloth frame capacity exceeded')
+    if(this.count>=MAX_DRAWS)throw Error('Instance capacity exceeded drawing '+(name||'cloth'))
+    if(pos+grid.p.length>this.fabrics.length)throw Error('Cloth frame capacity exceeded')
     this.draw(mesh,matrix,shade,variant,cast)
     this.names[this.count-1]=name
     this.instances.set([this.texels,grid.w,grid.h,Number(grid.wrap)],(this.count-1)*24+20)

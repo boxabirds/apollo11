@@ -23,7 +23,12 @@ const ctx=await browser.newContext({viewport,hasTouch:phone})
 const page=await ctx.newPage()
 const issues=[]
 page.on('console',m=>{if(['warning','error'].includes(m.type()))issues.push(m.text())})
-page.on('pageerror',e=>issues.push(String(e)))
+// A failed draw stops the animation loop. Report it at the failing
+// frame instead of waiting up to nine minutes for the next prompt.
+const pageFailure=new Promise((_,reject)=>page.on('pageerror',e=>{
+  issues.push(String(e))
+  reject(e)
+}))
 const press=async id=>{
   const el=page.locator('button[data-do="'+id+'"]').first()
   const timeout=id==='start'?30000:6000
@@ -211,11 +216,12 @@ async function run(){
   console.log('Completed',result)
 }
 try{
-  await run()
+  await Promise.race([run(),pageFailure])
   assert.deepEqual(issues,[])
 }catch(e){
   const state=await page.evaluate(()=>{const a=window.flight?.s.astronaut;return a&&[a.done,a.work,a.workAt,a.move,flight.s.hold,document.querySelector('#act')?.textContent]})
-  console.error(state,issues.slice(0,6))
+  const capacity=await page.evaluate(()=>{const f=window.r?.frame;return f&&{instances:f.count,texels:f.texels}})
+  console.error(state,capacity,issues.slice(0,6))
   await page.screenshot({path:output+'/eva-failure.png'})
   throw e
 }finally{await browser.close()}

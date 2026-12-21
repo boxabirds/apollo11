@@ -83,7 +83,7 @@ test('most small craters are worn and few are fresh',()=>{
 test('the stones drawn fit the frame wherever the commander walks, and none close by is left out',()=>{
   for(const [x,z] of [[0,0],[4.2,0],[-18.2,-5.8],[16,-5],[-52,0],[-30,-30],[7,-27]]){
     const seen=stonesFrom(x,z)
-    assert(seen.length<MAX_DRAWS*.55,seen.length+' at '+[x,z])
+    assert(seen.length<Math.min(6144,MAX_DRAWS)*.55,seen.length+' at '+[x,z])
     const set=new Set(seen)
     for(const s of rockField())if(Math.hypot(s.x-x,s.z-z)<15)assert(set.has(s),'missing at '+[x,z])
   }
