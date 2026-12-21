@@ -4,9 +4,10 @@ Start with the first lines and latest feedback rows in [the plan](plan.md), then
 
 ## Surface work on 21 December 2026
 
-Build `a75f2eef528ec1c` is installed on [4196](http://127.0.0.1:4196/) and [4197](http://127.0.0.1:4197/). All 1,521 files in the offline manifest verified on both origins. Continue testing headlessly while the owner uses the browser.
+Build `2a66388f35b1018` is installed on [4196](http://127.0.0.1:4196/) and [4197](http://127.0.0.1:4197/). All 1,521 files in the offline manifest verified on both origins. Continue testing headlessly while the owner uses the browser.
 
-- W3, `bb9134b`. [Both helmets](audit/surface-record.md#helmet-optics-on-21-december) show curved reflections. Switching views also works while paused. W4 is testing the automatic director. The default interval remains open.
+- W4, `d697c5f`. **Views** offers [automatic framing](audit/surface-record.md#optional-director-on-21-december) with 20 or 30 mission seconds between changes of astronaut. It starts off pending the owner’s choice. W5 is testing changes of walker.
+- W3, `bb9134b`. [Both helmets](audit/surface-record.md#helmet-optics-on-21-december) show curved reflections. Switching views also works while paused.
 - W2, `539986a`. **Tasks** or **Shift+T** shows the [crew checklists](audit/surface-record.md#two-cuff-checklists-on-21-december), also in [Learn](http://127.0.0.1:4197/?learn=surface-checklist). `5365bc9` fixes the staff rest, `8315a15` the final scoop close-up, and `93301ac` the touch test at the basalt.
 - W1(g), `8ebfe9a`. At the [equipment bay](http://127.0.0.1:4197/?eva=station) the pilot works at the table and carries the [solar wind collector](audit/surface-record.md#the-collector-and-the-tv-panorama-on-21-december) while the commander pans with the TV camera.
 - W1(f), `f810f0f`. [Bulk sample](http://127.0.0.1:4197/?eva=bulk) and [first core](http://127.0.0.1:4197/?eva=cores) now include [both cable encounters](audit/surface-record.md#two-encounters-with-the-tv-cable-on-21-december).
