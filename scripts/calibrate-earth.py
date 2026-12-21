@@ -72,12 +72,16 @@ def coast_points(raw):
                 yield np.stack([np.interp(along, length, v) for v in line.T], axis=1)
 
 
-def rebuild(archive):
+def read_coasts(archive):
     with zipfile.ZipFile(archive) as z:
         raw = z.read(SHAPE)
     if hashlib.sha256(raw).hexdigest() != SHAPE_HASH:
         raise ValueError('Expected the Natural Earth 4.1.0 shape from ' + SOURCE)
-    lines = list(coast_points(raw))
+    return list(coast_points(raw))
+
+
+def rebuild(archive):
+    lines = read_coasts(archive)
     points = np.vstack(lines)
     # Keep these windows fixed, so the optimizer cannot improve the score
     # by changing which observations are included.
@@ -293,11 +297,77 @@ def departure(photo):
         raise ValueError('Recheck Pacific camera and coastline directions')
 
 
+def check_coast(archive):
+    """Check the stored registration of the four supplementary negatives."""
+    lines = read_coasts(archive)
+    starts = np.concatenate([line[:-1] for line in lines])
+    stops = np.concatenate([line[1:] for line in lines])
+    boxes = {5361: (-107, -27, -52, 53), 5362: (-110, -30, -50, 55),
+             5375: (120, 166, -45, 25), 6552: (108, 165, -45, 0)}
+    for p in json.loads((ROOT / 'scripts/data/coast-photos.json').read_text()):
+        path = ROOT / p['file']
+        if hashlib.sha256(path.read_bytes()).hexdigest() != p['sha256']:
+            raise ValueError('Unexpected source for ' + p['id'])
+        left, top, size = p['crop']
+        with Image.open(path) as scan:
+            rgb = np.asarray(scan.crop((left, top, left+size, top+size)), dtype=np.float32)
+        red, green, blue = rgb.transpose(2, 0, 1)
+        camera = [p[k] for k in ('lat', 'lon', 'roll', 'x', 'y', 'r')] + [A / p['distance']]
+        # The steepest drop from light into space follows the atmosphere
+        # just above the surface. Reject cloud edges and night-side samples.
+        roll = np.radians(p['roll'])
+        theta = np.arange(0, 2*np.pi, .01)[:, None]
+        radius = p['r'] + np.arange(-20, 20, .25)
+        x = p['x'] + radius*np.cos(theta)
+        y = p['y'] + radius*np.sin(theta)
+        signal = map_coordinates(green, [y, x], order=1)
+        drops = -np.diff(gaussian_filter(signal, [0, 3]), axis=1)
+        rows = np.where(drops.max(axis=1) > 1.45)[0]
+        cols = drops[rows].argmax(axis=1)
+        x, y = x[rows, cols], y[rows, cols]
+
+        def errors(pose):
+            dx, dy = x - pose[0], y - pose[1]
+            a = dx*np.cos(roll)+dy*np.sin(roll)
+            b = dy*np.cos(roll)-dx*np.sin(roll)
+            return np.hypot(a, b/(1-F))-pose[2]
+
+        fit = least_squares(errors, camera[3:6], loss='soft_l1').x
+        count = np.count_nonzero(abs(errors(fit)) < 2)
+        # Signed land-water edges, sampled with a fixed window per frame.
+        # The Pacific exposure only has a weak signal at coarse resolution.
+        frame = int(p['id'][-4:])
+        w, e, s, n = boxes[frame]
+        a, b = starts.T
+        use = (a > w) & (a < e) & (b > s) & (b < n)
+        sy, sx = np.gradient(gaussian_filter((red-blue)/(red+blue+12), 4 if frame == 5375 else 1))
+
+        def score(offset):
+            q = camera.copy()
+            q[1] += offset
+            x, y, z = project(*starts[use].T, q)
+            u, v, _ = project(*stops[use].T, q)
+            gx = map_coordinates(sx, [y, x], order=1)
+            gy = map_coordinates(sy, [y, x], order=1)
+            weight = np.clip((z-.17)*6, 0, 1)
+            return 1e4*np.sum((gx*(v-y)-gy*(u-x))*weight)/np.sum(np.hypot(u-x, v-y))
+
+        west, actual, east = [score(d) for d in (-3, 0, 3)]
+        print(p['id'], 'limb', count, 'of', len(x), fit.round(2),
+              'scores at -3, 0, +3 degrees', np.round([west, actual, east], 2))
+        if count < 250 or np.max(abs(fit-camera[3:6])) > 2 or actual <= max(west, east):
+            raise ValueError('Check the limb and coastline fit for ' + p['id'])
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--rebuild-coasts', type=Path, metavar='ZIP', help='regenerate CSV from ' + SOURCE)
     parser.add_argument('--departure-only', action='store_true', help='only fit AS11-36-5337')
+    parser.add_argument('--check-coast', type=Path, metavar='ZIP', help='check the additional Apollo 11 coast frames')
     args = parser.parse_args()
+    if args.check_coast:
+        check_coast(args.check_coast)
+        return
     if args.rebuild_coasts:
         rebuild(args.rebuild_coasts)
     photos = read_model()

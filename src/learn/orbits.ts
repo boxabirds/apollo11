@@ -88,7 +88,7 @@ export const orbits:Library={
       t`$$D=2\arcsin\!\left(\frac{R}{R+h}\right)$$`,
       t`With $R=6{,}371$ km and $h=190$ km, $D=152.4^\circ$. At a centre distance of $384{,}400$ km it falls to $1.90^\circ$. Even a very wide window cannot frame all of Earth in parking orbit.`
     ],
-    model:'The usual flight view uses a spherical globe and a July colour map from modern satellites. The spacecraft track and lighting follow mission time. The Blue Marble portraits project the original photographs onto an ellipsoid, slightly flattened at the poles.',
+    model:'Near Earth the globe uses modern satellite imagery. On the way to the Moon, the same map of six Apollo 11 photographs turns with Earth from the window to lunar arrival. Modern maps fill gaps between photographs. The globe shrinks as the spacecraft recedes. Press B to study the original view of Africa.',
     photo:globe,sources:[earth,flight,source('NASA Blue Marble, surface imagery','https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/base-topography/')],
     related:['blue-marble','earth-orbit','clouds','ground-track','earthrise']
   },
@@ -108,7 +108,7 @@ export const orbits:Library={
       t`Why does the Blue Marble look almost full? At Earth’s centre the angle $\alpha$ between the Sun and the camera was about $18^\circ$ for Apollo 17, compared with $51^\circ$ for Apollo 11. From the point directly below the camera, the horizon lies $90^\circ-\beta$ around the surface. In the direction away from the Sun, night begins at $90^\circ-\alpha$.`,
       t`The visible strip of night along that arc spans $\max(0,\alpha-\beta)$. It covers about $8^\circ$ of Earth’s surface for Apollo 17 and $49^\circ$ for Apollo 11. Seen nearly edge-on, the narrow strip in the 1972 view all but disappears.`
     ],
-    model:'The 3D view casts rays onto the WGS 84 ellipsoid. Near the original viewpoint the photograph supplies the coastlines and weather. As you turn the globe, a modern Earth map fills areas the camera could never see. Bright clouds are given an estimated height of 7 km.',
+    model:'The photo viewer casts rays onto the WGS 84 ellipsoid. Near the original viewpoint the photograph supplies the coastlines and weather. As you turn the globe, a modern Earth map fills areas the camera could never see. Bright clouds are given an estimated height of 7 km.',
     ...two({
       label:'Apollo 11',file:'../world/as11-36-5355.jpg',credit:'NASA Johnson Space Center · AS11-36-5355',
       caption:'17 July 1969. Africa and Arabia from Columbia. The dark edge on the right is the evening side of Earth.',

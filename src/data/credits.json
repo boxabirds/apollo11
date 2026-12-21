@@ -152,13 +152,22 @@
         },
         {
           "name": "NASA photographs AS11-36-5337, AS11-36-5355 and AS17-148-22727",
-          "use": "Earth photographs (B) and the view of Earth leaving orbit",
+          "use": "Earth photographs (B) and the Pacific on the way to the Moon",
           "licence": "not recorded",
           "url": "https://images.nasa.gov/",
           "assets": [
             "world/as11-36-5337.jpg",
             "world/as11-36-5355.jpg",
             "world/as17-148-22727.jpg"
+          ]
+        },
+        {
+          "name": "NASA Johnson Space Center · Apollo 11 Earth photographs",
+          "use": "One globe for the outward flight from AS11-36-5337, 5355, 5361, 5362, 5375 and AS11-44-6552. The July surface and cloud maps below fill gaps in the photographs.",
+          "licence": "not recorded",
+          "url": "https://www.apollojournals.org/alsj/a11/images11.html",
+          "assets": [
+            "world/apollo11-earth.webp"
           ]
         },
         {

@@ -40,23 +40,11 @@ function plate(p,time,digest,gain,priority=1){
       return {c:cos(d),s:sin(d),sun:cos(l-sun.lon)}
     }),area:0}
 }
+const supplements=JSON.parse(readFileSync('scripts/data/coast-photos.json','utf8'))
 const scans=[
   plate(departurePhoto,departureGeometry.get,'59601ddf27a32962d7d67f3c8086059149426e28508d50c182422a5e6e5d8502',[1,1,1],3),
   plate(earthPhotos[11],earthPhotoAt,'21becca0e317316160bcbe5623fedfa41295e02c0b9d56859285ca1ec55f4037',[.98,.965,.995],3),
-  plate({id:'AS11-36-5361',file:'scripts/inputs/world/as11-36-5361.jpg',crop:[1090,822,680],
-    lat:5.45,lon:-31.23,roll:-36.83,x:341.67,y:340.24,r:315.45,distance:216310000},
-    28*3600+6*60+35,'eae80d3bb652f6aff18b722d032ae944a88a7bacf778b574f87b88ebf5281dc3',[.92,.965,1.01]),
-  plate({id:'AS11-36-5362',file:'scripts/inputs/world/as11-36-5362.jpg',crop:[900,1085,650],
-    lat:5.39,lon:-52.44,roll:68.48,x:323.79,y:324.38,r:305.16,distance:223680000},
-    29*3600+32*60+42,'a886760b0a3dfee5555b65e3b638bf0de0ece8c0c680798ce9b3b49ba5b482bd',[.984,.929,.992]),
-  // Earthrise. This copy contains the original JPEG coefficients
-  // beginning at (3040,4880), leaving out the surrounding lunar terrain.
-  plate({id:'AS11-44-6552',file:'scripts/inputs/world/as11-44-6552-disc.jpg',crop:[30,25,1730],
-    lat:-.54,lon:179.617,roll:-33.5,x:863.04,y:863.08,r:817.26,distance:392595000},
-    86*3600+28*60+15,'15cc60a176cf0eb7e7a19a295efa17f769007d6c5a82013fbf34f3fe5f38e1c1',[1.21,.801,.731],1.7),
-  plate({id:'AS11-36-5375',file:'scripts/inputs/world/as11-36-5375.jpg',crop:[556,1115,590],
-    lat:4.58,lon:-160.26,roll:68.11,x:295.63,y:295.25,r:264.8,distance:258240000},
-    36*3600+49*60+14,'ec1d7721bb26a391fa44e69d513c6e37d68001d71830bd65bf899230f3230184',[1.245,.93,.923])
+  ...supplements.map(p=>plate(p,p.time,p.sha256,p.gain,p.priority))
 ]
 
 // Coordinates are geodetic. Project each point on the ellipsoid back
