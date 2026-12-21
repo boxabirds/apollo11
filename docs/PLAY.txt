@@ -25,6 +25,13 @@ Select the clock for exact time entry and return to your original flight.
 The top bar lets you pause, rewind or seek. Press K to study a part,
 I for instruments, P to pause and Esc for the flight menu.
 
+When both astronauts are outside, open Views (Shift+C) for either helmet
+or the shared view from above. When they separate, choose Follow commander
+or Follow pilot. V toggles a helmet. Pause to see one moment from both sides.
+To change who walks, bring them within 6 m with both on the ground. Open
+Tasks (Shift+T) and choose Walk as pilot or Walk as commander. The crew
+finish their current job first.
+
 For a hands-free flight, open the gear and choose Auto play. The crew
 will fly the mission and do the surface tasks. Select Take control to
 fly again.

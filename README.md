@@ -19,6 +19,7 @@ Choose **Easy** for automatic assists, **Medium** for manual timing with crew ti
 | [Powered descent](http://127.0.0.1:4196/?chapter=pdi) | Follow braking, pitch-up, target sink rate and the soil moving beneath Eagle. |
 | [First step](http://127.0.0.1:4196/?chapter=landed) | Watch the boot print form and inspect the tread. |
 | [Equipment bay](http://127.0.0.1:4196/?eva=station) | Unload the work table, prepare the solar wind collector and deploy the flag. |
+| [Inspect Eagle](http://127.0.0.1:4196/?eva=inspection) | Watch the camera handover from both helmets or from above. [Compare the five views](docs/audit/moonwalk-views.jpg). |
 | [Soil cores](http://127.0.0.1:4196/?eva=cores) and [basalt](http://127.0.0.1:4196/?eva=basalt) | Guide the hammer, seal the tubes and inspect a piece of mare basalt under a moving light. |
 | [Entry](http://127.0.0.1:4196/?chapter=service) and [recovery](http://127.0.0.1:4196/?chapter=splash) | Align the heat shield, deploy parachutes, release the mains and right the capsule. |
 
@@ -32,6 +33,8 @@ A chapter link selects a starting point. Starting a new flight replaces the prev
 | See instructions | ? | Tap Hands on |
 | Walk and turn on the Moon | W forward, S backward, A and D turn, Shift+W to lope | Stick forward or back. Turn with the stick. Push fully forward to lope. |
 | Sidestep | Q and E or Shift+A and Shift+D | Side arrows |
+| Choose a moonwalk view | Shift+C opens Views, C cycles, V toggles a helmet | Tap Views when both astronauts are outside |
+| See both checklists and change who walks | Shift+T opens Tasks | Tap Tasks |
 | Jump on the Moon | Space | Jump |
 | Close or brake during docking | E or Q | Hold the corresponding flight control |
 | Move camera | Drag to orbit, Shift-drag to pan, scroll to zoom | Drag, two-finger pan, pinch |
@@ -45,6 +48,10 @@ A chapter link selects a starting point. Starting a new flight replaces the prev
 | Play or pause | P | Play button in the top bar |
 | Go back or forward 10 seconds | [ or ], add Shift for one minute | Top bar arrows |
 | Move to a particular time | Drag the top slider or select the clock | Drag the slider or tap the clock |
+
+When both astronauts are outside, open **Views**. Choose either helmet or **Together** for a view from above. Beyond 7 m the shared camera follows one astronaut. Choose **Follow commander** or **Follow pilot** to change which one. The overhead shot returns within 5 m. You can pause and switch angles to compare the same moment. Automatic switching between astronauts is off until you choose a minimum of 20 or 30 mission seconds in **Views**.
+
+You keep control of the same astronaut when you switch cameras. To change walkers, bring them within 6 m with both on the ground. Open **Tasks** and choose **Walk as pilot** or **Walk as commander**. The crew finish the current job before handing over.
 
 **Your turn** marks a required step. Play or the orange action continues the flight. For continuous playback, check **Auto play** in Settings. Select **Take control** to fly again.
 
