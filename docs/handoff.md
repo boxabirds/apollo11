@@ -4,9 +4,10 @@ Start with the first lines and latest feedback rows in [the plan](plan.md), then
 
 ## Surface work on 21 December 2026
 
-Build `f49ad08142f537c` is installed on [4196](http://127.0.0.1:4196/) and [4197](http://127.0.0.1:4197/). All 1,521 files in the offline manifest verified on both origins. Continue testing headlessly while the owner uses the browser.
+Build `b4c3fd3b3f94877` is installed on [4196](http://127.0.0.1:4196/) and [4197](http://127.0.0.1:4197/). All 1,521 files in the offline manifest verified on both origins. Continue testing headlessly while the owner uses the browser.
 
-- Visual realism, `7c7a11d`. [Three levels of cast shadow](audit/asset-scan/D.md#cast-shadows-on-21-december) cover the working area during a camera change. Next are the small relief in the soil, then metals and foils.
+- Visual realism, `4445f75`. [Soil relief, small stones and tread shadows](audit/asset-scan/D.md#soil-at-boot-height-on-21-december) are installed. [Five camera examples and the picker](audit/moonwalk-views.jpg). Next are the reflective surfaces of Columbia and Eagle.
+- Visual realism, `7c7a11d`. [Three levels of cast shadow](audit/asset-scan/D.md#cast-shadows-on-21-december) cover the working area during a camera change.
 - W5, `f624ff6`. At [Inspect Eagle](http://127.0.0.1:4197/?eva=inspection), **Tasks** offers [Walk as pilot](audit/surface-record.md#walking-handovers-on-21-december) within 6 m. **Views** stays independent.
 - W4, `d697c5f`. **Views** offers [automatic framing](audit/surface-record.md#optional-director-on-21-december) with 20 or 30 mission seconds between changes of astronaut. It starts off pending the owner’s choice.
 - W3, `bb9134b`. [Both helmets](audit/surface-record.md#helmet-optics-on-21-december) show curved reflections. Switching views also works while paused.

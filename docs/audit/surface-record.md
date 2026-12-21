@@ -69,6 +69,8 @@ A subsequent headless offline playthrough from landing completed the 13 surface 
 
 ## Five moonwalk views on 20 December
 
+[See both helmets, the shared view and both follow views](moonwalk-views.jpg). These headless captures from 21 December show the inspection and the separate instrument carries with the revised soil and lighting. The picker shows the available choices at the inspection.
+
 The [inspection](http://127.0.0.1:4197/?eva=inspection) starts with both astronauts outside. Open **Views** or press **Shift+C** to choose. **C** cycles through the available cameras, including the existing director and television picture. **V** toggles a helmet. From a pilot follow shot it goes into the pilot's helmet.
 
 - Both helmet views use the corresponding suit's eyes. The other crew member remains visible and the wearer still casts a shadow. Each can look at the same camera during an exchange. The pilot looks up from the handles to see the ground ahead on the instrument walk.
