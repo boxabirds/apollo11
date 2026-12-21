@@ -5,6 +5,7 @@ import {lessons,type Lesson} from '../src/agc/lessons.ts'
 import {School} from '../src/agc/school.ts'
 import {setTerrain} from '../src/flight/terrain.ts'
 import {displayReady,readDisplay} from '../src/agc/computer.ts'
+import {engineOn} from '../src/flight/loiComputer.ts'
 import {keys} from '../src/agc/dsky.ts'
 setTerrain(Uint8Array.from(readFileSync('public/assets/world/tranquility.bin')).buffer)
 
@@ -54,6 +55,37 @@ for(const craft of ['cm','lm'] as const){
     assert.equal(pilot.step,0)
     assert.ok(!pilot.complete)
     assert.ok(!pilot.restore(1))
+  })
+}
+for(const craft of ['cm','lm'] as const)for(const lesson of lessons(craft)){
+  if(!lesson.countdown)continue
+  test(craft+' '+lesson.id+' · wait, miss twice, recover from the exact request and repeat ignition',()=>{
+    const s=new School(lesson)
+    assert.equal(s.input('PRO'),false)
+    assert.match(s.status,/Wait/)
+    through(s,0)
+    const prompt=structuredClone(s.computer)
+    assert.equal(s.panel.verb,'99')
+    assert.equal(s.panel.flash,true)
+    assert.ok(!s.panel.lights.includes('PROG'))
+    for(let n=0;n<2;n++){
+      for(let i=0;i<600&&!s.failed;i++)s.tick(.017)
+      assert.equal(s.failed,true)
+      assert.equal(s.input('PRO'),false)
+      assert.equal(engineOn(s.computer),false)
+      assert.match(s.status,/missed/)
+      const time=s.computer.core.cycles
+      s.tick(.1)
+      assert.equal(s.computer.core.cycles,time)
+      assert.ok(s.retry())
+      assert.deepEqual(s.computer,prompt)
+    }
+    through(s,1,false,.017)
+    assert.ok(engineOn(s.computer))
+    assert.ok(s.retry())
+    assert.deepEqual(s.computer,prompt)
+    through(s,1,true,.027)
+    assert.ok(engineOn(s.computer))
   })
 }
 test('typing a displayed verb is not the same as sending it to the computer',()=>{

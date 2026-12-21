@@ -258,6 +258,7 @@ for(const level of ['medium','hard'] as const){
       control.update(m,tensionOf(s),.05,acted)
       acted=false
       if(control.chime){chimes++;control.chime=false}
+      assert.ok(!j.wrongEntry,'unexpected incorrect entry during '+j.stage)
       seen.add(j.stage)
       const id=targetControl(j)
       if(id&&needsPlayer(j)&&n%10===0&&(j.stage!=='authorise'||j.handover==='request')){
@@ -268,6 +269,7 @@ for(const level of ['medium','hard'] as const){
       m.advance(.05,neutral())
     }
     assert.equal(chimes,1)
+    assert.equal(m.s.cabin!.errors,0)
     if(level==='medium')assert.equal(steps,2)
     else assert.ok(steps>40)
     for(const stage of ['test','stroke','count','ready','burn','secure','residuals','orbitCheck','confirmOrbit','idle'] as const)assert.ok(seen.has(stage),stage)

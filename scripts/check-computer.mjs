@@ -1,6 +1,7 @@
 // Independent, optional audit. Run with node --import tsx scripts/check-computer.mjs
-// [directory containing yaAGC.wasm and the three .bin files]. With no path,
-// fetch the pinned reference artifacts and verify their digests in memory.
+// [--native] [directory containing the three .bin files and yaAGC.wasm or
+// the cpu26/ sources]. Without a path, fetch and verify pinned inputs.
+// Use --native for the full run, including radar interrupts during P63.
 // The reference does not ship in the game or run during a build.
 import {strict as assert} from 'node:assert'
 import {readFile} from 'node:fs/promises'
@@ -17,6 +18,10 @@ import {neutral} from '../src/flight/state.ts'
 import {activeCabin} from '../src/flight/cabinFlight.ts'
 import {GET} from '../src/flight/transfer.ts'
 
+const args=process.argv.slice(2),native=args.includes('--native')
+const paths=args.filter(v=>v!=='--native')
+assert(paths.length<=1&&!paths[0]?.startsWith('-'),'Expected [--native] [directory]')
+const [from]=paths
 const base='https://raw.githubusercontent.com/michaelfranzl/webAGC/0575ea7a1231e3948bae7d2c22a6ac146da0c38d/'
 const digests={
   'yaAGC.wasm':'a595f3ad3cc6833638b49879e2d41149a7327b1a10577828f50466d6c7747f14',
@@ -26,12 +31,12 @@ const digests={
 }
 async function get(name){
   const url=base+(name.endsWith('.bin')?'demo/agc/':'src/')+name
-  const data=process.argv[2]?await readFile(join(process.argv[2],name)):
+  const data=from?await readFile(join(from,name)):
     Buffer.from(await (await fetch(url)).arrayBuffer())
   assert.equal(createHash('sha256').update(data).digest('hex'),digests[name],name)
   return data
 }
-const wasm=new WebAssembly.Module(await get('yaAGC.wasm'))
+const wasm=native?null:new WebAssembly.Module(await get('yaAGC.wasm'))
 const binaries={}
 for(const [craft,file] of [['cm','Comanche055'],['lm','Luminary099'],['validation','Validation']]){
   const data=await get(file+'.bin')
@@ -40,7 +45,7 @@ for(const [craft,file] of [['cm','Comanche055'],['lm','Luminary099'],['validatio
   if(craft==='validation')binaries.test=words
   else assert.deepEqual(program(craft),words)
 }
-function reference(craft){
+function wasmReference(craft){
   const memory=new WebAssembly.Memory({initial:5}),stub=()=>0
   const api=new WebAssembly.Instance(wasm,{env:{memory},wasi_snapshot_preview1:{fd_close:stub,fd_fdstat_get:stub,fd_seek:stub,fd_write:stub}}).exports
   const bytes=binaries[craft],p=api.malloc(bytes.byteLength)
@@ -49,6 +54,12 @@ function reference(craft){
   api.free(p)
   api.cpu_reset()
   const ram=new Uint16Array(memory.buffer,api.get_erasable_ptr(),2048)
+  return {api,ram}
+}
+const create=native?await (await import('./agc-reference.mjs')).buildReference(binaries,from):wasmReference
+function reference(craft){
+  const {api,ram}=create(craft)
+  assert.equal(ram.length,2048)
   return {api,ram,last:ram.slice(),relays:new Uint16Array(16),engine:false,changes:[],writes:0}
 }
 const run=BlockII.prototype.run,input=BlockII.prototype.input
@@ -119,6 +130,10 @@ setTerrain(Uint8Array.from(await readFile('public/assets/world/tranquility.bin')
 // lesson cold in both machines and issue the same contacts and discretes.
 // Comparing a checkpoint to a running reference would hide clock resets.
 for(const craft of ['cm','lm'])for(const lesson of lessons(craft)){
+  if(!native&&lesson.id==='ignite-descent'){
+    console.log('Skipping P63 ignition. The older WebAssembly emulator lacks RADARUPT. Use --native for this check.')
+    continue
+  }
   ref=reference(craft)
   const s=new School(lesson)
   for(let i=0;i<lesson.steps.length;i++){

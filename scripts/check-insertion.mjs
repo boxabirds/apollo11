@@ -281,6 +281,7 @@ async function hardJob(){
   while(Date.now()-since<235000){
     const state=await current()
     assert(!state.failure,JSON.stringify(state))
+    assert(!await page.evaluate(()=>flight.s.cabin.wrongEntry),'unexpected rejected entry at '+state.stage)
     if(state.stage==='done')break
     if(state.stage==='authorise'){
       await authorise()
@@ -289,7 +290,7 @@ async function hardJob(){
     }
     const j=await page.evaluate(()=>{
       const j=flight.s.cabin
-      return {stage:j.stage,level:j.level,line:j.line,cursor:j.cursor,control:j.control}
+      return {stage:j.stage,level:j.level,line:j.line,cursor:j.cursor,control:j.control,handover:j.handover,acceptedAt:j.acceptedAt}
     })
     const id=targetControl(j),to=targetAction(j)
     const mark=[j.stage,j.line,j.cursor,id,to].join('/')
@@ -303,6 +304,12 @@ async function hardJob(){
     last=mark
     const v=controlById.get(id)
     await delay(v.key&&j.cursor>0?240:id===cm.he1||id===cm.limit||id===cm.ems||id===cm.bankB&&to==='OPEN'?1350:900)
+    // A camera glide can outlast the display change. Never operate
+    // an earlier line on a newly selected panel.
+    if(!await page.evaluate(([stage,line,cursor])=>{
+      const next=flight.s.cabin
+      return next?.stage===stage&&next.line===line&&next.cursor===cursor
+    },[j.stage,j.line,j.cursor]))continue
     if(e.EACH||!seen.has(j.stage)||[cm.trimP,cm.he1,cm.bankA,cm.bankB].includes(id)){
       await snap(j.stage+'-'+j.line+'-'+(to==='OPEN'?'guard':'step'))
       seen.add(j.stage)
@@ -339,6 +346,7 @@ async function complete(){
   assert(Math.abs(j.ems+6.8)<.55,'EMS '+j.ems)
   const {low,high}=lunarOrbit(s.orbit)
   assert(low>100000&&low<120000&&high>290000&&high<337000)
+  assert.equal(j.errors,0)
   if(crew)assert.equal(j.pilotSteps,0)
   else if(hard)assert(j.pilotSteps>30)
   else assert.equal(j.pilotSteps,2)

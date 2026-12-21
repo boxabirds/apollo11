@@ -77,6 +77,13 @@ function eagle(ascent:boolean){
   put(r,0o3441,[100*event],28) // TIG
   put(r,0o2400,[100*GET.touchdown],28) // replace prelaunch TLAND with the flight epoch
   r.splice(0o2402,landing.length,...landing)
+  // LM-5 load, ZOOMTIME (centiseconds, octal address 3422). P63
+  // subtracts the initial low-throttle interval when solving for TIG.
+  r[0o3422]=0o5050
+  // RADMODES records the expected position of the landing antenna.
+  // At fresh start this comes from channel 33. Expect position 1 here,
+  // but leave the physical contact open until the player moves it.
+  r[0o110]&=~0o40
   r[0o3000]=0o2350 // HIASCENT
   r[0o1331]=Math.round((ascent?5023.6:15151)/4)
   r[0o1332]=Math.round(17500/4)

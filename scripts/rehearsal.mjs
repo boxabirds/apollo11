@@ -7,12 +7,14 @@ import assert from 'node:assert/strict'
 import {Mission,fieldNames} from '../src/flight/mission.ts'
 import {FlightArchive} from '../src/flight/seek.ts'
 import {setTerrain} from '../src/flight/terrain.ts'
-import {unpackRehearsal} from '../src/flight/rehearsal.ts'
+import {lessons} from '../src/agc/lessons.ts'
+import {prepareIgnition} from '../src/agc/school.ts'
+import {unpackRehearsal,installRehearsal} from '../src/flight/rehearsal.ts'
 import {sequence} from '../src/flight/state.ts'
 
 const terrain='public/assets/world/tranquility.bin'
 const inputs=createHash('sha256').update(process.version).update(readFileSync(new URL(import.meta.url)))
-for(const root of ['src/flight','src/data']){
+for(const root of ['src/flight','src/data','src/agc']){
   for(const name of readdirSync(root,{recursive:true}).sort())if(/\.(ts|json)$/.test(name))
     inputs.update(name).update(readFileSync(root+'/'+name))
 }
@@ -39,7 +41,7 @@ function pack(route){
     astronaut:{...s.astronaut,prints:s.astronaut.prints.map(store),
       wire:s.astronaut.wire?.line?{...s.astronaut.wire,line:cable(s.astronaut.wire.line)}:s.astronaut.wire}})
   const map=items=>Object.fromEntries(Object.entries(items).map(([k,v])=>[k,record(v)]))
-  const data={chapters:map(route.chapters),field:map(route.field),clock:route.clock.map(record),prints,beds,lines}
+  const data={chapters:map(route.chapters),field:map(route.field),clock:route.clock.map(record),ignitions:route.ignitions,prints,beds,lines}
   return gzipSync(JSON.stringify(data,(_,v)=>{
     if(typeof v==='number'&&!Number.isFinite(v))throw Error('Non-finite flight checkpoint')
     return v
@@ -50,6 +52,11 @@ function build(){
   const route={...Mission.rehearse(),clock:FlightArchive.rehearse()}
   assert.deepEqual(Object.keys(route.chapters),sequence)
   assert.deepEqual(Object.keys(route.field).sort(),Object.keys(fieldNames).sort())
+  installRehearsal(route)
+  route.ignitions={}
+  for(const craft of ['cm','lm'])for(const lesson of lessons(craft)){
+    if(lesson.countdown)route.ignitions[lesson.id]=prepareIgnition(lesson)
+  }
   const bytes=pack(route)
   const restored=unpackRehearsal(gunzipSync(bytes).toString())
   assert.ok(JSON.stringify(restored)===JSON.stringify(route),'Rehearsal round trip changed a saved state')

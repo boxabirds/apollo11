@@ -1,5 +1,6 @@
 import type {Panel,Key} from './dsky.ts'
 import type {Computer} from './computer.ts'
+import {engineOn} from '../flight/loiComputer.ts'
 import type {Craft} from './programs.ts'
 import type {Load} from './trainingLoad.ts'
 
@@ -16,6 +17,7 @@ export interface Lesson{
   id:string
   title:string
   craft:Craft
+  countdown?:string
   load:Load
   steps:Exercise[]
   result:string
@@ -144,6 +146,25 @@ export function lessons(craft:Craft):Lesson[]{
     add('descent','P63 · Prepare to descend','descent',descent,'06 62 shows speed, time to ignition and the measured velocity change. This exercise ends before engine start.')
     for(const code of ['1202','1201'] as const)add(code,code+' · Recover from overload',code,overload(code),'Luminary recovered and produced an orbit solution. During the landing the crew and Houston checked that guidance was still running.')
     add('ascent','P12 · Prepare for liftoff','ascent',ascent,'06 74 shows the countdown and the yaw and pitch planned after vertical rise. This exercise ends before liftoff.')
+  }
+  const ignition=(before:string,code:string,noun:string,engine:string,extra='')=>{
+    const base=list.find(item=>item.id===before)!
+    const row=noun==='62'?'middle':'top'
+    list.push({
+      craft,id:'ignite-'+before,title:code+' · Authorise '+engine,load:base.load,countdown:before,
+      steps:[
+        step('','Watch for 99 '+noun,'The crew has prepared the engine. Watch the '+row+' row. When 99 flashes with about five seconds left, press PRO once. '+extra,
+          all(reading('99'+noun,true,code.slice(1)),out('PROG')),'Counting down to the request'),
+        step('P','99 '+noun+' · Press PRO before zero','PRO authorises ignition at the planned time. Watch the verb return to 06 while the computer waits.',
+          (_p,c)=>engineOn(c),'Waiting for the engine command')
+      ],
+      result:'The computer sent the start signal for '+engine+'. This exercise ends at ignition. Repeat the last step to practise the five-second decision.'
+    })
+  }
+  if(craft==='cm')ignition('target','P40','40','lunar orbit insertion')
+  else{
+    ignition('descent','P63','62','powered descent','ALT means there is no radar height yet. The computer is using the inertial estimate.')
+    ignition('ascent','P12','74','liftoff')
   }
   return list
 }

@@ -125,6 +125,12 @@ export function insertionBrief(s:State,j:CabinJob):Brief{
       detail=residual
       break
   }
+  if(asked&&!want&&!line){
+    if(j.stage==='secure')goal=j.acceptedAt===undefined?'Wait for flashing 16 40':'Waiting for the residuals'
+    if(j.stage==='residuals')goal=j.acceptedAt===undefined?'Wait for flashing 16 85':'Waiting for the program request'
+    if(j.stage==='confirmOrbit')goal='Releasing the orbit display'
+    if(j.stage==='idle')goal='Returning to program 00'
+  }
   if(j.stage==='burn'||j.stage==='secure'||j.stage==='residuals'){
     const speed=j.ems.toFixed(1).replace('-','−')
     pressure+=' · EMS '+speed+' ft/s'

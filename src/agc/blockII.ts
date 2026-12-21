@@ -27,7 +27,7 @@ function powerOn(){
   channels[0o30]=0o37777
   return {ram,channels,relays:Array<number>(16).fill(0),cycles:0,
     debt:0,waiting:false,tick:0,enabled:false,interrupt:false,
-    pending:1<<8,substitute:false,extra:false,index:0,downlink:0,nextPair:0,warning:0,drive:[0,0,0]}
+    pending:1<<8,substitute:false,extra:false,index:0,downlink:0,nextPair:0,warning:0,radar:0,drive:[0,0,0]}
 }
 export type Core=ReturnType<typeof powerOn>
 export class BlockII{
@@ -133,7 +133,18 @@ export class BlockII{
     }
     if((t&31)===8)this.count(TIME4,4)
     if((t&31)===16){this.count(TIME1,0);this.count(TIME3,3)}
-    if((t&31)===0)this.count(TIME5,2)
+    if((t&31)===0){
+      this.count(TIME5,2)
+      if(this.channels[0o13]&8)this.core.radar++
+    }
+    // A radar read takes nine 100 Hz gates, then ends on scaler
+    // phase 30. Even without a lock RADARUPT must wake the waiting
+    // job. The high-altitude rig leaves both data-good discretes off.
+    if((t&31)===30&&this.core.radar===9){
+      this.core.radar=0
+      this.channels[0o13]&=~8
+      this.core.pending|=1<<9
+    }
     if((t&1)&&(this.channels[0o13]&sign)){
       const x=this.ram[TIME6]
       this.core.debt++

@@ -111,11 +111,12 @@ export const computerKey=(job:CabinJob):Key|undefined=>{
     if(readDisplay(job.flight.computer).lights.includes('OPR ERR'))return 'RSET'
     if(job.stage==='program'||job.stage==='orbitCheck')return 'VERB'
   }
+  if(job.acceptedAt!==undefined&&!job.wrongEntry)return
   switch(job.stage){
     case 'program':return p40[job.cursor]
     case 'align':return 'ENTR'
     case 'test':case 'authorise':return 'PRO'
-    case 'secure':case 'residuals':return currentLine(job)?undefined:'PRO'
+    case 'secure':case 'residuals':return currentLine(job)||job.handover!=='read' ? undefined:'PRO'
     case 'orbitCheck':return v82[job.cursor]
     case 'confirmOrbit':return 'PRO'
     case 'idle':return idle[job.cursor]
@@ -221,6 +222,7 @@ export function operate(j:CabinJob,id:string,to:string,t:number,byCrew=false){
 export function operateKey(j:CabinJob,k:Key,t:number,byCrew=false){
   if(!byCrew&&!needsPlayer(j))return say(j,t,j.crew?'The crew has control.':'Wait for the computer’s next request.')
   if(j.stage==='authorise'&&t>=GET.loi)return false
+  if(k==='PRO'&&j.acceptedAt!==undefined&&!j.wrongEntry)return false
   if(k==='PRO'&&['ready','stroke','burn'].includes(j.stage))return false
   const expected=computerKey(j),computer=j.flight.computer
   if(j.level==='medium'&&k!==expected)return say(j,t,'Use PRO to accept the flashing request.')
@@ -233,9 +235,8 @@ export function operateKey(j:CabinJob,k:Key,t:number,byCrew=false){
   if(k==='PRO'&&(j.stage==='secure'||j.stage==='residuals')){
     const p=readDisplay(computer),noun=j.stage==='secure'?'40':'85'
     if(currentLine(j))return say(j,t,'Finish the switch checks before accepting the display.')
-    if(!p.flash||p.verb!=='16'||p.noun!==noun)return say(j,t,'Wait for flashing 16 '+noun+'.')
+    if(!p.flash||p.verb!=='16'||p.noun!==noun||!displayReady(computer))return say(j,t,'Wait for flashing 16 '+noun+'.')
   }
-  if(k==='PRO'&&j.acceptedAt!==undefined&&t-j.acceptedAt<1)return false
   if(k==='ENTR'&&j.entryAt!==undefined&&t-j.entryAt<.25)return false
   if(!key(computer,k))return say(j,t,'Let the computer finish the previous entry.')
   if(k==='PRO'&&expected===k)j.acceptedAt=t
@@ -363,6 +364,10 @@ export function tickCabin(j:CabinJob,t:number,dt:number){
     // the request is outstanding. Require a key and a settled response.
     if(stage==='authorise'&&j.acceptedAt!==undefined&&j.handover==='request'&&!p.flash&&
       (t-j.acceptedAt>.12||engineOn(c)))go(j,'ready',t)
+    if((stage==='secure'||stage==='residuals')&&!currentLine(j)){
+      const ready=p.flash&&p.verb==='16'&&p.noun===(stage==='secure'?'40':'85')&&displayReady(c)
+      j.handover=ready?'read':stage
+    }
     if(stage==='secure'&&!currentLine(j)&&p.flash&&p.verb==='16'&&p.noun==='85'&&
       p.registers.every(v=>/^[+−]\d{5}$/.test(v))){
       j.remaining=[...p.registers]
@@ -377,7 +382,11 @@ export function tickCabin(j:CabinJob,t:number,dt:number){
     if(stage==='confirmOrbit'&&p.flash&&p.verb==='37')go(j,'idle',t)
     if(stage==='idle'&&p.program==='00'&&!p.flash&&!p.verb.trim()&&displayReady(c))go(j,'done',t)
   }
-  if(j.level==='hard'&&j.entryAt!==undefined&&t-j.entryAt>2&&!j.wrongEntry){
+  // P00 can need several seconds to release the last display and
+  // finish its restart work. Keep the accepted line clear of further
+  // suggestions until a rejection or a genuinely stalled transaction.
+  if(j.level==='hard'&&j.entryAt!==undefined&&!j.wrongEntry&&
+    (t-j.entryAt>6||t-j.entryAt>.3&&readDisplay(c).lights.includes('OPR ERR'))){
     j.wrongEntry=true
     j.cursor=0
     j.entryAt=undefined

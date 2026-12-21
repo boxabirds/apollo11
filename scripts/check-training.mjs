@@ -117,7 +117,15 @@ try{
     const {steps}=lessons(craft).find(l=>l.id===id)
     for(const [i,step] of steps.entries()){
       await stage(i)
-      if(id==='1202'&&i===2||id==='entry'&&i===2||step.keys[0]==='LR 1'||i===0&&['insertion','ascent','descent'].includes(id))await snap(craft+'-'+id+'-'+i)
+      if(id==='1202'&&i===2||id==='entry'&&i===2||step.keys[0]==='LR 1'||i===0&&['target','ascent','descent'].includes(id))await snap(craft+'-'+id+'-'+i)
+      if(id==='ignite-descent'&&i===1){
+        await snap('descent-99')
+        await wait(()=>document.querySelector('#agc-mode').innerText==='Missed')
+        await snap('descent-missed')
+        await action('retry')
+        await wait(()=>document.querySelector('#agc-mode').innerText!=='Missed')
+        assert.equal((await state()).panel[1],'99')
+      }
       await send(step.keys)
     }
     await stage('done')

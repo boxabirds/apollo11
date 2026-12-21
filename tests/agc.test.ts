@@ -117,6 +117,23 @@ test('TIME5 waits for a busy memory cycle and catches up once, including across 
   assert.equal(cpu.core.tick,40320)
 })
 
+test('a radar cycle wakes the waiting job without fabricating a range or a lock',()=>{
+  const cpu=new BlockII(new Uint16Array(36864))
+  cpu.core.pending=0
+  cpu.channels[0o13]=0o17
+  const was=cpu.channels[0o33]
+  cpu.run(7600)
+  assert.equal(cpu.core.radar,8)
+  const restored=new BlockII(cpu.rope,structuredClone(cpu.core))
+  cpu.run(1000);restored.run(1000)
+  assert.deepEqual(restored.core,cpu.core)
+  assert.equal(cpu.core.radar,0)
+  assert.equal(cpu.channels[0o13],7)
+  assert.equal(cpu.core.pending,1<<9)
+  assert.equal(cpu.ram[0o46],0)
+  assert.equal(cpu.channels[0o33],was)
+})
+
 test('both signs of TIME6 count to negative zero before T6RUPT',()=>{
   for(const value of [1,0o77776]){
     const cpu=new BlockII(new Uint16Array(36864))

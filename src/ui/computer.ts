@@ -202,7 +202,7 @@ export class ComputerTraining{
     }
     get('.computer-panel').dataset.stage=done?'done':s.free?'free':String(s.step)
     const button=(name:string)=>get('[data-train="'+name+'"]')
-    put(get('#agc-mode'),s.paused?'Paused':done?'Complete':s.crew?'Crew':'Training')
+    put(get('#agc-mode'),s.failed?'Missed':s.paused?'Paused':done?'Complete':s.crew?'Crew':'Training')
     put(get('#agc-part'),op?'Step '+(s.step+1)+' of '+s.lesson.steps.length:done?'Exercise complete':'Free keypad')
     put(get('#agc-goal'),op?.title??(done?s.lesson.title:'Try a command'))
     put(get('#agc-note'),op?.detail??(done?s.lesson.result:'This runs the flight software with the starting conditions of the selected exercise. Experiment here without changing a saved flight.'))
@@ -212,7 +212,7 @@ export class ComputerTraining{
     put(get('#agc-message'),done?'':s.status)
     button('show').hidden=!op?.keys.length||s.crew
     button('next').hidden=!done
-    button('freeze').hidden=done
+    button('freeze').hidden=done||s.failed
     button('detail').hidden=done||s.free
     button('retry').hidden=s.free
     button('back').hidden=s.free||!s.step||done
