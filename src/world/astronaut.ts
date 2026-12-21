@@ -167,7 +167,11 @@ export class CrewMember{
         f.draw(id,glove.clone().scale(V(-k,1,1)),1,pose.variant??0,true,k>0?-103:0)
       }
       if(pose.direct&&!pose.seated&&!pose.eva)continue
-      f.draw(light?'flightLeg':'leg',leg.upper,1,102,true,leg.flex)
+      // During EVA the one-piece cover runs all the way into the boot.
+      // A second rigid shin under it can cut through the folded instep
+      // in the hatch. Keep the skeleton for posing, and draw just the
+      // sewn trouser leg in both the camera and shadow passes.
+      if(!pose.eva||light)f.draw(light?'flightLeg':'leg',leg.upper,1,102,true,leg.flex)
       if(pose.eva&&pilot&&k>0)drawUtility(f,leg.upper,pose)
       if(light){
         const cover=this.panel('leg',k)

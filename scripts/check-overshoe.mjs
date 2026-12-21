@@ -52,12 +52,23 @@ try{
     await bend(35,'narrow')
     await page.setViewportSize({width:1440,height:900})
   }
-  const cases=['109:24:13.4','109:24:15','109:24:16.5','109:24:17.6','109:24:29.3','109:22:52','109:19:03','109:28:30','109:42:57']
+  // Include the most folded hatch and porch poses, and the second step.
+  const cases=['109:17:15.65','109:19:03','109:20:13.93','109:22:52',
+    '109:24:13.4','109:24:15','109:24:16.5','109:24:17.6','109:24:28.6',
+    '109:28:30','109:42:57']
   for(const t of (process.env.TIMES?.split(',')??cases)){
     await page.goto(base+'?present&diagnostics&t='+t)
     await page.waitForFunction(()=>window.flight?.s.phase==='eva'&&r.frame.names.slice(0,r.frame.count).includes('boot'),null,{timeout:32000})
     await page.keyboard.press('h')
     await page.waitForSelector('.photo-factor')
+    const scan=await page.evaluate(()=>{
+      const frame=r.frame,names=frame.names.slice(0,frame.count)
+      return {legs:names.filter(id=>id==='leg').length,
+        boots:names.flatMap((id,i)=>id==='boot'?[Array.from(frame.instances.slice(i*24+17,i*24+23))]:[])}
+    })
+    assert.equal(scan.legs,0,'A rigid pressure leg would cross the EVA cover')
+    assert(scan.boots.length>=2&&scan.boots.every(([id,side,,x,,z])=>
+      id===105&&Math.abs(side)===1&&Math.hypot(x,z)<.921),JSON.stringify(scan))
     const state=await page.evaluate(()=>[flight.s.time.toFixed(2),flight.s.astronaut.exitTime.toFixed(3),world.mode,world.fieldView,r.frame.cam.fov.toFixed(1)])
     if(['109:24:15','109:24:16.5','109:24:17.6'].includes(t)){
       const result=await page.evaluate(()=>{

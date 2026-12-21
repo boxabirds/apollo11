@@ -41,12 +41,10 @@ const coverage=(zone:number,mass:number,area:number,crossSection=24)=>
 export const legDust=(d:Soil,side:number)=>coverage(2,d.leg[side],.151)
 export function coating(f:Frame,first:number,side:number,d:Soil){
   const boot=coverage(1,d.boot[side],.129,18)
-  const leg=legDust(d,side)
   const glove=coverage(3,d.glove[side],.024)
   for(let i=first;i<f.count;i++){
     const name=f.names[i]
     if(name==='boot')f.instances[24*i+19]=boot
-    else if(name==='leg')f.instances[24*i+19]=leg
     else if(name==='glove'||name==='gripGlove')f.instances[24*i+19]=glove
   }
 }

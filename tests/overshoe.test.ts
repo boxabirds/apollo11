@@ -3,12 +3,13 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {gunzipSync} from 'node:zlib'
 import {Matrix4} from 'three'
-import {V} from '../src/gpu/geometry.ts'
+import {Frame,V,type Mesh} from '../src/gpu/geometry.ts'
+import {CrewMember} from '../src/world/astronaut.ts'
 import {Mission} from '../src/flight/mission.ts'
 import {setTerrain} from '../src/flight/terrain.ts'
 import {clamp} from '../src/flight/math.ts'
 import {MOON_G} from '../src/flight/dynamics.ts'
-import {testAt,rightAt,offAt} from '../src/flight/firstStep.ts'
+import {testAt,leftAt,rightAt,offAt} from '../src/flight/firstStep.ts'
 import {padApproach,pilotStep,ladderTime} from '../src/flight/ladder.ts'
 import {PressureCover} from '../src/cloth/cover.ts'
 import {legRows} from '../src/cloth/suitPattern.ts'
@@ -80,7 +81,7 @@ test('both pressure suits enter the flexed cuffs from the hatch to the lunar sur
     const s=Mission.start('eva','easy').s,a=s.astronaut,cover=new PressureCover()
     a.exitTime=offAt;a.ladder=1;a.pilotAt=pilot?42:-1
     let previous:ReturnType<typeof solvePose>|undefined,maxBend=0
-    let lowest=1,highest=0,maxRadius=0,maxOffset=0,minTop=1
+    let lowest=1,highest=0,maxRadius=0,maxOffset=0,minTop=1,minRim=1
     for(let j=0;j<=(pilot?ladderTime:offAt)*10;j++){
       if(pilot)s.age=a.pilotAt+j/10
       else{s.age=a.exitTime=j/10;a.ladder=a.exitTime/offAt}
@@ -97,7 +98,7 @@ test('both pressure suits enter the flexed cuffs from the hatch to the lunar sur
         const up=V(0,1,0).applyAxisAngle(axis,angle)
         const shin=V(0,1,0).transformDirection(leg.lower).transformDirection(sole.clone().invert())
         if(Math.acos(clamp(shin.y,-1,1))<.92)close(up.distanceTo(shin),0)
-        for(let j=legRows;j>=legRows-5;j--){
+        for(let j=legRows;j>=legRows-11;j--){
           const row=cover.pattern.limb[i].leg[j]
           const center=V()
           for(const id of row){
@@ -110,18 +111,23 @@ test('both pressure suits enter the flexed cuffs from the hatch to the lunar sur
               lowest=Math.min(lowest,p.y)
             }
             if(j===legRows-5)minTop=Math.min(minTop,p.y)
-            if(p.y<=.104)maxRadius=Math.max(maxRadius,Math.hypot(p.x,p.z))
+            const radius=Math.hypot(p.x,p.z)
+            if(j>=legRows-5&&p.y<=.104)maxRadius=Math.max(maxRadius,radius)
+            // The trouser can fold back over the instep above the collar.
+            // Where the cloth crosses the binding it must clear its top.
+            if(radius>.076&&radius<.112)minRim=Math.min(minRim,p.y)
           }
           center.multiplyScalar(1/row.length)
-          maxOffset=Math.max(maxOffset,Math.hypot(center.x,center.z))
+          if(j>=legRows-5)maxOffset=Math.max(maxOffset,Math.hypot(center.x,center.z))
         }
       }
     }
-    // The closed hem should be hidden below the tall rim. The next
+    // The trouser hem should be hidden below the tall rim. The next
     // rings emerge through the throat even during the crawl.
     assert(maxBend>.57&&maxBend<=.920001)
     assert(lowest>.04&&highest<.05)
     assert(minTop>.105)
+    assert(minRim>.109&&minRim<.2)
     assert(maxRadius<.072)
     assert(maxOffset<.002)
   }
@@ -158,4 +164,35 @@ test('both soles clear the footpad rim stepping off and back on, including the s
     s.astronaut.workAt=(pilot?0:secondExit-padApproach)+t
     return boardActor(s,pilot,ladder)
   })
+})
+
+test('hatch and first-step draws use the sewn leg without a second rigid shin',()=>{
+  // Allocate the real pattern and fill both draw lists without a GPU.
+  Object.assign(globalThis,{GPUBufferUsage:{INDEX:16,VERTEX:32,COPY_DST:8}})
+  const device={createBuffer:({size}:GPUBufferDescriptor)=>({
+    getMappedRange:()=>new ArrayBuffer(size),unmap(){}
+  })} as unknown as GPUDevice
+  const actor=new CrewMember(device)
+  const f=new Frame(new Map([['leg',{} as Mesh],['boot',{} as Mesh]]))
+  const s=Mission.start('eva','easy').s
+  for(const t of [2.5,13+1/6,testAt+3.4,leftAt+.25]){
+    f.reset()
+    f.clock=s.age=s.astronaut.exitTime=t
+    s.astronaut.ladder=t/offAt
+    const {frame,pose}=lead(s)
+    actor.render(f,frame,pose)
+    const names=f.names.slice(0,f.count)
+    assert(!names.includes('leg'))
+    assert.equal(names.filter(id=>id==='boot').length,2)
+    assert(f.draws.some(packet=>packet.mesh===actor.shell!.mesh&&packet.shadow))
+    const {limbs}=actor.skeleton!
+    for(const [i,id] of names.entries())if(id==='boot'){
+      const j=i*24,side=f.instances[j+18],limb=limbs.find(l=>l.k===side)!
+      const angle=ankleSwing(limb.sole,limb.leg.lower)
+      assert.equal(f.instances[j+17],105)
+      close(f.instances[j+20],angle.x)
+      close(f.instances[j+22],angle.z)
+      assert(f.draws.some(p=>i>=p.start&&i<p.start+p.count&&p.shadow))
+    }
+  }
 })
