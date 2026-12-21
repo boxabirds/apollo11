@@ -103,7 +103,7 @@ export function lowerStage(f:Frame,m:Matrix4,deploy:number,h=Infinity,landed=fal
 
     const {piston,shoe}=landed?padContact(leg,landingYaw+k*TAU/4,support):{piston:leg,shoe:leg}
     f.draw('piston',piston)
-    f.draw('shoe',shoe)
+    f.draw('shoe',shoe,1,k)
     if(landed&&f.scour)(f.scour.pads??=[])[k]=seatedFoot(V(0,0,fz).applyMatrix4(shoe))
     // The ladder side carried no sensing boom on Apollo 11. Approximate
     // plastic bending once the switch at the tip has met the terrain.

@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict'
 import {mkdirSync} from 'node:fs'
 import {chromium} from 'playwright'
+import gear from '../src/data/spacecraft.json' with {type:'json'}
 import {directStart} from './flight-start.mjs'
 
 const env=process.env,dir=env.CHECK_DIR||'artifacts/thermal-skin'
@@ -34,8 +35,15 @@ try{
       const f=r.frame,c=f.cam
       if(window.shot){
         const {eye,at,fov,body}=window.shot
-        const i=f.names.slice(0,f.count).indexOf(body)
+        const [part,number]=body.split('#')
+        let i=-1
+        for(let j=0;j<=Number(number||0);j++){
+          i=f.names.indexOf(part,i+1)
+          if(i<0||i>=f.count){i=-1;break}
+        }
         if(i>=0){
+          // Synthetic witness to check that dust can mask a specular reflection.
+          if(window.shot.dust)f.instances[24*i+19]=5.63
           const frame=c.vp.clone().fromArray(f.instances,24*i)
           c.eye.set(...eye).applyMatrix4(frame)
           c.target.set(...at).applyMatrix4(frame)
@@ -73,6 +81,13 @@ try{
     const count=w*h,mean=sum/count
     return {mean,contrast:Math.sqrt(squares/count-mean*mean),blue:blue/count,delta:delta/count,flashes:flashes/count}
   },[png.toString('base64'),pan])
+  const [,z]=gear.socket
+  const padViews={}
+  for(let i=0;i<4;i++){
+    padViews['pad'+i]=[[.61,.76,z+1.07],[0,.095,z],48,'shoe#'+i]
+    padViews['rim'+i]=[[-.82,.197,z+.63],[0,.075,z],36,'shoe#'+i]
+    padViews['inner'+i]=[[-.4,.84,z-.73],[0,.095,z],51,'shoe#'+i]
+  }
   const front=[[0,2.28,6.3],[0,1.31,0],38]
   const side=[[-5.4,2.5,2.3],[0,1.31,0],38]
   const hatch=[[0,1.84,2.7],[0,1.11,1.56],48]
@@ -85,6 +100,7 @@ try{
     ['service',{service:front}],
     ['splash',{recovered:front}],
     ['eva',{
+      ...padViews,dusty:padViews.pad1,
       bay:[[-.15,1.9,3.4],[-.15,1.9,2.45],40],
       strut:[[3.4,1.2,3.4],[2.4,1,2.4],40],
       gold:[[-.51,2.23,-3.01],[-.54,2.15,-2.1],28],
@@ -110,6 +126,7 @@ try{
   ]){
     for(const [name,[eye,at,fov,body,wind]] of Object.entries(shots)){
       if(env.ONLY&&!env.ONLY.split(',').includes(name))continue
+      assert([...eye,...at,fov].every(Number.isFinite),name+' camera')
       const data=await page.evaluate(async shot=>{
         const m=flight
         window.drawn=false
@@ -144,13 +161,22 @@ try{
           if(i>240)throw Error('terrain did not settle')
           await new Promise(requestAnimationFrame)
         }
+        if(shot.body.startsWith('shoe#')&&!window.seated){
+          window.seated=true
+          const {params,scour}=r.frame
+          if(params[254]!==4||params[255]!==1||scour?.pads?.length!==4)throw Error('four supports')
+          for(const [i,pad] of scour.pads.entries()){
+            if(!(pad[3]>=.02&&pad[3]<=.05))throw Error('seated '+i+' at '+pad[3])
+            if(pad.some((v,k)=>Math.abs(v-params[160+4*i+k])>1e-5))throw Error('shadow offset '+i)
+          }
+        }
         if(shot.wind){
           const {p,w,h}=world.collector.shape
           const y=-p[3*w*(h-1)+1]
           if(shot.wind<9?y<1.25:shot.wind<10?y<.58||y>.78:y>.002)throw Error('foil exposed '+y)
         }
         return window.drawn
-      },{phase,eye,at,fov,wind,released:name==='eagle'||name==='pass',body:body??(phase==='eva'?'descent':name==='recovered'?'recovered':'command')})
+      },{phase,eye,at,fov,wind,dust:name==='dusty',released:name==='eagle'||name==='pass',body:body??(phase==='eva'?'descent':name==='recovered'?'recovered':'command')})
       assert(data,name+' missing from frame')
       const png=await page.screenshot({path:dir+'/'+name+'.png'})
       const a=levels[name]=await measure(png)
@@ -172,6 +198,10 @@ try{
     }
   }
   assert.deepEqual(issues,[])
+  if(levels.pad1&&levels.dusty){
+    assert(levels.pad1.blue< -24&&levels.pad1.contrast>32,'lost pad folds')
+    assert(levels.dusty.blue>levels.pad1.blue+12,'grains failed to cover the film')
+  }
   if(!env.ONLY){
     assert(levels.moon.contrast>45,'lunar reflection missing')
     assert(levels.latch.mean>levels.hatch.mean+32,'the door must reflect different hemispheres')

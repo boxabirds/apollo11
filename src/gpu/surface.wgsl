@@ -489,7 +489,35 @@ fn sweepHeight(p:vec2f,progress:f32,mean:f32)->f32{
   if(mean>0.){return bladeHeight(p,progress,mean);}
   return ringHeight(p,progress,-mean);
 }
+// At rest most of the displacement is compaction. A low bank marks
+// the leading edge (AS11-40-5926). Share the profile with the fragment
+// slope so the visible silhouette and its shadow follow the same drift.
+fn padBank(d:f32,push:f32,px:f32)->vec3f{
+  let offset=d-.066-.021*push;
+  let width=.051+.022*push+px;
+  let h=exp(-sqr(offset/width));
+  return vec3f((.16+.73*push)*h,2.*offset/sqr(width),h);
+}
+fn padHeight(pos:vec2f)->f32{
+  let gear=g.columns[23];
+  if(g.geo.x!=3.||gear.w<.5||gear.z<.5){return 0.;}
+  if(any(abs(pos-g.columns[0].xy)>vec2f(10.))){return 0.;}
+  for(var k=0u;k<u32(gear.z);k++){
+    let pad=g.columns[k];
+    let v=pos-pad.xy;
+    if(dot(v,v)>sqr(pad.z+.23)||pad.w<=0.){continue;}
+    let r=length(v);
+    let push=sqr(sat(dot(gear.xy,v)/max(.00001,r)));
+    let d=r-pad.z+.031*dustNoise(pos*14.8);
+    let pile=padBank(d,push,0.).x*(1.+.44*dustNoise(pos*32.));
+    return pad.w*(pile+smoothstep(-.121,-.008,d)-1.);
+  }
+  return 0.;
+}
 fn compressSoil(pos:vec2f)->f32{
+  return padHeight(pos)+toolHeight(pos);
+}
+fn toolHeight(pos:vec2f)->f32{
   if(g.geo.x==3.&&g.systems.w< -2.9&&g.effects.z>0.){
     let p=pos-g.systems.xy;
     // The bulk scoop uses negative progress. Width integrates to
@@ -657,15 +685,13 @@ fn landingGear(p:vec2f,px:f32,stamp:vec4f)->vec4f{
     let push=lead*lead;
     let d=r-pad.z+.021*(grit.r-.5)+.031*dustNoise(p*14.8);
     let depth=pad.w;
-    let t=sat((d+.024+px)/(.079+2.*px));
-    let bank=d-.067-.022*push;
-    let width=.045+.018*push+px;
-    let h=exp(-sqr(bank/width));
-    let wall=6.*t*(1.-t)/(.079+2.*px);
-    let pile=(.24+.61*push)*(.63+.74*grit.g);
-    let gradient=depth*(2.*pile*h*bank/sqr(width)-wall);
-    let compaction=(1.-t)*sat(depth*59.);
-    let tone=1.-.32*compaction+(.11+.26*(grit.a-.5))*h*sat(depth*46.);
+    let t=sat((d+.121+px)/(.113+2.*px));
+    let bank=padBank(d,push,px);
+    let wall=6.*t*(1.-t)/(.113+2.*px);
+    let pile=bank.x*(.63+.74*grit.g+.44*dustNoise(p*32.));
+    let gradient=depth*(pile*bank.y-wall);
+    let compaction=(1.-smoothstep(-.024-px,.055+px,d))*sat(depth*59.);
+    let tone=1.-.32*compaction+(.051+.43*(grit.a-.5))*bank.z*sat(depth*46.);
     mark=vec4f(dir.x*gradient,compaction,dir.y*gradient,tone);
   }
   if(px<.049){
@@ -1239,7 +1265,7 @@ fn eagleFinish(k:i32,p:vec3f,obj:mat4x4f,n0:vec3f,tint:vec3f,px:f32,span:f32)->L
     let st=vec2f(.82*metres.x-.57*metres.y,.82*metres.y+.57*metres.x)/lmFineTile;
     let b=textureSampleLevel(detailMap,repeatS,st,lmFoilLayer,log2(max(foot*texels/lmFineTile,.001))).rg*2.-1.;
     let black=k==90||k==97;
-    let gain=select(lmFineGain,lmFineBlack,black)*(1.-smoothstep(.4*lmFineLimit,lmFineLimit,foot))*loaded;
+    let gain=select(select(lmFineGain,.47,k==99),lmFineBlack,black)*(1.-smoothstep(.4*lmFineLimit,lmFineLimit,foot))*loaded;
     fold+=vec2f(.82*b.x+.57*b.y,.82*b.y-.57*b.x)*gain;
     // A second rotation keeps the small pleats from following their
     // own parent crease. Filter it away before the ridges become specks.
@@ -1248,7 +1274,7 @@ fn eagleFinish(k:i32,p:vec3f,obj:mat4x4f,n0:vec3f,tint:vec3f,px:f32,span:f32)->L
       let lod=log2(max(foot*texels/lmCrimpTile,.001))+.56;
       let c=textureSampleLevel(detailMap,repeatS,q,lmFoilLayer,lod).rg*2.-1.;
       let weight=1.-smoothstep(.00036,lmCrimpLimit,foot);
-      fold+=vec2f(.6*c.x-.8*c.y,.8*c.x+.6*c.y)*(.065*weight*loaded);
+      fold+=vec2f(.6*c.x-.8*c.y,.8*c.x+.6*c.y)*(select(.065,.22,k==99)*weight*loaded);
     }
   }
   var tilt=vec2f(0.);var spread=0.;
@@ -1286,7 +1312,7 @@ fn eagleFinish(k:i32,p:vec3f,obj:mat4x4f,n0:vec3f,tint:vec3f,px:f32,span:f32)->L
     o.ao=1.-.3*seam;
   }else{
     let black=k==90||k==97;
-    let soft=select(1.,.3,black);
+    let soft=select(select(1.,1.29,k==99),.3,black);
     tilt=fold*soft;
     spread=lost*sqr(soft);
     o.rough=select(.1,.62,black);
@@ -1294,6 +1320,7 @@ fn eagleFinish(k:i32,p:vec3f,obj:mat4x4f,n0:vec3f,tint:vec3f,px:f32,span:f32)->L
     if(!black){
       let warm=tint.r>1.3*tint.b;
       o.color=select(lmSilver,mix(lmCopper,lmGold,smoothstep(.52,.64,tint.g/tint.r)),warm);
+      if(k==99){o.color=select(lmSilver,vec3f(.91,.641,.18),warm);o.rough=.16;}
       o.film=true;
       o.metallic=1.;
     }
@@ -1888,8 +1915,10 @@ fn plaque(p:vec3f,obj:mat4x4f,n0:vec3f,px:f32)->LmFinish{
     let lm=plaque(p,objects[in.instance].world,n,px);
     n=lm.n;color=lm.color;rough=lm.rough;metallic=lm.metallic;spec=lm.spec;
   }
-  if(k==3||k==94||k==97||(k>=90&&k<=93)){
-    let lm=eagleFinish(k,p,objects[in.instance].world,n,color,px,filmSpan);
+  if(k==3||k==94||k==97||k==99||(k>=90&&k<=93)){
+    // Four individual pieces of film on the four footpads.
+    let foilPoint=select(p,p+in.prop.y*vec3f(.19,.087,.35),k==99);
+    let lm=eagleFinish(k,foilPoint,objects[in.instance].world,n,color,px,filmSpan);
     n=lm.n;color=lm.color;rough=lm.rough;metallic=lm.metallic;spec=lm.spec;ao*=lm.ao;
     film=lm.film;filmBase=lm.base;filmTint=lm.color;
   }
@@ -1920,6 +1949,7 @@ fn plaque(p:vec3f,obj:mat4x4f,n0:vec3f,px:f32)->LmFinish{
   // Residue moves with each specific glove, leg, boot and tool. Limit
   // the high frequency grit to the camera's available sample spacing.
   let sewn=k==17&&in.prop.y<=-10.;
+  var padSoil=0.;
   let deposit=select(objects[in.instance].props.w,in.prop.z,sewn);
   if(deposit>0.){
     let zone=i32(deposit);
@@ -1934,6 +1964,7 @@ fn plaque(p:vec3f,obj:mat4x4f,n0:vec3f,px:f32)->LmFinish{
     if(zone==5){capture=.235+1.38*max(0.,n.y);}
     let layer=sat(capture*depth*(.32+.85*clump+.58*streak+.9*grit));
     color=mix(color,vec3f(.316,.304,.293)*(.68+.63*streak+.25*grit),layer);
+    if(k==99){padSoil=layer;}
     rough=mix(rough,.92,layer);
     metallic*=1.-layer;
     spec=mix(spec,.016,layer);
@@ -1959,7 +1990,7 @@ fn plaque(p:vec3f,obj:mat4x4f,n0:vec3f,px:f32)->LmFinish{
   }
   // Film returns sunlight only near the glint. Elsewhere it needs no shadow.
   var sunlit=0.;
-  if(!film||D*nl>filmGlintFloor){
+  if(!film||D*nl>filmGlintFloor||k==99){
     sunlit=shadow(in.light,nl);
     if(!launchSite&&g.regolith.x+g.regolith.y>0.){sunlit*=grainTransmission(in.pos);}
   }
@@ -2062,6 +2093,17 @@ fn plaque(p:vec3f,obj:mat4x4f,n0:vec3f,px:f32)->LmFinish{
       light=mix(light,mix(other.sharp,other.wide,filmHaze),across);
     }
     radiance=min(radiance,vec3f(lmGlint))+light*tone;
+    if(k==99&&scene==3.){
+      // A gathered sheet low on the ground sees other bright folds
+      // even when the specular direction points up into black sky.
+      let mare=lunarDirect(soilAlbedo,sat(l.y),.37,normalize(vec3f(l.x,.41,l.z)),l,1.);
+      let exposed=sat(nl*2.5)*sunlit;
+      radiance+=tone*(mare*.19+sunColor*nl*exposed*.15);
+      if(padSoil>0.){
+        let powder=lunarDirect(soilAlbedo,nl,nv,v,l,sunlit)+hemi*soilAlbedo;
+        radiance=mix(radiance,powder,padSoil);
+      }
+    }
   }else if(k==98&&metallic>.01){
     let ray=reflect(-v,n);
     let seen=filmScene(pos,ray,.008+1.44*rough*rough);

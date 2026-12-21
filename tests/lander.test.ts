@@ -1,3 +1,4 @@
+import gear from '../src/data/spacecraft.json'
 import {localDatum} from '../src/flight/lunarGravity.ts'
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
@@ -165,4 +166,27 @@ test('P64 sight and readouts track the flight and hand over to V06 N60',()=>{
   assert(!r.contact)
   while(s.phase==='final'&&s.descent.h>1&&!s.failure)m.step(1/60)
   assert(lmReadings(s).contact)
+})
+
+test('the deployed footpad cover runs from the socket to the rim and supports both boarding boots',()=>{
+  const cover=triangles('shoe').filter(t=>t.material===99)
+  const hit=V(),down=V(0,-1,0)
+  function top(x:number,z:number){
+    const ray=new Ray(V(x,.4,z),down)
+    let h=-Infinity
+    for(const t of cover)if(ray.intersectTriangle(t.a,t.b,t.c,false,hit))h=Math.max(h,hit.y)
+    return h
+  }
+  const centre=gear.socket[1]
+  const heights=[]
+  for(let i=0;i<36;i++){
+    const a=(10*i+3)*DEG
+    for(const r of [.124,.19,.28,.36,.424]){
+      const h=top(Math.sin(a)*r,centre+Math.cos(a)*r)
+      assert(h>.132&&h<.193,'cover at '+[i,r,h])
+      if(r===.36)heights.push(h)
+    }
+  }
+  assert(Math.max(...heights)-Math.min(...heights)>.014,'flat cover')
+  for(const x of [-.173,.173])near(top(x,4.478),.163,.009)
 })

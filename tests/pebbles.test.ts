@@ -1,3 +1,4 @@
+import {refinePads} from '../src/world/regolith.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {Vertices} from '../src/gpu/geometry.ts'
@@ -51,4 +52,39 @@ test('the smallest draw prefix still includes every nearby fragment from any pat
     }
   }
   assert.equal(pebbleLimit(rings,40),indices.length)
+})
+
+test('landing pads resolve a 5 cm bank with shared edges and no split triangle cracks',()=>{
+  const side=19,pitch=.16
+  const v=new Vertices(side*side)
+  const cells:number[]=[]
+  for(let i=0;i<side*side;i++){
+    const x=(i%side-9)*pitch+11,z=(Math.floor(i/side)-9)*pitch-5
+    v.position(i,x,bed(x,z),z);v.normal(i,-.13,1,.08);v.paint(i,0x908f8e,19)
+    if(i%side&&i>=side)cells.push(i-side-1,i-1,i-side,i-side,i-1,i)
+  }
+  const g={vertices:v.bytes,indices:Uint32Array.from(cells)}
+  assert.equal(refinePads(g,[]),g)
+  const {vertices,indices}=refinePads(g,[[11,-5,.385,.045]])
+  assert(indices.length<24000,'refinement should be local')
+  const p=new Float32Array(vertices.buffer),count=vertices.byteLength/24
+  const edges=new Map<number,number>()
+  let length=0
+  for(let i=0;i<indices.length;i+=3){
+    for(let j=0;j<3;j++){
+      const a=indices[i+j],b=indices[i+(j+1)%3]
+      const key=Math.min(a,b)*count+Math.max(a,b)
+      edges.set(key,(edges.get(key)??0)+1)
+      const x=p[a*6],z=p[a*6+2]
+      assert(Math.abs(p[a*6+1]-bed(x,z))<2e-6)
+      assert.equal(vertices[a*24+19],19)
+      if(Math.hypot(x-11,z+5)<.56)length=Math.max(length,Math.hypot(x-p[b*6],z-p[b*6+2]))
+    }
+  }
+  for(const [key,hits] of edges){
+    const a=Math.floor(key/count),b=key%count
+    const rim=[0,2].some(k=>Math.abs(p[a*6+k]-[11,0,-5][k])>1.43&&p[a*6+k]===p[b*6+k])
+    assert.equal(hits,rim?1:2)
+  }
+  assert(length>0&&length<=.031,'longest edge '+length)
 })

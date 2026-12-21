@@ -1,7 +1,8 @@
 import {ground} from '../flight/terrain.ts'
 import {MOON} from '../flight/dynamics.ts'
 import {clamp,TAU,random,mix} from '../flight/math.ts'
-import {Vertices} from '../gpu/geometry.ts'
+import type {Prints} from '../flight/scuffs.ts'
+import {Vertices,VERTEX_BYTES} from '../gpu/geometry.ts'
 
 export type Landscape={vertices:Uint8Array<ArrayBuffer>,indices:Uint32Array<ArrayBuffer>}
 /**
@@ -59,6 +60,66 @@ export function landscape(detail=1,x0=0,z0=0,micro=false):Landscape{
     }
   }
   return {vertices:verts.bytes,indices}
+}
+
+// Only refine the contact area. The two triangles sharing an edge make
+// the same decision at its midpoint and get the very same vertex. Keep
+// the original surface plane until the GPU displaces it on touchdown.
+export function refinePads(mesh:Landscape,pads:NonNullable<Prints['pads']>,mobile=false):Landscape{
+  if(!pads.length)return mesh
+  const src=mesh.vertices,p=new Float32Array(src.buffer,src.byteOffset,src.length/4)
+  const n=src.length/VERTEX_BYTES,stop=(mobile?.042:.03)**2
+  const mid=new Map<number,number>()
+  const extra:number[]=[],parents:number[]=[],out:number[]=[]
+  const coord=(i:number,k:number)=>i<n?p[6*i+k]:extra[3*(i-n)+k]
+  let x=0,z=0
+  function edge(a:number,b:number){
+    const dx=coord(a,0)-coord(b,0),dz=coord(a,2)-coord(b,2)
+    const d=dx*dx+dz*dz
+    if(d<=stop)return 0
+    const u=coord(a,0)-.5*dx-x,v=coord(a,2)-.5*dz-z
+    return u*u+v*v<.68**2?d:0
+  }
+  function divide(a:number,b:number,c:number){
+    const ab=edge(a,b),bc=edge(b,c),ca=edge(c,a)
+    if(!ab&&!bc&&!ca){out.push(a,b,c);return}
+    if(bc>ab&&bc>=ca)[a,b,c]=[b,c,a]
+    else if(ca>ab&&ca>bc)[a,b,c]=[c,a,b]
+    const key=Math.min(a,b)*2**26+Math.max(a,b)
+    let m=mid.get(key)
+    if(m===undefined){
+      m=n+mid.size
+      mid.set(key,m);parents.push(a,b)
+      for(let k=0;k<3;k++)extra.push(.5*(coord(a,k)+coord(b,k)))
+    }
+    divide(a,m,c);divide(m,b,c)
+  }
+  const indices=mesh.indices
+  let start=0
+  for(let i=0;i<indices.length;i+=3){
+    const a=indices[i],ax=p[6*a],az=p[6*a+2]
+    if(Math.abs(ax-pads[0][0])>10||Math.abs(az-pads[0][1])>10)continue
+    for(const pad of pads){
+      x=pad[0];z=pad[1]
+      if(Math.abs(ax-x)>1.32||Math.abs(az-z)>1.32)continue
+      for(let j=start;j<i;j++)out.push(indices[j])
+      divide(a,indices[i+1],indices[i+2])
+      start=i+3
+      break
+    }
+  }
+  if(!mid.size)return mesh
+  const v=new Vertices(n+mid.size)
+  v.bytes.set(src)
+  for(let j=0;j<mid.size;j++){
+    const a=parents[2*j]*VERTEX_BYTES,b=parents[2*j+1]*VERTEX_BYTES
+    v.position(n+j,extra[3*j],extra[3*j+1],extra[3*j+2])
+    v.normal(n+j,v.n[a+12]+v.n[b+12],v.n[a+13]+v.n[b+13],v.n[a+14]+v.n[b+14])
+    for(let k=16;k<20;k++)v.bytes[(n+j)*VERTEX_BYTES+k]=Math.round(.5*(v.bytes[a+k]+v.bytes[b+k]))
+  }
+  const faces=new Uint32Array(out.length+indices.length-start)
+  faces.set(out);faces.set(indices.subarray(start),out.length)
+  return {vertices:v.bytes,indices:faces}
 }
 
 /** A periodic height field with grains, sub-metre impacts and clods.

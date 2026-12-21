@@ -56,8 +56,8 @@ export function footprints(d:Landing){
   }
   return dishes
 }
-// Inside and outside of the revolved dish in models/landingGear.mjs.
-// The small radial ribs and fittings do not participate in interception.
+// The flexible cover bridges the dish in models/landingGear.mjs. Use its
+// mean height for grains and the actual revolved profile underneath.
 export function padHit(p:Dish,x:number,y:number,z:number){
   const a=x-p.x,b=y-p.y,c=z-p.z
   if(Math.abs(a)>.55||Math.abs(c)>.55)return false
@@ -65,7 +65,7 @@ export function padHit(p:Dish,x:number,y:number,z:number){
   const r2=a*a+b*b+c*c-h*h
   if(h>.177||h<.002||r2>.48*.48)return false
   const r=Math.sqrt(Math.max(0,r2))
-  const top=r<.096?.134:r<.288?.094:r<.388?.091+.18*(r-.288):.109+.056*clamp((r-.388)/.072)
+  const top=r<.105?.177:.163+.006*clamp((r-.388)/.072)
   const base=r<.289?.002:r<.358?.002+.025*(r-.289)/.069:r<.413?.027+.040*(r-.358)/.055:.067+.070*(r-.413)/.056
   return h<=top&&h>=base
 }

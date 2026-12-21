@@ -168,3 +168,13 @@ test('the learning pointer samples dust in front of a terrain hit and ignores bu
   assert.equal(topic(hit,f),'regolith')
   assert.equal(opticalDepth(f,hit),0)
 })
+
+test('a kicked grain meets the taut footpad cover before it could reach the bowl',()=>{
+  const pad={x:0,y:0,z:0,nx:0,ny:1,nz:0}
+  for(const r of [.12,.28,.41]){
+    assert(padHit(pad,r,.148,0))
+    assert(!padHit(pad,r,.21,0))
+  }
+  assert(!padHit(pad,.44,.053,0))
+  assert(!padHit(pad,.486,.153,0))
+})

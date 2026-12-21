@@ -83,14 +83,34 @@ function piston(d){
 }
 function shoe(d){
   const p=[0,0,fz]
-  d.lathe('gold',[[.025,.002],[.289,.002],[.358,.027],[.413,.067],[.469,.137],[.475,.16],[.46,.165],[.388,.109],[.288,.091],[.096,.094],[.055,.131],[.025,.134]],36,p)
-  d.ring('kapton',[0,.165,fz],.465,.015,36,5)
-  d.ring('brightGold',[0,.11,fz],.264,.013,32,5)
-  d.cyl('foil',[0,.089,fz],.17,.095,16)
-  d.frame(p,0,()=>d.circle(12,i=>{
-    d.rod(i%2?'kapton':'brightGold',[0,.137,.124],[0,.102,.363],.009,5)
-    d.cyl('iron',[0,.128,.158],.014,.03,6)
-  }))
+  d.lathe('aluminium',[[.025,.002],[.289,.002],[.358,.027],[.413,.067],[.469,.137],[.475,.16],[.46,.165],[.388,.109],[.288,.091],[.096,.094],[.055,.131],[.025,.134]],36,p)
+  // AS11-40-5918 and 5926. The flexible cover is gathered at the joint.
+  // Gold wraps the outboard edge. The engine side leaves a silver crescent.
+  d.pipe('padSilver',[0,.18,fz],.106,.076,.064,16)
+  d.ring('aluminium',[0,.208,fz],.098,.008,24,5)
+  function gather(a,r){
+    const sweep=a+.083*Math.sin(2*a+r*6)+.03*Math.sin(5*a-r*14)
+    return .52*Math.sin(11*sweep+13*r)+.31*Math.sin(17*a-30*r)+.21*Math.sin(27*a+23*r)
+  }
+  const panels=[[.093,.169],[.117,.17],[.15,.162],[.19,.165],[.237,.161],[.28,.163],
+    [.323,.161],[.36,.166],[.4,.161],[.43,.17],[.457,.18],[.479,.166],
+    [.482,.141],[.469,.115],[.455,.093],[.431,.073],[.415,.057]]
+  const point=(r,y,j,a)=>{
+    const back=Math.max(0,Math.min(1,(-Math.cos(a)-.39)*2.6))
+    const edge=Math.max(0,Math.min(1,(r-.33)*7))
+    const fold=gather(a,r+.5*(.16-y))
+    const out=j<=10?r-.026*edge*back:r+.01*fold
+    // The deck at the boarding stance is pulled flatter under the boots.
+    const wrinkle=.014-.009*Math.exp(-(((r-.28)/.062)**2))
+    return [out*Math.sin(a),y+wrinkle*fold*(j>10?.57:1)-.028*edge*back*Number(j<=10),fz+out*Math.cos(a)]
+  }
+  for(let q=-2;q<2;q++){
+    d.sheet('padFilm',panels.slice(0,11).map(([r,y],j)=>arc(24,t=>point(r,y,j,(q+t)*Math.PI/2))),.0022)
+  }
+  const skirt=(id,start,steps)=>d.sheet(id,panels.slice(10).map(([r,y],j)=>
+    arc(steps,t=>point(r,y,j+10,(start+t*steps)*Math.PI/48))),.0022)
+  skirt('padFilm',-30,60)
+  skirt('padSilver',30,36)
 }
 function truss(d){
   d.rod('gold',[-.594,ty,tz],[.594,ty,tz],.054,9)
