@@ -4,9 +4,10 @@ Start with the first lines and latest feedback rows in [the plan](plan.md), then
 
 ## Surface work on 21 December 2026
 
-Build `3d25261c51d5521` is installed on [4196](http://127.0.0.1:4196/) and [4197](http://127.0.0.1:4197/). All 1,521 files in the offline manifest verified on both origins. Continue testing headlessly while the owner uses the browser.
+Build `c8fc7d2bc12c479` is installed on [4196](http://127.0.0.1:4196/) and [4197](http://127.0.0.1:4197/). All 1,521 files in the offline manifest verified on both origins. Continue testing headlessly while the owner uses the browser.
 
 - Open [Inspect Eagle](http://127.0.0.1:4197/?eva=inspection) and select **Views** or press **Shift+C**. [Compare both helmets, Together and both follow views](audit/moonwalk-views.jpg). **C** cycles the available views, **V** toggles a helmet, and **Tasks** changes the walker. The 20 and 30 second director options start off. Hard mode stays at H0 pending the owner’s choices.
+- Lunar orbit, `cb25858` and `d31af97`. [All 28,920 camera paths](audit/window-flight.md#lunar-map-on-21-december) passed after the fix for a flip during large pans. Choosing Adaptive again after a fixed speed in lunar orbit allows at least 2.5 seconds for the camera to reach the map. All 1,084 tests passed. The offline map and moonwalk camera checks passed on desktop and in touch emulation.
 - Visual realism, `fc46500` and `1d065c9`. [The lunar data camera](audit/asset-scan/D.md#lunar-data-camera-on-21-december) now has a trigger, magazine S and a rail support. `9aac04f` checks large pan and zoom changes from all five crew views. The [offline moonwalk](audit/surface-record.md#five-moonwalk-views-on-20-december) reached return with all 13 jobs done, the forward hatch sealed, 579 m walked and 3,252 footprints.
 - Visual realism, `df0ab14`. [Columbia after entry](audit/asset-scan/B.md#columbia-after-entry-on-21-december) uses the flight’s heat history.
 - Visual realism, `cb75f4d` and `a1ecd54`. [Eagle’s footpads](audit/asset-scan/D.md#footpads-on-21-december) have folded covers and displace soil. The [window check](audit/erosion.md#looking-through-the-window-on-21-december) passed on three viewports.

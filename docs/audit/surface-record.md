@@ -83,6 +83,8 @@ The [pan and zoom test](../../tests/crew-camera.test.ts) in `9aac04f` starts fro
 
 On 21 December all 1,080 tests passed with the five views, both playable roles and the revised camera grips. The [accelerated offline walk](../../scripts/check-eva.mjs) on build `3d25261c51d5521` recorded 60 captures through all 13 jobs. It reached the return phase with 16.190033 kg of samples stowed, 579 m walked, 3,252 bootprints and the forward hatch sealed. Both [boarding runs](surface.md#boarding-on-21-december) also passed on the same build.
 
+After the [lunar map changes](window-flight.md#lunar-map-on-21-december), all 1,084 tests passed. On build `c8fc7d2bc12c479` the offline checks exercised the five views again, including switches while paused, automatic selection of the pilot and the return to Together, at 1224 × 756 and in 390 × 844 touch emulation.
+
 ## The science photographs on 20 December
 
 [Science package](http://127.0.0.1:4197/?eva=science) follows [the journal](https://apollojournals.org/alsj/a11/a11.clsout.html#1105257) and [the photo map](https://apollojournals.org/alsj/a11/a11photomapVP120124.pdf). While the pilot unloads both packages, the commander backs away for the three bay photographs and a twelve-frame panorama. He photographs the loaded carry and takes two views of the boulders. He leaves the close-up camera on its rock and goes around the experiments to photograph the unfolding arrays, reflector and level. The crew make the exposures for AS11-40-5927 through 5953. The game does not develop a second set of photographs.
