@@ -1480,6 +1480,13 @@ fn tapeView(ray:vec3f,w:f32)->vec3f{
   let width=max(.00001,w*q+.5*w*w);
   let cover=smoothstep(edge-width,edge+width,d)*min(1.,sqr(q/w));
   if(cover<=0.){return black;}
+  if(!lunar&&transferEarth()&&g.columns[10].y==11.){
+    let h=earthRay(ray);
+    let facing=max(.02,-dot(terrestrial(ray),h.normal));
+    let footprint=w*h.scale/max(.11,facing);
+    let earth=coastGlobe(h,facing,terrestrial(g.sun.xyz),footprint);
+    return mix(black,earth,cover);
+  }
   let chord=sqrt(max(0.,d*d-edge*edge));
   let reach=edge*edge/max(.0001,d+chord);
   let normal=normalize(ray*reach-body.xyz);

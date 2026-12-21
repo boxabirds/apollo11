@@ -18,6 +18,7 @@ import {missionMarkings} from '../data/markings.ts'
 import {Tracks} from './tracks.ts'
 import {earthPhotos,type EarthPhoto} from '../data/earthPhotos.ts'
 import {transferPacket,transferTag} from '../world/marble.ts'
+import film from './film.wgsl?raw'
 import marble from './marble.wgsl?raw'
 import {startSurvey} from './survey.ts'
 import {Land} from './land.ts'
@@ -145,8 +146,8 @@ export class Renderer {
   lmInterior!:GPUBindGroup
   probeMoon!:GPUBindGroup
   surfaces!:GPUBindGroup
-  private portraits!:GPUBindGroup
-  private departures!:GPUBindGroup
+  private apollo17!:GPUBindGroup
+  private apollo11!:GPUBindGroup
   private photoStart=new Map<number,number>()
   // Only the gallery samples an individual negative.
   loadPortrait(id:EarthPhoto){
@@ -164,9 +165,17 @@ export class Renderer {
     })
   }
   skyImages(f:Frame){
-    if(f.mode===9)return this.portraits
-    if((f.mode===1||f.mode===2||f.mode===7)&&f.params[transferPacket]===transferTag)return this.departures
+    if(f.mode===9)return f.params[136]===11?this.apollo11:this.apollo17
+    if((f.mode===1||f.mode===2||f.mode===7)&&f.params[transferPacket]===transferTag&&f.params[transferPacket+1]===11)return this.apollo11
     return undefined
+  }
+  // Lunar terrain needs both its own texture slots. Near the Moon, bind
+  // the Earth map for the sky only. Columbia reflects the Moon there.
+  private sceneImages(f:Frame){
+    if(f.mode===4&&f.params[127]===4)return this.splashdown
+    if(f.params[127]===2)return this.lmInterior
+    if(f.mode===2||f.mode===3)return this.surfaceMoon
+    return this.skyImages(f)??this.surfaces
   }
   private prepareSky(f:Frame){
     if(f.mode===9){
@@ -383,14 +392,14 @@ export class Renderer {
     const inputs:GPUBindingResource[]=[t.sampler,this.weather.view,...['earth','clouds','moon','relief','paint','flag-'+this.flag].map(s=>t.get(s)),this.shadow.createView(),this.sampler,t.get('noise'),this.repeat]
     const materials=[t.get('regolith'),{buffer:this.tracks.index},{buffer:this.tracks.records},this.detail.view,t.get('panel'),t.get('pad'),t.get('coast'),t.get('selenography'),{buffer:this.skyStars}]
     this.surfaces=group(this.device,this.renderLayout,[...inputs,this.probeCube.createView({dimension:'cube-array'}),...materials])
-    // Reuse the pad and coast texture slots. Neither is needed in deep space.
+    // The pad and coast slots hold a globe and the selected original
+    // exposure. The latter loads only when the player opens the gallery.
     const photos=materials.slice()
-    photos[5]=t.get('portrait11')
-    photos[6]=t.get('portrait17')
-    this.portraits=group(this.device,this.renderLayout,[...inputs,this.probeCube.createView({dimension:'cube-array'}),...photos])
     photos[5]=t.get('apolloEarth')
-    photos[6]=t.get('coast')
-    this.departures=group(this.device,this.renderLayout,[...inputs,this.probeCube.createView({dimension:'cube-array'}),...photos])
+    photos[6]=t.get('portrait11')
+    this.apollo11=group(this.device,this.renderLayout,[...inputs,this.probeCube.createView({dimension:'cube-array'}),...photos])
+    photos[6]=t.get('portrait17')
+    this.apollo17=group(this.device,this.renderLayout,[...inputs,this.probeCube.createView({dimension:'cube-array'}),...photos])
     // Slots used by regolith on the Moon hold the water film at recovery.
     if(this.water)this.splashdown=group(this.device,this.renderLayout,[...inputs,this.probeCube.createView({dimension:'cube-array'}),this.water.wet.createView(),...materials.slice(1)])
     this.probeImages=group(this.device,this.renderLayout,[...inputs,this.blankProbe.createView({dimension:'cube-array'}),...materials])
@@ -435,7 +444,8 @@ export class Renderer {
     const granular=this.samples>1?regolith:regolith.replace('texture_depth_multisampled_2d','texture_depth_2d')
     const ejecta=this.samples>1?sheet:sheet.replace('texture_depth_multisampled_2d','texture_depth_2d')
     const cloud=this.cloud.compile(common,gasGroups)
-    const [dust,spray,fg,bg,fx,pp,gas]=await Promise.all([moduleFor(d,'Lunar erosion',common+ejecta),moduleFor(d,'Airborne soil',common+granular),moduleFor(d,'Surfaces',common+twilight+lunar+cabin+glove+surface),moduleFor(d,'Sky',common+twilight+lunar+globe+marble+sky+identifySky),moduleFor(d,'Particles',common+(this.samples>1?effects:effects.replace('texture_depth_multisampled_2d','texture_depth_2d'))),moduleFor(d,'Post',post),moduleFor(d,'Exhaust',common+fuel)])
+    const sceneCode=common+twilight+lunar+film
+    const [dust,spray,fg,bg,fx,pp,gas]=await Promise.all([moduleFor(d,'Lunar erosion',common+ejecta),moduleFor(d,'Airborne soil',common+granular),moduleFor(d,'Surfaces',sceneCode+cabin+glove+surface),moduleFor(d,'Sky',sceneCode+globe+marble+sky+identifySky),moduleFor(d,'Particles',common+(this.samples>1?effects:effects.replace('texture_depth_multisampled_2d','texture_depth_2d'))),moduleFor(d,'Post',post),moduleFor(d,'Exhaust',common+fuel)])
     this.shaders={fg,fx,bg,noise}
     const depthStencil:GPUDepthStencilState={format:zformat,depthWriteEnabled:true,depthCompare:'greater'}
     const multisample={count:this.samples}
@@ -681,7 +691,7 @@ export class Renderer {
     const sceneColor=colorAttachment(t.msaa??t.hdr)
     if(t.msaa){sceneColor.resolveTarget=t.hdr.createView();sceneColor.storeOp='discard'}
     const scene=enc.beginRenderPass({label:'Flight',colorAttachments:[sceneColor],depthStencilAttachment:{view:t.depth.createView(),depthLoadOp:'clear',depthClearValue:0,depthStoreOp:world.jetCount||world.grainCount||world.erosion||smoke||f.late?'store':'discard'}})
-    scene.setBindGroup(0,this.commands);scene.setBindGroup(1,f.mode===9?this.portraits:f.mode===4&&f.params[127]===4?this.splashdown:f.params[127]===2?this.lmInterior:f.mode===2||f.mode===3?this.surfaceMoon:this.surfaces)
+    scene.setBindGroup(0,this.commands);scene.setBindGroup(1,this.sceneImages(f))
     const materials=f.mode===3?this.field:f.mode===0||f.mode===5?this.launch:this.geometry
     let active=materials
     scene.setPipeline(active)
@@ -695,7 +705,7 @@ export class Renderer {
     if(f.outside){
       if(active!==this.geometry)scene.setPipeline(this.geometry)
       scene.setBindGroup(0,commands)
-      scene.setBindGroup(1,world.mode===2||world.mode===3?this.surfaceMoon:world.params[127]===4?this.splashdown:this.surfaces)
+      scene.setBindGroup(1,this.sceneImages(world))
       clip.set(world.cam.vp)
       for(const call of world.draws)clip.draw(scene,world.instances,call)
     }

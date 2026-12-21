@@ -108,7 +108,7 @@ export const orbits:Library={
       t`Why does the Blue Marble look almost full? At Earth’s centre the angle $\alpha$ between the Sun and the camera was about $18^\circ$ for Apollo 17, compared with $51^\circ$ for Apollo 11. From the point directly below the camera, the horizon lies $90^\circ-\beta$ around the surface. In the direction away from the Sun, night begins at $90^\circ-\alpha$.`,
       t`The visible strip of night along that arc spans $\max(0,\alpha-\beta)$. It covers about $8^\circ$ of Earth’s surface for Apollo 17 and $49^\circ$ for Apollo 11. Seen nearly edge-on, the narrow strip in the 1972 view all but disappears.`
     ],
-    model:'The photo viewer casts rays onto the WGS 84 ellipsoid. Near the original viewpoint the photograph supplies the coastlines and weather. As you turn the globe, a modern Earth map fills areas the camera could never see. Bright clouds are given an estimated height of 7 km.',
+    model:'The photo viewer casts rays onto the WGS 84 ellipsoid. Near the original viewpoint the photograph supplies the coastlines and weather. When you turn the Apollo 11 globe, the flight map fills in the far side. The Apollo 17 view uses modern satellite maps beyond the photograph. Bright clouds are given an estimated height of 7 km.',
     ...two({
       label:'Apollo 11',file:'../world/as11-36-5355.jpg',credit:'NASA Johnson Space Center · AS11-36-5355',
       caption:'17 July 1969. Africa and Arabia from Columbia. The dark edge on the right is the evening side of Earth.',

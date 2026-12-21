@@ -44,13 +44,36 @@ async function run(phone){
       return row.value
     }
     const rotate=v=>v.set(v.z,v.x,v.y)
-    window.draw=async({time,type='normal',aim='earth',roll=0,zoom=.76})=>{
+    window.draw=async({time,type='normal',aim='earth',roll=0,zoom=.76,hide=[]})=>{
       const f=r.frame
       f.reset()
       const id=type==='gallery17'?17:11
-      if(type.startsWith('gallery')||type==='registered'){
+      if(type.startsWith('tape')){
+        // Face the aft side of the cone. Place a lit Earth in the specular
+        // direction behind the eye, out of frame except in the tape.
+        const w=type==='tapeCabin'?f.beginOutside():f
+        transferView(w,flight(time))
+        w.earth.set(0,.71,-.71).normalize()
+        w.earthSize=.19
+        w.sun.copy(w.earth).negate()
+        lightDeparture(w,flight(time))
+        w.draw('command',M())
+        f.cam.eye.set(0,2.24,-6.25)
+        f.cam.target.set(0,1.2,-1.46)
+        f.cam.fov=10
+        if(type==='tapeCabin'){f.mode=6;f.finishOutside(M())}
+        f.cam.build(aspect)
+      }else if(type.startsWith('gallery')||type.startsWith('registered')){
         drawMarble(f,aspect,id)
-        if(type==='registered'){
+        if(type.endsWith('Far')){
+          // The reverse hemisphere cannot be visible in a single frame.
+          // Its entire surface must come from the flight map.
+          f.earth.negate()
+          f.sun.negate()
+          f.cam.target.negate()
+          f.cam.build(aspect)
+        }
+        if(type.startsWith('registered')){
           f.mode=7
           f.earthSize=6371000/earthPhotos[11].distance
           lightDeparture(f,flight(time))
@@ -88,8 +111,13 @@ async function run(phone){
         if(type==='cabin'){f.mode=6;f.finishOutside(M())}
         f.cam.build(aspect)
       }
+      const saved=hide.map(key=>[key,r.tex.get(key)])
+      for(const key of hide)r.tex.views.set(key,r.tex.get('blank'))
+      if(hide.length)r.refresh()
       r.render()
       await r.device.queue.onSubmittedWorkDone()
+      for(const [key,view] of saved)r.tex.views.set(key,view)
+      if(hide.length)r.refresh()
       const centre=await picker.read(.5,.5),edge=await picker.read(.016,.02)
       const [x,y,z]=centre.local,g=f.outside??f
       return {mode:g.mode,atlas:g.params[200]===-5337?g.params[201]:0,
@@ -121,12 +149,13 @@ async function run(phone){
     const record=records[label+'-'+name]={...data,mean:sum/n,red,peak,sparks}
     if(process.env.DEBUG)console.log(name,JSON.stringify(record))
     assert.equal(data.samples,phone?1:4)
+    if(opt.type?.startsWith('tape'))return record
     assert.equal(data.edge,-6)
     if(opt.aim!=='moon')assert.equal(sparks,0,'stray stars or lunar image')
     assert(red/n<.001,'saturated twilight ribbon')
     return record
   }
-  const diff=(a,b,limit,disk=0)=>{
+  const diff=(a,b,limit,disk=0,min=-1)=>{
     const {width:w,height:h}=viewport
     let total=0,count=0
     for(let i=0;i<photos[a].length;i+=4){
@@ -136,7 +165,8 @@ async function run(phone){
       }
     }
     console.log(label,a,b,'mean absolute RGB error',(total/count).toFixed(4))
-    assert(total/count<limit,'unexpected camera or radiance discontinuity')
+    assert(total/count<limit,'unexpected camera or radiance discontinuity in '+a+' vs '+b)
+    assert(total/count>min,'reference texture made no visible contribution to '+a)
   }
   const terrain=await shot('terrain',{time:272000,aim:'moon'})
   const globe=await shot('globe',{time:272000,aim:'moon',type:'near'})
@@ -167,6 +197,19 @@ async function run(phone){
   // Restrict the comparison to the disc so blank sky cannot hide a
   // different map. At the same time the live camera agrees pixel for pixel.
   diff('gallery','aligned',9,.324)
+  await shot('galleryFar',{time:82970,type:'galleryFar'})
+  await shot('registeredFar',{time:82970,type:'registeredFar'})
+  diff('galleryFar','registeredFar',.12,.324)
+  // Disable each texture set independently. The real atlas must be the
+  // only source of the reflection, through both exterior passes.
+  const tape={time:18360,type:'tape'}
+  await shot('tape',tape)
+  await shot('tapeCabin',{...tape,type:'tapeCabin'})
+  await shot('tapeLegacyOff',{...tape,hide:['earth','clouds']})
+  await shot('tapeMapOff',{...tape,hide:['apolloEarth']})
+  diff('tape','tapeCabin',.12)
+  diff('tape','tapeLegacyOff',.01)
+  diff('tape','tapeMapOff',Infinity,0,1)
   const africa=await shot('africa',{time:82970,roll:-22.15})
   assert.equal(africa.atlas,11)
   assert(Math.abs(africa.lon-43.327)<.03)

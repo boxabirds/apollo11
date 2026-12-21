@@ -1,15 +1,6 @@
 fn toSky(n:vec3f)->vec3f{
   return n.x*g.eq0.xyz+n.y*g.eq90.xyz+n.z*g.pole.xyz;
 }
-// Mode 7 can also be a detached observer moving along the transfer.
-// The atmospheric table is only repurposed in high vacuum.
-fn transferEarth()->bool{
-  return (g.geo.x==1.||g.geo.x==2.||g.geo.x==7.)&&g.columns[10].x== -5337.;
-}
-fn filmExposure()->f32{
-  if(g.geo.x==9.){return 1.;}
-  return select(0.,1.-smoothstep(.25,.50,g.earth.w),transferEarth());
-}
 fn mapColor(st:vec2f,lod:f32)->vec3f{
   let base=textureSampleLevel(earthMap,linearS,st,lod).rgb;
   if(g.earth.w<.68||g.eq0.w<.5||lod>-.05){return base;}
@@ -47,8 +38,6 @@ fn chord(c:f32,r:f32,depth:f32,range:f32)->vec2f{
   let h=.5*depth/r;
   return vec2f(r*shellOffset(c,-h),min(range,r*shellOffset(c,h)));
 }
-const gasTau=vec3f(.049323,.097275,.221292);
-const dustTau=vec3f(.071171,.08,.092065);
 // Both earlier users of the global map alone: distant film exposures.
 fn regionalCloud(n:vec3f,foot:f32,high:bool)->f32{
   let base=globalCloud(n,foot,0.);
@@ -441,14 +430,6 @@ fn airSource(mu:f32,vSun:f32,mass:vec2f,dusty:f32,ground:vec3f)->vec3f{
   let twilight=vec3f(.010,.019,.040)*smoothstep(-.21,.05,mu);
   let below=ground*(gas*.5+dust*albedo*.5*(1.+dustForward));
   return (sun*(.45+.55*shine)*(gas*molecules+dust*aerosol)+below)/(gas+dust+.0001)+twilight;
-}
-// Fast fit to the spherical slant integrals for sea-level view rays.
-fn slantMass(c:f32)->vec2f{
-  let x=sat(c);
-  let x2=x*x;
-  let d=vec2f(1.)+vec2f(.33746,1.137)*x/(x+vec2f(.04292,.04460))
-    +vec2f(.13204,-.41935)*x2/(x2+vec2f(.002154,.007034));
-  return vec2f(2.004458,2.)/(x+sqrt(x2+vec2f(.00323137,.00047957)*(1.-x2)*d));
 }
 // Fit the shorter rays from each layer to space. Here c is the
 // incidence at the cloud, which cannot reach zero even at Earth's

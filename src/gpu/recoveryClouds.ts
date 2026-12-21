@@ -1,4 +1,5 @@
 import common from './common.wgsl?raw'
+import film from './film.wgsl?raw'
 import globe from './globe.wgsl?raw'
 import shared from './bank.wgsl?raw'
 import draw from './recoveryClouds.wgsl?raw'
@@ -27,7 +28,7 @@ export class RecoveryClouds{
     d.queue.writeBuffer(this.place,0,new Float32Array([...centre,recoveryWidth,...along,0,...across,0]))
   }
   async compile(s:Sources){
-    const d=this.d,module=d.createShaderModule({label:'Recovery clouds',code:common+globe+shared+draw})
+    const d=this.d,module=d.createShaderModule({label:'Recovery clouds',code:common+film+globe+shared+draw})
     const info=await module.getCompilationInfo()
     for(const m of info.messages)if(m.type==='error')throw Error('Recovery clouds '+m.lineNum+' '+m.message)
     const pipes=await Promise.all(['relief','surroundings','smaller'].map(entryPoint=>d.createRenderPipelineAsync({label:entryPoint,layout:'auto',
