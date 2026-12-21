@@ -1,6 +1,6 @@
 # Apollo 11 decisions
 
-Updated 21 December 2026. Decisions **1–3 are settled**. Work on the cabin controls can start. **4 and 5** come next for the timed burn. The rest can wait. A reply such as “4 approved, 5 approved” is enough. These numbers stay with the decisions.
+Updated 21 December 2026. **1–5 and 12 are settled. No answer is needed to continue.** The next optional choice is [6, two views at once](#6-how-should-the-cabin-and-outside-views-share-the-screen). [7](#7-cabin-keys--only-if-you-want-a-different-layout) has a default. [8–11](#later-moonwalk-choices) can wait. The numbers stay with the decisions.
 
 ## Settled
 
@@ -46,35 +46,47 @@ Press **C** to cycle through the available views. The player chooses the view.
 
 Keep both helmets available while both astronauts are outside. Show **Together** when close and **Follow commander** or **Follow pilot** when apart. Keep the [Views menu](audit/moonwalk-views.jpg) for direct selection and touch. Automatic changes of astronaut stay off unless the player enables them.
 
-## Next for the first burn
-
-### 4. What if the player needs more time?
+### 4. Timing and retry · Decided by the owner
 
 #### Problem
 
-The player may still be setting switches when it is time to fire the engine. A late burn changes the orbit.
+A missed ignition changes the orbit. Replaying a long coast to try a single action makes it harder to learn.
 
 #### Solution
 
-I recommend waiting for the player at every help level. The [timing options](roadmap-cabin-controls.md#d2-what-happens-when-the-player-is-slow-before-a-burn) also allow a late burn, either for everyone in Hard or only at the lowest help setting.
+A late burn fails the task. Every task the player is asked to perform must be repeatable until they get it right.
 
 #### Proposed actions
 
-If preparation is unfinished, pause the mission clock immediately before the computer display goes blank 35 seconds before ignition. Release the clock as soon as the player is ready. Run those final 35 seconds at normal speed.
+Keep the ignition time fixed. Show what went wrong, its effect and one thing to watch. Offer **Retry** immediately. Restore the spacecraft, computer, clock and view just before the missed action, with enough time to read the cue. Keep earlier work. Allow another attempt even after a successful run.
 
-### 5. How much of the guidance computer should work?
+### 5. Guidance computer in Hard · Decided by the owner
 
 #### Problem
 
-The existing display shows flight readings. Making every program in the original computer work would be a separate project.
+A display that only mirrors the flight readings cannot teach someone to operate the guidance computer or recover from a mistake.
 
 #### Solution
 
-I recommend [implementing the commands used for this burn](roadmap-cabin-controls.md#d3-how-real-the-computer-is) first.
+Give Hard full guidance computer training in Columbia and Eagle. Keep help available at the point of use.
 
 #### Proposed actions
 
-Make the actual keys and displays work for those commands and explain when an entry is unavailable. Defer an investigation into running the original flight software until after the first playable burn.
+Use the Apollo 11 programs as the reference. Teach real keypad entry, how to read the displays, program selection, checks, alarms, correction and recovery. Connect the computer to the simulated spacecraft. Verify the results against the original programs and checklists. Start with lunar orbit insertion and track coverage by program. Mark gaps explicitly until the full training works.
+
+### 12. Medium · Playable trial approved
+
+#### Problem
+
+A generic confirmation teaches little about the spacecraft. Flying every checklist would interrupt the pace of Medium.
+
+#### Solution
+
+Let the crew set up the spacecraft. Give the player a meaningful decision and a short piece of real flying inside the existing handover. The Director shows the instrument, then the result.
+
+#### Proposed actions
+
+Try this at [lunar orbit insertion](training.md#medium-at-lunar-orbit-insertion). Run the engine steering test, watch the indicators, then authorise ignition with **PRO** when **99 40** flashes. Show the burn and the orbit. Retry the missed step. The approval covers this job. Later jobs can reuse a skill with fewer prompts.
 
 ## Before adding a second live view
 
