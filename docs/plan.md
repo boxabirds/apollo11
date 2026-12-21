@@ -1,5 +1,7 @@
 # Apollo 11 playable build schedule
 
+[**Decisions for the owner**](decisions.md) · [Five moonwalk views](audit/moonwalk-views.jpg)
+
 **Updated 21 December 2026** · Work after the handover is in [Current work](#current-work). The clean rebuild reproduced the installed game after disk cleanup. See [input recovery](../scripts/inputs/README.md) and [handover](handoff.md). The camera update passed both offline transfers on desktop and in touch emulation. Earlier full-flight results are listed under pass 6. Try the [rock study](http://127.0.0.1:4197/?learn=sample-10072) and [sampling scene](http://127.0.0.1:4197/?eva=basalt) on the preview server.
 
 [Play the local build](http://127.0.0.1:4196/) or [try a flight in a separate save slot](http://127.0.0.1:4197/). Current installed build `c8fc7d2bc12c479`. Refresh for an update. The [double-click launcher](../Play%20Apollo%2011.command) starts the local server without internet. Once the offline cache is loaded, the game needs no external services.

@@ -1,5 +1,7 @@
 # Resuming Apollo 11
 
+[**Decisions for the owner**](decisions.md) · [Five moonwalk views](audit/moonwalk-views.jpg)
+
 Start with the first lines and latest feedback rows in [the plan](plan.md), then check `git status --short` and `git log --oneline -20`. The baseline `9fa7b1c` is the whole pre-existing game including original music, offline assets and procedural model recipes. The repository is local. A commit can precede installation on the two local servers.
 
 ## Surface work on 21 December 2026
