@@ -85,7 +85,7 @@ The owner settled 1–5 and 12. The first cabin job and Medium trial can proceed
 
 The [approved version](decisions.md) uses the existing Director to move between the instruments and the exterior. H5 is optional.
 
-The first SPS burn into lunar orbit, from the Operations Checklist page F5-3 to the residuals. See [the slice](#first-slice-lunar-orbit-insertion). Done when a player in Hard can do the whole job with keyboard, mouse or touch at each help level, the crew can do any line on request, the flight checks pass with the crew doing it in Auto play, and the owner has played it.
+The first SPS burn into lunar orbit, from P40 selection on F5-2 through the orbit check and P00 on F5-7. See [the slice](#first-slice-lunar-orbit-insertion). Done when a player in Hard can do the whole job with keyboard, mouse or touch at each help level, the crew can do any line on request, the flight checks pass with the crew doing it in Auto play, and the owner has played it.
 
 ### H7. Playtest and tune — needs: H6.
 

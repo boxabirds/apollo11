@@ -1,6 +1,6 @@
 import type {Brief} from './task.ts'
 import {currentLine,needsPlayer,targetControl,targetAction,type CabinJob,type Stage} from '../flight/cabinJob.ts'
-import {controlById} from '../flight/cabinControls.ts'
+import {cm,controlById} from '../flight/cabinControls.ts'
 import {lunarOrbit,moonReach} from '../flight/handsOn.ts'
 import {GET} from '../flight/transfer.ts'
 import type {State} from '../flight/state.ts'
@@ -8,8 +8,15 @@ import {gimbalReadings} from '../world/cabinAim.ts'
 import {readDisplay} from '../agc/computer.ts'
 
 const pages:Record<Stage,string>={
-  program:'3',prepare:'3',align:'4',test:'4',stroke:'4',enable:'4',count:'5',monitor:'4',authorise:'5',ready:'5',
-  burn:'5',secure:'6',residuals:'6',orbitCheck:'6',confirmOrbit:'6',idle:'6',done:'6'
+  program:'2',prepare:'3',align:'4',test:'4',stroke:'4',enable:'4',count:'4',monitor:'4',authorise:'5',ready:'5',
+  burn:'5',secure:'6',residuals:'6',orbitCheck:'6',confirmOrbit:'7',idle:'7',done:'7'
+}
+// The trim check spans two pages. EMS MODE at the bottom of F5-4
+// separates the two countdowns. V82 is on F5-6 and its result on F5-7.
+function checklistPage(j:CabinJob){
+  if(j.stage==='prepare'&&j.line>=10)return '4'
+  if(j.stage==='count'&&j.control.position[cm.ems]==='NORMAL')return '5'
+  return pages[j.stage]
 }
 const test='A pivoting nozzle steers Columbia. The computer swings it both ways before you commit to six minutes of thrust. Verb 50 asks you to do something. Noun 25 gives the code. 00204 means the engine steering test.'
 const prop='The engine must point forward to slow Columbia down. P40 is the computer program that runs this burn. The crew has already entered the time and change of velocity.'
@@ -28,7 +35,7 @@ export function insertionIntro(level:string){
 export function insertionBrief(s:State,j:CabinJob):Brief{
   const t=GET.loi-s.time,asked=needsPlayer(j),line=currentLine(j),want=targetAction(j)
   const id=targetControl(j),item=id?controlById.get(id):undefined
-  const page='F5-'+(j.stage==='prepare'&&j.line>=10?'4':pages[j.stage])
+  const page='F5-'+checklistPage(j)
   const p=readDisplay(j.flight.computer)
   let pressure=page+' · '+(item?'Panel '+item.panel:'Columbia')
   let title='',goal='',detail='',action=asked&&want?want:''

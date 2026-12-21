@@ -13,7 +13,8 @@ import {engineOn} from '../src/flight/loiComputer.ts'
 import {School} from '../src/agc/school.ts'
 import {flightExercise} from '../src/agc/lessons.ts'
 import {readDisplay} from '../src/agc/computer.ts'
-import {keys} from '../src/agc/dsky.ts'
+import {keys,type Key} from '../src/agc/dsky.ts'
+import {insertionBrief} from '../src/ui/insertion.ts'
 import {cueDue} from '../src/ui/cabinGuide.ts'
 import {insideJob} from '../src/world/cabinAim.ts'
 import {brief} from '../src/ui/task.ts'
@@ -253,10 +254,39 @@ test('the panel, key contacts and CPU survive a save, a rewind across PRO and a 
   assert.deepEqual(recording.select(m,5.10)!.s,m.s)
 })
 
+// Independent transcript of the pilot actions. See the page scans and
+// the crew calls linked in docs/audit/guidance-computer.md. The two guard
+// moves and selector check are extra actions on the simulated panels.
+const request=(page:number,stage:Stage,id:string,action:string)=>['F5-'+page,stage,id,action]
+const keySequence=(page:number,stage:Stage,...input:Key[])=>input.map(k=>request(page,stage,keyId(k),k))
+const steering=keySequence(4,'test','PRO')
+const ignition=keySequence(5,'authorise','PRO')
+const pilotActions=[
+  ...keySequence(2,'program','VERB','3','7','ENTR','4','0','ENTR'),
+  ...[cm.pitch,cm.yaw].map(id=>request(3,'prepare',id,'AUTO')),
+  request(3,'prepare',cm.trans,'ON'),request(3,'prepare',cm.rot2,'AC'),
+  ...[cm.pitch1,cm.yaw1,cm.pitch2,cm.yaw2].map(id=>request(3,'prepare',id,'START')),
+  request(3,'prepare',cm.trimP,'+1.0°'),request(3,'prepare',cm.trimY,'−0.2°'),
+  request(4,'prepare',cm.rot2,'AC/DC'),request(4,'prepare',cm.sc,'CMC'),
+  ...[cm.rollGyro,cm.pitchGyro,cm.yawGyro].map(id=>request(4,'prepare',id,'ATT 1 / RATE 2')),
+  request(4,'prepare',cm.indicator,'GPI'),
+  ...keySequence(4,'align','ENTR'),...steering,
+  ...[cm.direct1,cm.direct2].map(id=>request(4,'enable',id,'MNA / MNB')),
+  ...[cm.he1,cm.he2].map(id=>request(4,'enable',id,'AUTO')),
+  request(4,'enable',cm.limit,'OFF'),request(4,'enable',cm.scale,'50/15'),
+  request(4,'enable',cm.bankA,'OPEN'),request(4,'enable',cm.bankA,'NORMAL'),
+  request(4,'monitor',cm.ems,'NORMAL'),...ignition,
+  request(5,'burn',cm.bankB,'OPEN'),request(5,'burn',cm.bankB,'NORMAL'),
+  ...[cm.bankA,cm.bankB,cm.pitch1,cm.yaw1,cm.pitch2,cm.yaw2].map(id=>request(6,'secure',id,'OFF')),
+  ...keySequence(6,'secure','PRO'),
+  ...[cm.direct1,cm.direct2].map(id=>request(6,'residuals',id,'OFF')),
+  ...keySequence(6,'residuals','PRO'),...keySequence(6,'orbitCheck','VERB','8','2','ENTR'),
+  ...keySequence(7,'confirmOrbit','PRO'),...keySequence(7,'idle','0','0','ENTR')
+]
 for(const level of ['medium','hard'] as const){
   test(level+' flies P40, measures the orbit and follows the normal second burn, in one handover',()=>{
     const m=start(level),control=new Control(),seen=new Set<Stage>()
-    const practised=new Set<Stage>()
+    const practised=new Set<Stage>(),actions:string[][]=[]
     let chimes=0,steps=0,acted=false
     for(let n=0;n<20000&&activeCabin(m.s)&&!m.s.failure;n++){
       const s=m.s,j=s.cabin!
@@ -269,6 +299,10 @@ for(const level of ['medium','hard'] as const){
         assert.ok(insideJob(j))
       }
       if(j.stage==='ready')assert.equal(insideJob(j),level==='hard')
+      if(j.stage==='count'&&!seen.has(j.stage)){
+        assert.equal(insertionBrief(s,j).pressure.split(' · ')[0],'F5-4')
+      }
+      if(j.stage==='count'&&seen.has('monitor'))assert.match(insertionBrief(s,j).pressure,/^F5-5 /)
       seen.add(j.stage)
       const id=targetControl(j)
       if(id&&needsPlayer(j)&&n%10===0&&(j.stage!=='authorise'||j.handover==='request')){
@@ -288,8 +322,13 @@ for(const level of ['medium','hard'] as const){
           assert.deepEqual([s,m.checkpoint],before)
           practised.add(j.stage)
         }
-        acted=m.cabin!.set(id,targetAction(j)!)
-        if(acted)steps++
+        const input=targetAction(j)!,stage=j.stage
+        const page=insertionBrief(s,j).pressure.split(' · ')[0]
+        acted=m.cabin!.set(id,input)
+        if(acted){
+          steps++
+          actions.push([page,stage,id,input])
+        }
       }
       m.advance(.05,neutral())
     }
@@ -298,6 +337,7 @@ for(const level of ['medium','hard'] as const){
     assert.equal(practised.size,level==='medium'?2:9)
     if(level==='medium')assert.equal(steps,2)
     else assert.ok(steps>40)
+    assert.deepEqual(actions,level==='hard'?pilotActions:[...steering,...ignition])
     for(const stage of ['test','stroke','count','ready','burn','secure','residuals','orbitCheck','confirmOrbit','idle'] as const)assert.ok(seen.has(stage),stage)
     checkOrbit(m)
     assert.equal(control.update(m,tensionOf(m.s),.05,false).step,'returning')

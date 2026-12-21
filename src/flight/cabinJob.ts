@@ -1,4 +1,4 @@
-// Apollo 11 CSM Operations Checklist F5-3 through F5-6. See the Flight
+// Apollo 11 CSM Operations Checklist F5-2 through F5-7. See the Flight
 // Journal times and handbook notes in docs/audit/guidance-computer.md.
 import {advanceComputer,displayReady,key,readDisplay} from '../agc/computer.ts'
 import type {Key} from '../agc/dsky.ts'
