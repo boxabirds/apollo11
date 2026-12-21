@@ -472,9 +472,21 @@ kbd{font:500 11px var(--mono);text-transform:uppercase;background:#0815241a;bord
 .hud.presentation{background:none}
 /* The animated flight path belongs to the picture. Keep only its SVG
    so the chart labels and the rest of the HUD stay out of Present. */
-.hud.presentation>:not(.flight-chart),
+.hud.presentation>:not(.flight-chart):not(.present-time),
 .hud.presentation>.flight-chart>:not(svg){display:none!important}
 .presenting,.presenting *{cursor:none!important}
+.presenting #fps,.hud.presentation[inert]>.present-time{display:none}
+.present-time{
+  position:absolute;z-index:2;top:max(16px,env(safe-area-inset-top));right:max(20px,env(safe-area-inset-right));
+  color:#f2f7ff;font:500 clamp(13px,1vw,16px)/1.4 var(--mono);font-variant-numeric:tabular-nums;
+  letter-spacing:.025em;text-shadow:0 1px 2px #000,0 0 5px #000;white-space:nowrap;pointer-events:none;
+}
+.present-time span{opacity:0;transition:opacity .85s ease-out}
+.present-time .shown{opacity:.76;transition-duration:.3s}
+.present-time .present-speed{position:absolute;top:0;right:0}
+.present-time .present-clock{display:block;transition-property:opacity,transform}
+.present-time:has(.present-speed.shown) .present-clock{transform:translateX(-9ch)}
+@media (prefers-reduced-motion:reduce){.present-time span{transition:none}}
 /* Radio subtitles in a presentation, when Settings asks for them: the crew and Houston only. */
 .hud.presentation.subtitles>.stack{display:block!important}
 .hud.presentation.subtitles .stack>:not(#radio),.hud.presentation .radio[data-origin=guidance]{display:none!important}

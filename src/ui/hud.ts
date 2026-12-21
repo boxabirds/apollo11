@@ -61,6 +61,7 @@ import {SurfaceChecklist,checklistButton} from './surfaceChecklist.ts'
 import {approachAt,earthsetAt} from '../flight/journey.ts'
 import {recoveryNews} from '../flight/recoveryForce.ts'
 import {playbackBar} from './playback.ts'
+import {PresentationTime} from './present.ts'
 import {MissionTimeNotice,RateNotice,rateText} from './rateNotice.ts'
 
 // Flight Journal 127:50 to 127:55. Armstrong rolled first to keep the Sun out of the windows.
@@ -420,16 +421,19 @@ export class Hud{
   last=''
   cache=''
   private rateNotice=new RateNotice()
+  private presentation?:PresentationTime
   private timing=new MissionTimeNotice()
   private trend=new Trend()
   timeJump(seconds:number){this.timing.jump(seconds)}
   private cuffs?:SurfaceChecklist
   private sizes?:ResizeObserver
-  create(){
+  create(presenting=false){
+    this.presentation=presenting?new PresentationTime():undefined
     this.recent=undefined
     this.captionTime=0
     app.className='hud'
     app.innerHTML=`
+    ${presenting?'<div class="present-time"><span class="present-clock"></span><span class="present-speed"></span></div>':''}
     ${playbackBar()}
     <div id="learn-hint" class="coach" role="status" hidden><span class="by-keys">${learnHintText.keys}</span><span class="by-touch">${learnHintText.touch}</span></div>
     <div class="hud-head">
@@ -787,6 +791,16 @@ export class Hud{
     const rate=m.indicatedRate
     const cue=$('.time-cue'),change=this.rateNotice.update(rate,dt)
     const timing=this.timing.update(p==='eva',s.age,s.time,rate,dt)
+    if(this.presentation){
+      const {clock:showClock,speed}=this.presentation.update(s,dt,rate,timing?.multiplier)
+      const time=$('.present-clock'),factor=$('.present-speed')
+      // Retain the last glyphs while fading out. The clock can fade
+      // independently of the speed, including during a long coast.
+      if(showClock)put(time,elapsed)
+      if(speed)put(factor,speed)
+      time.classList.toggle('shown',showClock)
+      factor.classList.toggle('shown',!!speed)
+    }
     const shown=!!timing||change.visible
     put(cue.querySelector('span')!,timing?.label??change.label)
     const split=timing?.state==='clock'

@@ -153,6 +153,22 @@ export class Timeline{
     advance()
   }
 
+  /** Use the clock's chronology without opening a preview or seeking
+   * the player's flight. The first frame belongs to the presentation. */
+  async at(time:number,level:State['level'],flag:string){
+    this.prepare()
+    this.stop()
+    try{
+      return await new Promise<State>((resolve,reject)=>{
+        this.onUpdate=({error,state})=>{
+          if(error)reject(new Error(error))
+          else if(state)resolve(state)
+        }
+        this.run({id:this.ticket,time,level,flag})
+      })
+    }finally{this.close()}
+  }
+
   /** The always-visible bar shares the clock's cancellable flight worker.
    * Leave the active camera and controls untouched until the user releases. */
   peek(s:State,time:number,finish:(arrival?:State)=>void){

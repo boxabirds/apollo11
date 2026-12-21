@@ -5,6 +5,7 @@ import type {Brief} from './task.ts'
 import {offlineLabel} from '../offline.ts'
 import {availableOxygen,reserve,type Pack} from '../flight/lifeSupport.ts'
 import {GET} from '../flight/transfer.ts'
+import {presentationLink} from './present.ts'
 import {recordSampleMass} from '../flight/missionTime.ts'
 import {voices,accent} from '../sound/voices.ts'
 import {overlay,esc,prefs,percent,tool,icon,flagImage,levels,selected,fieldStart,two,$,met,duration} from './kit.ts'
@@ -164,7 +165,25 @@ export function presentationPause(s:State){
   dialog('Presentation paused',
     '<p>'+phases[s.phase]+' · '+met(s.time)+'</p><div class="menu-list">'+
     button('close',icon('Play',18)+'Resume','primary')+
+    '<button id="copy-presentation" class="btn" aria-live="polite">'+icon('Link',18)+'Copy link at this time</button>'+
     button('quit',icon('House',18)+'Return to main menu')+'</div>','presentation-pause',false)
+  const copy=$<HTMLButtonElement>('#copy-presentation')
+  const url=presentationLink(location.href,s.time)
+  copy.onclick=async()=>{
+    try{
+      await navigator.clipboard.writeText(url)
+      copy.innerHTML=icon('Check',18)+'Link copied'
+    }catch{
+      // The browser may forbid clipboard writes. Leave a selectable URL.
+      const field=document.createElement('input')
+      field.readOnly=true
+      field.value=url
+      field.setAttribute('aria-label','Presentation link at this time')
+      field.className='btn'
+      copy.replaceWith(field)
+      field.select()
+    }
+  }
 }
 export function pause(s:State,count=0,origin?:number){
   dialog('Flight paused','<p>'+phases[s.phase]+' · '+met(s.time)+' · '+levels[s.level]+'</p><div class="menu-list">'+button('close',icon('Play',18)+'Resume flight','primary')+backTo(origin)+more(count)+(s.level==='hard'?button('computer',icon('GraduationCap',19)+'Computer training'):'')+button('learn',icon('GraduationCap',19)+'Explore this scene')+button('marble',icon('Earth',18)+'Earth photographs')+button('bare',icon('EyeOff',18)+'Hide the controls <kbd>Tab</kbd>')+button('timeline',icon('Clock',18)+'Mission clock')+button('systems',icon('Gauge',18)+'Spacecraft systems')+button('manual',icon('BookOpen',18)+'Flight manual')+button('settings',icon('Settings',18)+'Settings')+button('retry',icon('RotateCcw',18)+'Retry checkpoint')+button('quit',icon('House',18)+'Save and exit')+'</div>')

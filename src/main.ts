@@ -43,7 +43,7 @@ import {Controls} from './controls.ts'
 import {Leash} from './world/leash.ts'
 import {SubjectArrow} from './ui/subjectArrow.ts'
 import {trainingPoint} from './flight/mission.ts'
-import {longPress,pictureKey,presentOnLoad} from './ui/present.ts'
+import {longPress,pictureKey,presentOnLoad,presentationStart} from './ui/present.ts'
 import {app,overlay,canvas,prefs,percent,settingsChanged,selected,fieldStart,selectChapter,saveFlight,resumeFlight,type FlightPoint,$,icon,tool,put,esc} from './ui/kit.ts'
 import {home} from './ui/home.ts'
 import {brief} from './ui/task.ts'
@@ -186,7 +186,7 @@ function pausePlayback(value:boolean){
   refresh()
 }
 function createHud(){
-  hud.create()
+  hud.create(presenting)
   // A new heads-up display keeps the picture as it was.
   if(presenting)app.classList.add('presentation')
   if(presenting&&prefs.presentCaptions)app.classList.add('subtitles')
@@ -281,10 +281,14 @@ const load=localReady.then(()=>Renderer.open(canvas,prefs.flag)).then(r=>{
     if((training==='cm'||training==='lm')&&!flight&&!modal&&!starting){practiceCraft=training;show('computer')}
     else if(page&&!flight&&!modal&&!starting){initialSubject=page;show('learn')}
     else if((initialView==='marble'||initialView==='marble11')&&!flight&&!modal&&!starting)show(initialView)
-    else if(presentOnLoad(location.search)&&!flight&&!modal&&!starting)void present()
+    else if(presentOnLoad(location.search)&&!flight&&!modal&&!starting){
+      const time=presentationStart(location.search)
+      if(time===null)message('Enter a mission time between T−002:35:00 and T+195:26:15. Try ?present&t=102:43:22')
+      else void present(time)
+    }
   })
 }).catch(error)
-async function start(resume=false){
+async function start(resume=false,from?:number){
   if(starting)return
   starting=true
   learnHint.restart()
@@ -293,9 +297,16 @@ async function start(resume=false){
     await load
     if(!renderer||fatal||!renderer.ready){message(fatal||'WebGPU is unavailable.');return}
     const snapshot=resume?resumeFlight():null
-    const m=snapshot?new Mission(snapshot.s.level,snapshot.s.flag):
+    if(from!==undefined)message('Finding the mission time…')
+    const arrival=from===undefined?undefined:await timeline.at(from,prefs.level,prefs.flag)
+    const initial=snapshot?.s??arrival
+    const m=initial?new Mission(initial.level,initial.flag):
       fieldStart?Mission.field(fieldStart,prefs.level,prefs.flag):
       selected==='splash'?Mission.recovery(prefs.level,prefs.flag):Mission.start(selected,prefs.level,prefs.flag)
+    if(arrival){
+      m.s=arrival
+      m.checkpoint=structuredClone(arrival)
+    }
     if(!snapshot&&(m.medium||m.hard&&prefs.cabinControls))m.configureCabin()
     if(snapshot){
       for(const state of [snapshot.s,snapshot.checkpoint,...(snapshot.origin?[snapshot.origin.s,snapshot.origin.checkpoint]:[])]){
@@ -875,12 +886,12 @@ function hideControls(on=!bare){
 // Present follows the director and shows the route on the wide maps.
 // Start at the chosen chapter without saving or opening briefings or panels.
 let presenting=false
-async function present(){
+async function present(from?:number){
   if(starting||presenting)return
   if(flight)viewHome()
   presenting=true
   document.body.classList.add('presenting')
-  await start()
+  await start(false,from)
   if(!flight){endPresentation();return}
   app.classList.add('presentation')
   app.classList.toggle('subtitles',prefs.presentCaptions)
