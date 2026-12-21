@@ -1,10 +1,11 @@
 // Exercise the normal chapter picker, HUD, input stack and all thirteen
 // operations. Defaults to the offline bundle. For a local Vite preview use
 // LIVE=1 PORT=5173. FAST=1 integrates extra fixed steps between browser
-// frames. SCIENCE_ONLY=1 starts at the bay and TOUCH=1 uses phone controls.
+// frames. SCIENCE_ONLY=1 starts at the bay,
+// CLOSEOUT_ONLY=1 at the core tubes and TOUCH=1 uses phone controls.
 import assert from 'node:assert/strict'
 import {padAt,testAt} from '../src/flight/firstStep.ts'
-import {job,earlyMass,rockMass,coreMass} from '../src/flight/fieldwork.ts'
+import {job,earlyMass,rockMass,coreMass,closeAt,inspectAt} from '../src/flight/fieldwork.ts'
 import {deployStops,unloadStops} from '../src/flight/science.ts'
 import {photoOnWayBack,trip} from '../src/flight/crater.ts'
 import {bulkMass} from '../src/flight/bulk.ts'
@@ -14,7 +15,7 @@ import {directStart} from './flight-start.mjs'
 import {mkdirSync} from 'node:fs'
 
 const env=process.env,phone=!!env.TOUCH,science=!!env.SCIENCE_ONLY
-const inspection=!!env.INSPECTION_ONLY
+const inspection=!!env.INSPECTION_ONLY,closeout=!!env.CLOSEOUT_ONLY
 const output=env.CHECK_DIR||'artifacts/checks'
 mkdirSync(output,{recursive:true})
 const browser=await chromium.launch({channel:'chrome',headless:true})
@@ -84,8 +85,9 @@ async function run(){
     console.log('Offline',await page.evaluate(()=>document.documentElement.dataset.bundle))
   }
   await press('flags');await press('flag:gb')
-  await press('chapters');await press(inspection?'field:inspection':science?'field:science':'chapter:landed');await press('start')
-  if(inspection)await wait(id=>window.flight?.s.phase==='eva'&&flight.s.astronaut.done===id,job.bulk)
+  await press('chapters');await press(closeout?'field:cores':inspection?'field:inspection':science?'field:science':'chapter:landed');await press('start')
+  if(closeout)await wait(id=>window.flight?.s.phase==='eva'&&flight.s.astronaut.done===id,job.reflector)
+  else if(inspection)await wait(id=>window.flight?.s.phase==='eva'&&flight.s.astronaut.done===id,job.bulk)
   else if(science)await wait(id=>window.flight?.s.phase==='eva'&&flight.s.astronaut.done===id,job.inspection)
   else{
     // The crew fast-forwards the coast from touchdown. Wait for the
@@ -150,10 +152,10 @@ async function run(){
   }
   assert.equal(stops[job.fetch].length,unloadStops.length)
   assert.equal(stops[job.reflector].length,deployStops.length)
-  for(let id=inspection?job.inspection:science?job.fetch:job.contingency;id<=(inspection?job.inspection:science?job.reflector:job.board);id++){
+  for(let id=closeout?job.coreA:inspection?job.inspection:science?job.fetch:job.contingency;id<=(inspection?job.inspection:science?job.reflector:job.board);id++){
     // A walk, a crew-initiated task at the player's feet and a user
     // decision all start differently. Act only while this step is offered.
-    if(id===job.coreA){
+    if(id===job.coreA&&!closeout){
       // The trip to Little West comes between numbered jobs. The crew
       // can start the panorama as we arrive. Never press Enter twice
       // across it or wait for a walk which already finished.
@@ -179,7 +181,9 @@ async function run(){
       await wait(id=>flight.s.astronaut.work===id||flight.s.astronaut.move||document.querySelector('#act')?.getClientRects().length,id)
       if(await page.evaluate(()=>!flight.s.astronaut.work&&!flight.s.astronaut.move))await action()
       await wait(id=>flight.s.astronaut.work===id||!flight.s.astronaut.move&&document.querySelector('#act')?.getClientRects().length,id,90000)
-      if(await page.evaluate(()=>!flight.s.astronaut.work))await action()
+      // At the basalt the crew lower the tongs on arrival. A tap
+      // queued during that move can land on the later inspection prompt.
+      if(id!==job.basalt&&await page.evaluate(()=>!flight.s.astronaut.work))await action()
     }
     await wait(id=>flight.s.astronaut.work===id&&!flight.s.astronaut.staging,id)
     if(id===job.board){
@@ -188,6 +192,7 @@ async function run(){
     for(const name of stops[id]??[]){
       await wait(()=>flight.s.hold,undefined,id===job.bulk?540000:id===job.station?240000:id===job.inspection?120000:45000)
       const time=await page.evaluate(()=>flight.s.astronaut.workAt)
+      if(id===job.basalt)assert.equal(time,name==='tongs'?closeAt:inspectAt,name)
       if(name==='compass')await align()
       else await shot(name)
       if(await page.evaluate(t=>flight.s.hold&&flight.s.astronaut.workAt===t&&document.querySelector('#act')?.getClientRects().length,time))await action()
