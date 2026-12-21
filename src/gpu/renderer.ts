@@ -121,6 +121,7 @@ export class Renderer {
   erosion!:ErosionPass
   mare!:GPURenderPipeline
   field!:GPURenderPipeline
+  gear!:GPURenderPipeline
   spray!:GPURenderPipeline
   dustLight!:GPUBindGroup
   readonly volumes:GPUBuffer
@@ -198,6 +199,7 @@ export class Renderer {
   readonly probeSize=matchMedia('(pointer: coarse)').matches?128:288
   probeFace=0
   probeCount=0
+  private probeMask=0
   bubble!:GPURenderPipeline
   geometry!:GPURenderPipeline
   launch!:GPURenderPipeline
@@ -271,6 +273,7 @@ export class Renderer {
       {binding:8,visibility:frag,texture:{sampleType:'depth'}},
       {binding:9,visibility:frag,sampler:{type:'comparison'}},
       {binding:11,visibility:frag,sampler:{}},
+      {binding:22,visibility:frag,sampler:{type:'non-filtering'}},
       {binding:12,visibility:frag,texture:{viewDimension:'cube-array'}},
       {binding:13,visibility:frag,texture:{}},
       {binding:16,visibility:frag,texture:{viewDimension:"2d-array"}},
@@ -376,6 +379,11 @@ export class Renderer {
         const raw=await readModel(id)
         const mesh=new Mesh(this.device,raw.vertices,raw.indices)
         mesh.bounds=solidBounds(raw.vertices)
+        // Skinning bends the fingers about the wrist and the overshoe
+        // about the ankle. A rotation can leave the rest box but cannot
+        // increase the total length of the links from the pivot.
+        if(id==='boot')mesh.swept={x:0,y:.128,z:0,dx:.29,dy:.29,dz:.29}
+        if(id==='glove'||id==='gripGlove')mesh.swept={x:0,y:0,z:0,dx:.29,dy:.29,dz:.29}
         this.frame.meshes.set(id,mesh)
       }
     }))
@@ -390,7 +398,7 @@ export class Renderer {
     const t=this.tex
     this.water?.attach(this.shadow.createView(),this.sampler,t.get('noise'),this.repeat,this.weather.view,t.sampler)
     const inputs:GPUBindingResource[]=[t.sampler,this.weather.view,...['earth','clouds','moon','relief','paint','flag-'+this.flag].map(s=>t.get(s)),this.shadow.createView(),this.sampler,t.get('noise'),this.repeat]
-    const materials=[t.get('regolith'),{buffer:this.tracks.index},{buffer:this.tracks.records},this.detail.view,t.get('panel'),t.get('pad'),t.get('coast'),t.get('selenography'),{buffer:this.skyStars}]
+    const materials=[t.get('regolith'),{buffer:this.tracks.index},{buffer:this.tracks.records},this.detail.view,t.get('panel'),t.get('pad'),t.get('coast'),t.get('selenography'),{buffer:this.skyStars},this.device.createSampler()]
     this.surfaces=group(this.device,this.renderLayout,[...inputs,this.probeCube.createView({dimension:'cube-array'}),...materials])
     // The pad and coast slots hold a globe and the selected original
     // exposure. The latter loads only when the player opens the gallery.
@@ -471,7 +479,7 @@ export class Renderer {
         fragment:{module:gas,entryPoint,targets:[{format:hdr,blend:composite?
           {color:blend,alpha:{srcFactor:'zero',dstFactor:'one'}}:undefined}]}})
     let erosion:GPURenderPipeline
-    ;[erosion,this.spray,this.mare,this.field,this.launch,this.geometry,this.cast,this.background,this.survey,this.combine,this.particles,this.down,this.blur,this.toScreen,this.probeShader,this.probeSky,this.bubble,this.lateParticles,this.plumes,this.shockField,this.shockResolve]=await Promise.all([
+    ;[erosion,this.spray,this.mare,this.field,this.gear,this.launch,this.geometry,this.cast,this.background,this.survey,this.combine,this.particles,this.down,this.blur,this.toScreen,this.probeShader,this.probeSky,this.bubble,this.lateParticles,this.plumes,this.shockField,this.shockResolve]=await Promise.all([
       d.createRenderPipelineAsync({label:'Descent ejecta',layout:d.createPipelineLayout({bindGroupLayouts:[this.frameLayout,soil,opaque]}),
         vertex:{module:dust,entryPoint:'fullscreen'},
         fragment:{module:dust,entryPoint:'sheet',targets:[{format:hdr,blend:{color:blend,alpha:{srcFactor:'zero',dstFactor:'one'}}}]}}),
@@ -482,6 +490,7 @@ export class Renderer {
         fragment:{module:spray,entryPoint:'scatter',targets:[{format:hdr,blend:{color:blend,alpha:{srcFactor:'zero',dstFactor:'one'}}}]}}),
       d.createRenderPipelineAsync({label:'Lunar ground',layout:scene,multisample,vertex:{module:fg,entryPoint:'surface',buffers:[VERTEX_FORMAT]},fragment:{module:fg,entryPoint:'mare',targets},depthStencil}),
       d.createRenderPipelineAsync({label:'Lunar hardware',layout:scene,multisample,vertex:{module:fg,entryPoint:'surface',buffers:[VERTEX_FORMAT]},fragment:{module:fg,entryPoint:'shade',constants:{localMoon:1},targets},depthStencil}),
+      d.createRenderPipelineAsync({label:'Crew equipment',layout:scene,multisample,vertex:{module:fg,entryPoint:'surface',buffers:[VERTEX_FORMAT]},fragment:{module:fg,entryPoint:'shade',constants:{localMoon:1,crewGear:1},targets},depthStencil}),
       d.createRenderPipelineAsync({label:'Launch',layout:scene,multisample,vertex:{module:fg,entryPoint:'surface',buffers:[VERTEX_FORMAT]},fragment:{module:fg,entryPoint:'shade',constants:{launchSite:1},targets},depthStencil}),
       d.createRenderPipelineAsync({label:'Objects',layout:scene,multisample,vertex:{module:fg,entryPoint:'surface',buffers:[VERTEX_FORMAT]},fragment:{module:fg,entryPoint:'shade',targets},depthStencil}),
       d.createRenderPipelineAsync({label:'Shadow',layout:depthLayout,vertex:{module:fg,entryPoint:'depth',buffers:[VERTEX_FORMAT]},depthStencil:{...depthStencil,depthCompare:'less',depthBias:2,depthBiasSlopeScale:1.08}}),
@@ -527,31 +536,45 @@ export class Renderer {
     const f=this.frame
     const count=f.probes.length,n=this.probeSize
     const axes=[V(1),V(-1),V(0,1),V(0,-1),V(0,0,-1),V(0,0,1)]
-    const length=count===this.probeCount?1:6
+    // Keep the original probe slots. Do not spend two more renders
+    // per frame on the helmets outside a tool close-up.
+    const previous=count===this.probeCount?this.probeMask:0
     this.probeCount=count
+    this.probeMask=0
     if(!count)return
-    for(let slot=0;slot<count;slot++)for(let j=0;j<length;j++){
-      const i=(this.probeFace+j)%6
-      const cam=new Camera()
-      cam.eye.copy(f.probes[slot])
-      cam.target.copy(cam.eye).add(axes[i])
-      if(i===2||i===3)cam.vertical.set(0,0,i===2?1:-1)
-      cam.fov=90
-      cam.near=.282
-      cam.build(1)
-      const face=this.probeViews[i+6*slot]
-      f.pack(n,n,.5,cam)
-      this.device.queue.writeBuffer(face.data,0,f.params)
-      const pass=enc.beginRenderPass({label:'Visor',colorAttachments:[{view:face.view,loadOp:'clear',storeOp:'store'}],
-        depthStencilAttachment:{view:this.probeDepth.createView(),depthLoadOp:'clear',depthClearValue:0,depthStoreOp:'discard'}})
-      pass.setPipeline(this.probeShader)
-      pass.setBindGroup(0,face.bind)
-      pass.setBindGroup(1,f.mode===2||f.mode===3?this.probeMoon:this.probeImages)
-      this.visibility.set(cam.vp)
-      for(const call of f.draws)this.visibility.draw(pass,f.instances,call,call.mesh.coarse??call.mesh)
-      pass.setPipeline(this.probeSky)
-      pass.draw(3)
-      pass.end()
+    this.visibility.set(f.cam.vp)
+    for(let slot=0;slot<count;slot++){
+      if(f.mode!==3||this.visibility.sphere(f.probes[slot],.32))this.probeMask|=1<<slot
+    }
+    for(let slot=0;slot<count;slot++){
+      if(!(this.probeMask&1<<slot))continue
+      const length=previous&1<<slot?1:6
+      for(let j=0;j<length;j++){
+        const i=(this.probeFace+j)%6
+        const cam=new Camera()
+        cam.eye.copy(f.probes[slot])
+        cam.target.copy(cam.eye).add(axes[i])
+        if(i===2||i===3)cam.vertical.set(0,0,i===2?1:-1)
+        cam.fov=90
+        cam.near=.282
+        cam.build(1)
+        const face=this.probeViews[i+6*slot]
+        f.pack(n,n,.5,cam)
+        this.device.queue.writeBuffer(face.data,0,f.params)
+        const pass=enc.beginRenderPass({label:'Visor',colorAttachments:[{view:face.view,loadOp:'clear',storeOp:'store'}],
+          depthStencilAttachment:{view:this.probeDepth.createView(),depthLoadOp:'clear',depthClearValue:0,depthStoreOp:'discard'}})
+        pass.setPipeline(this.probeShader)
+        pass.setBindGroup(0,face.bind)
+        pass.setBindGroup(1,f.mode===2||f.mode===3?this.probeMoon:this.probeImages)
+        this.visibility.set(cam.vp)
+        for(const call of f.draws){
+          const glove=f.names[call.start]==='glove'?f.meshes.get('gripGlove'):undefined
+          this.visibility.draw(pass,f.instances,call,glove??call.mesh.coarse??call.mesh)
+        }
+        pass.setPipeline(this.probeSky)
+        pass.draw(3)
+        pass.end()
+      }
     }
     this.probeFace=(this.probeFace+1)%6
   }
@@ -698,7 +721,7 @@ export class Renderer {
     clip.set(f.cam.vp)
     for(const call of f.draws){
       if(call.exterior)continue
-      const pipe=f.mode===3&&f.names[call.start]==='terrain'?this.mare:materials
+      const pipe=f.mode!==3?materials:f.names[call.start]==='terrain'?this.mare:call.mesh.gear?this.gear:this.field
       if(pipe!==active){scene.setPipeline(pipe);active=pipe}
       clip.draw(scene,f.instances,call)
     }

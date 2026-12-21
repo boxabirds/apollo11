@@ -397,6 +397,7 @@ async function start(resume=false,from?:number){
     offerWalk=!snapshot||m.s.phase!=='eva'||m.s.astronaut.ladder<1||firstView(m.s)
     m.setAutoPlay(prefs.autoPlay||presenting)
     m.onPhase=changed
+    m.onSurfaceStep=s=>{if(renderer)world?.advanceSurface(s,renderer.frame)}
     m.onRadio=radio
     modal=parent=''
     overlay.innerHTML=''
@@ -1206,8 +1207,14 @@ function draw(now:number){
   }else {w.preview(f,guide?.showcase??showcase,aspect,!!guide);w.frameCamera(f)}
   r.launchWeather(launch&&prefs.quality==='auto'&&sharpness.compactSky)
   r.resize(width,height,quality)
-  r.render()
-  requestAnimationFrame(draw)
+  const present=()=>{
+    r.render()
+    requestAnimationFrame(draw)
+  }
+  // Let the flag and suit solvers run concurrently, but never submit
+  // an old frame of fabric on a new pole or reuse this frame early.
+  if(w.pendingNylon)void w.pendingNylon.then(present)
+  else present()
 }
 viewHome()
 if(import.meta.env.DEV||location.search.includes('diagnostics')){

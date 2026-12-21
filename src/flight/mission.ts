@@ -214,6 +214,9 @@ export class Mission {
     this.practice.set(j.stage,this.checkpoint)
   }
   onPhase?: (s:State)=>void
+  /** Interior 60 Hz steps between two displayed views of the EVA.
+   * The final step is always available to the ordinary frame. */
+  onSurfaceStep?: (s:State)=>void
   onRadio?: (line:Line,entry:RadioEntry)=>void
   accum=0
   rate=0
@@ -593,6 +596,7 @@ export class Mission {
       const dt=coast?Math.min(120,this.accum):flightStep(s)
       if(this.accum<(coast?1e-9:dt*.5))break
       this.accum-=dt
+      if(n&&p==='eva'&&wall*rate<=.48)this.onSurfaceStep?.(s)
       // A time-warp frame can cross the entire legal arming interval.
       if(this.autoPlay&&!this.guided&&!s.order&&(p==='sic'||p==='sii'||p==='sivb'||p==='entry'||p==='drogue'))crewCommand(this)
       this.step(dt,controls)

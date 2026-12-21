@@ -770,15 +770,15 @@ export const surface:Library={
   'utility-pocket':{
     title:'A pocket for the film',category:clothing,
     plain:[
-      'Look at the front of the pilot’s left thigh. His suit has a small utility pocket sewn into it. The commander wore a second, strapped pocket for the first soil sample.',
+      'Look at the front of the pilot’s left thigh. His utility pocket is sewn to the suit and opens towards his other knee. The commander has a separate pocket strapped to his thigh for the first soil sample.',
       'The pilot could get the film out of the close-up camera by himself. Getting it into the pocket took both men. He held the cassette while the commander bent his right knee to reach the flap. The pilot helped keep the pocket open until the cassette was inside.'
     ],
     technical:[
       'The written procedure called for the film to go into the commander’s contingency sample pocket. The crew changed the plan on the Moon. At 111 hours 24 minutes the pilot asked for help filling the pocket on his own suit. Forty-eight seconds later the commander confirmed it was closed.'
     ],
-    model:'The record tells us who did each part of the job. The exact grips, the shape of the opening and the path into the pocket are estimates.',
+    model:'The flown suit shows which way the flap opened. The exact grips and dimensions are estimates. In the simulation the pilot keeps hold until the commander grips the loop. The cassette must pass through the opening and reach the lower seam before the pocket can carry it.',
     photo:frame(5903,'The pilot faces the camera. His left thigh is on the right of the picture.'),
-    sources:[ref('Journal, the film exchange at 111:24:04',journal+'a11.clsout.html#1112404'),ref('Final Lunar Surface Procedures, film stowage',journal+'a11flsp.pdf#page=83')],
+    sources:[ref('The flown suit and its left thigh pocket','https://www.nasa.gov/wp-content/uploads/static/history/alsj/a11/A11BA-Flown-Suit.html'),ref('Journal, the film exchange at 111:24:04',journal+'a11.clsout.html#1112404'),ref('Final Lunar Surface Procedures, film stowage',journal+'a11flsp.pdf#page=83')],
     related:['stereo-camera','thigh-pocket','glove']
   },
   'thigh-pocket':{

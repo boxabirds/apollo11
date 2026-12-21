@@ -4,7 +4,7 @@ import {setTerrain} from '../src/flight/terrain.ts'
 import {Frame} from '../src/gpu/geometry.ts'
 import {equipment,lead,poseSurface,seismicStation} from '../src/world/moonwalk.ts'
 import {CrewMember} from '../src/world/astronaut.ts'
-import {Bench} from '../src/world/handling.ts'
+import {Bench,beginWork} from '../src/world/handling.ts'
 import {HandSpace} from '../src/world/handSpace.ts'
 import {ready,rigidContact} from '../src/world/looseWorld.ts'
 import type {State} from '../src/flight/state.ts'
@@ -21,12 +21,12 @@ export function makeWalk(){
     f.clock=s.age
     f.tracks={marks:[],x:s.descent.x,z:s.descent.z}
     const actor=lead(s)
+    beginWork(s,bench,space,actor,models.map(m=>m.skeleton))
     const field=equipment(s,f,actor,undefined,undefined,undefined,undefined,undefined,true)
     seismicStation(s,f,field.buddy)
     const crew=[actor,field.buddy]
     const rig=poseSurface(f,models,actor,field.buddy)
     const hands=[rig.first!.skeleton,rig.second?.skeleton]
-    bench.begin(s)
     space.begin(s.age,hands,crew.map(c=>c?.pose),rigidContact)
     return {f,s,bench,space,field,crew,hands}
   }

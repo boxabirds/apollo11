@@ -12,6 +12,7 @@ import {caseHinges} from './caseHinges.ts'
 import {stationWork} from './stationWork.ts'
 import {plaqueWork} from './plaque.ts'
 import {televisionWork} from './tvWork.ts'
+import {utilityWork} from './utilityWork.ts'
 import {cameraWork} from './cameraWork.ts'
 
 type Field=ReturnType<typeof equipment>
@@ -24,7 +25,6 @@ export function surfaceWork(scene:Workspace,s:State,f:Frame,field:Field,actor:Ac
   rigs:Hands,contact?:ContactQuery,pouch?:Pouch){
   const {equipment:bench,hands:space,staffWork}=scene
   const crew=[actor,field.buddy]
-  bench.begin(s)
   space.begin(s.age,rigs,crew.map(c=>c?.pose),contact)
   stationWork(bench,s,f,rigs,space)
   if(actor){
@@ -32,6 +32,7 @@ export function surfaceWork(scene:Workspace,s:State,f:Frame,field:Field,actor:Ac
     if(field.early)actor.pose.pocketFrame=field.early.pocket
   }
   cameraWork(bench,s,f,crew,rigs,space)
+  utilityWork(bench,s,f,crew,rigs,space)
   televisionWork(bench,s,rigs,space)
   plaqueWork(bench,s,f,rigs,space)
   caseHinges(bench,s,f,rigs,space)

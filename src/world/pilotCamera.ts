@@ -1,3 +1,5 @@
+import {controller} from '../data/rcu.ts'
+import {hoseGap} from './suitContact.ts'
 import {cameraHand,braceCamera} from './cameraContact.ts'
 import {windPhoto} from '../flight/windTimes.ts'
 import {framingEagle} from '../flight/crater.ts'
@@ -90,14 +92,19 @@ export function inspectionPhoto(s:State,actor:Actor,pilot:boolean){
     const eye=pos(frame,-.177,earth?1.69:down?1.035:1.32,down?.47:.565)
     const target=shot.target?place(s.descent,shot.target):pos(frame,-.145,1.32,10)
     if(shot.target)target.y+=shot.target.y
-    return {at:aimed(eye,target),pitch:earth?-.44:high?-.31:down?.38:-.04}
+    return {target,at:aimed(eye,target),pitch:earth?-.44:high?-.31:down?.38:-.04}
   }
   const p=setup(along?previous:first),r=along?setup(next):p
   const turn=along?smooth(previous.t+.103,next.t-.103,t):0
-  const camera=between(worn,between(p.at,r.at,turn),q)
-  // Draw the rear clip straight off the slide before rotating it.
+  const shot=between(p.at,r.at,turn)
+  // Clear the slide before turning the camera. Once out, keep the
+  // sight on the subject as the eye moves towards the firing position.
   const out=V(0,0,1).transformDirection(worn)
-  camera.setPosition(V().setFromMatrixPosition(camera).addScaledVector(out,.19*q*(1-q)))
+  const eye=V().setFromMatrixPosition(worn).lerp(V().setFromMatrixPosition(shot),q)
+    .addScaledVector(out,.19*q*(1-q))
+  const tracking=back||drive
+  const camera=tracking?between(worn,aimed(eye,p.target),smooth(.023,.159,q)):between(worn,shot,q)
+  camera.setPosition(eye)
   cameraHand(actor,camera,reach)
   pose.neckPitch=(p.pitch+(r.pitch-p.pitch)*turn)*q
   const exposure=active.find(e=>Math.abs(t-e.t)<.061)?.frame
@@ -111,8 +118,9 @@ function inspectPilot(s:State,holder:Matrix4,pilot:Actor){
     const lift=smooth(...pilotTake.lift,reach),path=railPath(holder,worn,lift)
     const grip=hold(reach,...pilotTake.reach,2.69,3.35)
     braceCamera(pilot,lift*grip)
+    if(pose.poise)pose.poise.dz=-.078*(1-smooth(.533,.927,lift))
     cameraHand(pilot,path,grip)
-    pose.reach=.55*grip*(1-lift)
+    pose.reach=.55*grip*(1-smooth(.045,.687,lift))
     pose.crouch=.18*grip*(1-lift)
     pose.neckPitch=.28*grip
     const held=smooth(...pilotTake.close,reach)
@@ -142,6 +150,36 @@ function inspectPilot(s:State,holder:Matrix4,pilot:Actor){
   inspectionPhoto(s,pilot,true)
   return true
 }
+// Hold the line of sight while moving the eye point. Find room for
+// the motor, trigger hand and magazine while looking down. The grip
+// can otherwise end up behind a projecting oxygen hose. Keep testing
+// the actual shoulder frame as the operator leans towards his hand.
+function shootingPose(pilot:Actor,carried:Matrix4,eye:Vector3,target:Vector3,raise:number){
+  if(raise<=0)return carried
+  const {width,height,y:centre,depth,z:front}=controller
+  const chest=chestOf(pilot),back=chest.clone().invert()
+  const out=V(0,0,1).transformDirection(chest)
+  const clear=(pose:Matrix4)=>{
+    const here=back.clone().multiply(pose)
+    let extra=0
+    for(const [y,z,r] of [[-.219,.017,.048],[-.174,.017,.065],[-.128,.012,.056],[-.061,-.076,.062]]){
+      const p=V(0,y,z).applyMatrix4(here)
+      extra=Math.max(extra,r-hoseGap(p))
+      const edge=Math.max(Math.abs(p.x)-width/2,Math.abs(p.y-centre)-height/2)
+      if(edge<r)extra=Math.max(extra,front+depth/2+.0025+r-p.z)
+    }
+    return extra
+  }
+  let pose=aimed(eye,target,pilot.frame)
+  for(let i=0;i<6;i++){
+    const distance=clear(pose)
+    if(distance<.0002)break
+    eye.addScaledVector(out,Math.min(distance,.055))
+    pose=aimed(eye,target,pilot.frame)
+  }
+  return between(carried,pose,raise)
+}
+
 /** Poses the pilot for his camera work. True while he has the camera, so
  * that it is drawn with him and not on the table. */
 export function pilotCamera(s:State,holder:Matrix4,pilot?:Actor){
@@ -183,8 +221,8 @@ export function pilotCamera(s:State,holder:Matrix4,pilot?:Actor){
     const boot=task==='boot',stay=spot!.stay
     const raise=boot?hold(t,...pilotShoot.raise,pilotMount[0]-.8,pilotMount[0]-.1):hold(t,...pilotShoot.raise,stay-pilotShoot.lower,stay-.3)
     const at=place(s.descent,{x:printPatch.x+(boot?bootAim:0),z:printPatch.z})
-    const [ex,ey,ez]=boot?bootEye:soilEye,aim=aimed(pos(pilot.frame,ex,ey,ez),at,boot?pilot.frame:undefined)
-    other=between(carried,aim,raise)
+    const [ex,ey,ez]=boot?bootEye:soilEye
+    other=shootingPose(pilot,carried,pos(pilot.frame,ex,ey,ez),at,raise)
     // The trigger stays in the same closed hand between exposures.
     pose.neckPitch=.42*raise
     if(boot&&t>pilotMount[0]){

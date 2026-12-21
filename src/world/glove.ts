@@ -10,6 +10,11 @@ import shape from '../data/glove.json' with {type:'json'}
 
 export const handBones=2+4*shape.fingers.length
 const rest=.593
+// A thin edge sits between the extended thumb and finger pads. A
+// cylindrical handle settles farther into the power grip. The solver,
+// skin and force joint must all measure from the same point.
+export const pinchSeat=[0,-0.134,0.075] as const
+export const gripSeat=(pinch?:boolean)=>pinch?pinchSeat:shape.anchor
 export type Shaft=Guard&{section?:(y:number)=>number;contactRange?:number
   /** Radius of the sliding collar separating middle and ring fingers. */
   bridge?:number
@@ -18,7 +23,7 @@ export type Shaft=Guard&{section?:(y:number)=>number;contactRange?:number
   /** Parallel grip beneath a folded tube. Both contacts can limit each joint. */
   parallel?:Guard&{weight:number}
 }
-type Hand={glove:Matrix4,wrist:Matrix4,k:number,curl:number,radius:number,shaft?:Shaft,faces?:Solid[]}
+type Hand={glove:Matrix4,wrist:Matrix4,k:number,curl:number,radius:number,shaft?:Shaft,faces?:Solid[],pinch?:boolean}
 
 export function closeFingers(explicit:number|undefined,handle:boolean,reach:number){
   if(explicit!==undefined)return clamp(explicit)
@@ -83,7 +88,8 @@ function contactLimit(shaft:NonNullable<ReturnType<typeof localShaft>>,
  * digit inherits its previous joint's endpoint, never its translation or
  * scale. In the YZ section, find a tangent to the handle inflated by
  * the glove pad. Turn only as far as the next hinge can flex. */
-export function handMatrices({glove,wrist,k,curl,radius,shaft,faces}:Hand){
+export function handMatrices({glove,wrist,k,curl,radius,shaft,faces,pinch}:Hand){
+  const seat=gripSeat(pinch)
   const stopAt=faces&&digitLimits(glove,k,faces)
   const tool=shaft&&localShaft(glove,k,shaft)
   const adjacent=shaft?.parallel&&localShaft(glove,k,shaft.parallel)
@@ -111,7 +117,7 @@ export function handMatrices({glove,wrist,k,curl,radius,shaft,faces}:Hand){
   const handle=clamp(radius,.004,.021),effort=smooth(.89,.995,curl)
   shape.fingers.forEach(({base,segments,radius:r},i)=>{
     const thumb=i===4,flex=curl+(1-curl)*curl*.042*(i-1.5)
-    let u=base[1]-shape.anchor[1],v=shape.anchor[2]-base[2],previous=0
+    let u=base[1]-seat[1],v=seat[2]-base[2],previous=0
     const joint=V(...base),bind=joint.clone()
     let last=0
     matrices.push(M())
@@ -121,8 +127,8 @@ export function handMatrices({glove,wrist,k,curl,radius,shaft,faces}:Hand){
       let m:Matrix4
       if(thumb){
         const delta=(handle-.012)*1000
-        let elevation=pose([79,83,81][j],[68,73,79][j],[61.3+.99*delta,76+.86*delta,90+delta*.61][j],curl)
-        let swing=pose([-58,-24,4][j],[-29,14,33][j],[-7,48,77][j],curl)
+        let elevation=pose([79,83,81][j],[68,73,79][j],(pinch?[31,45,59]:[61.3+.99*delta,76+.86*delta,90+delta*.61])[j],curl)
+        let swing=pose([-58,-24,4][j],[-29,14,33][j],(pinch?[21,46,64]:[-7,48,77])[j],curl)
         if(collar)swing+=12*DEG*tool.blend*effort*smooth(.981,.881,tool.n.x)
         if(thumbTool){
           const welt=collar?.00152:0

@@ -1,5 +1,5 @@
 import {type moonShadows,sunNear} from './moonShadows.ts'
-import type {Bounds} from './visibility.ts'
+import type {Bounds,Section} from './visibility.ts'
 import type {BedView} from '../flight/scour.ts'
 import type {Source} from '../flight/erosion.ts'
 import type {WaterFrame} from './water.ts'
@@ -42,9 +42,19 @@ export function dataBuffer(d:GPUDevice,bytes:ArrayBufferView<ArrayBuffer>,usage:
   b.unmap()
   return b
 }
+// Specialise the lunar pass only if EVERY material is supported by
+// the crew shader. A mixed mesh keeps the full material path.
+const suitCodes=new Set([0,1,2,4,5,6,7,8,10,12,17,26,27,63,64,65,66,67,68,69,73,74,75,76,77,78,104])
+export function gearMaterials(vertices:Uint8Array){
+  for(let i=19;i<vertices.length;i+=VERTEX_BYTES)if(!suitCodes.has(vertices[i]))return false
+  return vertices.length>0
+}
 export class Mesh {
+  readonly gear:boolean
   coarse?:Mesh
   bounds?:Bounds
+  swept?:Bounds
+  sections?:Section[]
   vertices:GPUBuffer
   indices:GPUBuffer
   length:number
@@ -52,6 +62,7 @@ export class Mesh {
     this.vertices=dataBuffer(d,v,GPUBufferUsage.VERTEX|GPUBufferUsage.COPY_DST)
     this.indices=dataBuffer(d,idx,GPUBufferUsage.INDEX|GPUBufferUsage.COPY_DST)
     this.length=idx.length
+    this.gear=gearMaterials(v)
   }
   destroy(){this.coarse?.destroy();this.vertices.destroy();this.indices.destroy()}
 }

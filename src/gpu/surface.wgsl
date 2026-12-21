@@ -191,13 +191,13 @@ fn heatProfile(p:vec2f,i:u32)->vec4f{
   let disk=mix(heatSample(i),annulus,smoothstep(0.,select(.66,.732,z>0.),arc));
   return mix(disk,heatSample(i+16u),max(z,0.)*max(z,0.)*smoothstep(.732,.9875,arc));
 }
+@group(1) @binding(22) var shadowTexels:sampler;
 fn sunDepth(uv:vec2f)->f32{
-  let xy=uv*vec2f(textureDimensions(sunMap))-.5;
-  let ij=vec2i(xy);
-  let w=fract(xy);
-  let a=mix(textureLoad(sunMap,ij,0),textureLoad(sunMap,ij+vec2i(1,0),0),w.x);
-  let b=mix(textureLoad(sunMap,ij+vec2i(0,1),0),textureLoad(sunMap,ij+vec2i(1,1),0),w.x);
-  return mix(a,b,w.y);
+  // Gather the four neighbouring depths before interpolation. The
+  // comparison sampler is reserved for the subsequent visibility test.
+  let q=textureGather(sunMap,shadowTexels,uv);
+  let w=fract(uv*vec2f(textureDimensions(sunMap))-.5);
+  return mix(mix(q.w,q.z,w.x),mix(q.x,q.y,w.x),w.y);
 }
 // Estimate the blocker distance along the beam and project the angular
 // solar radius onto the shadow map. Contact stays sharp at the boot.
@@ -908,6 +908,9 @@ fn crinkle(p:vec3f)->vec4f{
 // heat shield and parachute code, including the late depth-test path
 // for canopy slots. The generic variant remains available for probes.
 override localMoon:bool=false;
+// See gearMaterials. Keep the exact suit and equipment BRDF, stripping
+// the lander's multilayer foil, cockpit, ground and instrument branches.
+override crewGear:bool=false;
 // The gantry and boost vehicle never carry the deployed recovery system.
 // Specializing here removes the canopy discard path. The hardware can
 // settle hidden fragments before shading overlapping grilles and trusses.
@@ -1810,7 +1813,7 @@ fn plaque(p:vec3f,obj:mat4x4f,n0:vec3f,px:f32)->LmFinish{
     ao*=1.-.125*band-.048*cord;
     rough=.504;
     transmitted=.45;
-  }else if(k==61){
+  }else if(!crewGear&&(k==61)){
     // Corner cubes return light along its incident path. The 38 mm
     // apertures usually read dark, with a flash near the solar disc.
     let front=smoothstep(.6,.96,dot(n,v));
@@ -1819,7 +1822,7 @@ fn plaque(p:vec3f,obj:mat4x4f,n0:vec3f,px:f32)->LmFinish{
     rough=.143;
     spec=.035;
     emit=vec3f(2.4,2.36,2.27)*retro*g.sun.w*shadow(in.light,sat(dot(n,l)));
-  }else if(k==50){
+  }else if(!crewGear&&(k==50)){
     // 10072, a fine-grained high-K ilmenite basalt. p is the original
     // rock frame in metres through pickup, inspection, fall and stowage.
     let fine=1.-smoothstep(.00009,.00053,px);
@@ -1847,7 +1850,7 @@ fn plaque(p:vec3f,obj:mat4x4f,n0:vec3f,px:f32)->LmFinish{
     ao*=mix(.241,1.,inner)*(.796+micro.w*.43)*mix(1.,.061,porosity);
     rough=.712-.437*glass*fine;
     spec=.018+.19*glass;
-  }else if(k==51){
+  }else if(!crewGear&&(k==51)){
     // Milky Teflon sheet, with a bound seam at each corner.
     if(dot(n,v)<0.){n=-n;}
     let flank=crinkle(p*125.);
@@ -1860,7 +1863,7 @@ fn plaque(p:vec3f,obj:mat4x4f,n0:vec3f,px:f32)->LmFinish{
     rough=.386;
     transmitted=.43;
     spec=.074;
-  }else if(k==9||k==19||k==25){
+  }else if(!crewGear&&(k==9||k==19||k==25)){
     rough=.91;spec=.016;
     var detail:vec4f;
     if(k==9){
@@ -1896,13 +1899,13 @@ fn plaque(p:vec3f,obj:mat4x4f,n0:vec3f,px:f32)->LmFinish{
     color=decal(color,11.,vec2f((p.x+.114)/.073+.5,(.487-p.y)/.074),px*12.);
   }else if(k==27){
     color=national(color,vec2f(.5-p.x/.167,(.872-p.y)/.100),px*8.);
-  }else if(k==100){
+  }else if(!crewGear&&(k==100)){
     // Aluminium thermal-control paint on the lunar data camera.
     // Scattering in the binder softens the reflection of the black sky.
     rough=.422;metallic=.319;
-  }else if(k==101){
+  }else if(!crewGear&&(k==101)){
     color=decal(color,54.,vec2f(.5-p.x/.063,.5-(p.z+.004)/.046),px*21.);
-  }else if(k==102){
+  }else if(!crewGear&&(k==102)){
     // A coated front element over the dark entrance pupil. The
     // reflection moves with the convex surface, the iris stays behind it.
     let axis=normalize(objects[in.instance].world[2].xyz);
@@ -1913,7 +1916,7 @@ fn plaque(p:vec3f,obj:mat4x4f,n0:vec3f,px:f32)->LmFinish{
     let iris=smoothstep(.009-blur,.009+blur,radius);
     color=mix(vec3f(.027,.029,.032),color,.54*iris+.46*ring);
     metallic=.102;rough=.108;spec=.036;
-  }else if(k==103){
+  }else if(!crewGear&&(k==103)){
     color=decal(color,52.,vec2f(.5-p.x/.03,.5-(p.y-.019)/.01),px*43.);
   }else if(k==73){
     color=decal(color,55.,vec2f(.5-p.x/.164,(.2825-p.z)/.061),px*8.);
@@ -1928,13 +1931,13 @@ fn plaque(p:vec3f,obj:mat4x4f,n0:vec3f,px:f32)->LmFinish{
     color=decal(color,11.,vec2f(.5-p.x/.092,(.697-p.y)/.091),px*10.);
   }else if(k==78){
     color=decal(color,59.+in.prop.y,vec2f(.5+(p.y-.414)/.063,.5+(p.x+.056)/.022),px*18.);
-  }else if(k==44){
+  }else if(!crewGear&&(k==44)){
     color=decal(color,in.prop.y,vec2f(.5-p.z,.5-p.y),px*2.65);
     rough=.723;
-  }else if(k==29){
+  }else if(!crewGear&&(k==29)){
     color=decal(color,in.prop.y,vec2f(.5-p.z,.5-p.y),px*2.9);
     rough=.48;
-  }else if(k==35||k==45){
+  }else if(!crewGear&&(k==35||k==45)){
     let uv=select(vec2f(.5+p.x/2.12,.5-p.y/.92),vec2f(.5+p.x/1.56,(.195-p.y)/.89),k==45);
     // Mobile uses a smaller console texture. Base the mip on the actual
     // lettering density so a close view keeps the finest readable strokes.
@@ -1943,42 +1946,42 @@ fn plaque(p:vec3f,obj:mat4x4f,n0:vec3f,px:f32)->LmFinish{
     let text=smoothstep(.59,.94,color.g);
     emit=text*vec3f(.36,.389,.284)*g.systems.x;
     rough=.68;
-  }else if(k==46){
+  }else if(!crewGear&&(k==46)){
     color=lmTape(p.xy,in.prop.y,in.prop.z,px);
     rough=.393;
     emit=toLinear(color)*.32*g.systems.x;
-  }else if(k==47||k==48){
+  }else if(!crewGear&&(k==47||k==48)){
     rough=.43;
     emit=vec3f(.396,.305,.149)*select(.66,1.,k==47);
-  }else if(k==49){
+  }else if(!crewGear&&(k==49)){
     color=vec3f(.031,.153,.185);
     emit=vec3f(.13,3.42,7.6)*in.prop.y;
     rough=.163;
-  }else if(k==36){
+  }else if(!crewGear&&(k==36)){
     color=fdai(p,in.prop.y,in.prop.z,in.prop.x,px);
     ao=1.;
     rough=.292;
     emit=toLinear(color)*.36*g.systems.x;
-  }else if(k==79){
+  }else if(!crewGear&&(k==79)){
     emit=litLens(p.xy,in.prop.x,in.prop.z,in.prop.y,px,&color);
     ao=1.;
     rough=.3;
-  }else if(k==37){
+  }else if(!crewGear&&(k==37)){
     let digit=electrodes(p.xy/vec2f(.006,.008),u32(in.prop.y),px);
     color=vec3f(.055,.094,.079);
     emit=vec3f(.294,1.88,.857)*digit*in.prop.x;
     rough=.314;
-  }else if(k==40){
+  }else if(!crewGear&&(k==40)){
     color=vec3f(.115,.14,.135);
     emit=vec3f(3.61,1.176,.136)*in.prop.y;
     rough=.297;
-  }else if(k==52){
+  }else if(!crewGear&&(k==52)){
     let pores=grain(p.xy*560.+p.z*443.);
     rough=.68+.07*pores.y;
     color*=vec3f(.992,.942,.915)*(.97+.063*pores.y);
     color*=mix(vec3f(1.),vec3f(.74,.65,.596),in.prop.y);
     n=normalize(n+.035*(pores.xyz-.5));
-  }else if(k==53){
+  }else if(!crewGear&&(k==53)){
     // Short combed fibres follow the scalp and taper into the temples.
     let tangent=atan2(p.x,p.z);
     let uv=vec2f(tangent+1.76*(p.y-.162)-.097*sin(8.*p.z+12.*p.y),p.y);
@@ -1991,7 +1994,7 @@ fn plaque(p:vec3f,obj:mat4x4f,n0:vec3f,px:f32)->LmFinish{
     color*=mix(vec3f(.407,.53,.68),vec3f(1.115,1.331,1.692),grey);
     color*=.353+.66*strand.y+.61*clump.x;
     color+=mix(.004,.032,grey)*strand.x*side;
-  }else if(k==42){
+  }else if(!crewGear&&(k==42)){
     let fine=grain(p.xy*638.);
     rough=.68+fine.x*.081;
     let frontal=smoothstep(.004,.079,p.z);
@@ -2027,7 +2030,7 @@ fn plaque(p:vec3f,obj:mat4x4f,n0:vec3f,px:f32)->LmFinish{
       let flush=.055*exp(-sqr((ax-.042)*37.)-sqr((p.y-.151)*49.));
       color*=vec3f(1.+flush,1.-flush,1.-.84*flush);
     }
-  }else if(k>=30&&k<=33){
+  }else if(!crewGear&&(k>=30&&k<=33)){
     let uv=vec2f(pos.x+.761*pos.z,pos.y+.54*pos.z);
     let patina=grain(uv*16.).xyz-.5;
     let scratches=grain(uv*vec2f(49.,511.)).xy-.5;
@@ -2049,22 +2052,22 @@ fn plaque(p:vec3f,obj:mat4x4f,n0:vec3f,px:f32)->LmFinish{
     }
   }
   var film=false;var filmBase=n;var filmTint=vec3f(0.);
-  if(k==95){
+  if(!crewGear&&(k==95)){
     // Docking and tracking lamps: clear lenses, dark once Eagle is down.
     rough=.12;spec=.05;
     emit=select(toLinear(color)*2.,vec3f(0.),scene==3.);
     color*=select(1.,.42,scene==3.);
   }
-  if(k==98){
+  if(!crewGear&&(k==98)){
     if(dot(n,v)<0.){n=-n;}
     let metal=collectorFinish(in.uv,objects[in.instance].world,n,color,px/max(.31,dot(n,v)),front);
     n=metal.n;color=metal.color;rough=metal.rough;metallic=metal.metallic;spec=metal.spec;
   }
-  if(k==96){
+  if(!crewGear&&(k==96)){
     let lm=plaque(p,objects[in.instance].world,n,px);
     n=lm.n;color=lm.color;rough=lm.rough;metallic=lm.metallic;spec=lm.spec;
   }
-  if(k==3||k==94||k==97||k==99||(k>=90&&k<=93)){
+  if(!crewGear&&(k==3||k==94||k==97||k==99||(k>=90&&k<=93))){
     // Four individual pieces of film on the four footpads.
     let foilPoint=select(p,p+in.prop.y*vec3f(.19,.087,.35),k==99);
     let lm=eagleFinish(k,foilPoint,objects[in.instance].world,n,color,px,filmSpan);
@@ -2156,7 +2159,7 @@ fn plaque(p:vec3f,obj:mat4x4f,n0:vec3f,px:f32)->LmFinish{
   let diffuse=(1.-metallic)*(1.-f)*albedo;
   let sunColor=vec3f(1.53,1.455,1.372)*g.sun.w*g.beam.xyz*g.daylight.y;
   var radiance=sunColor*((diffuse+brdf*min(1.,nl*25.))*nl*sunlit+transmitted*diffuse*max(0.,-dot(n,l)));
-  if(k==19||k==25){
+  if(!crewGear&&(k==19||k==25)){
     radiance=lunarDirect(albedo,nl,nv,v,l,sunlit);
   }
   var hemi=mix(vec3f(.063,.051,.045),vec3f(.009,.013,.018),n.y*.5+.5);
@@ -2255,12 +2258,12 @@ fn plaque(p:vec3f,obj:mat4x4f,n0:vec3f,px:f32)->LmFinish{
         radiance=mix(radiance,powder,padSoil);
       }
     }
-  }else if(k==102){
+  }else if(!crewGear&&(k==102)){
     let ray=reflect(-v,n);
     let lens=filmScene(pos,ray,.015+.9*filmSpan/.026);
     let returnLight=mix(lens.sharp,lens.wide,.129);
     radiance+=returnLight*mix(vec3f(.069,.107,.134),vec3f(1.),pow5(1.-nv));
-  }else if(k==100||k==101||k==103){
+  }else if(!crewGear&&(k==100||k==101||k==103)){
     // On the bracket, the white chest and sleeves fill a large part
     // of the hemisphere around the camera. Approximate this broad return.
     let suit=vec3f(.102,.099,.094)*g.sun.w*g.daylight.y;
@@ -2270,7 +2273,7 @@ fn plaque(p:vec3f,obj:mat4x4f,n0:vec3f,px:f32)->LmFinish{
       let soil=lunarDirect(soilAlbedo,sat(l.y),max(.35,-ray.y),-ray,l,1.);
       radiance+=(f0+(1.-f0)*pow5(1.-nv))*soil*smoothstep(-.74,.94,-ray.y);
     }
-  }else if(k==98&&metallic>.01){
+  }else if(!crewGear&&(k==98&&metallic>.01)){
     let ray=reflect(-v,n);
     let seen=filmScene(pos,ray,.008+1.44*rough*rough);
     let fresnel=f0+(1.-f0)*pow5(1.-nv);
@@ -2333,7 +2336,7 @@ fn plaque(p:vec3f,obj:mat4x4f,n0:vec3f,px:f32)->LmFinish{
     let interior=cabinLight(local,vec3f(-n.z,n.y,n.x),vec3f(-v.z,v.y,v.x),diffuse,f0,rough);
     radiance=mix(radiance,interior,1.-smoothstep(1.05,1.56,pos.x));
   }
-  if(k==50&&scene==3.){
+  if(!crewGear&&(k==50&&scene==3.)){
     // Independent raking lamp for inspecting both illuminated and shadow
     // faces. It follows the optics without moving the lunar Sun.
     let beam=normalize(-g.forward.xyz*.684+g.up.xyz*.518+g.right.xyz*mix(-.73,1.5,in.prop.z));

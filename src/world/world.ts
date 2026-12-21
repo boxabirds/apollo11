@@ -65,7 +65,7 @@ import {television,televisionView} from './television.ts'
 import {nextView,tvAvailable,tvTurned} from '../flight/television.ts'
 import {approachView,DustTrail} from './approach.ts'
 import {dust,lead,seismicStation,surfaceMission,poseSurface,equipment,storedPayload} from './moonwalk.ts'
-import {Bench} from './handling.ts'
+import {Bench,beginWork} from './handling.ts'
 import {surfaceWork} from './surfaceWork.ts'
 import {HandSpace} from './handSpace.ts'
 import {FlagWork} from './flagWork.ts'
@@ -73,7 +73,8 @@ import {LooseScene} from './loose.ts'
 import {tasks,boardTime} from '../flight/eva.ts'
 import {CrewMember} from './astronaut.ts'
 import {grid} from '../cloth/grid.ts'
-import {LunarFlag} from '../cloth/flag.ts'
+import {LunarFlag,flagDuration,flagStart} from '../cloth/flag.ts'
+import {FlagThread} from '../cloth/flagThread.ts'
 import {Collector,collectorSlot} from '../cloth/collector.ts'
 import {Pouch} from '../cloth/pouch.ts'
 import {SampleBag} from '../cloth/sampleBag.ts'
@@ -81,6 +82,23 @@ import {Recovery} from './recovery.ts'
 import {dockingCamera,separationView} from './dockingCamera.ts'
 
 export const cameras=['Tracking','Chase','Onboard']
+// Batch nearby stones by bearing within each of the three shapes. The
+// physical rock field, original IDs and poses stay in survey order.
+let batch:ReturnType<typeof stonesFrom>|undefined
+let grouped:ReturnType<typeof stonesFrom>=[]
+function rockBatches(x:number,z:number){
+  const field=stonesFrom(x,z)
+  if(field!==batch){
+    batch=field
+    grouped=field.map(r=>{
+      const dx=r.x-x,dz=r.z-z
+      const wedge=Math.floor(Math.atan2(dx,dz)*4)
+      return {r,wedge,d:dx*dx+dz*dz}
+    }).sort((a,b)=>a.r.kind===b.r.kind?a.wedge-b.wedge||a.d-b.d:a.r.kind<b.r.kind?-1:1).map(q=>q.r)
+  }
+  return grouped
+}
+
 export class World{
   readonly windows=new WindowFlight()
   readonly boarding=new BoardingMove()
@@ -115,6 +133,8 @@ export class World{
   shake=true
   flag?:Mesh
   nylon?:LunarFlag
+  private thread=new FlagThread()
+  pendingNylon?:Promise<void>
   private bannerContact=new SuitContact(49,31)
   private wrapContact=new SuitContact(9,37)
   liner?:{shape:FlagLiner,mesh:Mesh}
@@ -287,6 +307,8 @@ export class World{
     }
   }
   draw(f:Frame,s:State,aspect:number,elapsed:number,playback=1){
+    this.pendingNylon=undefined
+    if(s.phase!=='eva')this.thread?.close()
     f.menu=false;this.playback=playback;this.body=undefined
     this.aspect=aspect;this.elapsed=elapsed
     // The television picture exists only while the camera is working.
@@ -513,7 +535,39 @@ export class World{
   }
   terrain(f:Frame,x=0,z=0){
     f.draw('terrain',M())
-    for(const r of stonesFrom(x,z))f.draw(r.kind,r.matrix,r.shade)
+    for(const r of rockBatches(x,z))f.draw(r.kind,r.matrix,r.shade)
+  }
+  private intermediate?:Frame
+  /** A display hitch must not skip the instant a hand closes or releases.
+   * Run the same equipment pass on intervening mission steps without
+   * uploading cloth, rendering a new view or advancing the Director. */
+  advanceSurface(s:State,frame:Frame){
+    if(!this.livePhysics||s.phase!=='eva')return
+    const f=this.intermediate??=new Frame(frame.meshes)
+    f.reset()
+    f.clock=s.age
+    const {field}=this.fieldStep(f,s,lead(s),true)
+    this.finishStep(true,!!field.buddy)
+  }
+  private fieldStep(f:Frame,s:State,actor:ReturnType<typeof lead>|undefined,live:boolean,craft?:ReturnType<typeof M>){
+    if(live){
+      this.loose.begin(s)
+      beginWork(s,this.equipment,this.hands,actor,this.crew.map(c=>c.skeleton))
+    }
+    const field=equipment(s,f,actor,undefined,this.bag?.shape,this.pouch?.shape,this.bulkBag?.shape,craft,!!(actor&&live))
+    // Finish the pilot's hand and body poses before locating either eye.
+    seismicStation(s,f,field.buddy)
+    // Resolve weight and contact before either the Director or the
+    // television feed reads the instruments' actual position.
+    const prepared=live?poseSurface(f,this.crew,actor,field.buddy??field.inside):undefined
+    if(prepared){
+      const rigs=[prepared.first?.skeleton,field.buddy?prepared.second?.skeleton:undefined]
+      surfaceWork(this,s,f,field,actor,rigs,this.loose.contact,this.pouch?.shape)
+    }
+    return {field,prepared}
+  }
+  private finishStep(first:boolean,second:boolean){
+    this.loose.end([first&&this.crew[0].skeleton,second&&this.crew[1].skeleton].flatMap(k=>k?k.limbs.map(l=>l.sole):[undefined,undefined]))
   }
   descent(f:Frame,s:State){
     const d=s.descent,a=s.astronaut,ascent=s.phase==='rise'
@@ -597,17 +651,17 @@ export class World{
     if(!inMacro(s))this.lens.reset()
     f.inspectionLamp=this.lens.light
     const live=this.livePhysics&&h<240&&(onFloor||ascent)
-    if(live)this.loose.begin(s)
-    const field=h<240&&(onFloor||ascent)?equipment(s,f,actor,undefined,this.bag?.shape,this.pouch?.shape,this.bulkBag?.shape,ascent?undefined:craft,!!(actor&&live)):undefined
-    // Finish the pilot's hand and body poses before locating either eye.
-    if(field)seismicStation(s,f,field.buddy)
-    // Resolve weight and contact before either the Director or the
-    // television feed reads the instruments' actual position.
-    const prepared=live&&field?poseSurface(f,this.crew,actor,field.buddy??field.inside):undefined
-    if(prepared&&field){
-      const rigs=[prepared.first?.skeleton,field.buddy?prepared.second?.skeleton:undefined]
-      surfaceWork(this,s,f,field,actor,rigs,this.loose.contact,this.pouch?.shape)
-    }
+    const {field,prepared}=h<240&&(onFloor||ascent)?this.fieldStep(f,s,actor,live,ascent?undefined:craft):{}
+    // Once the pole has taken its load, the cloth and both pressure
+    // suits are independent until the final collision projection.
+    let nylon:Promise<void>|undefined
+    if(local&&field&&live&&this.staffWork?.flag){
+      const {clock,pivot,hinge,span}=field.flag
+      if(clock<=flagStart+flagDuration)this.thread?.warm()
+      else this.thread?.close()
+      this.nylon??=new LunarFlag()
+      nylon=this.nylon.carried(clock,pivot,hinge,span,s.age,this.thread?.run)
+    }else this.thread?.close()
     const helmet=eva&&helmetView(mode)
     const pilot=pilotView(mode)&&field?.buddy
     if(a.work===job.bulk&&!a.staging&&field?.bulk&&f.tracks){
@@ -784,10 +838,11 @@ export class World{
         this.nylon??=new LunarFlag()
         const cloth=this.nylon
         this.flag??=grid(this.device,cloth,10)
-        if(live&&this.staffWork?.flag)cloth.carried(clock,pivot,hinge,span,s.age)
-        else cloth.deploy(clock,hinge,span,extension)
-        const sheet=elapsed>11?this.bannerContact.fit(cloth,pivot,f.clock,first,second):cloth
-        f.cloth(this.flag,pivot,sheet,1,0,true,'flag')
+        if(!live||!this.staffWork?.flag)cloth.deploy(clock,hinge,span,extension)
+        const fitted=()=>elapsed>11?this.bannerContact.fit(cloth,pivot,f.clock,first,second):cloth
+        const offset=f.texels*3
+        f.cloth(this.flag,pivot,nylon?cloth:fitted(),1,0,true,'flag')
+        if(nylon)this.pendingNylon=nylon.then(()=>{f.fabrics.set(fitted().p,offset)})
       }
       const kit=field??(!interior?storedPayload(s,f,craft,this.bag?.shape,this.bulkBag?.shape):undefined)
       if(kit){
@@ -807,7 +862,7 @@ export class World{
       this.trail.draw(f,s,craft,this.elapsed)
     }
     // Step the loose objects with the boots as drawn this frame.
-    if(live)this.loose.end([actor&&this.crew[0].skeleton,field?.buddy&&this.crew[1].skeleton].flatMap(k=>k?k.limbs.map(l=>l.sole):[undefined,undefined]))
+    if(live)this.finishStep(!!actor,!!field?.buddy)
     f.fieldLight=local&&onFloor&&!f.erosion
     if(eva){
       // Follow the moving lens through a handover. Looking at the

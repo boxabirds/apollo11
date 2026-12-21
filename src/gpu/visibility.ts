@@ -1,6 +1,7 @@
 import type {Matrix4} from 'three'
 import type {Mesh,Packet} from './geometry.ts'
 
+export type Section=Bounds&{end:number}
 export type Bounds={x:number;y:number;z:number;dx:number;dy:number;dz:number}
 
 /** Use the actual packed Sculta vertices. Generated fabric, lunar terrain
@@ -37,9 +38,20 @@ export class Visibility{
       p[i+3]+=length*.002+Math.abs(p[i+3])*.000002
     }
   }
-  visible(b:Bounds,m:Float32Array,id:number){
+  // The visor samples a cube centred just in front of the eyes. Leave
+  // a margin so it is warm before the gold surface enters the picture.
+  sphere({x,y,z}:{x:number,y:number,z:number},radius:number){
+    const p=this.planes
+    for(let j=0;j<24;j+=4){
+      const u=p[j],v=p[j+1],w=p[j+2]
+      const centre=u*x+v*y+w*z+p[j+3]
+      if(centre<0&&centre*centre>radius*radius*(u*u+v*v+w*w))return false
+    }
+    return true
+  }
+  visible(b:Bounds,m:Float32Array,id:number,swept=false){
     const i=24*id,variant=m[i+17]
-    if(m[i+21]>0||variant>=101&&variant<=105)return true
+    if(!swept&&(m[i+21]>0||variant>=101&&variant<=105))return true
     const x=m[i]*b.x+m[i+4]*b.y+m[i+8]*b.z+m[i+12]
     const y=m[i+1]*b.x+m[i+5]*b.y+m[i+9]*b.z+m[i+13]
     const z=m[i+2]*b.x+m[i+6]*b.y+m[i+10]*b.z+m[i+14]
@@ -56,17 +68,51 @@ export class Visibility{
     return true
   }
   draw(pass:GPURenderPassEncoder,instances:Float32Array,packet:Packet,mesh:Mesh=packet.mesh){
-    const b=mesh.bounds
+    const b=mesh.swept??mesh.bounds
     let first=packet.start,last=first+packet.count
     if(b){
       // Adjacent sections of the tower share a draw. A conservative
       // contiguous slice avoids breaking it into many small draws.
-      while(first<last&&!this.visible(b,instances,first))first++
+      while(first<last&&!this.visible(b,instances,first,!!mesh.swept))first++
       if(first===last)return
-      while(last>first+1&&!this.visible(b,instances,last-1))last--
+      while(last>first+1&&!this.visible(b,instances,last-1,!!mesh.swept))last--
     }
     pass.setVertexBuffer(0,mesh.vertices)
     pass.setIndexBuffer(mesh.indices,'uint32')
-    pass.drawIndexed(mesh.length,last-first,0,0,first)
+    if(b&&last-first>64){
+      // One contiguous slice works for a short row. In a field of
+      // stones there can be several long invisible stretches between
+      // visible rows. Split only where it can save substantial work.
+      let begin=first
+      for(let i=first+1;i<last;i++){
+        if(this.visible(b,instances,i,!!mesh.swept))continue
+        const end=i
+        while(i<last&&!this.visible(b,instances,i,!!mesh.swept))i++
+        if(i-end>=12){
+          pass.drawIndexed(mesh.length,end-begin,0,0,begin)
+          begin=i
+        }
+      }
+      pass.drawIndexed(mesh.length,last-begin,0,0,begin)
+      return
+    }
+    if(!mesh.sections){
+      pass.drawIndexed(mesh.length,last-first,0,0,first)
+      return
+    }
+    // Keep neighbouring visible wedges in one indexed draw. Each
+    // shadow strip and view selects its own runs of the same terrain.
+    let begin=-1,pos=0
+    for(const part of mesh.sections){
+      if(pos>=mesh.length)break
+      if(this.visible(part,instances,first)){
+        if(begin<0)begin=pos
+      }else if(begin>=0){
+        pass.drawIndexed(pos-begin,last-first,begin,0,first)
+        begin=-1
+      }
+      pos=Math.min(mesh.length,part.end)
+    }
+    if(begin>=0)pass.drawIndexed(pos-begin,last-first,begin,0,first)
   }
 }

@@ -2,10 +2,10 @@ import {Quaternion,type Matrix4,type Vector3} from 'three'
 import {V} from '../gpu/geometry.ts'
 import {smooth} from '../flight/math.ts'
 import {gripOn,type Hold,type Handle} from './handLoad.ts'
-import glove from '../data/glove.json' with {type:'json'}
+import {gripSeat} from './glove.ts'
 
 export type Palm=Parameters<typeof gripOn>[0]&{holding:boolean,contactOffset?:Vector3}
-export const palmPoint=(hand:Palm)=>V(...glove.anchor).applyMatrix4(hand.glove)
+export const palmPoint=(hand:Palm)=>V(...gripSeat(hand.pinch)).applyMatrix4(hand.glove)
 // The glove skin solver displaces the palm a little as the finger
 // pads meet the tube. This moves the centre of pressure within the
 // fist by at most one pad thickness. Large errors remain reach errors.

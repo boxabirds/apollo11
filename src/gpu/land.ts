@@ -5,7 +5,7 @@ import {Mesh,Frame} from './geometry.ts'
 import {Textures} from './textures.ts'
 import type { Landscape } from '../world/regolith.ts'
 
-type Result={main:Bed,cap?:Landscape,coarse:Landscape,grain?:Uint8Array<ArrayBuffer>}
+type Result={main:Bed,sections:Mesh['sections'],cap?:Landscape,coarse:Landscape,grain?:Uint8Array<ArrayBuffer>}
 export class Land{
   private worker?:Worker
   private heightData?:ArrayBuffer
@@ -29,6 +29,7 @@ export class Land{
         const {main,coarse,grain,cap}=data
         if(cap)this.frame.replaceMesh('lunarRelief',new Mesh(this.device,cap.vertices,cap.indices))
         const mesh=new Mesh(this.device,main.vertices,main.indices)
+        mesh.sections=data.sections
         mesh.coarse=new Mesh(this.device,coarse.vertices,coarse.indices)
         this.stones={mesh,rings:main.rings,high:main.high}
         this.frame.replaceMesh('terrain',mesh)

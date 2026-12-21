@@ -241,7 +241,7 @@ export function contingency(s:State,f:Frame,actor?:Actor,pouch?:Pouch,live=false
   }
   // The pocket is strapped to the thigh rather than the pelvis. Follow
   // the upper leg on the ladder, during a hop, and on the ascent back in.
-  let stance=actor&&solveTrunk(actor.frame,actor.pose,f.clock)
+  let stance=actor&&solveTrunk(actor.frame,actor.pose,actor.clock??f.clock)
   if(actor?.pose.pocket&&stance){
     // A low tab can straighten the elbow before the fastening strip
     // meets the pocket. Bring the shoulder over it within the lateral
@@ -251,7 +251,7 @@ export function contingency(s:State,f:Frame,actor?:Actor,pouch?:Pouch,live=false
     const roll=pullWeight(t)*smooth(.545,.635,span)
     if(roll>0){
       actor.pose.trunkRoll=-.083*roll
-      stance=solveTrunk(actor.frame,actor.pose,f.clock)
+      stance=solveTrunk(actor.frame,actor.pose,actor.clock??f.clock)
     }
   }
   const limb=stance?fittedThigh(stance.legs[1].leg.upper,stance.chest):home

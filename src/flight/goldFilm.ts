@@ -16,7 +16,7 @@ export const onFilm=(a:Crew)=>a.work===job.seal&&!a.staging&&a.filmAt!=null&&a.f
 export const exchangingFilm=(a:Crew)=>onFilm(a)&&a.workAt===filmStart
 const pilot=mark(5.036,2.11,.99)
 const {x,z,heading:h}=pilot
-const commander=mark(x+.3*Math.cos(h)+.88*Math.sin(h),z-.3*Math.sin(h)+.88*Math.cos(h),h+Math.PI+.119)
+const commander=mark(x+0.222*Math.cos(h)+0.991*Math.sin(h),z-0.222*Math.sin(h)+0.991*Math.cos(h),h+Math.PI-0.278)
 export const shadeMark=mark(5.049,1.358,-Math.PI/2)
 const lift={...stationSite(.928,-.731),heading:tableYaw}
 const cdr={...cdrStation,heading:tableYaw}

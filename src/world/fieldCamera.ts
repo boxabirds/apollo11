@@ -1,3 +1,4 @@
+import {instance} from './handling.ts'
 import {bagTime,takingWind,atTable,atRack,bagOut,backAtTable,markWind,stowTV} from '../flight/windTimes.ts'
 import {beforeCut,afterPull,pullAside,turnRight} from '../flight/cableSnags.ts'
 import {exchangingFilm,filmEnd} from '../flight/goldFilm.ts'
@@ -932,13 +933,19 @@ export function fieldCamera(f:Frame,s:State,view:Tracking,aspect:number,actor:Ac
     const leave=sweep(u,14.17,19.32),join=sweep(u,30.35,34.12),back=sweep(u,47.11,52.8)
     const center=origin(pilot).lerp(origin(actor.frame),.38*join+.62*back)
     center.y+=.859
-    const yaw=mix(mix(-.397,1.32,leave),2.38,join)-.238*back
+    const yaw=mix(mix(mix(-.397,1.32,leave),2.31,join),1.45,back)
     const distance=(3.14+.446*join+.535*back)*widen
     composeView(view,center,V(Math.sin(yaw)*distance,.91+.52*back,Math.cos(yaw)*distance),46,follow)
     stage(pos(station.table,.731,-.269,-.383),station.table,1.429,.121,.218,49,low)
     stage(pos(pilot,-.053,1.118,.403),Y(0),-.462,.662,-.59,44,pull)
-    const close=now(u,39.24,41.17,43.22,45.31)
-    stage(pos(pilot,.139,.968-.117*close,.205),Y(0),.341-.142*close,-.091-.037*close,-1.154+.481*close,46,pocket)
+    // Look along the opening from outside the pilot’s left leg. The
+    // reverse angle hides the entering cassette behind the open flap.
+    const take=now(u,36.74,38.33,39.51,41.33)
+    const lip=buddy.pose.utilityFrame?.mouth
+    const focus=lip?pos(lip,0,0,.048):pos(pilot,.086,.765,.236)
+    const cassette=instance(f,'goldCassette')
+    if(cassette)focus.addScaledVector(origin(cassette).sub(focus).clampLength(0,.67),.78*take)
+    stage(focus,pilot,.813+.21*take,-.124-.198*take,.113-.315*take,37,pocket)
     const details=Math.max(pull,pocket,low)
     f.exposure=mix(f.exposure,mix(1.23+.63*low,2.06+.314*details,leave*(1-back)),follow)
     f.shadowAt.copy(view.at)

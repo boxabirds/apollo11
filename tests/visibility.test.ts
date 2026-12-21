@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {Camera,M,V,X,Y,Z,Frame,Vertices,type Mesh} from '../src/gpu/geometry.ts'
+import {gearMaterials,Camera,M,V,X,Y,Z,Frame,Vertices,type Mesh} from '../src/gpu/geometry.ts'
 import {solidBounds,Visibility} from '../src/gpu/visibility.ts'
 import {Vector4} from 'three'
 
@@ -67,4 +67,47 @@ test('a retained row of tower bays keeps its global ID and misses never suppress
   m[17]=0
   m[21]=5
   assert(v.visible(b,m,0))
+})
+
+test('a visor can be just outside a close-up and still reflect the field at its edge',()=>{
+  const a=new Visibility(),c=new Camera()
+  c.eye.set(0,0,5)
+  c.target.set(0,0,0)
+  c.fov=90
+  c.build(1)
+  a.set(c.vp)
+  assert.ok(a.sphere(V(0,0,0),.2))
+  assert.ok(a.sphere(V(0,5.18,0),.2))
+  assert.ok(!a.sphere(V(0,5.5,0),.2))
+  assert.ok(!a.sphere(V(0,0,6),.2))
+})
+
+test('shorter lunar shaders are limited to meshes containing only supported materials',()=>{
+  const v=new Vertices(5)
+  for(const [i,k] of [0,17,17,104,8].entries())v.paint(i,0xffffff,k)
+  assert.ok(gearMaterials(v.bytes))
+  for(const k of [3,19,25,98,99,51,255]){
+    v.paint(4,0,k)
+    assert.ok(!gearMaterials(v.bytes))
+  }
+})
+
+test('sparse rows of rocks retain the original IDs on both sides of every clipped run',()=>{
+  const camera=new Camera()
+  camera.eye.set(0,0,5)
+  camera.target.set(0,0,0)
+  camera.fov=60
+  camera.build(1)
+  const v=new Visibility()
+  v.set(camera.vp)
+  const m=new Float32Array(24*134),b={x:0,y:0,z:0,dx:.05,dy:.05,dz:.05}
+  const visible=[7,8,9,10,32,33,34,95,96,115]
+  for(let i=0;i<134;i++)m.set(M(0,visible.includes(i)?0:10,0).elements,24*i)
+  const drawn:number[]=[]
+  const pass={setVertexBuffer(){},setIndexBuffer(){},
+    drawIndexed(_:number,count:number,_j:number,_k:number,first:number){
+      for(let i=0;i<count;i++)drawn.push(first+i)
+    }} as unknown as GPURenderPassEncoder
+  v.draw(pass,m,{mesh:{bounds:b,length:3} as Mesh,count:126,start:4,shadow:true,exterior:false})
+  assert.deepEqual(drawn,visible)
 })

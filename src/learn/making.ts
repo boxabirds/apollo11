@@ -86,16 +86,16 @@ export const making:Library={
     title:'How the astronauts move',category,
     plain:[
       'Nobody recorded the astronauts’ joints on the Moon. The game starts from a standard model of a human body and adds the limits of the pressure suit.',
-      'Feet are planned one step at a time, and a planted boot stays put. Whatever a hand holds moves with that hand, which hangs from the shoulder. A heavy box trails a little behind it, because it still has mass when it weighs less.',
-      'The steps of each job are scripted from transcripts and film. The exact path of an arm between two known moments is a guess.'
+      'The game plans each step and keeps the planted boot still. A box weighs less on the Moon, but it has the same mass. Its inertia makes it lag behind a hand that starts to lift it.',
+      'The transcripts and film give us the order of each job. Some motions follow an estimated path. For the film handoff, the hands reach for the actual cassette and pocket. If a glove misses the loop, the other astronaut keeps hold.'
     ],
     technical:[
       'Walking speed, step length and stride rate were fitted to film of Apollo astronauts, including crews of later missions. The time both boots spend off the ground in a lope is an estimate.',
-      'Suit stiffness, grip and muscle effort are not calculated. Joint limits come from suit specifications, which say how far a joint could bend and not how easily.'
+      'The arm solver respects joint limits from suit tests. Rapier checks contact between solid shapes. The gloves use padded finger segments, and a separate solver handles the weight of held equipment. Grip strength, fabric stiffness and the effort of each posture are estimates.'
     ],
     model:'Both astronauts use the same body size. They do not reproduce the build or habits of a real person.',
     photo:frame(5945,'The pilot carries the instruments. This picture guided the pose for the same walk in the game.'),
-    sources:[opensim,apollo16,firstStep],related:['how-made','heel','lunar-gaits','suit']
+    sources:[opensim,apollo16,firstStep,ref('A7L suit joint limits, Table 4-1','https://ntrs.nasa.gov/api/citations/19700023285/downloads/19700023285.pdf#page=47')],related:['how-made','heel','lunar-gaits','suit']
   },
   'making-voices':{
     title:'Which voices are real',category,

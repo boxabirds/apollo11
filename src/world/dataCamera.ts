@@ -28,23 +28,32 @@ function blend(a:Matrix4,b:Matrix4,u:number){
   const q=new Quaternion().setFromRotationMatrix(a).slerp(new Quaternion().setFromRotationMatrix(b),u)
   return M().makeRotationFromQuaternion(q).setPosition(p)
 }
-// Lift the handle clear of the rail before carrying the camera across
-// the MESA. Both crew use the same path, in reverse to set it down.
+// Raise the shoe vertically until the trigger clears the tool rail.
+// Withdraw under the flats and carry beyond the clips before turning
+// towards either shoulder. Both operators use the same clearance.
 export function railPath(holder:Matrix4,other:Matrix4,u:number,packing=false){
-  const turn=smooth(.22,1,u)
-  const body=blend(holder,other,turn)
-  const point=V().setFromMatrixPosition(body)
-  // Leave the shoe in contact for a short beat while fingers close
-  // or open, even when two display frames span the end of the move.
-  point.y+=.165*smooth(.073,.236,u)*(1-turn)
-  // On the last crossing carry it along the near edge of the cases
-  // until the handle is beyond both lids.
   if(packing){
+    const turn=smooth(0.225,1,u)
+    const body=blend(holder,other,turn)
+    const point=V().setFromMatrixPosition(body)
+    point.y+=.165*smooth(.073,.236,u)*(1-turn)+0.083*smooth(.168,.355,u)*(1-smooth(.73,1,u))
     const edge=V(0,0,1).transformDirection(holder)
     const z=point.clone().sub(V().setFromMatrixPosition(holder)).dot(edge)
-    const out=smooth(.155,.478,u)*(1-smooth(.72,1,u))
-    point.addScaledVector(edge,-out*Math.max(0,z+.31))
+    const out=smooth(0.156,.46,u)*(1-smooth(.72,1,u))
+    point.addScaledVector(edge,-out*Math.max(0,z+0.312))
+    return body.setPosition(point)
   }
+
+  if(u<=0)return holder.clone()
+  if(u>=1)return other.clone()
+  const edge=V(0,0,1).transformDirection(holder)
+  const up=V(0,1).transformDirection(holder)
+  const foot=V().setFromMatrixPosition(holder)
+  const lift=smooth(.035,.274,u),withdraw=smooth(.231,.565,u)
+  const clear=foot.clone().addScaledVector(up,.168*lift).addScaledVector(edge,-.267*withdraw)
+  const turn=smooth(.437,1,u)
+  const body=blend(holder,other,turn)
+  const point=clear.lerp(V().setFromMatrixPosition(other),turn)
   return body.setPosition(point)
 }
 export function cameraFrame(c:WornCamera,chest:Matrix4,gloves:{k:number,glove:Matrix4}[]){

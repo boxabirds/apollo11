@@ -38,6 +38,7 @@ type Piece={shape:Garment,mesh:Mesh}
 export class CrewMember{
   pieces=new Map<string,Piece>()
   shell?:{fabric:PressureCover,mesh:Mesh}
+  flap?:Mesh
   binding?:{fabric:PocketBinding,mesh:Mesh}
   lastTime=-100
   motion=0
@@ -59,12 +60,13 @@ export class CrewMember{
     return fabric
   }
   /** Solve both crew members before their shared equipment takes a load. */
-  prepare(f:Frame,base:Matrix4,pose:Pose){
-    const elapsed=f.clock-this.lastTime,dt=clamp(elapsed,0,.06)
-    this.lastTime=f.clock
+  prepare(f:Frame,base:Matrix4,pose:Pose,clock=f.clock,paused=false){
+    const elapsed=clock-this.lastTime,dt=clamp(elapsed,0,.06)
+    if(paused&&elapsed===0&&this.skeleton)return {elapsed,dt,skeleton:this.skeleton}
+    this.lastTime=clock
     this.motion=elapsed>.3?pose.move:mix(this.motion,pose.move,1-Math.exp(-19*dt))
     const prior=pose.eva&&elapsed>=0&&elapsed<.28?this.skeleton:undefined
-    const skeleton=this.skeleton=solvePose(base,{...pose,move:this.motion},f.clock,prior,dt)
+    const skeleton=this.skeleton=solvePose(base,{...pose,move:this.motion},clock,prior,dt)
     return {elapsed,dt,skeleton}
   }
   render(f:Frame,base:Matrix4,pose:Pose,pilot=false,soil?:Soil|null,pack?:Pack,prepared=this.prepare(f,base,pose)){
@@ -138,14 +140,15 @@ export class CrewMember{
       fabric.update(skeleton,pose.eva,elapsed,gravity,pose.crawl??pose.aperture,pose.controls?base:undefined)
       if(cameras.length)pressSleeves(fabric,chest,cameras)
       if(pose.eva)tuckAnkles(fabric,skeleton)
-      if(pose.pocketFrame){
+      const pocket=pose.pocketFrame??pose.utilityFrame?.pocket
+      if(pocket){
         if(!this.binding){
-          const panel=new PocketBinding()
+          const panel=new PocketBinding(!!pose.utilityFrame)
           this.binding={fabric:panel,mesh:grid(this.device,panel,17,(i,j)=>j===0||j===panel.h-1?0xdad7c8:0xeeece4)}
         }
         const gusset=this.binding
-        gusset.fabric.update(fabric.p,chest,pose.pocketFrame,elapsed,gravity)
-        f.cloth(gusset.mesh,pose.pocketFrame,gusset.fabric)
+        gusset.fabric.update(fabric.p,chest,pocket,elapsed,gravity)
+        f.cloth(gusset.mesh,pocket,gusset.fabric)
       }
       if(flown&&!pose.direct)(this.patches??=new SuitPatches()).draw(f,chest,fabric,this.name)
       const start=f.count
@@ -181,7 +184,12 @@ export class CrewMember{
       // in the hatch. Keep the skeleton for posing, and draw just the
       // sewn trouser leg in both the camera and shadow passes.
       if(!pose.eva||light)f.draw(light?'flightLeg':'leg',leg.upper,1,102,true,leg.flex)
-      if(pose.eva&&pilot&&k>0)drawUtility(f,leg.upper,pose)
+      if(pose.eva&&pilot&&k>0){
+        const cloth=pose.utilityCloth
+        if(cloth)this.flap??=grid(this.device,cloth,17,(i,j)=>
+          !i||i===cloth.w-1||j===cloth.h-2?0xc8c1b4:j===cloth.h-1?0xded8cb:0xf2efe5)
+        drawUtility(f,leg.upper,pose,cloth&&this.flap)
+      }
       if(light){
         const cover=this.panel('leg',k)
         cover.shape.update(leg.flex,dt,gravity,Math.atan2(leg.upper.elements[6],leg.upper.elements[5]))

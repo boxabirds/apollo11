@@ -278,7 +278,7 @@ export function solarWind(f:Frame,s:State,box:Matrix4,pilot?:Actor){
   // light clips on the pilot’s side of the bench.
   const packed=child(box,0,.098,.079,0,Math.PI/2)
   const sleeveFor=(reel:Matrix4)=>child(reel,-.005,0,-.191,Math.PI/2)
-  const folded=child(station(s),-.651,.318,-.071)
+  const folded=child(station(s),-.651,.39,-.071)
   let sleeve=folded
   if(pilot&&r>6.85&&r<collectFoilTime){
     const {pose,frame}=pilot

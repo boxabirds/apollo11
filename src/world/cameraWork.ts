@@ -1,6 +1,7 @@
 import {V,type Frame} from '../gpu/geometry.ts'
 import type {State} from '../flight/state.ts'
 import {dataCamera} from '../flight/dataCamera.ts'
+import {locate} from './contactGeometry.ts'
 import {boxMass} from './handLoad.ts'
 import {cameraFrame,cameraGrip,leftGrip,chestMount,cameraOnTable} from './dataCamera.ts'
 import {cameraHulls} from './cameraContact.ts'
@@ -37,6 +38,16 @@ export function cameraWork(bench:Bench,s:State,f:Frame,crew:Operators,rigs:Hands
   const load=bench.run(camera,{aim,hands,support,source,ignore:name=>name.startsWith('camera ')},space)
   const body=load.frame
   space.replace({name:'camera',base:body,parts:cameraHulls})
+  // The housing can lag behind the turning glove. The finger limits
+  // follow the rigid camera through removal, carriage and release.
+  for(const grip of hands){
+    const g=grip.hand
+    if(!g)continue
+    if('faces' in g)g.faces=cameraHulls.map(h=>locate(h,body))
+    if(!(grip.id&1)&&'shaft' in g)g.shaft={
+      a:V(0,-.229,.017).applyMatrix4(body),b:V(0,-.111,.017).applyMatrix4(body),r:.021
+    }
+  }
   if(c)c.physical=body
   else if(!load.stand||load.stand.key!==support?.key)displace(f,aim,body,onTable)
   for(const [j,a] of crew.entries())if(a&&j!==id&&rigs[j]&&

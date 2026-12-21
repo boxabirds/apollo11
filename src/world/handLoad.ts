@@ -2,11 +2,11 @@ import {Matrix4,Quaternion,type Vector3} from 'three'
 import {V,M} from '../gpu/geometry.ts'
 import {MOON_G} from '../flight/dynamics.ts'
 import {clamp,smooth} from '../flight/math.ts'
-import {handMatrices} from './glove.ts'
+import {gripSeat,handMatrices} from './glove.ts'
 import glove from '../data/glove.json' with {type:'json'}
 
 type Hand=Parameters<typeof handMatrices>[0]
-export type Handle={point:Vector3,axis:Vector3,radius:number,half?:number}
+export type Handle={point:Vector3,axis:Vector3,radius:number,half?:number,span?:number}
 export type Hold={
   /** Material point in the body and its seat in the moving glove. */
   local:Vector3,target:Vector3,weight:number
@@ -34,6 +34,55 @@ export function assemble(...parts:Mass[]):Mass{
   return {mass,com,inertia}
 }
 
+// Closest point of a padded finger link to a finite handle. Project
+// onto the supporting line, clamp to its ends, then solve again on the
+// finger. Projecting the endpoints independently shortens oblique links.
+function padSeparation(from:Vector3,end:Vector3,axis:Vector3,span:number,delta:Vector3,out:Vector3){
+  delta.subVectors(end,from)
+  const l2=delta.lengthSq(),dot=delta.dot(axis),d=from.dot(axis)
+  const slope=from.dot(delta),denominator=l2-dot*dot
+  const t=denominator<1e-12?0:clamp((d*dot-slope)/denominator)
+  const run=clamp(d+t*dot,-span,span)
+  const u=clamp((dot*run-slope)/Math.max(1e-12,l2))
+  return out.copy(from).addScaledVector(delta,u).addScaledVector(axis,-run).length()
+}
+
+/** Contact and residual pressure from the same finger bones used to draw
+ * the glove. Keep the thumb separate. A pinch needs both sides to touch. */
+export function padContacts(hand:Hand,frame:Matrix4,handle:Handle,retained=false){
+  const bones=handMatrices(hand)
+  const seat=handle.point.clone().applyMatrix4(frame)
+  const axis=handle.axis.clone().transformDirection(frame)
+  const span=handle.span??Infinity
+  const size=hand.shaft?.parallel?hand.radius:handle.radius
+  const point=V(),start=V(),d=V(),normal=V(),thumb=V(),pad=V()
+  const contact=retained?.017:hand.pinch?.0045:.011
+  let fingers=0,thumbGap=Infinity,padGap=Infinity
+  for(const [i,{base,segments,radius}] of glove.fingers.entries()){
+    let y=base[1],touch=false
+    for(let j=0;j<=segments.length;j++){
+      if(j)y-=segments[j-1]
+      point.set(base[0],y,base[2]).applyMatrix4(bones[2+i*4+j])
+      point.x*=-hand.k
+      point.applyMatrix4(hand.glove).sub(seat)
+      if(j>0){
+        const distance=padSeparation(start,point,axis,span,d,normal)
+        const gap=distance-size-radius
+        if(gap<contact)touch=true
+        if(i===4?gap<thumbGap:gap<padGap){
+          if(i===4)thumbGap=gap
+          else padGap=gap
+          const n=i===4?thumb:pad
+          n.copy(normal).divideScalar(Math.max(1e-8,distance))
+        }
+      }
+      start.copy(point)
+    }
+    if(touch&&i!==4)fingers++
+  }
+  return {fingers,thumb:thumbGap<contact,padGap,thumbGap,padNormal:pad,thumbNormal:thumb}
+}
+
 // Palm and fingertips come from the same bones used by the vertex shader.
 // Measure on the *current* handle, independently of the requested reach.
 // A free hand brushing past, an end outside the fist and a sideways strike
@@ -41,7 +90,7 @@ export function assemble(...parts:Mass[]):Mass{
 export function gripOn(hand:Hand,frame:Matrix4,handle:Handle,retained=false):Hold|undefined{
   const threshold=retained?.43:.69
   if(hand.curl<threshold)return
-  const target=V(...glove.anchor).applyMatrix4(hand.glove)
+  const target=V(...gripSeat(hand.pinch)).applyMatrix4(hand.glove)
   const local=handle.point.clone(),direction=handle.axis.clone().normalize()
   const bearing=V(1,0,0).transformDirection(hand.glove)
   const world=direction.clone().transformDirection(frame)
@@ -57,30 +106,8 @@ export function gripOn(hand:Hand,frame:Matrix4,handle:Handle,retained=false):Hol
   const gap=target.distanceTo(seat)
   const size=hand.shaft?.parallel?hand.radius:handle.radius
   if(gap>Math.min(.041,.014+size)+(retained?.014:0))return
-  // Distal and middle pads oppose the thumb. Test the whole phalanx
-  // against the handle axis, including contact in the middle of a link.
-  const bones=handMatrices(hand)
-  const point=V(),start=V(),d=V()
-  let fingers=0,thumb=false
-  for(const [i,{base,segments,radius}] of glove.fingers.entries()){
-    let y=base[1],touch=false
-    for(let j=0;j<=3;j++){
-      if(j)y-=segments[j-1]
-      point.set(base[0],y,base[2]).applyMatrix4(bones[2+i*4+j])
-      point.x*=-hand.k
-      point.applyMatrix4(hand.glove).sub(seat)
-      point.addScaledVector(world,-point.dot(world))
-      if(j>0){
-        d.subVectors(point,start)
-        const u=clamp(-d.dot(start)/Math.max(1e-12,d.lengthSq()))
-        const distance=start.addScaledVector(d,u).length()
-        if(distance<size+radius+(retained?.017:.011))touch=true
-      }
-      start.copy(point)
-    }
-    if(touch){if(i===4)thumb=true;else fingers++}
-  }
-  if(!fingers||!thumb&&fingers<(retained?2:3))return
+  const {fingers,thumb}=padContacts(hand,frame,handle,retained)
+  if(!fingers||!thumb&&(hand.pinch||fingers<(retained?2:3)))return
   return {local,target,weight:smooth(.38,.88,hand.curl)}
 }
 

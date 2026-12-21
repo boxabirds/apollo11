@@ -120,6 +120,15 @@ export function protectCamera(actor:Actor,other?:Actor){
   const line=(x:number,y:number,z:number,Z:number,r:number,solid=true)=>({
     a:V(x,y,z).applyMatrix4(frame),b:V(x,y,Z).applyMatrix4(frame),r,solid,rigid:true
   })
+  // Both partners must find elbow room around a worn camera. Keep
+  // the rail clear for the receiving glove during a transfer.
+  if(other&&c.mount>.99&&!c.held&&other.pose.nearCameras?.includes(frame)){
+    const guards=other.pose.guards??=[]
+    guards.push(line(0,-.014,-.083,.017,.067),line(0,0,.038,.098,.049),
+      line(0,-.071,-.036,.037,.044),{
+        a:V(0,-.103,.012).applyMatrix4(frame),b:V(0,-.218,.018).applyMatrix4(frame),r:.032,solid:true,rigid:true
+      })
+  }
   const guards=pose.guards??=[]
   const clear=!c.held&&!c.other
   guards.push(line(0,-.014,-.083,.017,.067,clear),line(0,0,.038,.098,.049,clear),

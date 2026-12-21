@@ -10,6 +10,7 @@ type Travel={
   /** Metres of travel on a guide, radians on a hinge. */
   range:readonly [number,number]
   frame:(q:number)=>Matrix4
+  handFrame?:(q:number,id:number)=>Matrix4
   hands:Pickup[]
   parts?:Fixture[]
   body?:(q:number)=>Matrix4
@@ -45,11 +46,12 @@ export class Guide{
     for(const joint of this.joints){
       const h=hands.find(g=>g.id===joint.id)
       if(!h?.hand){joint.release();continue}
-      const held=joint.drive(h.hand,base,h,dt,h.feed)
+      const mount=travel.handFrame?.(this.q,joint.id)??base
+      const held=joint.drive(h.hand,mount,h,dt,h.feed)
       if(!held)continue
       this.active.push(h.id)
       const point=held.local
-      grips.push({point,start:at(point,base),target:pressurePoint(h.hand),weight:held.weight})
+      grips.push({point,id:h.id,start:at(point,mount),target:pressurePoint(h.hand),weight:held.weight})
     }
     if(grips.length<(travel.minimum??1))grips.length=0
     const collision=(q:number,u:number)=>{
@@ -71,8 +73,8 @@ export class Guide{
       if(grips.length){
         let numerator=0,denominator=0
         for(const g of grips){
-          const spot=at(g.point,here)
-          const tangent=at(g.point,ahead).sub(spot).divideScalar(eps)
+          const spot=at(g.point,travel.handFrame?.(q,g.id)??here)
+          const tangent=at(g.point,travel.handFrame?.(q+eps,g.id)??ahead).sub(spot).divideScalar(eps)
           const err=g.start.clone().lerp(g.target,f).sub(spot)
           numerator+=g.weight*tangent.dot(err)
           denominator+=g.weight*tangent.lengthSq()

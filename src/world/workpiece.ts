@@ -107,6 +107,13 @@ export class Workpiece{
     return this.body.center.distanceTo(com)<(s.range??.018)&&
       this.body.rotation.angleTo(attitude(s.at))<(s.angle??.145)
   }
+  /** A contact can capture a body as soon as the bearing surface is
+   * found. Do not let it bounce away for another frame before testing. */
+  settle(s:Support){
+    if(this.active.length||!this.near(s))return false
+    this.place(s)
+    return true
+  }
   private hands(dt:number,w:Work){
     const at=this.frame,grips=this.active
     grips.length=0

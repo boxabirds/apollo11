@@ -1,4 +1,4 @@
-import {cameraHand,braceCamera} from './cameraContact.ts'
+import {cameraHand,braceCamera,cameraParts} from './cameraContact.ts'
 import {surfaceFrame} from './lander.ts'
 import access from '../data/egress.json' with {type:'json'}
 import type {Matrix4} from 'three'
@@ -16,7 +16,7 @@ import {ground} from '../flight/terrain.ts'
 import {job,pilotInside} from '../flight/fieldwork.ts'
 import {faceLM,firstStand,magazineOff,recoverFilm,lockFilm} from '../flight/closeout.ts'
 import type {State} from '../flight/state.ts'
-import {between,grasp,leverRelease,phase,place,origin,pos,poseAt,type Actor} from './fieldKit.ts'
+import {between,grasp,phase,place,origin,pos,poseAt,type Actor} from './fieldKit.ts'
 import {transferBox} from './boarding.ts'
 
 // Magazine S rode up beside the bulk sample. The technical debrief
@@ -65,11 +65,12 @@ function wearCamera(s:State,table:Matrix4,actor?:Actor){
     // from the approaching glove. Step back from the two closed boxes.
     pose.reach=Math.max(pose.reach??0,(packing?.34:.24)*reach*(1-turn))
     if(packing)pose.shift=(pose.shift??0)-.048*reach*(1-turn)
-    pose.poise={weight:reach*smooth(.5,.83,turn),da:0,dz:packing?-.151:0}
+    pose.poise=packing?{weight:smooth(7.622,7.947,s.astronaut.workAt)*smooth(.52,.816,turn),da:-0.132,dz:-0.159}
+      :{weight:reach*smooth(.5,.83,turn),da:0,dz:0}
     if(packing){
       // Continue the wrist arc from the lever until the hand closes.
       // After set-down withdraw between the case and the extension.
-      pose.handArc=turn>.5?leverRelease:{x:-.095,y:.045,z:-.095}
+      pose.handArc=turn>.5?{x:.098,y:.024,z:-.02}:{x:.034,y:-.062,z:-.082}
     }
     const carry=reach*(1-smooth(.165,.756,turn))
     pose.reach+=(packing?.103:.409)*carry
@@ -77,7 +78,9 @@ function wearCamera(s:State,table:Matrix4,actor?:Actor){
     pose.trunkYaw=(pose.trunkYaw??0)+(packing?-.208:.206)*carry
     const path=railPath(table,chestMount(chestOf(actor)),turn,packing)
     cameraHand(actor,path,reach)
-    if(carry>0)pose.palmRight=V(1,0,.203-(packing?1.592:.706)*carry).normalize().transformDirection(actor.frame)
+    if(packing&&q>.02&&q<.26)pose.gripRight=.09+.91*smooth(.183,.233,q)
+    if(packing&&q>.78&&q<.918)pose.gripRight=.071+.929*(1-smooth(.78,.845,q))
+    if(carry>0)pose.palmRight=V(1,0,.203-(packing?.586:.706)*carry).normalize().transformDirection(actor.frame)
     pose.camera={mount:packing?smooth(.79,.8,q):smooth(.76,.8,q),held:packing?smooth(.185,.2,q):smooth(.2,.21,q),turn:0,hand:-1,other:path,magazine:true}
     return true
   }
@@ -125,7 +128,27 @@ export function filmTransfer(s:State,f:Frame,table:Matrix4,bulk:Matrix4,document
   const pull=.118*4*transfer*(1-transfer)
   back.setPosition(origin(back).addScaledVector(V(0,0,-1).transformDirection(table),pull))
   const ready=at(prep,9.893,10.577,11.628,12.106)
-  if(actor&&ready>0){
+  if(actor&&prep>=9.535&&prep<10.577){
+    // Once the shoe seats, peel the glove away from the trigger.
+    // Come back up behind the back rather than dropping to the thigh.
+    const pose=actor.pose
+    const clear=smooth(9.575,9.98,prep)
+    const seat=smooth(9.98,10.577,prep)
+    const path=pos(holder,-0.096*clear*(1-seat),-.174-0.047*clear+(.181-(-0.047))*seat,
+      .017-0.217*clear+(-.145-(-0.217))*seat)
+    const parts=cameraParts(holder)
+    ;(pose.rightPanels??=[]).push(parts.box,parts.shoe,parts.back,parts.trigger)
+    pose.right=path
+    pose.reachRight=1
+    pose.rightAxis=V(-Math.sin(seat*Math.PI/2),-Math.cos(seat*Math.PI/2),0).transformDirection(holder)
+    pose.signedRight=true
+    pose.radiusRight=.022+.02*seat
+    pose.gripRight=.071+.929*(1-smooth(9.535,9.63,prep)+smooth(10.445,10.577,prep))
+    pose.reach=.443+.04*seat
+    pose.shift=-.10+.002*seat
+    pose.trunkYaw=-.208*(1-seat)
+    pose.neckPitch=.216*seat
+  }else if(actor&&ready>0){
     const cross=at(prep,10.551,10.979,11.625,12.006)
     actor.pose.handArc={x:-.015,y:.107,z:-.125}
     actor.pose.axisWeight=7.3+248.7*cross
@@ -192,4 +215,3 @@ export function filmTransfer(s:State,f:Frame,table:Matrix4,bulk:Matrix4,document
   drawMagazine(f,back,1.014*(unseat+slip+fasten),lock,travel>magazineOff+.9?.723:1)
   return {back,holder,hit}
 }
-

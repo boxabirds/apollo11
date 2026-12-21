@@ -1,3 +1,4 @@
+import {interference,type Surroundings} from './limbContact.ts'
 import type {Matrix4,Vector3} from 'three'
 import {M,V,X,Y,Z,child} from '../gpu/geometry.ts'
 import {clamp,TAU,smooth,mix,angle} from '../flight/math.ts'
@@ -52,10 +53,15 @@ export interface Pose{
   trunkRoll?:number
   shift?:number
   utility?:number
+  utilityCloth?:import('../cloth/utilityFlap.ts').FabricFlap
+  utilityFrame?:import('./stereoParts.ts').Utility
   stereoFilm?:boolean
   pocket?:boolean
   pocketFrame?:Matrix4
   guards?:Guard[]
+  partnerChest?:Matrix4
+  obstaclesRight?:Surroundings
+  obstaclesLeft?:Surroundings
   panels?:Panel[]
   rightPanels?:Panel[]
   lift?:Lift
@@ -65,6 +71,8 @@ export interface Pose{
   shaftLeft?:Shaft
   facesRight?:Solid[]
   facesLeft?:Solid[]
+  takeLeft?:{current:Matrix4,handle:import('./handLoad.ts').Handle}
+  takeRight?:{current:Matrix4,handle:import('./handLoad.ts').Handle}
   /** Arc over an obstacle while the fingers move onto a handle. */
   handArc?:{x?:number,y?:number,z?:number}
   /** Lock a long handle's shaft more tightly as the fingers close. */
@@ -91,6 +99,8 @@ export interface Pose{
   reachRight?:number
   /** Finger curl at each contact, from open palm (0) to grasp (1). */
   gripLeft?:number
+  pinchRight?:boolean
+  pinchLeft?:boolean
   gripRight?:number
   /** Outer radii of held shafts or straps, metres. */
   radiusLeft?:number
@@ -545,6 +555,7 @@ export function solvePose(base:Matrix4,pose:Pose,time:number,previous?:PreviousA
       let gripPose=suitedArm(space,pose,k,rest,neutral)
       const curl=closeFingers(k<0?pose.gripRight:pose.gripLeft,!!axis,grip)
       const radius=(k<0?pose.radiusRight:pose.radiusLeft)??.012
+      const pinch=k<0?pose.pinchRight:pose.pinchLeft
       const faces=k<0?pose.facesRight:pose.facesLeft
       const shaft=(k<0?pose.shaftRight:pose.shaftLeft)??pose.shaft
       // A free grasp point may slide along folded material as a finger
@@ -552,17 +563,24 @@ export function solvePose(base:Matrix4,pose:Pose,time:number,previous?:PreviousA
       // so that reach error is measurable even if an arm hits a stop.
       let contactOffset:Vector3|undefined
       const panels=k>0?pose.panels:pose.rightPanels
-      if(panels){
+      const obstacles=k<0?pose.obstaclesRight:pose.obstaclesLeft
+      if(panels||obstacles){
         const lift=k>0?pose.lift:undefined
-        let result=clearance({...gripPose,k,curl,radius,shaft,faces},panels,lift)
+        const checkPose=(arm:typeof gripPose)=>{
+          const touch=obstacles&&interference(obstacles,arm)
+          if(!panels)return touch!
+          const leather=clearance({...arm,k,curl,radius,shaft,faces,pinch},panels,lift)
+          return touch&&touch.depth>leather.depth?touch:leather
+        }
+        let result=checkPose(gripPose)
         if(result.depth>.0001){
           const delta=V(),rotation=space.inv.clone().setPosition(0,0,0)
           let contact=space.now[index],move=result.push
           for(let i=0;i<6&&result.depth>.0001;i++){
             delta.addScaledVector(move.applyMatrix4(rotation),1.18)
-            if(delta.lengthSq()>.04**2)break
+            if(delta.lengthSq()>(obstacles?.095:.04)**2)break
             const next=suitedArm(space,pose,k,rest,neutral,delta)
-            const check=clearance({...next,k,curl,radius,shaft,faces},panels,lift)
+            const check=checkPose(next)
             move=check.push
             if(check.depth<result.depth){
               contactOffset=delta.clone().applyMatrix4(chest.clone().setPosition(0,0,0))
@@ -574,7 +592,7 @@ export function solvePose(base:Matrix4,pose:Pose,time:number,previous?:PreviousA
           space.now[index]=contact
         }
       }
-      return {k,hip,leg,ankle,sole,...gripPose,contactOffset,curl,radius,shaft,faces,holding:!!axis&&grip>.63}
+      return {k,hip,leg,ankle,sole,...gripPose,contactOffset,curl,radius,shaft,faces,pinch,holding:!!axis&&grip>.63}
     }
     const shoulder=link(chest,k*B.shoulder,B.shoulderY,B.shoulderZ)
     // The scapula glides on the rib cage at full reach. Move the shoulder

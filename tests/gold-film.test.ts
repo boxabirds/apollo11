@@ -1,7 +1,7 @@
 import type {Matrix4} from 'three'
 import {solvePose} from '../src/world/body.ts'
 import {origin,pos} from '../src/world/fieldKit.ts'
-import {drawUtility,utility,seated} from '../src/world/stereoParts.ts'
+import {drawUtility,utility,seated,restingFilm} from '../src/world/stereoParts.ts'
 import glove from '../src/data/glove.json' with {type:'json'}
 import {Frame,V} from '../src/gpu/geometry.ts'
 import {assistant,equipment,lead} from '../src/world/moonwalk.ts'
@@ -11,6 +11,7 @@ import {readFileSync} from 'node:fs'
 import {Mission} from '../src/flight/mission.ts'
 import {setTerrain} from '../src/flight/terrain.ts'
 import {pilotInside,pilotPorch} from '../src/flight/closeout.ts'
+import {MOON_G} from '../src/flight/dynamics.ts'
 import {job} from '../src/flight/jobs.ts'
 import {buddyReturn,cdrStation} from '../src/flight/mesa.ts'
 
@@ -65,14 +66,14 @@ test('one cassette leaves the stereo camera, passes through the open flap and st
   for(let i=0;i<60*320&&!inside;i++){
     if(s.hold||!a.move&&!a.work&&i%30===0)m.act()
     m.step(1/60)
-    if(a.filmAt==null||a.filmAt<6.8||i%2)continue
+    if(a.filmAt==null||a.filmAt<6.8)continue
     const t=a.filmAt,c=lead(s),p=assistant(s)!
     f.clock=s.age
     draws.clear()
     equipment(s,f,c,p)
     const points:ReturnType<typeof V>[]=[]
     for(const [k,actor] of [c,p].entries()){
-      const rig=poses[k]=solvePose(actor.frame,actor.pose,s.age,poses[k],1/30)
+      const rig=poses[k]=solvePose(actor.frame,actor.pose,s.age,poses[k],1/60)
       for(const [j,arm] of rig.limbs.entries()){
         const anchor=V(...glove.anchor).applyMatrix4(arm.glove)
         points.push(anchor)
@@ -91,7 +92,7 @@ test('one cassette leaves the stereo camera, passes through the open flap and st
     const slot=seated(camera),magazine=origin(cassette)
     points.push(magazine,pos(camera,0,.725,-.045))
     if(t<47.82&&previous)for(const [j,v] of points.entries()){
-      const speed:number=30*v.distanceTo(previous[j])
+      const speed:number=60*v.distanceTo(previous[j])
       assert(speed<4.55,'sudden hand or tool jump at '+[t,j,speed])
     }
     previous=points
@@ -110,9 +111,14 @@ test('one cassette leaves the stereo camera, passes through the open flap and st
     if(t>30&&t<39.42)assert(points[3].distanceTo(magazine)<.013)
     if(t>39.42&&t<42.87)assert(points[1].distanceTo(pos(cassette,0,.063,0))<.001)
     if(t>41.72){
-      const kit=utility(poses[1].limbs[1].leg.upper,p.pose.utility??0)
-      const local=magazine.clone().applyMatrix4(kit.pocket.invert())
-      assert(Math.abs(local.x)<.007&&Math.abs(local.z-.037)<.004,'missed mouth at '+t)
+      // The sewn pocket opens on the inner edge (Aldrinsuit13).
+      // X along the aperture points up the leg. Insertion is along -Y.
+      const kit=utility(poses[1].limbs[1].leg.upper,p.pose.utility??0,t<43.35?poses[1].chest:undefined)
+      const local=magazine.clone().applyMatrix4(kit.mouth.invert())
+      const drop=Math.max(0,t-42.87)
+      const level=Math.max(-.073,.021-.5*MOON_G*drop**2)
+      assert(Math.abs(local.x-level)<.005&&Math.abs(local.z-.043)<.004,'missed mouth at '+t)
+      if(t<42.87)assert(local.y>=-.019&&local.y<.1,'missed the side slot at '+t)
       if(t<43.35){
         assert.equal(p.pose.utility,1)
         assert.equal(p.pose.reachLeft,1)
@@ -121,7 +127,7 @@ test('one cassette leaves the stereo camera, passes through the open flap and st
         stowing++
       }
       if(t>43.44){
-        assert(Math.abs(local.y+.178)<.002)
+        assert(local.distanceTo(origin(restingFilm))<.002,'left the lower seam at '+t)
         packed++
       }
       if(t>46.61){assert(!p.pose.utility);returned++}

@@ -8,6 +8,14 @@ import type {State} from '../flight/state.ts'
 
 export type Hands=(Skeleton|undefined)[]
 export type Operators=(Actor|undefined)[]
+export type Control={bench:Bench,space:import('./handSpace.ts').HandSpace,hands:Hands}
+
+/** Supply the measured pose and contacts from the preceding step. A
+ * seek invalidates every grip as well as the previous arm positions. */
+export function beginWork(s:State,bench:Bench,space:Control['space'],actor:Actor|undefined,hands:Hands){
+  bench.begin(s)
+  if(actor)actor.control={bench,space,hands:bench.seeking?[]:hands}
+}
 
 /** A group is an assembly. Transform the geometry, its hinges and the
  * origins of dependent cloth together. A grip can never leave a second
@@ -56,9 +64,12 @@ export class Bench{
   }
   readonly items=new Map<string,Workpiece>()
   dt=0
+  seeking=true
+  get paused(){return !this.seeking&&this.dt===0}
   begin(s:State){
     const dt=s.age-this.age
     const seek=this.state!==s||dt<0||dt>.48||s.phase!=='eva'
+    this.seeking=seek
     this.state=s
     this.age=s.age
     this.dt=seek?0:dt

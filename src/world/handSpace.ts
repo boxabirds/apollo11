@@ -1,3 +1,4 @@
+import {sleeveParts,palmParts} from './limbContact.ts'
 import type {Matrix4} from 'three'
 import {controller} from '../data/rcu.ts'
 import {M,V} from '../gpu/geometry.ts'
@@ -22,7 +23,12 @@ export class HandSpace{
   private prior=new Map<string,Solid>()
   private last=-1
   private dt=0
-  private query:ContactQuery=geometricContact
+  query:ContactQuery=geometricContact
+  obstacles(accept:(name:string)=>boolean){
+    const shapes:Solid[]=[]
+    for(const b of this.surfaces)if(accept(b.name))shapes.push(b.shape)
+    return shapes
+  }
   impacts=0
   events?:((part:string,obstacle:string,depth:number)=>void)
   begin(time:number,crew:(Skeleton|undefined)[],poses:(Pose|undefined)[],query?:ContactQuery){
@@ -58,13 +64,9 @@ export class HandSpace{
           tubeBetween(limb.shoulder,elbow,.084),
           // Pressure bladder and the metal disconnect inside the soft
           // sleeve. The shader tapers the last 17 cm into the gauntlet.
-          tubeBetween(elbow,wrist.clone().lerp(elbow,.42),.052),
-          tubeBetween(wrist.clone().lerp(elbow,.42),wrist.clone().lerp(elbow,.075),.041)
+          ...sleeveParts(elbow,wrist)
         ]})
-        this.add({name:name+'palm',hand:id*2+i,base:limb.glove,parts:[
-          tubeBetween(V(0,-.034,.006),V(0,-.107,.006),.044),
-          tubeBetween(V(-.023,-.139,.014),V(.023,-.139,.014),.021)
-        ]})
+        this.add({name:name+'palm',hand:id*2+i,base:limb.glove,parts:palmParts})
         this.add({name:name+'leg',base:M(),parts:[
           tubeBetween(limb.hip,V().setFromMatrixPosition(limb.leg.lower),.104),
           tubeBetween(V().setFromMatrixPosition(limb.leg.lower),limb.ankle,.091)

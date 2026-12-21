@@ -1,3 +1,4 @@
+import {terrainPatches} from './terrainPatches.ts'
 import {withPebbles} from './pebbles.ts'
 import {setTerrain} from '../flight/terrain.ts'
 import {landscape,refinePads,regolith,lunarCap} from './regolith.ts'
@@ -8,7 +9,8 @@ self.onmessage=({data})=>{
   const bed=landscape(mobile?1.69:1,x,z,micro)
   const local=pads.length&&Math.hypot(x-pads[0][0],z-pads[0][1])<25
   const main=withPebbles(local?refinePads(bed,pads,mobile):bed,x,z,mobile)
+  const sections=terrainPatches(main,x,z)
   const grain=dtm?regolith(1024):undefined
   const cap=dtm?lunarCap(mobile):undefined
-  self.postMessage({coarse,main,grain,cap},{transfer:[coarse.vertices.buffer,coarse.indices.buffer,main.vertices.buffer,main.indices.buffer,...grain?[grain.buffer]:[],...cap?[cap.vertices.buffer,cap.indices.buffer]:[]]})
+  self.postMessage({coarse,main,grain,cap,sections},{transfer:[coarse.vertices.buffer,coarse.indices.buffer,main.vertices.buffer,main.indices.buffer,...grain?[grain.buffer]:[],...cap?[cap.vertices.buffer,cap.indices.buffer]:[]]})
 }

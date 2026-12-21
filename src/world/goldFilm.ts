@@ -1,6 +1,7 @@
 import type {Matrix4} from 'three'
 import {M,V,X,Y,Z,child,type Frame} from '../gpu/geometry.ts'
-import {smooth} from '../flight/math.ts'
+import {Transfer} from './filmHandoff.ts'
+import {mix,smooth} from '../flight/math.ts'
 import {MOON_G} from '../flight/dynamics.ts'
 import type {State} from '../flight/state.ts'
 import {withBody} from './carried.ts'
@@ -83,53 +84,54 @@ function pass(c:Actor|undefined,p:Actor,slot:Matrix4,t:number){
   const draw=smooth(28.77,29.26,t)
   const raised=child(slot,0,.116*draw,0)
   const held=withBody(p,child(p.frame,.361,1.057,.361),1)
-  const share=child(p.frame,.256,1.098,.478)
-  const offer=between(held,share,smooth(34.39,35.49,t))
+  const share=child(p.frame,-0.077,1.259,0.426)
+  const offer=between(held,share,smooth(31.91,33.54,t))
   const clear=between(raised,offer,smooth(29.26,29.89,t),.032)
-  const forward=between(clear,child(p.frame,.244,1.081,.546),smooth(39.87,40.53,t))
-  if(t<39.84)grasp(p,false,forward,[0,-.008,0],V(0,1,0),during(t,28.16,28.74,39.45,39.84),.024)
-  if(t<34.41)return forward
+  const forward=c?.control?clear:between(clear,child(p.frame,-0.14,1.146,0.457),smooth(39.87,40.53,t))
+  if(t<40||c?.control&&c.control.bench.items.get('stereo film')?.joints[3].holding)grasp(p,false,forward,[0,-.012,0],V(0,1,0),during(t,28.16,28.74,c?.control?47:39.45,c?.control?48:40),.024)
+  if(!c?.control&&t>39.38&&t<40)p.pose.gripLeft=1-.91*smooth(39.4,39.53,t)
+  if(t<33.32)return forward
   const lift=during(t,36.64,38.496,44.32,46.51)
   p.pose.utility=lift
-  p.pose.leanForward=during(t,34.43,36.47,46.02,47.78)
-  const support=during(t,39.86,40.72,43.48,44.29)
-  // Keep his weight over both boots. Letting a reaching glove
-  // shift the very pocket that it is holding creates a feedback loop.
-  p.pose.poise={weight:during(t,34.42,35.33,46.75,47.82),dz:0,da:0}
-  p.pose.reach=.058*support
-  p.pose.neckPitch=.28*during(t,34.43,36.39,46.02,47.78)
-  let pocket!:Matrix4
-  // The pilot's arm can shift the torso over his supporting knee.
-  // Iterate on the actual leg, not the position where the boot stood.
-  for(let i=0;i<(support?2:1);i++){
-    const leg=solvePose(p.frame,p.pose,p.clock??0).limbs[1].leg.upper
-    const kit=utility(leg,lift)
-    pocket=kit.pocket
-    if(support){
-      p.pose.left=undefined;p.pose.reachLeft=0
-      grasp(p,false,kit.apron,[.078,-.052,.006],ledge.clone(),support,.008)
-    }
-    if(c&&i===(support?1:0)){
-      const bend=during(t,34.78,36.41,46.45,47.82)
-      c.pose.poise={weight:during(t,38,39.21,41.07,41.59),dz:.021,da:0}
-      c.pose.leanForward=bend
-      c.pose.reach=.461*bend
-      c.pose.crouch=.598*bend
-      c.pose.shift=-.047*bend
-      c.pose.trunkRoll=-.058*bend
-      c.pose.neckPitch=.24*bend
-      const grab=during(t,35.46,36.61,41.02,41.6)+during(t,43.389,44.24,46.55,47.248)
-      grasp(c,true,kit.apron,[0,-.094,.012],ledge.clone(),grab,.006)
-    }
+  const stance=during(t,34.43,36.47,46.02,47.78)
+  p.pose.leanForward=stance
+  p.pose.poise={weight:stance,dz:0,da:0}
+  p.pose.neckPitch=.28*stance
+  const rig=solvePose(p.frame,p.pose,p.clock??0)
+  const at=(q:number)=>utility(rig.limbs[1].leg.upper,q,rig.chest)
+  const kit=at(lift),pocket=kit.mouth
+  if(c){
+    // Set the stance and the knee bend, leaving both arms free.
+    const bend=during(t,33.32,35.27,46.45,47.82)
+    const over=c.control?c.control.bench.keep('film handoff',()=>new Transfer(t)).lean:smooth(40.72,41.56,t)*(1-smooth(43.46,44.26,t))
+    c.pose.poise={weight:bend,dz:-.044,da:mix(-.254,-.138,over)}
+    c.pose.leanForward=bend
+    c.pose.trunkRoll=mix(-.127,-.058,over)*bend
+    c.pose.trunkYaw=mix(.285,-.06,over)*bend
+    c.pose.shift=mix(.08,.05,over)*bend
+    c.pose.reach=mix(.334,.313,over)*bend
+    c.pose.crouch=1.107*bend
+    c.pose.neckPitch=.24*bend
   }
-  const entry=child(pocket,.002,.088,.037)
-  const place=between(forward,entry,smooth(40.52,41.69,t))
+  const entry=child(pocket,.021,.099,.043)
+  const place=between(forward,entry,smooth(40.77,41.69,t))
   // Guide the spool through the mouth, release it below the lip,
   // then let it settle at the bottom of the sewn pouch.
   const drop=Math.max(0,t-42.87)
-  const height=Math.max(-.178,-.034-.5*MOON_G*drop*drop)
-  const cassette=between(place,child(pocket,.002,height,.037),smooth(41.69,42.84,t))
-  if(c)grasp(c,false,child(cassette,0,-height-.034,0),[0,.063,0],ledge.clone(),during(t,38.58,39.41,42.87,43.62),.004)
+  const height=Math.max(-.073,.021-.5*MOON_G*drop*drop)
+  const depth=mix(-.018,-.111,smooth(0,.47,drop))
+  const cassette=between(place,child(pocket,height,depth,.043),smooth(41.69,42.84,t))
+  if(c?.control){
+    const task=c.control.bench.keep('film handoff',()=>new Transfer(t))
+    return task.command(c.control,c,p,t,at,offer,cassette)
+  }
+  const support=during(t,40,40.55,43.55,44.38)
+  grasp(p,false,kit.pocket,[-.043,-.003,.088],ledge.clone(),support,.006)
+  if(c){
+    const grab=during(t,35.46,36.61,40.6,41.23)+during(t,43.7,44.3,46.55,47.25)
+    grasp(c,true,kit.apron,[0,-.066,.018],ledge.clone(),grab,.005)
+    grasp(c,false,child(cassette,.021-height,-depth-.018,0),[0,.063,0],ledge.clone(),during(t,38.58,39.41,42.87,43.62),.004)
+  }
   return cassette
 }
 

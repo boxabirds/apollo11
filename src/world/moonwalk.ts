@@ -446,9 +446,33 @@ export function assistant(s:State):Actor|undefined{
   return {frame,pose,gait:{...pose},clock:s.age}
 }
 
+/** Two suits can share a handle, never a sleeve. The next reach
+ * competes for room against the other arm's last loaded position. */
+function partner(actor:Actor,other:CrewMember['skeleton']){
+  if(!other)return
+  actor.pose.partnerChest=other.chest
+  const guards=actor.pose.guards??=[]
+  for(const limb of other.limbs){
+    const shoulder=limb.shoulder,elbow=V().setFromMatrixPosition(limb.arm.lower)
+    const wrist=V().setFromMatrixPosition(limb.wrist)
+    guards.push(
+      {a:shoulder,b:elbow,r:.08,solid:true,rigid:true},
+      {a:elbow,b:wrist,r:.045,solid:true,rigid:true},
+      {a:V(0,-.034,.006).applyMatrix4(limb.glove),b:V(0,-.107,.006).applyMatrix4(limb.glove),r:0.046,solid:true,rigid:true}
+    )
+  }
+}
+
 export function poseSurface(f:Frame,crew:CrewMember[],actor?:Actor,buddy?:Actor){
-  const first=actor&&crew[0].prepare(f,actor.frame,actor.pose)
-  const second=buddy&&crew[1].prepare(f,buddy.frame,buddy.pose)
+  const near=actor&&buddy&&V().setFromMatrixPosition(actor.frame).distanceToSquared(V().setFromMatrixPosition(buddy.frame))<1.19**2
+  // Use the same simulation instant for the glove, the handle and the
+  // suit. Rendering extra views of a paused frame cannot re-solve a grasp.
+  const bench=actor?.control?.bench
+  const clock=actor?.clock??buddy?.clock??f.clock
+  if(actor&&buddy&&near&&!bench?.seeking&&clock-crew[0].lastTime<.18)partner(buddy,crew[0].skeleton)
+  const second=buddy&&crew[1].prepare(f,buddy.frame,buddy.pose,clock,bench?.paused)
+  if(actor&&near)partner(actor,second?.skeleton)
+  const first=actor&&crew[0].prepare(f,actor.frame,actor.pose,clock,bench?.paused)
   return {first,second}
 }
 export function surfaceMission(f:Frame,s:State,crew:CrewMember[],actor?:Actor,wearer=-1,buddy=actor?assistant(s):undefined,

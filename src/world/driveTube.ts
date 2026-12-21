@@ -1,3 +1,4 @@
+import {rodPanel} from './gloveContact.ts'
 import {onHandle} from '../flight/cableSnags.ts'
 import {flick} from '../flight/cableTools.ts'
 import {preparingTube,tubeTime,settingUp,takeAt,readyAt} from '../flight/coreSetup.ts'
@@ -361,6 +362,10 @@ export function cores(s:State,f:Frame,table:Matrix4,box:Matrix4,actor?:Actor,pil
       if(t>29.536){
         // Stow at 29.715. Open before withdrawing, with space for
         // the thumb under the crossbar while the holder takes over.
+        const stops=pose.panels??=[]
+        stops.push(rodPanel(child(handle,0,.51,0),.0159,.047),
+          rodPanel(child(handle,0,.305,0),.01143,.277),
+          rodPanel(child(handle,0,.567,0,0,0,Math.PI*.5),.0106,.0775))
         pose.handArc={x:.08,z:-.084,y:.045}
         pose.gripLeft=1-.908*smooth(29.665,29.816,t)+.501*smooth(30.128,30.69,t)
       }

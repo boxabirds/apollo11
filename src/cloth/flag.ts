@@ -72,6 +72,11 @@ export function loadFlagVideo(data:ArrayBuffer){
   motion=video
 }
 
+export type SweptFlag={p:Float32Array,prev:Float32Array}
+type Support={pivot:number[],hinge:number,span:number}
+export type FlagSweep=SweptFlag&{from:Support,to:Support,h:number,n:number,previous:number}
+type Run=(step:FlagSweep)=>Promise<SweptFlag|undefined>|undefined
+
 /** Nylon with a gathered sleeve. The hoist and the sleeve are constrained. Other
  * points start pressed in the carrier, then unfold under tension as the
  * hinge opens. In vacuum there is no wind or aerodynamic damping. */
@@ -214,7 +219,7 @@ export class LunarFlag extends Fabric{
    * have to change basis together. Removing the old pivot from only one
    * invents an impulse every time the astronaut lifts or rotates the pole.
    * The saved solution supplies an initial condition on a seek. */
-  carried(time:number,pivot:Matrix4,hinge:number,span:number,crewTime:number){
+  carried(time:number,pivot:Matrix4,hinge:number,span:number,crewTime:number,run?:Run){
     const last=this.moving
     const dt=crewTime-(last?.t??crewTime)
     if(!last||dt<0||dt>.28||time<last.clock||time<=flagStart){
@@ -229,16 +234,34 @@ export class LunarFlag extends Fabric{
       return
     }
     const n=Math.max(1,Math.ceil(dt/flagStep-1e-7)),h=dt/n
-    // Convert the displacement stored by Verlet to this frame's
-    // substep length, so changes of display rate preserve velocity.
-    if(this.stepLength!==h){
-      const ratio=h/this.stepLength
+    const step:FlagSweep={p:this.p,prev:this.prev,n,h,previous:this.stepLength,
+      from:{pivot:last.pivot.toArray(),hinge:last.hinge,span:last.span},
+      to:{pivot:pivot.toArray(),hinge,span}}
+    this.moving={pivot:pivot.clone(),t:crewTime,clock:time,hinge,span}
+    this.stepLength=h
+    this.unfolding=time
+    const pending=run?.(step)
+    if(!pending){this.sweep(step);return}
+    return pending.then(result=>{
+      if(!result){this.sweep(step);return}
+      this.p.set(result.p)
+      this.prev.set(result.prev)
+      for(let i=0;i<n;i++)this.clock+=h
+    })
+  }
+  sweep({p,prev,n,h,previous,from:last,to}:FlagSweep):SweptFlag{
+    if(p!==this.p){this.p.set(p);this.prev.set(prev)}
+    const from=new Matrix4().fromArray(last.pivot)
+    const pivot=new Matrix4().fromArray(to.pivot),{hinge,span}=to
+    // Convert the displacement to this substep length. Scaling both
+    // samples as positions would instead introduce a spurious impulse.
+    if(previous!==h){
+      const ratio=h/previous
       for(let i=0;i<this.p.length;i++)this.prev[i]=this.p[i]+ratio*(this.prev[i]-this.p[i])
-      this.stepLength=h
     }
-    const q0=new Quaternion().setFromRotationMatrix(last.pivot),q1=new Quaternion().setFromRotationMatrix(pivot)
-    const start=new Vector3().setFromMatrixPosition(last.pivot),end=new Vector3().setFromMatrixPosition(pivot)
-    let before=last.pivot
+    const q0=new Quaternion().setFromRotationMatrix(from),q1=new Quaternion().setFromRotationMatrix(pivot)
+    const start=new Vector3().setFromMatrixPosition(from),end=new Vector3().setFromMatrixPosition(pivot)
+    let before=from
     for(let i=1;i<=n;i++){
       const u=i/n
       const after=new Matrix4().makeRotationFromQuaternion(q0.clone().slerp(q1,u)).setPosition(start.clone().lerp(end,u))
@@ -252,8 +275,7 @@ export class LunarFlag extends Fabric{
       this.solve(h,angle,length,open,true)
       before=after
     }
-    this.moving={pivot:pivot.clone(),t:crewTime,clock:time,hinge,span}
-    this.unfolding=time
+    return {p:this.p,prev:this.prev}
   }
   private stepLength=flagStep
   deploy(time:number,hinge:number,span:number,_extension:number){

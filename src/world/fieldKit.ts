@@ -15,7 +15,8 @@ import type {Pose} from './body.ts'
 
 // `gait` is the pose as locomotion alone left it, before any task set a
 // hand target or a lean. Carried objects take the trunk's motion from it.
-export type Actor={frame:Matrix4,pose:Pose,gait?:Pose,clock?:number}
+export type Actor={frame:Matrix4,pose:Pose,gait?:Pose,clock?:number,
+  control?:import('./handling.ts').Control}
 export const origin=(m:Matrix4)=>V().setFromMatrixPosition(m)
 export const pos=(m:Matrix4,x:number,y:number,z:number)=>V(x,y,z).applyMatrix4(m)
 export const place=(d:State['descent'],loc:{x:number,z:number})=>{
@@ -316,6 +317,7 @@ export function showStation(s:State,f:Frame,actor?:Actor,buddy?:Actor){
       // back toward the wearer before bringing the arms to rest.
       actor.pose.handArc=leverRelease
       actor.pose.axisWeight=24*reach**4
+      actor.pose.reach-=0.141*smooth(7.881,8.201,t)*reach
     }
   }
   uncover(s,f,table,actor,buddy)

@@ -1,10 +1,13 @@
-import type {Matrix4,Vector3} from 'three'
+import {proximity} from './contactGeometry.ts'
+import {Quaternion,type Matrix4,type Vector3} from 'three'
 import {V,M,Y,Z,child} from '../gpu/geometry.ts'
 import {clamp,mix,smooth,DEG} from '../flight/math.ts'
 import {body} from '../flight/locomotion.ts'
 import shape from '../data/glove.json' with {type:'json'}
 import {hoseGap} from './suitContact.ts'
 import {Bearing,shoulderLimit,stops} from './handPose.ts'
+import {padContacts} from './handLoad.ts'
+import {gripSeat} from './glove.ts'
 import type {Pose} from './body.ts'
 
 type Point=Vector3
@@ -13,7 +16,6 @@ export type PriorArm={shoulder?:Point,hip?:Point,leg?:{lower:Matrix4},glove:Matr
 export type Prior={guards?:Guard[],chest:Matrix4,limbs:PriorArm[]}
 const U=body.humerus,D=body.forearm,L=Math.hypot(...shape.anchor)
 const offset=Math.atan2(shape.anchor[2],-shape.anchor[1])
-const C=Math.cos(offset),S=Math.sin(offset)
 const minArm=Math.sqrt(U*U+D*D+2*U*D*Math.cos(137*DEG))
 const maxArm=U+D-.00004
 const limit=(x:number)=>clamp(x,-1,1)
@@ -159,6 +161,7 @@ export class SuitSpace{
     const toCabin=(crawl?.cabin??aperture?.cabin)?.clone().invert().multiply(this.chest)
     const toDoor=(crawl?.door??aperture?.door)?.clone().invert().multiply(this.chest)
     const sample=V()
+    const partner=this.pose?.partnerChest?.clone().invert().multiply(this.chest)
     const prior=this.past[j]
     const other=this.now[1-j]??this.past[1-j]
     const before=this.past[1-j]??other
@@ -171,6 +174,10 @@ export class SuitSpace{
       let d=gap
       if(clearance&&Math.min(gap,clearance[n])>.0001&&Math.min(gap,clearance[n])<.145){
         d=sweep(old,p,r,clearance[n],gap)
+      }
+      if(partner){
+        const otherGap=shell(sample.copy(p).applyMatrix4(partner))-r
+        d=Math.min(d,otherGap+2.3*Math.min(0,otherGap-.005))
       }
       if(other&&Math.min(k*old.x,k*p.x)<right+r+.018){
         for(let i=0;i<other.length;i++){
@@ -214,7 +221,7 @@ export class SuitSpace{
 // Approximate the sternoclavicular arc and scapular rotation rather
 // than adding length to the two measured arm segments. The clavicle
 // elevates with the arm and turns forward when reaching across the body.
-function girdle(k:number,h:Point){
+function girdle(k:number,h:Point,graspLength=L){
   const x=k*h.x-body.shoulder,y=h.y-body.shoulderY,z=h.z-body.shoulderZ
   const length=Math.hypot(x,y,z)
   const u=smooth(-.287,.211,y)
@@ -233,7 +240,7 @@ function girdle(k:number,h:Point){
     .091-reach*Math.sin(back)-.018+.044*protract
   )
   const delta=h.clone().sub(shoulder)
-  const extra=delta.length()-(maxArm+L-.002)
+  const extra=delta.length()-(maxArm+graspLength-.002)
   if(extra>0)shoulder.addScaledVector(unit(delta),Math.min(.057,extra))
   return shoulder
 }
@@ -293,10 +300,44 @@ function cuffFit(panels:Pose['panels'],chest:Matrix4){
   }
 }
 
+// The palm must have room to turn before the finger joints close.
+// Test a sparse envelope of the swept leather in the same coordinates
+// as the rigid tool. The final finger contacts use the individual links.
+function palmRoom(faces:Pose['facesLeft'],chest:Matrix4,grip:Point,k:number,curl:number){
+  if(!faces?.length)return
+  const centre=grip.clone().applyMatrix4(chest)
+  const nearby=faces.filter(f=>centre.distanceToSquared(f.center)<(.21+f.reach)**2)
+  if(!nearby.length)return
+  const inv=chest.clone().invert(),turn=new Quaternion().setFromRotationMatrix(inv)
+  const solids=nearby.map(b=>({...b,center:b.center.clone().applyMatrix4(inv),rotation:turn.clone().multiply(b.rotation)}))
+  const point=V(),n=V()
+  return (w:Point,x:Point,y:Point,z:Point)=>{
+    let depth=0
+    function sample(dx:number,dy:number,dz:number,r:number){
+      point.copy(w).addScaledVector(x,-k*dx).addScaledVector(y,dy).addScaledVector(z,dz)
+      for(const b of solids){
+        if(point.distanceToSquared(b.center)>sq(b.reach+r))continue
+        depth=Math.max(depth,r-proximity(point,b,n))
+      }
+    }
+    for(const sign of [-1,1]){
+      sample(.033*sign,-.083,.007,.034)
+      sample(.039*sign,-.115,.032,.017)
+      sample(.035*sign,-.177+.02*curl,.05+.041*curl,.015)
+    }
+    sample(0,-.036,0,.049)
+    sample(-.049,-.062,.038,.023)
+    return depth*depth
+  }
+}
+
 const elbowLow=4000 // cost per square metre of elbow above the shoulder
 const overheadShare=.6 // of a hand's height above the shoulder that the elbow may follow
 export function suitedArm(space:SuitSpace,pose:Pose,k:number,rest:Point,natural:Matrix4,translation?:Point){
   const {inv,chest,dt}=space
+  const seat=gripSeat(k<0?pose.pinchRight:pose.pinchLeft)
+  const L=Math.hypot(seat[1],seat[2]),C=-seat[1]/L,S=seat[2]/L
+  const offset=Math.atan2(S,C)
   const j=k<0?0:1
   const aim=k<0?pose.right:pose.left
   const weight=aim?(k<0?pose.reachRight:pose.reachLeft)??1:0
@@ -327,8 +368,10 @@ export function suitedArm(space:SuitSpace,pose:Pose,k:number,rest:Point,natural:
   }
   if(translation)contact.add(translation)
   const measure=space.constraints(j)
+  const pinch=k<0?pose.pinchRight:pose.pinchLeft
+  const room=pinch&&palmRoom(k<0?pose.facesRight:pose.facesLeft,chest,contact,k,(k<0?pose.gripRight:pose.gripLeft)??0)
   const cuff=cuffFit(k<0?pose.rightPanels:pose.panels,chest)
-  const root=girdle(k,contact)
+  const root=girdle(k,contact,L)
   const tuck=pose.crawl?.cabin?(pose.crawl.tuck*smooth(1.1,1.8,point(chest).applyMatrix4(pose.crawl.cabin.clone().invert()).z)):0
   const guide=V(k*(.86-.43*tuck),-.79,-.184+1.49*tuck)
   const carrying=weight*(pose.carrying??0)
@@ -420,6 +463,7 @@ export function suitedArm(space:SuitSpace,pose:Pose,k:number,rest:Point,natural:
   const best={cost:Infinity,upper:M(),glove:M(),flex:0,angle:0,offset:0,c:1,s:0}
   const comfort=pose.crawl||pose.rail||pose.climb?0:weight
   const gripAxisWeight=(j?pose.axisWeightLeft:pose.axisWeightRight)??pose.axisWeight??7.3
+  const take=k<0?pose.takeRight:pose.takeLeft
   function score(cost:number,f:number,b:number,c:number,s:number,z0:Point){
     const rise=e.dot(upward)-root.dot(upward),overhead=positive(contact.dot(upward)-root.dot(upward))
     cost+=elbowLow*sq(positive(rise-overheadShare*overhead))
@@ -438,6 +482,7 @@ export function suitedArm(space:SuitSpace,pose:Pose,k:number,rest:Point,natural:
     if(priorY&&priorX&&priorZ){
       const delta=3-priorX.dot(gx)-priorY.dot(gy)-priorZ.dot(gz)
       cost+=speed*.381*delta+12*sq(positive(Math.sqrt(positive(delta))-10*dt))
+      if(lock>.34&&delta>.043)cost+=362*sq(positive(Math.sqrt(delta)-Math.max(.208,14*dt)))
     }
     if(cost>best.cost)return
     w.copy(contact).addScaledVector(gy,L*C).addScaledVector(gz,-L*S)
@@ -484,6 +529,21 @@ export function suitedArm(space:SuitSpace,pose:Pose,k:number,rest:Point,natural:
     cost+=3340*(violation(measure(5,p.copy(w).addScaledVector(gy,-.078).addScaledVector(gz,.015))-.003)
       +violation(measure(6,p.copy(w).addScaledVector(gy,-.15).addScaledVector(gz,.063))-.004))
     if(cost>=best.cost)return
+    if(room){
+      cost+=20000*room(w,gx,gy,gz)
+      if(cost>=best.cost)return
+    }
+    if(take){
+      // Test the two opposing contact patches. A wrist that matches
+      // the shaft but leaves the thumb outside the loop cannot lift.
+      const glove=M().makeBasis(gx,gy,gz).setPosition(w).premultiply(chest)
+      const {handle,current}=take
+      const hand={glove,wrist:glove,k,curl:1,radius:handle.radius,pinch:true,faces:k<0?pose.facesRight:pose.facesLeft}
+      const pads=padContacts(hand,current,handle)
+      const miss=Math.max(pads.padGap,pads.thumbGap)
+      if(miss>=.0045)cost+=10+105000*miss*miss
+      if(cost>=best.cost)return
+    }
     best.cost=cost
     best.c=c;best.s=s;best.flex=-Math.acos(limit(dot));best.angle=f;best.offset=b
     best.upper.makeBasis(armX,armY,armZ).setPosition(root)
@@ -722,7 +782,30 @@ export function suitedArm(space:SuitSpace,pose:Pose,k:number,rest:Point,natural:
     ring(best.angle,b-step,best.c,best.s)
     ring(best.angle,b+step,best.c,best.s)
   }
-  if(!Number.isFinite(best.cost)){
+  if(priorX&&lock>.12&&brace<.99){
+    const m=best.glove.elements
+    const d=3-priorX.dot(Xdir(best.glove))-priorY!.dot(Ydir(best.glove))
+      -priorZ!.dot(p.set(m[8],m[9],m[10]))
+    if(d>Math.max(.045,sq(13*dt))){
+      // An exact handle aim can run out of elbow travel at a boundary.
+      // Before conceding the roll, search the closest admissible hold
+      // starting from last frame's axes. Keep both anatomical limits.
+      bounded=false
+      bearing.limitRoll(oldRoll,Math.max(rate*2.37,.207))
+      onShaft(priorX)
+      onShaft(orient)
+      for(const turn of [oldRoll-rate,oldRoll,oldRoll+rate]){
+        const roll=clamp(turn,0,165*DEG)
+        for(const df of [-2*rate,-rate,0,rate,2*rate]){
+          for(const db of [-rate,0,rate])ring(oldFlex+df,oldDev+db,1,0,roll)
+        }
+      }
+    }
+  }
+  const missed=!Number.isFinite(best.cost)
+  const fast=priorX&&lock>.2&&(3-priorX.dot(Xdir(best.glove))-priorY!.dot(Ydir(best.glove))
+    -priorZ!.dot(p.set(0,0,1).transformDirection(best.glove)))>Math.max(.075,sq(14*dt))
+  if(missed||fast){
     // A target very near the shoulder can only be reached with a
     // folded hand. Solve the complete coplanar chain (ulna at its
     // elbow stop if necessary). For an impossible direction, find
@@ -742,6 +825,13 @@ export function suitedArm(space:SuitSpace,pose:Pose,k:number,rest:Point,natural:
       end.copy(u).applyAxisAngle(turnAxis,-arc*fraction)
       t.copy(orthogonal(guide,end))
       q.crossVectors(end,t)
+      // The straight-wrist fallback still has the full circle of
+      // elbow positions. Keep the side of the circle already loaded
+      // by the hand when two allowable solutions exchange order.
+      if(priorE&&lock>.2){
+        const last=orthogonal(priorE.clone().sub(root),end)
+        return bearing.swivel(k,end,t,q,a,b,1,0,last.dot(t),last.dot(q))
+      }
       return bearing.swivel(k,end,t,q,a,b)
     }
     for(let i=0;i<=24;i++){
@@ -770,10 +860,33 @@ export function suitedArm(space:SuitSpace,pose:Pose,k:number,rest:Point,natural:
     gy.copy(fore).multiplyScalar(Math.cos(f)).addScaledVector(t,Math.sin(f))
     gz.copy(t).multiplyScalar(Math.cos(f)).addScaledVector(fore,-Math.sin(f))
     w.copy(root).addScaledVector(armY,-U).addScaledVector(fore,-D)
-    contact.copy(w).addScaledVector(gy,-L*C).addScaledVector(gz,L*S)
-    best.upper.makeBasis(armX,armY,armZ).setPosition(root)
-    best.glove.makeBasis(gx,gy,gz).setPosition(w)
-    best.flex=-bend
+    if(missed){
+      contact.copy(w).addScaledVector(gy,-L*C).addScaledVector(gz,L*S)
+      best.upper.makeBasis(armX,armY,armZ).setPosition(root)
+      best.glove.makeBasis(gx,gy,gz).setPosition(w)
+      best.flex=-bend
+    }
+    if(curl<1e-8&&bend>.0001&&lock>.2&&(missed||end.dot(u)>.999999)){
+      // With the grip centre on the forearm axis a roll about that
+      // axis leaves both contact and elbow fixed. Test the admissible
+      // bearing here too. Resetting the forearm to full supination can
+      // reverse the glove as the elbow passes its nearest limit.
+      e.copy(root).addScaledVector(armY,-U)
+      const axis=gx.clone(),normal=t.clone(),swing=armY.z/(1+armY.y)
+      const z0=V(-armY.x*swing,-armY.z,1-armY.z*swing)
+      const tryRoll=(angle:number)=>{
+        const roll=clamp(angle,0,165*DEG)
+        const c=Math.cos(roll),s=k*Math.sin(roll)
+        gx.copy(axis).multiplyScalar(c).addScaledVector(normal,s)
+        const n=q.copy(normal).multiplyScalar(c).addScaledVector(axis,-s)
+        gy.copy(fore).multiplyScalar(C).addScaledVector(n,S)
+        gz.copy(n).multiplyScalar(C).addScaledVector(fore,-S)
+        score(0,f,0,1,0,z0)
+      }
+      if(priorX){
+        for(const move of [0,rate,-rate,.5*rate,-.5*rate])tryRoll(oldRoll+move)
+      }else for(let i=0;i<=11;i++)tryRoll(i*15*DEG)
+    }
   }
   const {upper,glove,flex}=best
   space.now[j]=armSkin(root,point(upper,0,-U,0),point(glove),glove)

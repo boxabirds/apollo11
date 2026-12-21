@@ -77,30 +77,51 @@ export function goldCatch(d){
   d.rod('rubber',[.043,0,0],[.063,0,0],.006,10)
 }
 
-// The fitted utility pocket on the FRONT of the pilot's left thigh.
-// S69-38930, AS11-40-5903 and CSD-A-789(1) Rev V fig. 2-1.
+// Aldrin's flown left thigh. The flap wraps the medial edge. Two
+// fastening strips lie just inboard of the pencil sleeves. Dimensions
+// are estimated. Local Y points towards the hip, X to the wearer's left.
+// https://apollojournals.org/alsj/a11/Aldrinsuit13.jpg
 // https://apollojournals.org/alsj/EMUf2-1.gif
 export function utilityPocket(d){
   d.box('canvas',[0,-.108,0],[.182,.218,.008],.003)
-  d.box('clothLight',[0,-.213,.036],[.178,.009,.073],.003)
-  d.box('beta',[0,-.108,.071],[.18,.209,.007],.003)
-  for(const k of sides){
-    for(const j of [0,1])d.box('canvas',[k*.084,-.109,.019+.033*j],[.008,.21,.04],.002,[0,(j?1:-1)*k*15,0])
-    d.rod('stitch',[k*.086,-.006,.074],[k*.086,-.211,.074],.0025,8)
-    // Pen and penlight sleeves sewn to the pouch front.
-    d.box('betaTape',[k*.049,-.133,.079],[.043,.139,.013],.005)
-    d.box('stitch',[k*.049,-.069,.086],[.042,.012,.003],.001)
+  d.box('beta',[0,-.108,.086],[.176,.208,.007],.003)
+  for(const y of [-.004,-.212]){
+    d.box('clothLight',[0,y,.043],[.176,.009,.086],.003)
+    d.rod('stitch',[-.088,y,.086],[.085,y,.086],.0037,10)
   }
-  d.rod('betaTape',[-.089,-.004,.072],[.089,-.004,.072],.004,10)
-  d.box('warmStitch',[0,-.044,.075],[.145,.034,.003])
+  for(const k of sides){
+    d.box('canvas',[.082,-.108,.043+.02*k],[.008,.214,.046],.002,[0,11*k,0])
+    d.box('insulationEdge',[-.023,-.108+.083*k,.091],[.044,.023,.003],.001)
+    d.rod('stitch',[-.043,-.108+.083*k,.092],[-.003,-.108+.083*k,.092],.0012,8)
+  }
+  d.rod('betaTape',[-.087,-.003,.086],[-.087,-.212,.086],.003,8)
+  d.rod('betaTape',[.086,0,.086],[.086,-.214,.086],.003,8)
+  // Open tops of the two stitched pencil slips and the folded
+  // penlight sleeve standing off the outer seam.
+  for(const x of [.006,.048]){
+    d.box('clothLight',[x,-.108,.095],[.042,.139,.004],.001)
+    for(const y of [-.041,-.176])d.rod('stitch',[x-.021,y,.097],[x+.021,y,.097],.0014,8)
+  }
+  for(const x of [-.015,.027,.069]){
+    d.box('betaTape',[x,-.108,.093],[.004,.139,.009],.0015)
+    d.rod('stitch',[x,-.039,.098],[x,-.177,.098],.0012,8)
+  }
+  d.box('clothLight',[.108,-.142,.067],[.006,.103,.043],.002)
+  for(const z of [.048,.086])d.box('betaTape',[.097,-.142,z],[.024,.102,.005],.002)
+  d.box('beta',[.097,-.193,.067],[.024,.005,.043],.002)
+  d.rod('stitch',[.108,-.091,.046],[.108,-.091,.087],.002,8)
 }
+// Neutral folds for the shelf preview. The live flap uses the same
+// width and crease lengths as a continuous piece of sewn cloth.
 export function utilityFlap(d){
-  d.box('clothLight',[0,0,.039],[.19,.01,.079],.004)
+  d.box('clothLight',[0,0,.046],[.216,.008,.093],.003)
+  for(const k of sides)d.rod('stitch',[k*.105,0,.002],[k*.105,0,.093],.002,8)
 }
 export function utilityTab(d){
-  d.box('beta',[0,-.031,.002],[.19,.069,.009],.003)
-  d.box('betaTape',[0,-.061,.008],[.184,.009,.004],.002)
-  for(const k of sides)d.box('stitch',[k*.091,-.032,.007],[.006,.065,.004],.001)
-  d.box('clothLight',[0,-.078,.012],[.031,.042,.008],.003)
-  d.rod('betaTape',[-.015,-.095,.014],[.015,-.095,.014],.005,10)
+  d.box('beta',[0,-.031,.002],[.216,.066,.008],.003)
+  d.box('betaTape',[0,-.059,.007],[.214,.008,.004],.002)
+  d.rod('stitch',[-.107,-.062,.009],[.107,-.062,.009],.0014,8)
+  for(const k of sides)d.box('stitch',[k*.105,-.031,.007],[.004,.066,.003],.001)
+  d.box('clothLight',[0,-.062,.012],[.044,.016,.008],.003,[-34,0,0])
+  d.rod('betaTape',[-.022,-.066,.018],[.022,-.066,.018],.006,10)
 }
