@@ -16,7 +16,8 @@ function rigid(shape:Shape){
   let hull=shapes.get(shape)
   if(hull)return hull
   hull=shape.kind==='box'?new R.Cuboid(shape.x,shape.y,shape.z):
-    shape.kind==='drum'?new R.Cylinder(shape.half,shape.radius):new R.Capsule(shape.half,shape.radius)
+    shape.kind==='drum'?new R.Cylinder(shape.half,shape.radius):
+    shape.half?new R.Capsule(shape.half,shape.radius):new R.Ball(shape.radius)
   shapes.set(shape,hull)
   return hull
 }

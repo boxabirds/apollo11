@@ -8,6 +8,7 @@ Start with the first lines and latest feedback rows in [the plan](plan.md), then
 
 The owner requires realistic motion whenever astronauts work with objects, including **collisions and gravity**. This applies to both crew members, every tool and each viewpoint. The task clock can tell the crew when to reach. A grasp, fixture, joint or supporting surface must explain how the object moves.
 
+- Evaluate physical changes at 60 Hz against a 16.67 ms frame budget on the M2 Air. The owner prioritises this over testing every animation at several display rates.
 - Check the approach, finger closure, support under load, handover and release. A missed grip leaves the object on its support. Unsupported objects retain their momentum and respond to local gravity.
 - Include worn gear, especially the projecting camera, when checking the hands, sleeves, the other astronaut, the lander, tools and terrain. Distinguish intended contact from penetration.
 - Check the actual moving geometry at working speed and in close-up, including a missed grasp and a loss of support. Keep player controls, replay, pause, time links and retry consistent with the same action.

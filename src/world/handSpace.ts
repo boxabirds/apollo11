@@ -3,11 +3,13 @@ import {controller} from '../data/rcu.ts'
 import {M,V} from '../gpu/geometry.ts'
 import type {Skeleton,Pose} from './body.ts'
 import {cameraFrame} from './dataCamera.ts'
+import {hoseParts,couplings} from './suitContact.ts'
 import {cameraHulls} from './cameraContact.ts'
 import {block,tubeBetween,locate,proximity,geometricContact,type ContactQuery,type Solid,type Fixture} from './contactGeometry.ts'
 import type {HandLoad} from './handLoad.ts'
 
-type Barrier={name:string,shape:Solid,prior?:Solid,hand?:number}
+type Span={centre:Solid['center'],reach:number,count:number}
+type Barrier={name:string,shape:Solid,prior?:Solid,hand?:number,travel:number,span?:Span}
 type Group={hand?:number,name:string,base:Matrix4,parts:Fixture[]}
 const v=V(),move=V(),angular=V()
 
@@ -38,6 +40,8 @@ export class HandSpace{
         const at=cameraFrame(c,rig.chest,rig.limbs)
         this.add({name:'camera',base:at,parts:c.magazine?cameraHulls:cameraHulls.filter((_,j)=>j!==1)})
       }
+      this.add({name:prefix+'hose',base:rig.chest,parts:hoseParts})
+      this.add({name:prefix+'coupling',base:rig.chest,parts:couplings})
       this.add({name:prefix+'suit',base:rig.chest,parts:[
         block(.184,.237,.127,M(0,.316,.015)),
         block(.225,.316,.133,M(0,.344,-.256)),
@@ -73,10 +77,25 @@ export class HandSpace{
     this.add(group)
   }
   add({name,base,parts,hand}:Group){
+    const first=this.surfaces.length
     parts.forEach((part,index)=>{
-      const key=name+' '+index
-      this.surfaces.push({name:key,shape:locate(part,base),prior:this.prior.get(key),hand})
+      const key=name+' '+index,prior=this.prior.get(key)
+      const shape=locate(part,base),travel=prior?.center.distanceTo(shape.center)??0
+      this.surfaces.push({name:key,shape,prior,hand,travel})
     })
+    // Nearby hose chords are consecutive. Enclose short runs, including
+    // the previous frame, so a distant cable node or hinge can skip a
+    // whole run with one test. Preserve contact order within a run.
+    for(let i=first;i+6<=this.surfaces.length;i+=14){
+      const count=Math.min(14,this.surfaces.length-i)
+      const centre=this.surfaces[i+(count>>1)].shape.center
+      let reach=0
+      for(let j=i;j<i+count;j++){
+        const {shape,travel}=this.surfaces[j]
+        reach=Math.max(reach,shape.reach+travel+centre.distanceTo(shape.center))
+      }
+      this.surfaces[i].span={centre,reach,count}
+    }
   }
   private shape({shape,prior}:Barrier,u:number){
     if(u===1||!prior)return shape
@@ -87,7 +106,12 @@ export class HandSpace{
    * rigid equipment. A grasp exempts only the glove holding that link. */
   project(point:typeof v,radius:number,hand?:number){
     let depth=0
-    for(const b of this.surfaces){
+    for(let i=0;i<this.surfaces.length;i++){
+      const b=this.surfaces[i],span=b.span
+      if(span&&point.distanceToSquared(span.centre)>(radius+span.reach)**2){
+        i+=span.count-1
+        continue
+      }
       if(hand!==undefined&&b.hand===hand)continue
       const q=b.shape
       if(point.distanceToSquared(q.center)>(q.reach+radius)**2)continue
@@ -104,9 +128,14 @@ export class HandSpace{
     let worst=0
     for(const part of parts){
       const self=locate(part,base)
-      for(const b of this.surfaces){
+      for(let i=0;i<this.surfaces.length;i++){
+        const b=this.surfaces[i],span=b.span
+        if(span&&self.center.distanceToSquared(span.centre)>(self.reach+span.reach)**2){
+          i+=span.count-1
+          continue
+        }
         if(b.hand!==undefined&&hands.includes(b.hand)||ignore?.(b.name))continue
-        const reach=self.reach+b.shape.reach+(b.prior?.center.distanceTo(b.shape.center)??0)
+        const reach=self.reach+b.shape.reach+b.travel
         if(self.center.distanceToSquared(b.shape.center)>reach**2)continue
         const hit=this.query(self,this.shape(b,u))
         if(hit)worst=Math.max(worst,hit.depth)
@@ -119,13 +148,17 @@ export class HandSpace{
   solve(body:HandLoad,parts:Fixture[],u:number,name:string,hands:number[]=[],filter?:(name:string)=>boolean){
     for(const part of parts){
       let self=locate(part,body.frame())
-      for(const barrier of this.surfaces){
+      for(let i=0;i<this.surfaces.length;i++){
+        const barrier=this.surfaces[i],span=barrier.span
+        if(span&&self.center.distanceToSquared(span.centre)>(self.reach+span.reach)**2){
+          i+=span.count-1
+          continue
+        }
         if(barrier.hand!==undefined&&hands.includes(barrier.hand))continue
         if(filter&&!filter(barrier.name))continue
         const {shape,prior}=barrier
         const reach=self.reach+shape.reach
-        const delta=prior?prior.center.distanceTo(shape.center):0
-        if(self.center.distanceToSquared(shape.center)>(reach+delta)**2)continue
+        if(self.center.distanceToSquared(shape.center)>(reach+barrier.travel)**2)continue
         const other=this.shape(barrier,u)
         // A long rail resting flat can touch at both ends. The first
         // reaction turns it and loads the other end, so solve the

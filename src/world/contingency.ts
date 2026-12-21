@@ -13,9 +13,9 @@ import {RigidDrop} from './rigidDrop.ts'
 import {loose,type LooseSpec} from './loose.ts'
 import type {State} from '../flight/state.ts'
 import {between,grasp,origin,phase,place,poseAt,pos,type Actor} from './fieldKit.ts'
-import {solvePose} from './body.ts'
+import {solvePose,solveTrunk} from './body.ts'
 import {withBody} from './carried.ts'
-import {thighPocket,liftSampler,stowBag,holdTab,pocketGuards} from './thighPocket.ts'
+import {thighPocket,fittedThigh,liftSampler,stowBag,holdTab,pocketGuards,pullWeight,releaseHeight} from './thighPocket.ts'
 import {pocketDimensions} from '../data/pocket.ts'
 import {neck,type Pouch} from '../cloth/pouch.ts'
 
@@ -241,7 +241,20 @@ export function contingency(s:State,f:Frame,actor?:Actor,pouch?:Pouch,live=false
   }
   // The pocket is strapped to the thigh rather than the pelvis. Follow
   // the upper leg on the ladder, during a hop, and on the ascent back in.
-  const limb=actor?solvePose(actor.frame,actor.pose,f.clock).limbs[1].leg.upper:home
+  let stance=actor&&solveTrunk(actor.frame,actor.pose,f.clock)
+  if(actor?.pose.pocket&&stance){
+    // A low tab can straighten the elbow before the fastening strip
+    // meets the pocket. Bring the shoulder over it within the lateral
+    // trunk stop and refit the leg before giving the glove its target.
+    const d=thighPocket(f,stance.legs[1].leg.upper,t,false)
+    const span=origin(d.tab).distanceTo(pos(stance.chest,.214,.51,.043))
+    const roll=pullWeight(t)*smooth(.545,.635,span)
+    if(roll>0){
+      actor.pose.trunkRoll=-.083*roll
+      stance=solveTrunk(actor.frame,actor.pose,f.clock)
+    }
+  }
+  const limb=stance?fittedThigh(stance.legs[1].leg.upper,stance.chest):home
   const bay=thighPocket(f,limb,t,!!actor&&!live),{pocket}=bay
   if(actor)actor.pose.pocketFrame=pocket
   if(actor)pocketGuards(actor,bay)
@@ -340,11 +353,20 @@ export function contingency(s:State,f:Frame,actor?:Actor,pouch?:Pouch,live=false
     const cradle=reachFor(t,21.891,23.081,27.391,27.84)
     grasp(actor,true,pouchFrame,[-.049,0,-.134],V(0,1,0),cradle,.037)
     if(t>27.236&&t<27.84)actor.pose.gripRight=1-.897*smooth(27.265,27.398,t)
-    const press=reachFor(t,26.681,27.288,31.213,31.251)
+    const press=reachFor(t,26.681,27.288,31.291,31.501)
     if(t>=31.17&&t<31.841){
       actor.pose.gripLeft=1-.892*reachFor(t,31.17,31.287,31.623,31.841)
     }
-    grasp(actor,false,pouchFrame,neck(t).toArray(),V(0,1,0),press,.011)
+    // Keep the cuff and the back of the flexed fingers above the
+    // binding. The neck fits through it, the closed glove does not.
+    // Open the glove while it is still, then withdraw along the seam.
+    const at=neck(t).applyMatrix4(pouchFrame)
+    const local=at.clone().applyMatrix4(pocket.clone().invert())
+    if(t>29.49&&press&&local.y<releaseHeight){
+      local.y=releaseHeight
+      at.copy(local).applyMatrix4(pocket)
+    }
+    grasp(actor,false,pouchFrame.clone().setPosition(at),[0,0,0],V(0,1,0),press,.011)
   }
   const {fill,support}=live?{fill:0,support:undefined}:earlySoil(s,f,rocks,elapsed,pouchFrame,!!actor)
   if(actor&&!live)pouch?.advance(pouchFrame,s.age,unfold,closing,fill/5,t<1.8||t>28.42?bay:undefined,support,neck(t))

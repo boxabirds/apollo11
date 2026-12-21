@@ -19,20 +19,72 @@ type Hand=Parameters<typeof handMatrices>[0]
 // covers a thin slice of the cuff or a single digit articulation.
 const surface=new Float32Array(hull.length)
 const vertex=V(),second=V()
-const skin=(hand:Hand)=>{
+// Every patch in the support table blends at most two adjacent
+// bones. Bound both transformed centres, then skin only the patches
+// that can touch a panel. Convex blending cannot escape that span.
+type Bones=ReturnType<typeof handMatrices>
+const patches: {
+  start:number,end:number,bone:number,lo:number,hi:number,centre:Vector3,r:number,
+  p:Vector3,q:Vector3,skinned:boolean
+}[]=[]
+for(let j=0;j<hull.length;){
+  const start=j+1,end=start+hull[j]
+  const low=V(1,1,1),high=V(-1,-1,-1),bone=hull[start+3]>>11
+  let lo=1,hi=0
+  for(let i=start;i<end;i+=4){
+    const p=V(hull[i],hull[i+1],hull[i+2]).multiplyScalar(.0001)
+    low.min(p);high.max(p)
+    if((hull[i+3]>>11)!==bone)throw new Error('Mixed glove hull patch')
+    const w=(hull[i+3]&2047)/2048
+    lo=Math.min(lo,w);hi=Math.max(hi,w)
+  }
+  const centre=low.lerp(high,.5)
+  let r=0
+  for(let i=start;i<end;i+=4){
+    vertex.set(hull[i]*.0001,hull[i+1]*.0001,hull[i+2]*.0001)
+    r=Math.max(r,vertex.distanceToSquared(centre))
+  }
+  patches.push({start,end,bone,lo,hi,centre,r:Math.sqrt(r)+.00171,p:V(),q:V(),skinned:false})
+  j=end
+}
+type Patch=typeof patches[number]
+function setup(hand:Hand){
   const bones=handMatrices(hand)
-  let i=0
-  while(i<hull.length){
-    const end=i+1+hull[i++]
-    while(i<end){
-      const x=hull[i]*.0001,y=hull[i+1]*.0001,z=hull[i+2]*.0001,code=hull[i+3],b=code>>11
-      vertex.set(x,y,z).applyMatrix4(bones[b])
-      if(code&2047)vertex.lerp(second.set(x,y,z).applyMatrix4(bones[b+1]),(code&2047)/2048)
-      surface[i]=-hand.k*vertex.x
-      surface[i+1]=vertex.y
-      surface[i+2]=vertex.z
-      i+=4
-    }
+  for(const patch of patches){
+    const {p,q,centre,bone,lo,hi}=patch
+    patch.skinned=false
+    p.copy(centre).applyMatrix4(bones[bone])
+    if(hi){
+      second.copy(centre).applyMatrix4(bones[bone+1])
+      q.lerpVectors(p,second,hi)
+      p.lerp(second,lo)
+    }else q.copy(p)
+    p.x*=-hand.k;q.x*=-hand.k
+  }
+  return bones
+}
+function outside({p,q,r}:Patch,b:number[],h:Vector3){
+  for(let i=0;i<3;i++){
+    const bound=(i===0?h.x:i===1?h.y:h.z)+r
+    const a=b[i]*p.x+b[i+4]*p.y+b[i+8]*p.z+b[i+12]
+    if(Math.abs(a)<=bound)continue
+    const z=b[i]*q.x+b[i+4]*q.y+b[i+8]*q.z+b[i+12]
+    if(a>0?z>bound:z<-bound)return true
+  }
+  return false
+}
+function skin(hand:Hand,bones:Bones,patch:Patch){
+  if(patch.skinned)return
+  patch.skinned=true
+  const {start,end,bone}=patch
+  const first=bones[bone],next=bones[bone+1]
+  for(let i=start;i<end;i+=4){
+    const x=hull[i]*.0001,y=hull[i+1]*.0001,z=hull[i+2]*.0001,w=hull[i+3]&2047
+    vertex.set(x,y,z).applyMatrix4(first)
+    if(w)vertex.lerp(second.set(x,y,z).applyMatrix4(next),w/2048)
+    surface[i]=-hand.k*vertex.x
+    surface[i+1]=vertex.y
+    surface[i+2]=vertex.z
   }
 }
 // Project the independently flexed knuckles against the faces of each
@@ -40,9 +92,10 @@ const skin=(hand:Hand)=>{
 // face, then solve the unilateral contact inequalities in world space.
 export function clearance(hand:Hand,panels:Panel[],lift?:Lift){
   const push=V(),normal=V()
-  let skinned=false,depth=0
+  let bones:Bones|undefined,depth=0
   if(lift){
-    skin(hand);skinned=true
+    bones=setup(hand)
+    for(const p of patches)skin(hand,bones,p)
     const {inverse,first,hook}=lift
     const basis=inverse.clone().multiply(hand.glove).elements
     const h=pocket.foldRadius
@@ -80,14 +133,15 @@ export function clearance(hand:Hand,panels:Panel[],lift?:Lift){
   for(const {matrix,half,round,loop,run=0} of panels){
     const basis=matrix.clone().multiply(hand.glove).elements
     if(Math.max(Math.abs(basis[12])-half.x,Math.abs(basis[13])-half.y,Math.abs(basis[14])-half.z)>.244)continue
-    if(!skinned){skin(hand);skinned=true}
+    bones??=setup(hand)
     if(round||loop){
-      let index=0
       const e=matrix.elements
-      while(index<hull.length){
-        const end=index+1+hull[index++]
+      for(const patch of patches){
+        if(outside(patch,basis,half))continue
+        skin(hand,bones,patch)
+        const {start,end}=patch
         let strongest=0,mx=0,my=0,mz=0
-        for(;index<end;index+=4){
+        for(let index=start;index<end;index+=4){
           const s=surface[index],v=surface[index+1],t=surface[index+2]
           const x=basis[0]*s+basis[4]*v+basis[8]*t+basis[12]
           if(Math.abs(x)>half.x+.0005)continue
@@ -118,11 +172,12 @@ export function clearance(hand:Hand,panels:Panel[],lift?:Lift){
       continue
     }
     const w=half.x+.0017,h=half.y+.0017,d=half.z+.0017
-    let i=0
-    while(i<hull.length){
-      const end=i+1+hull[i++]
+    for(const patch of patches){
+      if(outside(patch,basis,half))continue
+      skin(hand,bones,patch)
+      const {start,end}=patch
       let x0=1,y0=1,z0=1,x1=-1,y1=-1,z1=-1
-      for(;i<end;i+=4){
+      for(let i=start;i<end;i+=4){
         const u=surface[i],v=surface[i+1],t=surface[i+2]
         const x=basis[0]*u+basis[4]*v+basis[8]*t+basis[12]
         const y=basis[1]*u+basis[5]*v+basis[9]*t+basis[13]

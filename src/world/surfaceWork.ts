@@ -27,7 +27,10 @@ export function surfaceWork(scene:Workspace,s:State,f:Frame,field:Field,actor:Ac
   bench.begin(s)
   space.begin(s.age,rigs,crew.map(c=>c?.pose),contact)
   stationWork(bench,s,f,rigs,space)
-  if(actor)sampleWork(bench,s,f,field.early,rigs,space,pouch)
+  if(actor){
+    sampleWork(bench,s,f,field.early,rigs,space,pouch)
+    if(field.early)actor.pose.pocketFrame=field.early.pocket
+  }
   cameraWork(bench,s,f,crew,rigs,space)
   televisionWork(bench,s,rigs,space)
   plaqueWork(bench,s,f,rigs,space)

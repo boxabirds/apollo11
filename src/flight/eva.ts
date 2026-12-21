@@ -187,6 +187,8 @@ export function migrateScience(s:State){
     if(s.phase==='eva')s.hold=false
   }
 }
+const flagRange=6.4
+const blockedFlag='The flag would block the crew’s route. Move a few steps and try again.'
 export function objective(s:State){
   const a=s.astronaut,n=taskIndex(s)
   // The run to the crater comes between two numbered tasks. Walking up
@@ -196,7 +198,7 @@ export function objective(s:State){
   const target:FieldTask=crater?{...craterTask,...rimSite(s)}:tasks[n],id=n+1
   const distance=Math.hypot(target.x-a.x,target.z-a.z)
   const onGround=!a.work&&a.ladder>=1&&a.h===0&&a.dy===0&&a.jumpDelay<=0
-  const safe=id===job.flag&&Math.hypot(a.x,a.z)>6.4&&tasks.every((t,j)=>
+  const safe=id===job.flag&&Math.hypot(a.x,a.z)>flagRange&&tasks.every((t,j)=>
     j===n||Math.hypot(t.x-a.x,t.z-a.z)>1.56)
   const clear=awayFromTools(a.x,a.z)&&[...coreSites,windSite].every(p=>Math.hypot(a.x-p.x,a.z-p.z)>2.04)
   const ready=onGround&&!posing(s)&&(id===job.flag?safe&&clear:distance<=target.reach)
@@ -237,15 +239,16 @@ export function evaAction(s:State){
     a.trip=trip.pictures;a.tripAt=a.gold?-putDown:0;a.move=false
     return
   }
+  // A place outside Eagle's exclusion zone can fail both the station
+  // clearance and the later carry route. Explain a blocked route even
+  // when the station clearance check also rejected the placement.
+  if(n+1===job.flag&&Math.hypot(a.x,a.z)>flagRange){
+    const yaw=flagBearing(a)
+    if(yaw==null){s.notice=blockedFlag;return}
+    if(s.notice===blockedFlag)s.notice=''
+    if(ready)a.flagYaw=yaw
+  }
   if(ready){
-    if(n+1===job.flag){
-      const yaw=flagBearing(a)
-      if(yaw==null){
-        s.notice='The flag would block the crew’s route. Move a few steps and try again.'
-        return
-      }
-      a.flagYaw=yaw
-    }
     const id=a.work=n+1
     if(id>=job.seal)a.pilotWalk=undefined
     a.workAt=0;a.move=false;a.staging=true

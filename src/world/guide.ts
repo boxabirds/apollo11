@@ -13,6 +13,7 @@ type Travel={
   hands:Pickup[]
   parts?:Fixture[]
   body?:(q:number)=>Matrix4
+  links?:(q:number)=>{base:Matrix4,parts:Fixture[]}[]
   minimum?:number
   ignore?:(name:string)=>boolean
   /** Without a hand a detent holds position. On a free hinge use the
@@ -51,8 +52,14 @@ export class Guide{
       grips.push({point,start:at(point,base),target:pressurePoint(h.hand),weight:held.weight})
     }
     if(grips.length<(travel.minimum??1))grips.length=0
-    const collision=(q:number,u:number)=>space&&parts?.length?
-      space.depth((travel.body??frame)(q),parts,u,this.active,travel.ignore):0
+    const collision=(q:number,u:number)=>{
+      if(!space)return 0
+      let depth=parts?.length?space.depth((travel.body??frame)(q),parts,u,this.active,travel.ignore):0
+      if(travel.links)for(const link of travel.links(q)){
+        depth=Math.max(depth,space.depth(link.base,link.parts,u,this.active,travel.ignore))
+      }
+      return depth
+    }
     this.stopped=false
     if(!grips.length&&!free)this.speed=0
     if(dt<=0||!grips.length&&!free)return base

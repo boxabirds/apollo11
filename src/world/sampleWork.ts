@@ -5,9 +5,9 @@ import type {State} from '../flight/state.ts'
 import {pocketDimensions as p} from '../data/pocket.ts'
 import {neck,type Pouch} from '../cloth/pouch.ts'
 import {ringCuts,type contingency} from './contingency.ts'
-import {drawPocket,type Pocket} from './thighPocket.ts'
+import {fittedThigh,drawPocket,type Pocket} from './thighPocket.ts'
 import {Sampler,SampleHoop} from './samplerWork.ts'
-import {PocketWork} from './pocketWork.ts'
+import {foldParts,PocketWork} from './pocketWork.ts'
 import {pos} from './fieldKit.ts'
 import {boxMass} from './handLoad.ts'
 import {block,tubeBetween} from './contactGeometry.ts'
@@ -37,8 +37,7 @@ export function pocketSurfaces(bay:Pocket,space:HandSpace){
     ...[-1,1].map(k=>block(width,half,.0035,M(center,mid,k*(p.z+.0035))))
   ]
   space.add({name:'thigh pocket',base:bay.pocket,parts})
-  space.add({name:'flap',base:bay.cover,parts:[block(p.cover*bay.reach/2,.003,.098,M(p.cover*bay.reach/2))]})
-  space.add({name:'pocket lip',base:bay.apron,parts:[block(.003,p.apron/2,.097,M(0,-p.apron/2))]})
+  for(const part of foldParts(bay))space.add(part)
 }
 
 // The mouth is a real aperture. Only a load passing between both tapes
@@ -79,8 +78,9 @@ export function carryPouch(bench:Bench,aim:Matrix4,source:Support,t:number,bay:P
 
 export function sampleWork(bench:Bench,s:State,f:Frame,plan:Plan,hands:Hands,space:HandSpace,cloth?:Pouch){
   const {t,elapsed,rocks,closing}=plan
-  const leg=hands[0]?.limbs[1].leg.upper
-  if(!leg||s.phase!=='eva')return
+  const rig=hands[0]
+  if(!rig||s.phase!=='eva')return
+  const leg=fittedThigh(rig.limbs[1].leg.upper,rig.chest)
   const flap=bench.keep('hip flap',()=>new PocketWork(t))
   const load=bench.keep('hip pocket',()=>{
     const load=new PocketLoad()
@@ -91,7 +91,7 @@ export function sampleWork(bench:Bench,s:State,f:Frame,plan:Plan,hands:Hands,spa
     return load
   })
   const tool=bench.keep('sampler',()=>new Sampler(plan))
-  const bay=flap.step(bench.dt,t,leg,hands,tool.exposed&&!load.inside,!!load.seat)
+  const bay=flap.step(bench.dt,t,leg,hands,tool.exposed&&!load.inside,!!load.seat,space)
   drawPocket(f,bay)
   pocketSurfaces(bay,space)
   plan.pocket=bay.pocket

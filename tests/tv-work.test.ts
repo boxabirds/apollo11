@@ -13,7 +13,10 @@ import {HandSpace} from '../src/world/handSpace.ts'
 import {ready,rigidContact} from '../src/world/looseWorld.ts'
 import {televisionWork} from '../src/world/tvWork.ts'
 import {cameraWork} from '../src/world/cameraWork.ts'
-import {lastRig,legFrame,legLength,soleDepth} from '../src/world/tvDeploy.ts'
+import {cameraFrame} from '../src/world/dataCamera.ts'
+import {cameraHulls} from '../src/world/cameraContact.ts'
+import {locate} from '../src/world/contactGeometry.ts'
+import {tvParts,lastRig,legFrame,legLength,soleDepth} from '../src/world/tvDeploy.ts'
 import {origin,pos} from '../src/world/fieldKit.ts'
 
 setTerrain(Uint8Array.from(readFileSync('public/assets/world/tranquility.bin')).buffer)
@@ -24,14 +27,14 @@ test('TV through deployment and pan stays in the hands or on its actual supports
   const bench=new Bench(),missed=new Bench(),space=new HandSpace()
   const f=new Frame({get:(id:string)=>({id})} as never)
   const models=[new CrewMember(null as never),new CrewMember(null as never)]
-  const dt=1/30
+  const dt=1/60
   let onGround=0,atHead=0,pans=0,previous:ReturnType<typeof V>|undefined
-  for(let i=0;i<16500;i++){
-    if(s.hold||!(i%15)&&a.ladder>=1&&!a.move&&!a.work)m.act()
+  for(let i=0;i<33000;i++){
+    if(s.hold||!(i%30)&&a.ladder>=1&&!a.move&&!a.work)m.act()
     m.step(dt)
     const t=tvTime(a)
     if(t<=0)continue
-    if(t>tv.back[0])break
+    if(t>tv.back[0]+1)break
     const crew=[lead(s),assistant(s)]
     f.reset()
     f.clock=s.age
@@ -79,6 +82,19 @@ test('TV through deployment and pan stays in the hands or on its actual supports
     }
     if(t>padsDown+.091&&t<tv.aim[0]-.05)assert.equal(post.stand?.key,'soil','feet off ground'+label)
     if(t>tv.aim[0]&&!post.stand)pans++
+    // A supported object can be stationary while a crew member
+    // walks into it. Check the actual shapes even between grips.
+    const rig=hands[0]!,cameraPose=crew[0]!.pose.camera
+    if(cameraPose){
+      const worn=cameraFrame(cameraPose,rig.chest,rig.limbs)
+      for(const part of tvParts){
+        const mounted=locate(part,device.frame)
+        for(const housing of cameraHulls){
+          const hit=rigidContact(mounted,locate(housing,worn))
+          assert((hit?.depth??0)<.001,'TV crosses worn camera'+label)
+        }
+      }
+    }
     const eye=origin(device.frame)
     if(previous)assert(previous.distanceTo(eye)<.06,'TV displacement '+previous.distanceTo(eye).toFixed(4)+label)
     previous=eye

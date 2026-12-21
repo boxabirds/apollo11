@@ -74,3 +74,23 @@ test('a moving pair of directed handles retains its two contact centres',()=>{
     last=rig
   }
 })
+
+test('either hand can take an oblique bar overhand without rolling to the stop',()=>{
+  for(const k of [-1,1])for(const y of [1.056,1.217,1.343]){
+    let prior:Skeleton|undefined
+    const q=V(k*.281,y,.391),axis=V(1,0,k*.35).normalize()
+    for(let i=0;i<=114;i++){
+      const w=Math.min(1,i/58)
+      const aim=k<0?{right:q,rightAxis:axis,reachRight:w}:{left:q,leftAxis:axis,reachLeft:w}
+      prior=solvePose(M(),{eva:true,move:0,step:0,...aim},i/60,prior,1/60)
+      valid(prior)
+      if(i<90)continue
+      const limb=prior.limbs[k===-1?0:1]
+      const up=V(0,0,1).transformDirection(limb.glove).y
+      assert.ok(up<0,'palm up '+[k,y,up])
+      near(limb.arm.end.distanceTo(q),0)
+      assert.ok(Math.abs(V(1).transformDirection(limb.glove).dot(axis))>.96)
+      assert.ok(jointAngles(prior.chest,limb).roll> -55*DEG)
+    }
+  }
+})

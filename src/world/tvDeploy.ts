@@ -8,7 +8,7 @@ import {M,V,X,Y,Z,child} from '../gpu/geometry.ts'
 import {between,grasp,origin,pos,type Actor} from './fieldKit.ts'
 import {holdStaff} from './flagCarrier.ts'
 import {block,drum,locate} from './contactGeometry.ts'
-import {withBody} from './carried.ts'
+import {withBody,chestOf} from './carried.ts'
 
 // The television camera, its tripod and its cable while the commander sets
 // them up (flight/tvDeploy.ts has the record), and his and the pilot's
@@ -144,8 +144,8 @@ export function tvRig(s:State,bay:Matrix4,mesa:Matrix4,exit:Vector3,actor?:Actor
 
 export function mastHeights(u:number){
   const up=clamp(tripodPlace(u).lift/carryLift)
-  const high=mastTop-mix(.082,.117,up),low=mastTop-mix(.23,.318,up)
-  if(u>tv.look[0]+.6)return [.908,.73] as const
+  const high=mastTop-mix(.082,.117,up),low=mastTop-mix(.211,.275,up)
+  if(u>tv.look[0]+.6)return [.918,.776] as const
   return u<tv.toCamera[0]?[low,high] as const:[high,low] as const
 }
 
@@ -166,31 +166,6 @@ function commanderHands(s:State,u:number,actor:Actor,tripod:Matrix4,camera:Matri
     pose.gripRight=pose.gripLeft=.103+.813*smooth(.874,1,mast)
     pose.crouch=(pose.crouch??0)+.12*mast*(1-up)
   }
-  // The mast passes just to his right. Turn the chest to keep the
-  // projection of the data camera to one side of it and its head.
-  const moving=hold(u,19.54,20.377,56.872,57.927)
-  const separate=Math.max(hold(u,1.421,2.384,6.976,7.637),
-    hold(u,16.834,17.582,56.902,57.627),hold(u,59.359,59.918,80.8,81.7))
-  if(separate){
-    pose.trunkYaw=.375*separate
-    pose.shift=.082*separate
-    pose.sharedLoad=moving
-    pose.axisWeight=23
-    if(moving){
-      const turn=hold(u,tv.around[0]-.76,tv.around[0],tv.around[1],tv.around[1]+.32)
-      pose.poise={weight:moving,dz:-.03+.015*turn,da:.114-.045*turn}
-      pose.crouch=(pose.crouch??0)+.214*moving
-    }
-  }
-  const set=hold(u,2.32,3.75,7.245,8.023)
-  const seat=hold(u,16.687,17.409,19.529,20.294)
-  if(set||seat){
-    const w=Math.max(set,seat)
-    pose.shift=(pose.shift??0)-.03*set-.072*seat
-    pose.trunkYaw=(pose.trunkYaw??0)-.099*set+.322*seat
-    pose.poise={weight:w,dz:set?.016:-.005,da:set?.127*(1-smooth(6.05,6.706,u)):-.188}
-    pose.crouch=(pose.crouch??0)+.127*set*(1-smooth(5.94,6.89,u))+.036*seat
-  }
   // He leans in to reach the tripod in the bay.
   pose.reach=(pose.reach??0)+.22*hold(u,tv.reach[0],tv.reach[1],tv.out[0]+.6,tv.out[1])
   // The left glove on the pins at the back of the support, then both
@@ -207,56 +182,56 @@ function commanderHands(s:State,u:number,actor:Actor,tripod:Matrix4,camera:Matri
     grasp(actor,true,camera,[0,-.004,frontGrip],V(0,0,1),body,.034)
     grasp(actor,false,camera,[0,-.01,plugGrip],V(0,0,1),body,.015)
     pose.gripRight=pose.gripLeft=.099+.828*smooth(.89,.999,body)
-    pose.facesRight=pose.facesLeft=tvParts.map(p=>locate(p,camera))
-    pose.axisWeight=39
   }
   // A look at the camera's temperature label, and at the small crater.
   pose.neckPitch=(pose.neckPitch??0)+.25*hold(u,tv.temperature[0],tv.temperature[0]+.3,tv.temperature[1],tv.temperature[1]+.4)+.35*hold(u,tv.crater[0],tv.crater[0]+.5,tv.crater[1]-.4,tv.crater[1])
   pose.reach=(pose.reach??0)+.12*Math.max(body,pins)*(1-hold(u,14.362,15.414,16.96,17.392))
-  // He crouches a little to stand it on the soil and to pick it up.
-  pose.crouch=(pose.crouch??0)+.18*hold(u,tv.place[1]-1.2,tv.place[1]-.6,tv.place[1]-.3,tv.place[1]+.3)
-  // Keep the load clear of the control unit through both changes
-  // of height, and turn from the waist when looking down the lens.
-  const lift=hold(u,19.571,20.415,21.199,21.712)
-  const land=hold(u,56.234,56.736,57.296,57.94)
-  const pan=hold(u,58.927,59.519,80.914,81.752)
-  if(lift||land||pan){
-    const q=Math.max(lift,land,pan)
-    const move=pose.poise??{da:0,dz:0,weight:0}
-    pose.shift=mix(pose.shift??0,lift?.07:land?.01:.017,q)
-    pose.trunkYaw=mix(pose.trunkYaw??0,lift?.359:land?.345:-.585,q)
-    pose.crouch=mix(pose.crouch??0,lift?.338:land?.475:.475,q)
-    pose.sharedLoad=Math.max(pose.sharedLoad??0,q)
-    // Follow the actual head down the slope. Take up the height
-    // difference at the knees while keeping the shoulder line level.
-    const drop=.397*land+.367*pan
-    pose.crouch+=drop
-    pose.poise={weight:Math.max(move.weight,q),da:mix(move.da,lift?-.027:land?-.173:-.184,q)-.262*drop,dz:mix(move.dz,lift?-.041:land?.035:.083,q)+.055*drop}
+  // A standing tripod still occupies space as he lets go, walks
+  // round it and takes hold again. Keep the same clearance solve
+  // between grips, weighted by distance from the control unit.
+  const target=origin(camera).applyMatrix4(actor.frame.clone().invert())
+  const room=u<onHead?0:smooth(.495,.208,Math.hypot(target.x,target.z-.362))
+  if(mast||body||room){
+    const head=(!!mast||!!room)&&u>=onHead
+    const [right,left]=mastHeights(u)
+    const r=pose.right??pos(tripod,0,right,0)
+    const l=pose.left??pos(tripod,0,left,0)
+    if(head||body){
+      const guards=pose.guards??=[]
+      guards.push({a:pos(camera,0,0,-caseEnd),b:pos(camera,0,0,caseEnd),r:head?.064:.057,solid:head,rigid:true})
+      const barriers=tvParts.map(p=>locate(p,camera))
+      pose.facesRight=pose.facesLeft=barriers
+    }
+    const w=Math.max(mast,body*smooth(offBay,tv.lift[1],u),room)
+    const near=Math.min(r.y,l.y)-actor.frame.elements[13]
+    const low=smooth(1.009,.688,near)
+    const free=smooth(.21,.98,w)
+    pose.crouch=(pose.crouch??0)+(.298+.674*low)*free
+    pose.sharedLoad=w
+    pose.axisWeight=body?39:23
+    // Move the hips and bend the knees before solving either arm.
+    // Keep the hands within reach of the protracted shoulders and
+    // below the data camera. The upper grip needs room for its cuff
+    // and the TV head itself must clear the front of the lens. Recheck
+    // after the foot constraints have limited each change of stance.
+    const poise=pose.poise={weight:free,dz:0,da:-.344*free-.008*low}
+    for(let i=0;i<6;i++){
+      const inv=chestOf(actor).invert()
+      const a=r.clone().applyMatrix4(inv),b=l.clone().applyMatrix4(inv)
+      const hi=Math.max(a.y,b.y)
+      const centre=(a.x+b.x)*.5
+      pose.shift=clamp((pose.shift??0)+free*.78*(centre-clamp((a.y-b.y)*.117,-.022,.022)),-.097,.097)
+      const stretch=Math.max(Math.hypot(a.x+.215,a.y-.529,a.z-.058),Math.hypot(b.x-.215,b.y-.529,b.z-.058))
+      const z=.573+.055*smooth(.28,.46,hi)-.028*low
+      const top=origin(camera).applyMatrix4(inv)
+      const keep=head?.596+.051*smooth(.394,.505,top.y)-top.z:-1
+      const correction=Math.min(Math.max(keep,z-.5*(a.z+b.z)),1.15*(.724-stretch)+.27*(1-mast)*room)
+      const rise=(mast+.73*(1-mast)*room)*clamp((.18-Math.min(a.y,b.y))*1.26,-.045,.101)
+      const next=poise.dz-correction*.87-.31*rise
+      poise.dz=clamp(next,-.174,.084)
+      poise.da=clamp(poise.da+rise+1.73*(next-poise.dz),-.56,.014)
+    }
   }
-  // Turn and draw the left elbow around the trigger of the chest camera.
-  const clear=(w:number,x:number,yaw:number,dz:number,da:number,bend:number)=>{
-    if(!w)return
-    pose.trunkYaw=(pose.trunkYaw??0)+w*yaw
-    pose.shift=(pose.shift??0)+w*x
-    const p=pose.poise
-    pose.poise={weight:Math.max(w,p?.weight??0),da:(p?.da??0)+w*da,dz:(p?.dz??0)+w*dz}
-    pose.crouch=(pose.crouch??0)+w*bend
-  }
-  clear(hold(u,1.16,1.676,2.361,2.998),0,.087,.084,-.138,-.041)
-  clear(hold(u,2.361,2.998,5.385,5.967),.015,.006,.022,.105,.049)
-  clear(hold(u,5.385,5.967,7.266,7.914),.036,.115,-.004,.058,.077)
-  clear(hold(u,16.439,16.963,19.337,19.743),.043,.043,.044,.038,-.055)
-  clear(hold(u,5.77,6.02,7.11,7.4),-.002,-.013,.016,-.029,-.013)
-  clear(hold(u,16.13,16.48,17.23,17.79),.003,.003,-.006,-.019,.024)
-  clear(hold(u,20.96,21.219,21.418,21.85),.038,-.111,-.006,-.047,-.022)
-  clear(hold(u,21.13,21.52,51.25,52.55),-.015,.036,.008,-.056,-.008)
-  clear(hold(u,21.331,21.564,21.714,21.978),.013,.007,-.015,0,-.011)
-  clear(hold(u,22.25,22.85,50.93,52.4),-.003,.013,.007,-.004,-.003)
-  clear(hold(u,36.041,37.856,39.81,40.649),-.014,.008,-.004,.02,.013)
-  clear(hold(u,52.241,52.957,55.74,56.233),-.005,.01,.005,-.024,-.027)
-  clear(hold(u,56.921,57.092,57.284,57.73),-.004,.058,.006,.051,.039)
-  clear(hold(u,56.824,57.056,57.251,57.65),.008,-.007,.026,.006,-.019)
-  clear(hold(u,64.155,65.778,67.442,69.814),-.032,.035,-.039,.104,.177)
 }
 
 /** The pilot's gloves, hand over hand on the cable at the bay: each draws

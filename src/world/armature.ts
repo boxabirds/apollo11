@@ -3,6 +3,7 @@ import {V,M,Y,Z,child} from '../gpu/geometry.ts'
 import {clamp,mix,smooth,DEG} from '../flight/math.ts'
 import {body} from '../flight/locomotion.ts'
 import shape from '../data/glove.json' with {type:'json'}
+import {hoseGap} from './suitContact.ts'
 import {Bearing,shoulderLimit,stops} from './handPose.ts'
 import type {Pose} from './body.ts'
 
@@ -67,6 +68,9 @@ function shell(p:Point){
   if(p.z>.037&&p.y>.359)d=Math.min(d,rounded(p,0,.5425,.265,.068,.0575,.108,.019))
   if(p.z<.01)d=Math.min(d,rounded(p,0,.503,-.281,.234,.438,.142,.038))
   if(p.y<.407)d=Math.min(d,rounded(p,0,.228,0,.239,.047,.1845,.044))
+  if(p.x>-.426&&p.x<.444&&p.z>-.38&&p.z<.43&&p.y<.935&&p.y>-.11){
+    d=Math.min(d,hoseGap(p))
+  }
   return d
 }
 // Relative closest approach of two continuously moving spheres, including
@@ -260,6 +264,35 @@ const sin35=Math.sin(35*DEG),sin47=Math.sin(47*DEG)
 // Each prospective wrist lies on a sphere around the tool. The
 // intersection of two more spheres gives a circle of feasible elbows.
 // Search that circle with the chest, helmet, pack and both knees present.
+// Treat the pressure glove disconnect separately from the palm.
+// The metal ring and the stepped gauntlet turn with the forearm.
+// Test three short sections against each face before accepting an
+// elbow solution. The skin pass checks the full mesh afterwards.
+const rings=[[-.019,.016,.065],[.016,.083,.073],[.083,.132,.079]]
+function cuffFit(panels:Pose['panels'],chest:Matrix4){
+  const planes=panels?.filter(p=>!p.loop&&!p.round).map(({matrix,half})=>({at:matrix.clone().multiply(chest),half}))
+  if(!planes?.length)return
+  const p=V(),d=V()
+  return (w:Point,fore:Point)=>{
+    let worst=0
+    for(const {at,half:h} of planes){
+      p.copy(w).applyMatrix4(at)
+      if(Math.abs(p.x)>h.x+.164||Math.abs(p.y)>h.y+.164||Math.abs(p.z)>h.z+.164)continue
+      d.copy(fore).transformDirection(at)
+      const a=Math.sqrt(positive(1-d.x*d.x)),b=Math.sqrt(positive(1-d.y*d.y)),c=Math.sqrt(positive(1-d.z*d.z))
+      for(const [lo,hi,r] of rings){
+        const x=.5*(lo+hi),t=.5*(hi-lo)
+        const depth=Math.min(
+          h.x+a*r+Math.abs(d.x)*t-Math.abs(p.x+x*d.x),
+          h.y+b*r+Math.abs(d.y)*t-Math.abs(p.y+x*d.y),
+          h.z+c*r+Math.abs(d.z)*t-Math.abs(p.z+x*d.z))
+        worst=Math.max(worst,depth)
+      }
+    }
+    return 16900*sq(worst)
+  }
+}
+
 const elbowLow=4000 // cost per square metre of elbow above the shoulder
 const overheadShare=.6 // of a hand's height above the shoulder that the elbow may follow
 export function suitedArm(space:SuitSpace,pose:Pose,k:number,rest:Point,natural:Matrix4,translation?:Point){
@@ -294,6 +327,7 @@ export function suitedArm(space:SuitSpace,pose:Pose,k:number,rest:Point,natural:
   }
   if(translation)contact.add(translation)
   const measure=space.constraints(j)
+  const cuff=cuffFit(k<0?pose.rightPanels:pose.panels,chest)
   const root=girdle(k,contact)
   const tuck=pose.crawl?.cabin?(pose.crawl.tuck*smooth(1.1,1.8,point(chest).applyMatrix4(pose.crawl.cabin.clone().invert()).z)):0
   const guide=V(k*(.86-.43*tuck),-.79,-.184+1.49*tuck)
@@ -337,7 +371,15 @@ export function suitedArm(space:SuitSpace,pose:Pose,k:number,rest:Point,natural:
   const signed=k<0?pose.signedRight:pose.signedLeft
   const palm=(k<0?pose.palmRight:pose.palmLeft)?.clone().transformDirection(inv)
   const wanted=(shaft??ideal).clone()
-  if(!signed&&wanted.dot(weight>.21&&priorX?priorX:ideal)<0)wanted.negate()
+  if(!signed){
+    // An open glove can approach a cylindrical handle from either
+    // side. Use the reach from shoulder to grip to estimate the two
+    // opposed palm normals before the thumb closes around the bar.
+    const free=shaft&&!pose.crawl&&!pose.rail&&!pose.climb&&(!priorX||weight<.65)
+    const normal=free?V().crossVectors(u,wanted):null
+    const bias=normal?-normal.dot(upward)+.34*k*wanted.dot(upward):0
+    if(wanted.dot(!free&&weight>.21&&priorX?priorX:ideal)+1.81*bias<0)wanted.negate()
+  }
   const lift=limit(ideal.dot(wanted))
   const orient=lift>.97||lock===1?wanted:ideal.clone()
   if(orient===wanted)unit(orient.lerp(ideal,1-lock))
@@ -365,6 +407,7 @@ export function suitedArm(space:SuitSpace,pose:Pose,k:number,rest:Point,natural:
   let bounded=priorE!==null&&brace<.99
   const p=V(),e=V(),w=V(),gx=V(),gy=V(),gz=V(),q=V(),r=V(),t=V(),fore=V(),armX=V(),armY=V(),armZ=V()
   const best={cost:Infinity,upper:M(),glove:M(),flex:0,angle:0,offset:0,c:1,s:0}
+  const comfort=pose.crawl||pose.rail||pose.climb?0:weight
   const gripAxisWeight=(j?pose.axisWeightLeft:pose.axisWeightRight)??pose.axisWeight??7.3
   function score(cost:number,f:number,b:number,c:number,s:number,z0:Point){
     const rise=e.dot(upward)-root.dot(upward),overhead=positive(contact.dot(upward)-root.dot(upward))
@@ -387,6 +430,10 @@ export function suitedArm(space:SuitSpace,pose:Pose,k:number,rest:Point,natural:
     }
     if(cost>best.cost)return
     w.copy(contact).addScaledVector(gy,L*C).addScaledVector(gz,-L*S)
+    if(cuff){
+      cost+=cuff(w,fore)
+      if(cost>=best.cost)return
+    }
     if(support){
       // Align the open palm with the future floor contact before
       // it becomes load bearing, while the wrist can still turn.
@@ -400,7 +447,16 @@ export function suitedArm(space:SuitSpace,pose:Pose,k:number,rest:Point,natural:
     armX.crossVectors(armY,armZ)
     const face=armZ.dot(z0)
     const rotation=-k*armX.dot(gz)/co
-    cost+=.067*(1-face)+.095*(1-rotation)
+    // Roll is measured about the radius and ulna. A reversible grip
+    // usually costs less with the palm down or inwards. Do not demand
+    // that pose when a support, latch or key needs the other face.
+    const pronation=-armZ.dot(gz)/co
+    const palmUp=positive(gz.dot(upward))
+    const strain=sq(f/1.0)+sq(b/.524)
+    const under=positive(-pronation)
+    const effort=.103*(1-rotation)+.085*under+.152*sq(under)+.062*sq(strain)
+      +.129*sq(palmUp)+.092*sq(positive(.23-pronation))
+    cost+=.067*(1-face)+.095*(1-rotation)+comfort*effort
     if(priorH){
       const dx=2*(1-limit(priorH.dot(armX)))
       cost+=speed*.31*dx+24*sq(positive(Math.sqrt(dx)-8*dt))

@@ -3,6 +3,7 @@ import {child,M,V,Y,type Frame} from '../gpu/geometry.ts'
 import {pocketDimensions as p} from '../data/pocket.ts'
 import {clamp,mix,smooth} from '../flight/math.ts'
 import {MOON_G} from '../flight/dynamics.ts'
+import {hoseStandOff} from './suitContact.ts'
 import {panel} from './gloveContact.ts'
 import {between,grasp,pos,type Actor} from './fieldKit.ts'
 
@@ -77,8 +78,21 @@ export function pocketOpening(t:number,q=flapStroke(t)){
   return {flat,settled:smooth(settleAt,settleAt+settleTime,t),...foldAt(q)}
 }
 export type Opening=ReturnType<typeof pocketOpening>
+const attach=(leg:Matrix4)=>child(leg,.225,-.188,.077,.341,-.142,-.627)
+// Unlike a rigid belt clip, the sewn gusset can stand away from
+// the thigh as the hip bends. Keep the feed lines behind the back
+// panel. At a corner, continue the circular support plane at 45°
+// so grazing contact cannot make the straps snap outwards.
+export function fittedThigh(leg:Matrix4,chest:Matrix4){
+  const pocket=attach(leg)
+  const toPocket=pocket.invert().multiply(chest)
+  const lift=hoseStandOff(toPocket,p.edge+.002,p.floor-.007,p.hingeY+.009,.101)
+  if(!lift)return leg
+  const outward=V(1).transformDirection(attach(leg))
+  return leg.clone().setPosition(V().setFromMatrixPosition(leg).addScaledVector(outward,lift))
+}
 export function pocketOn(leg:Matrix4,d:Opening){
-  const pocket=child(leg,.212,-.176,.073,.341,-.142,-.301)
+  const pocket=attach(leg)
   const {angle,lip,flat,settled}=d
   const depth=mix(1,flatDepth,flat)
   const fold=flapFold*flat+flapDrape*settled
@@ -126,7 +140,7 @@ export function liftSampler(bay:Pocket,frame:Matrix4,t:number){
 
 export function stowBag(bay:Pocket,frame:Matrix4,initial:Matrix4,t:number){
   const upright=-Math.PI*.5
-  const support=child(frame,.127,1.148,.545,upright)
+  const support=child(frame,.088,1.166,.513,upright)
   const out=child(frame,.398,1.134,.462,upright)
   let move=between(initial,support,smooth(22.728,23.649,t),.038)
   move=between(move,out,smooth(27.336,28.463,t),.03)
@@ -162,14 +176,15 @@ export function pocketGuards(actor:Actor,bay:Pocket){
   for(const x of [.009,.07,.128])guards.push({a:pos(cover,x*reach,0,-.085),b:pos(cover,x*reach,0,.085),r:.017,solid:true})
   for(const y of [-.019,-.073])guards.push({a:pos(apron,0,y,-.075),b:pos(apron,0,y,.075),r:.008,solid:true})
 }
-export function holdTab(actor:Actor,bay:Pocket,t:number,grip:Matrix4){
-  // Take the loop from outside and roll the gloved fingers around the
-  // free edge as the pile meets the hip. The wrist stays on the exposed
-  // side throughout the change from pulling to pressing.
-  const weight=windowed(t,0,.132,1.04,1.065)
+export const releaseHeight=p.mouth+.122
+export function pullWeight(t:number){
+  return windowed(t,0,.132,1.04,1.065)
     +windowed(t,2.949,3.227,3.934,4.13)
     +windowed(t,23.081,23.72,26.681,27.288)
-    +windowed(t,31.213,31.251,34.226,35.231)
+    +windowed(t,31.291,31.501,34.226,35.231)
+}
+export function holdTab(actor:Actor,bay:Pocket,t:number,grip:Matrix4){
+  const weight=pullWeight(t)
   if(weight>0){
     const point=pos(bay.apron,p.pullX,-.062,0)
     if(t<1.06){
@@ -190,7 +205,7 @@ export function holdTab(actor:Actor,bay:Pocket,t:number,grip:Matrix4){
     if(t>=31.21&&t<32.44){
       // After losing contact the loaded bag falls independently, and
       // the fingers follow the reverse path out of the gussets.
-      const h=.19+.102*smooth(31.273,31.901,t)
+      const h=releaseHeight+(.292-releaseHeight)*smooth(31.518,31.91,t)
       const high=pos(bay.pocket,.001+.041*smooth(31.273,31.71,t),h,.002)
       const u=smooth(31.71,32.401,t)
       point.lerp(high,1-u)
@@ -200,6 +215,11 @@ export function holdTab(actor:Actor,bay:Pocket,t:number,grip:Matrix4){
       actor.pose.shaftLeft={a:pos(bay.tab,0,0,-.016),b:pos(bay.tab,0,0,.016),r:.009}
     }
     if(t<.846||t>2.99&&t<4.1||t>23.62&&t<26.48||t>32.216)actor.pose.axisWeightLeft=51
+    if(actor.pose.shaftLeft){
+      // Oppose the broad loop against the palm with the wrist on the
+      // free side of the stiff hem. The force normal turns with it.
+      actor.pose.palmLeft=V(-1,0,0).transformDirection(bay.apron)
+    }
     const lead=bay.pocket.clone().setPosition(point)
     grasp(actor,false,lead,[0,0,0],V(0,0,1),weight,.012)
     // Keep the fingers curled while crossing the binding. Open them
