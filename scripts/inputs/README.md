@@ -45,7 +45,7 @@ Regenerating the motion, ephemeris and world data in a separate directory produc
 
 ## Apollo 11 Earth photographs
 
-Run `node --import tsx scripts/coast-earth.mjs` from the project root with ImageMagick and cwebp. This rebuilds `public/assets/world/apollo11-earth.webp` from the six NASA / Johnson Space Center photographs below, plus `world/earth.webp` and `world/clouds.webp` under `public/assets`. The [alignment notes](../../docs/audit/blue-marble.md#making-the-earth-map) give fitted geometry, estimated coverage, limitations and checks. The desktop and mobile games share one WebP file. No download is part of the build.
+Run `node --import tsx scripts/coast-earth.mjs` from the project root with ImageMagick and cwebp. This rebuilds `public/assets/world/apollo11-earth.webp` from the six NASA / Johnson Space Center photographs below, plus `world/earth.webp` and `world/clouds.webp` under `public/assets`. The [alignment notes](../../docs/audit/blue-marble.md#making-the-earth-map) give fitted geometry, estimated coverage, limitations and checks. Add `--check` to rebuild in memory and compare the result against the packaged map. The desktop and mobile games share one WebP file. No download is part of the build.
 
 | Exposure | Local source |
 | --- | --- |
