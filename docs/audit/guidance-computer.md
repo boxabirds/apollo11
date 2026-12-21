@@ -110,6 +110,8 @@ These runs used one headless Chrome at a time on the M5 Max. After the local ass
 | `b1c887aecb71009` | Hard, 844 × 390 touch and 390 × 844 touch with Hints | Both completed 42 checks. The resulting orbit measured 111,766 × 315,072 m. |
 | `b1c887aecb71009` | Hard, Guided, mouse and one demonstration | The crew demonstrated the pitch control. The player completed 41 checks. Practice returned to the ignition request at −12 s. |
 | `b1c887aecb71009` | Hard, Esc at the first control | With no pilot checks the crew completed insertion at 111,765 × 314,832 m. |
+| `79849cf80ac0f5a` | Hard, Checklist, keyboard | Recovered from a wrong input. Passed all 42 pilot checks, with the panel references advancing from F5-2 to F5-7. Orbit 111,766 × 315,073 m. Practice returned to −12 s. |
+| `79849cf80ac0f5a` | Medium, keyboard, practice during flight | Practised on a copy, returned to the same countdown, missed zero and retried at −12 s. Both PRO requests succeeded. Orbit 111,766 × 315,075 m. |
 
 The first four Hard pilot runs finished with 111,766 m at the low point and 315,071 to 315,075 m at the high point. Each showed +00002, +00000 and −00009 on the residual display and −6.7 ft/s on the entry monitor. Each replay preserved the original orbit, clock and computer. One early touch test tried to select a moving switch where the bottom card covered it. The test now waits for the control to settle over the canvas and fails if it stays obscured.
 
@@ -120,10 +122,12 @@ node --import tsx scripts/check-training-links.mjs
 ALL=1 node --import tsx scripts/check-training.mjs
 ALL=1 TOUCH=1 node --import tsx scripts/check-training.mjs
 node --import tsx scripts/check-insertion.mjs
+COPY=1 node --import tsx scripts/check-insertion.mjs
 HARD=1 TOUCH=1 node --import tsx scripts/check-insertion.mjs
 HARD=1 GUIDE=Checklist node --import tsx scripts/check-insertion.mjs
 HARD=1 MOUSE=1 GUIDE=Hints COPY=1 node --import tsx scripts/check-insertion.mjs
 HARD=1 MOUSE=1 GUIDE=Guided DEMO=1 node --import tsx scripts/check-insertion.mjs
 HARD=1 CREW=1 node --import tsx scripts/check-insertion.mjs
+COPY=1 node --import tsx scripts/check-insertion.mjs
 HARD=1 TOUCH=1 VIEWPORT=844x390 SHORT=1 node --import tsx scripts/check-insertion.mjs
 ```

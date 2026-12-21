@@ -72,6 +72,29 @@ TOUCH=1 AUTOMATIC_RECOVERY=1 QUIET=1 CHECK_DIR=artifacts/touch node --import tsx
 AUTO_PLAY=1 QUIET=1 CHECK_DIR=artifacts/auto node --import tsx scripts/check-flight.mjs
 ```
 
+### Flights with the guidance computer
+
+[Hard with Cabin controls](guidance-computer.md#headless-browser-checks-on-21-december) and Medium have separate keyboard tests for the actions that the player owns. The continuous tests select Auto play and check each crew step, including the engine command, cutoff and return to P00. Both use 2560 × 1664 physical pixels.
+
+| Build and level | Phases | Surface tasks | Commands | Elapsed | Intervals | Mean fps | Over 100 ms | Longest |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `1ce8d2459c6df7f` Hard | 40 | 13 | 0 | 3,362.98 s | 49,218 | 14.635 | 10,962 | 150.1 ms |
+
+In Hard the computer commanded ignition at GET 272,990.40 s and cutoff at 273,347.95 s. The crew completed all 42 checks. The earlier camera check measured 252 frames from the window to the start of the chart. The [current measurement](blue-marble.md#reproducing-the-flight-checks) also tests the turn at the end of the chart and the long axis of the projected disc.
+
+```sh
+LEVEL=hard AUTO_PLAY=1 QUIET=1 CHECK_DIR=artifacts/auto-hard node --import tsx scripts/check-flight.mjs
+LEVEL=medium AUTO_PLAY=1 QUIET=1 CHECK_DIR=artifacts/auto-medium node --import tsx scripts/check-flight.mjs
+```
+
+### Updating an installed flight
+
+The [offline check](../../scripts/check-offline.mjs) serves the actual build on a fresh local origin. It simulates an update with a failed download, a corrupt file and a correctly saved file. A reload during reconnection exposed a gap between receipt of new HTML and activation of its service worker. During that gap Chrome fetched the Moon and Earth textures and the 4.9 MiB flight checkpoints again. A request for the lunar map worker could also hang before its first response.
+
+Build `4cecb50999e1364` uses [the verified cache for that page](../../src/offline.ts) during the change. If control changes before the lunar map worker sends its first response, the loader restarts that worker. Three successive runs of `node scripts/check-offline.mjs` passed the interruption, integrity, resume, reuse, repair, audio range, icon and shortcut checks. The three large files kept their original request counts. A separate network trace still showed requests for a small patch image, the flag and two fonts.
+
+A second experiment used the actual previous release `1ce8d2459c6df7f` and then served `4cecb50999e1364` on that same origin. The changed Apollo 11 map was requested once. The Moon and flight checkpoint files were reused. Both the cached and normally fetched Earth map matched the SHA-256 in the new manifest. With the browser disconnected, a reload opened the outward chapter with the Apollo 11 map already present in the window.
+
 ## 20 December 2026
 
 Build `1d19a635a4ab45b` passed 980 tests and three continuous Easy flights from the access arm through recovery in fullscreen headless Chrome on quintus. All ran online with fresh profiles, no chapter jumps, and no recorded browser warnings or errors. Touch used emulation. These runs establish mission completion. The remote renderer averaged only 14 fps across each flight.

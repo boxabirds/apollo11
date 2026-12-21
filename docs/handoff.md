@@ -6,7 +6,7 @@ Start with the first lines and latest feedback rows in [the plan](plan.md), then
 
 ## Translunar coast and docking on 21 December 2026
 
-[Try the outward coast](http://127.0.0.1:4197/?chapter=outward) and leave the speed on Auto. [Four views from the flight](audit/translunar-coast.jpg) show Earth receding from the window to the chart. Window and exterior share a lens and [one globe assembled from six Apollo 11 frames](audit/blue-marble.md#one-receding-earth-on-21-december). **B** opens the photograph on demand. **Esc** returns to flight.
+[Try the outward coast](http://127.0.0.1:4197/?chapter=outward) and leave the speed on Auto. [Four views from the flight](audit/translunar-coast.jpg) show Earth receding from the window to the chart. Window and exterior share a lens and [one globe assembled from six Apollo 11 frames](audit/blue-marble.md#one-receding-earth-on-21-december). The chart keeps Earth receding even on a 32:9 screen. The camera moves the last edge of Earth out of frame before closing in on Columbia. The photos leave gaps, so the texture includes fixed reconstructed areas. **B** opens the photograph on demand. **Esc** returns to flight.
 
 Both approaches keep the docking keys visible. Tap **E** to close, **Q** to slow down or back away, **A / D** to move left or right, and **W / S** to move up or down. Watch Closing against Target speed. **Esc** gives the task back. The grey handback reads **Computer has control**. The [braking test](../scripts/check-braking.mjs) covers keyboard and simultaneous touch input.
 
@@ -14,7 +14,7 @@ Both approaches keep the docking keys visible. Tap **E** to close, **Q** to slow
 
 [How to fly the first job](audit/guidance-computer.md) · [Check the original programs](audit/guidance-computer.md#reproduce-the-comparison) · [Remaining cabin work](plan.md#hard-mode-fly-the-cabin-controls)
 
-Build `1ce8d2459c6df7f` is installed on [4196](http://127.0.0.1:4196/) and [4197](http://127.0.0.1:4197/). All 1,524 manifest files verified on both origins. The [flight checks](audit/guidance-computer.md#headless-browser-checks-on-21-december) identify the build used for each test. Use 4197 to try the chapters without touching a flight on 4196. Starting a new flight replaces the autosave on that origin.
+Build `4cecb50999e1364` is installed on [4196](http://127.0.0.1:4196/) and [4197](http://127.0.0.1:4197/). All 1,524 manifest files verified on both origins. The [cabin checks](audit/guidance-computer.md#headless-browser-checks-on-21-december) and [offline update test](audit/performance.md#updating-an-installed-flight) identify the build used for each test. Use 4197 to try the chapters without touching a flight on 4196. Starting a new flight replaces the autosave on that origin.
 
 [Medium](http://127.0.0.1:4197/?chapter=loi&level=medium) and [Hard with Cabin controls](http://127.0.0.1:4197/?chapter=loi&level=hard&cabin=1) both open at lunar orbit insertion. Hard also has **Computer training** on the start and pause screens. The first 24 exercises cover 118 steps. **Help** during a computer request also offers practice on a copy while the flight stays paused. For the complete comparison with yaAGC run `node --import tsx scripts/check-computer.mjs --native`. The older WebAssembly reference lacks the radar interrupt for P63 ignition.
 
@@ -36,7 +36,7 @@ The preceding surface build `f77486cc63f8f0b` was checked on [4196](http://127.0
 - Visual realism, `4445f75`. [Soil relief, small stones and tread shadows](audit/asset-scan/D.md#soil-at-boot-height-on-21-december) are installed. [Five camera examples and the picker](audit/moonwalk-views.jpg). The 13-job headless replay of `b4c3fd3b3f94877` reached the sealed hatch after 579 m and 3,263 prints.
 - Visual realism, `7c7a11d`. [Three levels of cast shadow](audit/asset-scan/D.md#cast-shadows-on-21-december) cover the working area during a camera change.
 - W5, `f624ff6`. At [Inspect Eagle](http://127.0.0.1:4197/?eva=inspection), **Tasks** offers [Walk as pilot](audit/surface-record.md#walking-handovers-on-21-december) within 6 m. **Views** stays independent.
-- W4, `d697c5f`. **Views** offers [automatic framing](audit/surface-record.md#optional-director-on-21-december) with 20 or 30 mission seconds between changes of astronaut. It starts off by choice.
+- W4, `d697c5f`. Use **C** to cycle views. By default you choose when to switch astronauts. In **Views**, choose a 20 or 30 second minimum for [automatic changes](audit/surface-record.md#optional-director-on-21-december). The Director waits for a task to end and for that much time to pass on the mission clock.
 - W3, `bb9134b`. [Both helmets](audit/surface-record.md#helmet-optics-on-21-december) show curved reflections. Switching views also works while paused.
 - W2, `539986a`. **Tasks** or **Shift+T** shows the [crew checklists](audit/surface-record.md#two-cuff-checklists-on-21-december), also in [Learn](http://127.0.0.1:4197/?learn=surface-checklist). `5365bc9` fixes the staff rest, `8315a15` the final scoop close-up, and `93301ac` the touch test at the basalt.
 - W1(g), `8ebfe9a`. At the [equipment bay](http://127.0.0.1:4197/?eva=station) the pilot works at the table and carries the [solar wind collector](audit/surface-record.md#the-collector-and-the-tv-panorama-on-21-december) while the commander pans with the TV camera.
