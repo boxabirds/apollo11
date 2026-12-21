@@ -1,3 +1,5 @@
+import {settingUp} from '../flight/coreSetup.ts'
+import {cdrStation} from '../flight/mesa.ts'
 import {CrewViews,followsOne,helmetView,pilotView,view} from '../flight/crewViews.ts'
 import {bearing,eyes,FollowSuit,gaze,MoonMove,together} from './crewCamera.ts'
 import {farthest,lensRange,nearest} from './lensLimits.ts'
@@ -611,7 +613,7 @@ export class World{
         }else eye=at.clone().add(V(0,16,2))
       }
       if(followsOne(this.mode)){
-        const shot=this.followSuit.shot(pilot||actor,s,f.clock)
+        const shot=this.followSuit.shot(pilot||actor,s,f.clock,!!pilot)
         at=shot.at;eye=shot.eye;lens=shot.fov;this.body=at.clone()
       }
       if(helmet){
@@ -643,6 +645,12 @@ export class World{
       const sx=subject.x-d.x,sz=subject.z-d.z
       const shade=(1-smooth(1.35,3.51,Math.abs(sz)))*(1-smooth(7,17,sx))*smooth(0,2.3,sx)
       f.exposure=1.14+1.53*shade
+      if(pilot&&settingUp(a)){
+        // The table sits in shade even with the suit sunlit. Let
+        // the eye adapt as the pilot approaches the recessed bay.
+        const bench=1-smooth(1.08,3.1,Math.hypot(sx-cdrStation.x,sz-cdrStation.z))
+        f.exposure=mix(f.exposure,helmet?2.92:2.36,bench)
+      }
       f.shadowAt.copy(this.mode===view.together?at:subject)
       f.shadowWidth=28
       if(!this.mode||inMacro(s)&&this.views?.group==='solo'){
@@ -725,7 +733,7 @@ export class World{
           const within=(person:typeof actor)=>eyes(person,f.clock).distanceTo(f.cam.eye)<.39
           direct=within(actor)?0:field.buddy&&within(field.buddy)?1:-1
         }
-        surfaceMission(f,s,this.crew,actor,direct,field.buddy)
+        surfaceMission(f,s,this.crew,actor,direct,field.buddy??field.inside)
       }
       if(local&&field){
         const {clock,pivot,hinge,span,extension}=field.flag

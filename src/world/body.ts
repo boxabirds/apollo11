@@ -45,9 +45,12 @@ export interface Pose{
   look?:number
   neckPitch?:number
   watchGround?:number
+  leanForward?:number
   trunkYaw?:number
   trunkRoll?:number
   shift?:number
+  utility?:number
+  stereoFilm?:boolean
   pocket?:boolean
   pocketFrame?:Matrix4
   guards?:Guard[]

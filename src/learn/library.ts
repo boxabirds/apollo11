@@ -47,8 +47,9 @@ const areas:Record<string,string>={
   seq:'seqSide seqUpper seqLower seqTape seqStripe foilSleeve seqSeal seqBlanket seqStop seqRail seqTraveller seqHook seqCarrier seqPin seqClip seqLoop seqDoorLoop', 'solar-panel':'solarWing',
   pallet:'scienceLever sciencePivot scienceTube sciencePin scienceBoom',
   'tv-broadcast':'tvCamera tvTripod tvTripodLeg',
-  // The close-up camera has no article of its own; the reflector's photograph shows it.
-  retroreflector:'reflector laserPanel laserCover laserRing laserCrank laserTrigger closeupCamera',level:'laserBubble seismoBall','corner-cube':'laserCube',
+  'stereo-camera':'closeupCamera goldCover goldKnife goldCatch goldCassette',
+  'utility-pocket':'utilityPocket utilityFlap utilityTab',
+  retroreflector:'reflector laserPanel laserCover laserRing laserCrank laserTrigger',level:'laserBubble seismoBall','corner-cube':'laserCube',
   seismometer:'seismic seismoStrap seismoLink seismoCatch','antenna-pse':'seismoAntenna',
   'apex-cover':'apexCover', 'recovery-deck':'recoveryDeck','main-chute':'mainPack canopy',riser:'cable',bag:'bagTie',
   beacon:'beacon',vhf:'whip','recovery-force':'seaKing sideStroke frogman frogmanArm collarPiece'

@@ -57,6 +57,11 @@ test('a topic for every procedural mesh, garment type, effect and layer',()=>{
   }
   assert.equal(topic(point('',[0,0,0],18,1),f),'pilot-chute')
   assert.equal(topic(point('drogue'),f),'probe')
+  for(const id of ['closeupCamera','goldCover','goldKnife','goldCatch','goldCassette'])
+    assert.equal(topic(point(id),f),'stereo-camera')
+  for(const id of ['utilityPocket','utilityFlap','utilityTab'])
+    assert.equal(topic(point(id),f),'utility-pocket')
+  assert.equal(topic(point('pocket'),f),'thigh-pocket')
 })
 test('local hits distinguish couplers, nozzles, windows and rotating cabin controls',()=>{
   const f=new Frame(new Map())

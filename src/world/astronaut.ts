@@ -1,3 +1,4 @@
+import {drawUtility} from './stereoParts.ts'
 import {legDust,coating} from './soil.ts'
 import type {Soil} from '../flight/regolith.ts'
 import type {Matrix4} from 'three'
@@ -164,6 +165,7 @@ export class CrewMember{
       }
       if(pose.direct&&!pose.seated&&!pose.eva)continue
       f.draw(light?'flightLeg':'leg',leg.upper,1,102,true,leg.flex)
+      if(pose.eva&&pilot&&k>0)drawUtility(f,leg.upper,pose)
       if(light){
         const cover=this.panel('leg',k)
         cover.shape.update(leg.flex,dt,gravity,Math.atan2(leg.upper.elements[6],leg.upper.elements[5]))

@@ -1,8 +1,9 @@
+import {filmEvents,filmStart} from './goldFilm.ts'
 import {atWork,mobilityClock,finishFlag} from './mobility.ts'
 import {pictureEnd} from './ceremonyTimes.ts'
 import {walkingWithLoads,surveyTime,bayElapsed,boulderStop,deploymentElapsed} from './scienceSurvey.ts'
 import {earlyClock,elapsedOutside} from './firstMinutes.ts'
-import {tripClock} from './crater.ts'
+import {craterInReach,getCamera,returningForCamera,runStart,tripClock} from './crater.ts'
 import {barTravel,flagSeconds,kitGate,tableEnd,unpackDelay} from './flagProgram.ts'
 import {ceremonyClock} from './ceremonyTimes.ts'
 import {afterPlaque,plaqueClock,plaqueSeconds,plaqueTime,unveiling} from './plaque.ts'
@@ -158,7 +159,8 @@ export function fieldClock(s:State){
   const arrival=met(110,59,3)
   if(walkingWithLoads(a)||a.done===job.fetch&&(!id||a.staging))return mix(last(job.fetch),arrival,clamp(a.carryTime/traverseSeconds))
   const ran=a.tripTime>0&&(a.done===job.reflector||id===job.coreA)
-  const end=(id:number)=>id===job.flag&&a.mobility?met(110,12,0):id===job.reflector&&a.survey?surveyEvents.at(-1)![1]:last(id)
+  const end=(id:number)=>id===job.flag&&a.mobility?met(110,12,0):id===job.reflector&&a.survey?a.gold?runStart:surveyEvents.at(-1)![1]:last(id)
+  if(returningForCamera(a))return mix(surveyEvents.at(-1)![1],runStart,a.gold!.lift/getCamera)
   if(ran&&(!id||a.staging))return tripClock(a.tripTime,end(job.reflector))
   if(!id||a.staging)return a.done?end(a.done):s.time
   let at=0,time=id===job.reflector?arrival:end(id-1)
@@ -196,6 +198,16 @@ export function fieldClock(s:State){
   const collecting=id===job.bulk&&a.mobility
   if(collecting)time=met(110,21,8)
   const p=id===job.fetch?unloadClock(a.workAt):a.workAt
+  if(id===job.seal&&a.filmAt!=null){
+    const u=a.filmAt,base=111*3600
+    let [from,start]=filmEvents[0]
+    if(p<filmStart)return mix(time,base+start,p/filmStart)
+    for(const [t,stamp] of filmEvents.slice(1)){
+      if(u<t)return base+mix(start,stamp,(u-from)/(t-from))
+      from=t;start=stamp
+    }
+    return mix(base+start,last(job.seal),clamp((p-filmStart)/(sealSeconds-filmStart)))
+  }
   for(const [end,recorded] of collecting?collectionEvents:id===job.reflector&&a.survey?surveyEvents:events[id]){
     const to=Math.max(time,recorded)
     if(p<end){
@@ -219,7 +231,10 @@ export function workProgress(s:State,seconds:number){
     return clamp((fieldClock(s)-start)/(last(job.bulk)-start))
   }
   if(a.work===job.fetch&&a.survey)return clamp(surveyTime(a)/(bayElapsed(unloadSeconds)+boulderStop))
-  if(a.work===job.reflector&&a.survey)return clamp(surveyTime(a)/deploymentElapsed(seconds))
+  if(a.work===job.reflector&&a.survey){
+    const extra=craterInReach(s)?getCamera:0
+    return clamp((surveyTime(a)+(a.gold?.lift??0))/(deploymentElapsed(seconds)+extra))
+  }
   return clamp(a.workAt/seconds)
 }
 

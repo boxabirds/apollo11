@@ -37,7 +37,11 @@ export const firstView=(s:State)=>{
   return a.firstPrint&&a.ladder>=1&&!a.done&&!a.work&&a.printAt>=0&&s.age<a.printAt+printDuration
 }
 
+// ALSJ 109:18:51 offer, 109:18:53 acceptance, on the porch by
+// 109:19:16. The drop itself is not timed in the recording.
+export const bagOffer=8.223,bagTaken=8.753,bagRelease=9.811
 const exitEvents=[
+  [bagOffer,393531],[bagTaken,393533],
   [exitCrawl,393556], // 109:19:16, on the porch
   [pullAt,393669], // 109:21:09, announces the pull
   [deployedAt,393678], // 109:21:18, down and confirmed
@@ -96,7 +100,9 @@ const tvNote=3
 export function egressGuide(s:State):[string,string,boolean?]{
   const t=s.astronaut.exitTime
   if(t<padAt){
-    const prompt=t<exitCrawl?'Back through the hatch. Keep your pack below the frame.':
+    const prompt=t>bagOffer-.35&&t<bagTaken?'The pilot passes the rubbish bag through the hatch.':
+      t>=bagTaken&&t<bagRelease+.65?'The commander drops the bag over the rail.':
+      t<exitCrawl?'Back through the hatch. Keep your pack below the frame.':
       t<topRung?'Step onto the top rung. Keep one hand on the rail.':
       t<pullAt+.65?'Pull the D-ring. The equipment bay swings down with the TV camera.':
       t<deployedAt?'Check the equipment bay has swung down clear of the ladder.':

@@ -206,6 +206,8 @@ function openDocumented(t:number,bench:Matrix4,box:Matrix4,lid:Matrix4,actor:Act
     actor.pose[k<0?'gripRight':'gripLeft']=mix(.44+.56*operate-.64*Math.sin(Math.PI*lift),closeFingers(undefined,true,operate),smooth(12.54,12.87,t))
   }
 }
+// Existing saves and a skipped excursion keep the shared opening.
+const secondLid=(s:State)=>8.53+(s.astronaut.boxPrep??phase(s,job.coreA))
 export function workBox(s:State,actor?:Actor){
   const t=phase(s,job.seal),u=phase(s,job.board)
   const table=station(s)
@@ -243,7 +245,7 @@ export function workBox(s:State,actor?:Actor){
   }
   const box=loaded(false)
   const bulkBox=legacy?box:loaded(true)
-  const closed=1-raise(8.53+phase(s,job.coreA))+smooth(5.26,7.22,t)
+  const closed=1-raise(secondLid(s))+smooth(5.26,7.22,t)
   const lid=child(box,0,.169,.139,1.477*(1-closed)).multiply(M(0,-.169,-.139))
   return {table,box,lid,bulkBox}
 }
@@ -274,7 +276,7 @@ export function lockBox(f:Frame,actor:Actor|undefined,box:Matrix4,lid:Matrix4,gr
 }
 export function showStation(s:State,f:Frame,actor?:Actor,buddy?:Actor){
   const {table,box,lid,bulkBox}=workBox(s,actor)
-  const t=phase(s,job.seal),opening=8.53+phase(s,job.coreA)
+  const t=phase(s,job.seal),opening=secondLid(s)
   const reach=smooth(4.55,5.25,t)*(1-smooth(7.881,8.654,t))
   const taking=smooth(7.224,7.468,t),closed=1-unlock(opening)+smooth(7.472,7.862,t)
   lockBox(f,actor,box,lid,reach,taking,closed,camPull(opening)+hold(t,7.137,7.451,7.943,8.197),
@@ -301,7 +303,8 @@ export function showStation(s:State,f:Frame,actor?:Actor,buddy?:Actor){
     }
   }
   uncover(s,f,table,actor,buddy)
-  if(actor&&opening>8.53&&opening<13.89)openDocumented(opening,table,box,lid,actor)
+  const operator=s.astronaut.boxPrep==null?actor:buddy
+  if(operator&&opening>8.53&&opening<13.89)openDocumented(opening,table,box,lid,operator)
   f.draw('mesa',station(s))
   const u=phase(s,job.board),old=s.astronaut.legacyTransfer
   drawBails(f,lid,bailLift(old?t-8.86:u-lockFilm-1.91,u-(old?liftAt(u,true):secondLift)))

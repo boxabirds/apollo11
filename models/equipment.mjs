@@ -269,17 +269,7 @@ export function tvTripodLeg(d){
   d.rod('aluminium',[0,.005,0],[0,legLength-.01,0],.008,10)
   d.cyl('iron',[0,legLength-.006,0],.016,.012,12)
 }
-// Apollo Lunar Surface Close-up (Gold) Camera standing on its hood.
-// Proportions are scaled from AS11-40-5952, where it stands beyond the
-// reflector: a box about 30 cm tall under a handle of about 40 cm.
-export function closeupCamera(d){
-  d.box('iron',[0,.025,0],[.15,.05,.15],.004)
-  d.box('aluminium',[0,.19,0],[.12,.28,.12],.006)
-  d.box('red',[0,.13,.061],[.121,.012,.004])
-  d.box('chalk',[0,.335,0],[.13,.016,.13],.003)
-  d.rod('chrome',[0,.34,-.045],[0,.72,-.045],.009,12)
-  d.rod('black',[-.07,.725,-.045],[.07,.725,-.045],.013,12)
-}
+export * from './alscc.mjs'
 // The plaque's cover: a curved, hinged sheet of stainless steel over the
 // plaque on the ladder strut (ALSJ note at 109:52:27; S69-39193 shows it
 // held open on a hinge at the plaque's left edge, a latch at the other).

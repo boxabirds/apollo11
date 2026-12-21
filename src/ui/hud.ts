@@ -1,3 +1,4 @@
+import {setupNote} from '../flight/coreSetup.ts'
 import {atWork,mobilityTask} from '../flight/mobility.ts'
 import {workProgress} from '../flight/operations.ts'
 import {axes} from './axes.ts'
@@ -41,7 +42,7 @@ import {Mission,sequenced,stageWindow} from '../flight/mission.ts'
 import {phases,chapterIndex,between,isMoon,isDock,isCoast,type State,type Phase} from '../flight/state.ts'
 import {EARTH,MOON,ROT,speed} from '../flight/dynamics.ts'
 import {objective,blockingPilot,tasks} from '../flight/eva.ts'
-import {firstFrame,frameCount,framesTaken,posing} from '../flight/crater.ts'
+import {firstFrame,frameCount,framesTaken,posing,framingEagle,panSeconds} from '../flight/crater.ts'
 import {DEG,clamp} from '../flight/math.ts'
 import {ground} from '../flight/terrain.ts'
 import {V,type Camera} from '../gpu/geometry.ts'
@@ -172,7 +173,10 @@ export function stepAction(m:Mission):[string,string,boolean?]{
       if(a.ladder<1)return egressGuide(s)
       if(firstView(s))return ['','']
       const yielding=blockingPilot(s)?'The pilot is waiting for you to clear their path. Step farther aside.':''
+      if(framingEagle(a))return ['','Photographing Eagle on the way back · AS11-40-5962']
       if(posing(s)){
+        if(a.tripAt<0)return ['','Setting down the close-up camera at the rim.']
+        if(a.tripAt>panSeconds)return ['','Turning back for the close-up camera.']
         const taken=framesTaken(a.tripAt)
         return ['',taken?'Picture '+taken+' of '+frameCount+' · AS11-40-'+(firstFrame+taken-1):'Raising the camera.']
       }
@@ -183,7 +187,9 @@ export function stepAction(m:Mission):[string,string,boolean?]{
       {
         const {target,ready,distance}=objective(s)
         if(ready)return [target.action,target.hint]
-        return [m.hard?'':a.move?'Stop walking':'Walk to '+target.walk,yielding||target.name+' · '+distance.toFixed(1)+' m']
+        const task=target.name+' · '+distance.toFixed(1)+' m'
+        const note=setupNote(a)
+        return [m.hard?'':a.move?'Stop walking':'Walk to '+target.walk,yielding||(note?task+' · '+note:task)]
       }
     case 'return':return ['Launch ascent stage','Lift off from Tranquility Base.']
     case 'rise':return ['',s.age>=10&&s.age<23?'Small jets pitch Eagle toward orbit.':'Climbing toward Columbia’s orbit.']
@@ -595,10 +601,12 @@ export class Hud{
     const el=$('#control-say')
     if(el)el.textContent=text
   }
-  marker(s:State,cam:Camera){
+  marker(s:State,cam:Camera,watchingPilot=false){
     const pin=$('#pin')
     if(!pin)return
-    if(s.phase!=='eva'||firstFocus(s)>.12||s.astronaut.ladder<1||s.level==='hard'||s.astronaut.work){pin.hidden=true;return}
+    // The distance belongs to the commander. His waypoint can look like
+    // an instruction to the pilot and cover the tools in the other view.
+    if(watchingPilot||s.phase!=='eva'||firstFocus(s)>.12||s.astronaut.ladder<1||s.level==='hard'||s.astronaut.work){pin.hidden=true;return}
     const {distance,target,n,ready}=objective(s)
     if(ready||distance<.9){pin.hidden=true;return}
     pin.hidden=false

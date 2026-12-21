@@ -1,3 +1,4 @@
+import {framingEagle} from '../flight/crater.ts'
 import type {Matrix4,Vector3} from 'three'
 import {M,V,child} from '../gpu/geometry.ts'
 import {smooth} from '../flight/math.ts'
@@ -46,14 +47,24 @@ export function handoverFrame(s:State){
 // The same exposure drives the lens and the trigger hand. The turn for a
 // panorama belongs to the feet, with the camera level on each stop.
 export function inspectionPhoto(s:State,actor:Actor,pilot:boolean){
+  const a=s.astronaut
+  const back=!pilot&&framingEagle(a)
+  const drive=!pilot&&a.gold&&a.work===job.coreA&&!a.staging
   const early=!pilot&&firstMinutes(s)
   const science=!pilot&&surveyActive(s.astronaut)
-  if(!early&&!science&&!inspectingEagle(s.astronaut))return
-  const t=early?elapsedOutside(s):science?surveyTime(s.astronaut):s.astronaut.workAt
-  const shot=science?sciencePhoto(s.astronaut):early?descentPhotos.find(e=>Math.abs(t-e.t)<.58):
+  if(!early&&!science&&!back&&!drive&&!inspectingEagle(a))return
+  const t=back?a.gold!.frame:early?elapsedOutside(s):science?surveyTime(a):a.workAt
+  // 5962 looks back at Eagle. 5963–64 show the first core being
+  // driven, before extraction (ALSJ closeout, 111:15:13–46).
+  const shot=back?{frame:5962,t:1.83,target:{x:0,z:0,y:3}}:
+    drive?{frame:t<13?5963:5964,t:t<13?10.96:14.32,target:{x:a.partnerX,z:a.partnerZ,y:1.13}}:
+    science?sciencePhoto(a):early?descentPhotos.find(e=>Math.abs(t-e.t)<.58):
     exposures.find(e=>e.pilot===pilot&&Math.abs(t-e.t)<.58)
-  if(!shot)return
+  if(!shot||Math.abs(t-shot.t)>=.58)return
   const q=1-smooth(.095,.58,Math.abs(t-shot.t))
+  // On the first frame of a reach, easing can round to zero.
+  // Keep the camera mounted until a glove actually begins to move.
+  if(!q)return
   const {pose,frame}=actor
   const worn=chestMount(chestOf(actor))
   const earth=shot.frame===5923||shot.frame===5924

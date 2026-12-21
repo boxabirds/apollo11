@@ -1,3 +1,5 @@
+import {exchangingFilm,filmEnd,filmRoute,filmStart,onFilm} from './goldFilm.ts'
+import {departAt,readyAt,takeAt,rackAt,toolBeat,stepAcross,settingUp,tubeTime} from './coreSetup.ts'
 import {prepare,atWork,finishFlag,advanceMobility,callWalk,disturbSoil} from './mobility.ts'
 import {boulderStop,deploymentCrew,offloadCrew,surveyActive,surveyStep,surveyTime,surveyWalkStart,walkingWithLoads} from './scienceSurvey.ts'
 import {elapsedOutside,firstMinutes,highJumps,meetingEnd,outsideCrew,shortHops,sinceLanding,walkOut} from './firstMinutes.ts'
@@ -22,7 +24,7 @@ import {advanceStep,onMarks,stance} from './steps.ts'
 import {carryMarks,experimentPrints,plantedFeet,startMarks} from './experimentSteps.ts'
 import {unloadTime,bayPilot,bayObserver,laserObserver,observerHold,crossingSpace,loadedClearance,traverseSeconds,waitNotice,waitPatience,reflectorSite,setLaser,registered,levelAt,alignTimeStep,seismicFlipAt,unturned} from './science.ts'
 import {bayCrew,carryIn,scienceCrew,setupCrew,kickAt,returnFoil,collectFoilTime,flagPartner,staffSite,retimeCollector} from './operations.ts'
-import {craterInReach,headingOut,onTrip,panHeading,panSeconds,posing,rimSite,trip,tripSeconds} from './crater.ts'
+import {getCamera,retrieving,returningForCamera,putDown,pickUp,framingEagle,photoOnWayBack,craterInReach,headingOut,onTrip,panHeading,panSeconds,posing,rimSite,trip,tripSeconds} from './crater.ts'
 import {exitCrawl,topRung} from './ladder.ts'
 import {egress,facingEagle,firstView,firstClearance,footSite,offAt,testAt,padAt,mesaPause} from './firstStep.ts'
 import { angle,clamp,approach,smooth,TAU } from './math.ts'
@@ -219,7 +221,7 @@ export function evaAction(s:State){
   if(posing(s))return
   const {n,target,ready,distance,crater}=objective(s)
   if(ready&&crater){
-    a.trip=trip.pictures;a.tripAt=0;a.move=false
+    a.trip=trip.pictures;a.tripAt=a.gold?-putDown:0;a.move=false
     return
   }
   if(ready){
@@ -361,6 +363,7 @@ function work(s:State,dt:number,call:Callout){
     const tolerance=pinned?sharedMark:id===job.seal?.0012:.012
     if(Math.abs(delta)>.013||gap>tolerance||Math.hypot(a.dx,a.dz)>.032)return
     if(id===job.seal&&a.foilTime<collectFoilTime)return
+    if(id===job.seal&&a.gold&&!a.legacyTransfer&&!onHisMark(s))return
     if(id===job.contingency&&a.printAt>=0&&s.age-a.printAt<5.54)return
     if(id===job.flag){
       const p=flagPartner(a,0)
@@ -378,10 +381,19 @@ function work(s:State,dt:number,call:Callout){
     if((id===job.fetch||id===job.board||isCore(id)||id===job.flag)&&a.partnerFeet&&
        (a.partnerFeet.speed>.044||a.partnerFeet.pads.some(p=>p.moving)||id===job.fetch&&a.partnerFeet.cadence>.057))return
     if(id===job.board||isCore(id)){
+      const ready=id===job.coreA&&a.boxPrep!=null
+      if(ready&&a.boxPrep!==readyAt)return
       const q=id===job.board?buddyReturn:lmpStation
-      if(Math.hypot(a.partnerX-q.x,a.partnerZ-q.z)>(isCore(id)?sharedMark:.024)||Math.abs(angle(a.partnerAngle-(id===job.board?facingEagle:tableYaw)))>.037||!a.seismic)return
+      const face=ready?pilotRoute(false,departAt).heading:id===job.board?facingEagle:tableYaw
+      if(Math.hypot(a.partnerX-q.x,a.partnerZ-q.z)>(isCore(id)?sharedMark:.024)||Math.abs(angle(a.partnerAngle-face))>.037||!a.seismic)return
       // The partner is already standing here. Beginning a shared task
       // cannot create a second stamp or launch dust from a stationary boot.
+    }
+    // Without the excursion, put the camera away before the commander
+    // uses his hands at the latches. Normally the pilot has them open.
+    if(id===job.coreA&&a.boxPrep==null&&a.gold&&a.gold.lower<2.69){
+      a.gold.lower=Math.min(2.69,a.gold.lower+dt)
+      return
     }
     a.staging=false
     a.dx=a.dz=0
@@ -390,6 +402,7 @@ function work(s:State,dt:number,call:Callout){
     if(id===job.station&&a.pilotAt<0){a.joined=true;a.pilotAt=s.age+walkOut}
     if(id===job.flag&&!a.legacyTransfer)a.mobility=prepare()
     if(id===job.fetch)a.survey=!a.legacyTransfer
+    if(id===job.seal&&a.gold&&!a.legacyTransfer)a.filmAt=0
     if(id===job.coreA)call('drive')
     if(id===job.reflector)call('laserReady')
   }
@@ -406,11 +419,14 @@ function work(s:State,dt:number,call:Callout){
   const camera=id===job.station&&last<=tvHold+1e-9&&tvTime(a)<tvSeconds
   if(camera&&!waiting&&Math.abs(last-tvHold)<1e-9&&plaqueTime(a)>=plaqueSeconds)a.tvAt=Math.min(tvSeconds,(a.tvAt??0)+dt)
   const survey=surveyActive(a)
+  if(returningForCamera(a))a.gold!.lift=Math.min(getCamera,a.gold!.lift+dt)
   // Once released to free walking, partner() owns the traverse clock.
   // Advance it once only on the step when the photo pair ends.
   const photographing=walkingWithLoads(a)&&a.carryTime<boulderStop
   if(photographing)a.carryTime=Math.min(boulderStop,a.carryTime+dt)
-  a.workAt=Math.min(finish,stop,meeting||atWork(a)?0:waiting?4.21:Infinity,camera&&!(Math.abs(last-tvHold)<1e-9&&a.tvAt>=tvSeconds)?tvHold:Infinity,id===job.contingency?samplerTimeStep(last,dt):isCore(id)?coreTimeStep(id===job.coreB,last,dt):survey?surveyStep(id,last,dt):id===job.reflector?alignTimeStep(last,dt):last+dt)
+  const closeup=onFilm(a)
+  if(exchangingFilm(a))a.filmAt=Math.min(filmEnd,a.filmAt!+dt)
+  a.workAt=Math.min(finish,stop,closeup?filmStart:Infinity,meeting||atWork(a)?0:waiting?4.21:Infinity,camera&&!(Math.abs(last-tvHold)<1e-9&&a.tvAt>=tvSeconds)?tvHold:Infinity,id===job.contingency?samplerTimeStep(last,dt):isCore(id)?coreTimeStep(id===job.coreB,last,dt):survey?surveyStep(id,last,dt):id===job.reflector?alignTimeStep(last,dt):last+dt)
   if(a.legacyTransfer&&id===job.board&&last<pilotInside&&a.workAt>=pilotInside)a.workAt+=secondLift-pilotInside
   if(a.workAt===stop)s.hold=true
   if(id===job.board&&last<padApproach)pilotPads(s,last,a.workAt,false)
@@ -424,15 +440,15 @@ function work(s:State,dt:number,call:Callout){
   if(id===job.flag&&last<planted&&a.workAt>=planted&&!a.flag){a.flag=true;a.flagT=planted;call('flag')}
   const ceremony=id===job.flag&&a.workAt>planted
   if(id===job.contingency||id===job.station||id===job.reflector||id===job.inspection||id===job.fetch||id===job.bulk||shipping||ceremony){
-    const p=survey&&id===job.fetch?offloadCrew(surveyTime(a)):
+    const p=returningForCamera(a)?retrieving(a.gold!.lift):survey&&id===job.fetch?offloadCrew(surveyTime(a)):
       survey?deploymentCrew(a.workAt,scienceCrew(false,Math.min(surveyWalkStart,a.workAt))):
-      meeting?outsideCrew(false,elapsedOutside(s)):ceremony?leadSpot(a,a.workAt):id===job.inspection?inspectionCrew(false,a.workAt):id===job.bulk?callWalk(a,false)??bulkCrew(a.workAt):id===job.seal?sealCrew(a.workAt):id===job.board?returnCrew(a.workAt):
+      meeting?outsideCrew(false,elapsedOutside(s)):ceremony?leadSpot(a,a.workAt):id===job.inspection?inspectionCrew(false,a.workAt):id===job.bulk?callWalk(a,false)??bulkCrew(a.workAt):id===job.seal?closeup?filmRoute(false,a.filmAt!):sealCrew(a.workAt):id===job.board?returnCrew(a.workAt):
       id===job.station?(deployingTv(a)?tvSpot(tvTime(a)):unveiling(a)?plaqueSpot(setupCrew(false,4.21),plaqueTime(a)):setupCrew(false,a.workAt)):id===job.fetch?bayCrew(false,a.workAt):
       id===job.reflector?scienceCrew(false,a.workAt):samplerPath(scoopTime(a.workAt))
     const step=Math.hypot(p.x-a.x,p.z-a.z)
     a.heading=p.heading;a.x=p.x;a.z=p.z
     a.sweepSpeed=step/dt
-    gait(s,0,step,.45,a.sweepSpeed,meeting||survey?dt:a.workAt-last)
+    gait(s,0,step,.45,a.sweepSpeed,meeting||survey||closeup?dt:a.workAt-last)
     s.stats.walked+=step
   }
   if(id===job.reflector&&last<seismicFlipAt&&a.workAt>=seismicFlipAt)call('seismic','seismic:tape')
@@ -440,8 +456,17 @@ function work(s:State,dt:number,call:Callout){
   if(id===job.reflector&&last<=levelAt&&a.workAt>levelAt)call('laserSet','laserSet:tape')
   if(id===job.reflector&&last<30.731&&a.workAt>=30.731){a.seismic=true;call('seismic','seismic:script');call('arrays','arrays:tape')}
   if(id===job.station&&last<kickAt&&a.workAt>=kickAt)a.knockedAt=s.age-a.workAt+kickAt
+  if(id===job.coreA&&a.gold){
+    const h=Math.atan2(coreSites[0].x-cdrStation.x,coreSites[0].z-cdrStation.z)
+    const face=smooth(a.boxPrep==null?5.44:3.07,7.13,a.workAt)*(1-smooth(17.86,20.41,a.workAt))
+    a.heading=tableYaw+angle(h-tableYaw)*face
+  }
   if(id===job.coreA&&last<pullAt&&a.workAt>=pullAt)call('resist')
   if(walkingWithLoads(a)&&(photographing||a.carryTime<boulderStop))return
+  if(id===job.reflector&&survey&&a.workAt>=finish&&craterInReach(s)){
+    a.gold??={lift:0,frame:0,lower:0}
+    if(a.gold.lift<getCamera)return
+  }
   if(a.workAt>=finish&&id!==job.board){
     if(id===job.bulk){a.boxClosedAt=s.age;a.pilotCamera=2}
     a.work=0;a.workAt=0;a.done=id
@@ -555,7 +580,7 @@ function waitingPlace(s:State):{x:number,z:number,heading:number}|undefined{
   // From the start of the seal he waits at the foot of the ladder.
   if(a.done>=job.seal||a.work===job.seal&&!a.staging)return {...buddyReturn,heading:facingEagle}
   // From the instruments he comes back around the seismometer first.
-  if(a.done>=job.reflector&&a.partnerZ>=seismicSite.z+1.63)return {...lmpStation,heading:tableYaw}
+  if(a.done>=job.reflector&&a.partnerZ>=seismicSite.z+1.63)return {...(settingUp(a)?cdrStation:lmpStation),heading:tableYaw}
 }
 function onHisMark(s:State){
   const a=s.astronaut,p=waitingPlace(s)
@@ -710,16 +735,28 @@ function partner(s:State,dt:number){
     a.partnerTurn=0;a.partnerSpeed=0
     return
   }
-  const call=callWalk(a,true)
+  const call=onFilm(a)?filmRoute(true,a.filmAt!):callWalk(a,true)
   if(call){
+    // Let go of the bench before crossing to the other side. A
+    // frozen hold clock would keep turning him toward the commander
+    // throughout the walk and even during the cassette transfer.
+    holdClock(a,dt)
     const step=Math.hypot(call.x-a.partnerX,call.z-a.partnerZ)
     a.partnerSpeed=step/dt
     a.partnerX=call.x;a.partnerZ=call.z;a.partnerAngle=call.heading;a.partnerTurn=0
     gait(s,1,step,.54,a.partnerSpeed)
     return
   }
+  // A player may go straight to the table. Until the commander
+  // actually sets off for the rim the earlier joint route still works.
+  if(!a.work&&a.boxPrep==null&&a.tripTime>=8&&onTrip(s)&&!a.legacyTransfer){
+    a.boxPrep=0
+    a.errand=undefined
+  }
+  if(a.work===job.coreA&&a.boxPrep===0)a.boxPrep=undefined
+  const setup=settingUp(a)
   const reel=a.done>=job.coreB&&a.foilTime<collectFoilTime
-  const go=reel||a.done===job.fetch?undefined:errands(s,dt)
+  const go=reel||setup||a.done===job.fetch?undefined:errands(s,dt)
   // How long he has stood with nothing asked of him, up to a couple of
   // seconds. What he does of his own accord eases in on this and out
   // again before he sets off or a job begins. Saves from before it start
@@ -728,7 +765,8 @@ function partner(s:State,dt:number){
   const wanted=!!mark&&(Math.hypot(mark.x-a.partnerX,mark.z-a.partnerZ)>(go?.17:.02)||Math.abs(angle(mark.heading-a.partnerAngle))>.12)
   // At the foot of the ladder too: the climb waits for it to end.
   // His stops with the camera are work of his own.
-  const unasked=!reel&&!wanted&&!a.staging&&!a.partnerJump&&!go?.camera&&(!a.work||a.work===job.bulk||a.work===job.seal)
+  const checking=setup&&a.boxPrep===takeAt&&!a.work&&a.tripTime<121
+  const unasked=checking||!setup&&!reel&&!wanted&&!a.staging&&!a.partnerJump&&!go?.camera&&(!a.work||a.work===job.bulk||a.work===job.seal)
   a.pilotRest=unasked&&a.partnerSpeed<pilotStill?Math.min(pilotEase,(a.pilotRest??0)+dt):Math.max(0,(a.pilotRest??0)-(a.staging?jobCalled:1.5)*dt)
   holdClock(a,dt)
   if(firstMinutes(s)||inspectingEagle(a)){
@@ -744,7 +782,7 @@ function partner(s:State,dt:number){
     gait(s,1,step,.54,a.partnerSpeed)
     return
   }
-  if(a.done===job.fetch||a.work===job.fetch&&!a.staging){
+  if(a.done===job.fetch&&!returningForCamera(a)||a.work===job.fetch&&!a.staging){
     const fetch=a.work===job.fetch
     const deploy=a.work===job.reflector&&!a.staging
     const clock=a.carryTime
@@ -766,6 +804,25 @@ function partner(s:State,dt:number){
     gait(s,1,step,.69,a.partnerSpeed,fetch||deploy?dt:a.carryTime-clock)
     return
   }
+  if(setup&&(a.boxPrep!>0||a.partnerZ>=seismicSite.z+1.63&&onHisMark(s)&&!a.pilotRest)){
+    const t=a.boxPrep!
+    const at=(time:number)=>{
+      if(time<rackAt)return stepAcross(time)
+      if(time<takeAt)return pilotRoute(false,Math.min(time-rackAt,takeAt-time,1.08))
+      return pilotRoute(false,toolBeat(time-takeAt))
+    }
+    // Keep the prepared tools in the rack until the commander has
+    // nearly finished the panorama. Do not stand with a load for minutes.
+    const stop=!a.work&&(a.tripTime<121||a.pilotRest>0)&&t<=takeAt?takeAt:readyAt
+    a.boxPrep=clearTime(a,at,t,Math.min(stop,t+dt),tableSpace)
+    heldUp(a,a.boxPrep-t,t<stop,dt)
+    const p=at(a.boxPrep)
+    const step=Math.hypot(p.x-a.partnerX,p.z-a.partnerZ)
+    a.partnerSpeed=step/dt
+    a.partnerX=p.x;a.partnerZ=p.z;a.partnerAngle=p.heading;a.partnerTurn=0
+    gait(s,1,step,.54,a.partnerSpeed)
+    return
+  }
   const roll=a.done>=job.coreB&&a.foilTime<collectFoilTime
   if(roll||a.done===job.contingency&&a.work===job.station&&!a.staging||(isCore(a.work)||a.work===job.flag)&&!a.staging){
     if(roll){
@@ -774,7 +831,7 @@ function partner(s:State,dt:number){
       a.foilTime=clearTime(a,returnFoil,clock,Math.min(collectFoilTime,clock+dt),sharing?tableSpace:walkingSpace)
       heldUp(a,a.foilTime-clock,clock<collectFoilTime,dt)
     }
-    const p=a.work===job.flag?pilotSpot(a,a.workAt):roll?returnFoil(a.foilTime):a.done===job.contingency?(deployingTv(a)?tvPilotSpot(tvTime(a)):setupCrew(true,a.workAt)):pilotRoute(a.work===job.coreB,a.workAt)
+    const p=a.work===job.flag?pilotSpot(a,a.workAt):roll?returnFoil(a.foilTime):a.done===job.contingency?(deployingTv(a)?tvPilotSpot(tvTime(a)):setupCrew(true,a.workAt)):pilotRoute(a.work===job.coreB,tubeTime(a))
     const step=Math.hypot(p.x-a.partnerX,p.z-a.partnerZ)
     a.partnerSpeed=Math.min(routeTop,step/dt)
     a.partnerX=p.x;a.partnerZ=p.z;a.partnerAngle=p.heading;a.partnerTurn=0
@@ -785,7 +842,7 @@ function partner(s:State,dt:number){
   // After stowing the solar wind reel the pilot is already at the
   // sample table. Remain there until the commander starts sealing the
   // box, then head for the ladder in a single turn out of the station.
-  const station=!go&&!atLadder&&a.done>=job.reflector
+  const station=!go&&!atLadder&&(a.done>=job.reflector||returningForCamera(a))
   if(board&&a.work===job.board&&!a.staging)return
   if(hop(s,go,dt))return
   // Move to the next fixed work station once the kit is ready. Waiting
@@ -796,8 +853,9 @@ function partner(s:State,dt:number){
   const clear=station&&a.partnerZ<seismicSite.z+1.63
   const out=a.partnerX>seismicSite.x-1.459
   const assigned=!!meet||board||station
-  let tx=go?go.x:meet?meet.x:clear?seismicSite.x-1.541:board?buddyReturn.x:station?lmpStation.x:a.x+(a.flag?-2.22:2.02)
-  let tz=go?go.z:meet?meet.z:clear?seismicSite.z+(out?-1.4:2):board?buddyReturn.z:station?lmpStation.z:a.z-1.25
+  const bench=setup?cdrStation:lmpStation
+  let tx=go?go.x:meet?meet.x:clear?seismicSite.x-1.541:board?buddyReturn.x:station?bench.x:a.x+(a.flag?-2.22:2.02)
+  let tz=go?go.z:meet?meet.z:clear?seismicSite.z+(out?-1.4:2):board?buddyReturn.z:station?bench.z:a.z-1.25
   // A following position can be inside the lander. Project the *goal*
   // onto accessible ground, never the walking astronaut. This also
   // keeps the pilot on the assigned side when waiting for the rock box.
@@ -927,14 +985,18 @@ export function walk(s:State,i:Input,dt:number,call:Callout) {
   if(a.flag)a.flagT+=dt
   if(a.printAt>=0&&s.age>a.printAt+4.13&&!a.done)call('outside')
   a.landedAgo+=dt
-  const posed=posing(s),working=a.work!==0||posed
+  // Stop for the down-sun photograph on the assisted return. A player
+  // steering independently stays in charge of the walk.
+  if(a.gold&&onTrip(s)&&a.trip===trip.back&&a.move&&a.tripTime>=167)
+    a.gold.frame=Math.min(photoOnWayBack,a.gold.frame+dt)
+  const posed=posing(s),cameraStop=framingEagle(a),working=a.work!==0||posed||cameraStop
   if(posed){
     a.tripAt+=dt
-    if(a.tripAt>=panSeconds)a.trip=trip.back
+    if(a.tripAt>=panSeconds+(a.gold?pickUp:0))a.trip=trip.back
   }
   work(s,dt,call)
   // The same for the commander while the player leaves him standing.
-  const waiting=a.ladder>=1&&!a.work&&Math.hypot(a.dx,a.dz)<pilotStill
+  const waiting=a.ladder>=1&&!working&&Math.hypot(a.dx,a.dz)<pilotStill
   a.leadRest=waiting?Math.min(pilotEase,(a.leadRest??0)+dt):Math.max(0,(a.leadRest??0)-1.5*dt)
   partner(s,dt)
   const clearing=firstView(s)
@@ -957,8 +1019,9 @@ export function walk(s:State,i:Input,dt:number,call:Callout) {
   const c=Math.cos(bearing),k=Math.sin(bearing)
   let x=c*i.x+k*i.z,z=c*i.z-k*i.x
   if(working){x=z=0}
-  if(posed){
-    const error=angle(panHeading(a.tripAt)-a.heading)
+  if(posed||cameraStop){
+    const target=cameraStop?Math.atan2(-a.x,-a.z):panHeading(a.tripAt>panSeconds?0:a.tripAt)
+    const error=angle(target-a.heading)
     a.heading+=clamp(error*(1-Math.exp(-5*dt)),-panTurn*dt,panTurn*dt)
   }
   const side=!!i.x&&!i.z,backing=i.z>0
@@ -969,7 +1032,7 @@ export function walk(s:State,i:Input,dt:number,call:Callout) {
   const pace=i.run&&!backing&&!side||running?EVA_LOPE:a.move?
     .48+(EVA_WALK-.48)*smooth(.5,4.8,distance)+(EVA_LOPE-EVA_WALK)*smooth(5.8,10,distance):
     backing||side?.42:.56
-  if(a.move){
+  if(a.move&&!cameraStop){
     if(x||z||i.jump)a.move=false
     else{
       const goal=objective(s),n=goal.n
@@ -1139,7 +1202,7 @@ export function walk(s:State,i:Input,dt:number,call:Callout) {
   }
   const travel=Math.hypot(a.x-u,a.z-v)
   s.stats.walked+=travel
-  if(onTrip(s)&&(a.tripTime>0||a.move||travel>0))a.tripTime=Math.max(a.tripTime,tripSeconds(s,a.trip===trip.out?laserObserver:cdrStation))
+  if(onTrip(s)&&(a.tripTime>0||a.move||travel>0))a.tripTime=Math.max(a.tripTime,tripSeconds(s,a.trip===trip.out?a.gold?retrieving(getCamera):laserObserver:cdrStation))
   if(a.firstPrint&&a.printAt<0&&Math.hypot(a.x-footSite,a.z-footWidth)>1.13&&!a.h)a.printAt=s.age
   const speed=Math.hypot(a.dx,a.dz)
   if(!working&&!a.h&&!a.dy&&a.move&&speed>.08){

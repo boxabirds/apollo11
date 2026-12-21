@@ -1,3 +1,4 @@
+import {preparingTube,tubeTime,settingUp} from '../flight/coreSetup.ts'
 import {type Matrix4} from 'three'
 import {toolGrip} from './toolGrip.ts'
 import {job,coreMass,coreSites,coreColumns,pullAt,isCore} from '../flight/fieldwork.ts'
@@ -182,14 +183,47 @@ function transfer(actor:Actor,t:number,carrier:Matrix4,table:Matrix4,box:Matrix4
   grasp(actor,false,guide,[0,0,0],Yaxis(),hold,mix(.014,.0151,change))
   return {tube,bit,coupling,plug,handle}
 }
+// ALSJ after 111:11:31. Identify the caps tucked beside the case,
+// then lower and lock the extension in the first tube. Grip, approach
+// side and twist are reconstructions. The 33 mm socket is in sampling.mjs.
+function fitExtension(pilot:Actor,table:Matrix4,t:number,handle:Matrix4){
+  const pose=pilot.pose
+  const check=smooth(5.59,7.1,t)*(1-smooth(10.35,11.83,t))
+  if(check){
+    const cap=between(capSlot(table,1),capSlot(table,0),smooth(7.59,9.51,t),.024)
+    pose.neckPitch=.38*check
+    pose.reach=.136*check
+    grasp(pilot,false,cap,[0,-.112,-.03],V(1,0,0),check,.013)
+  }
+  const turn=smooth(17.98,19.11,t)
+  const grip=smooth(14.85,16.05,t)*(1-smooth(19.65,20.97,t))
+  if(!grip)return
+  pose.neckPitch=.341*grip
+  pose.reach=.14*grip
+  pose.trunkYaw=.048*grip
+  pose.shaftLeft={a:pos(handle,0,.058,0),b:pos(handle,0,.549,0),r:.01143}
+  pose.signedLeft=true
+  pose.palmLeft=V(0,0,-1).transformDirection(handle)
+  pose.gripLeft=.225+.775*grip
+  pose.handArc={x:-.044,y:.121,z:.056}
+  grasp(pilot,false,handle,[0,.395,0],Yaxis(),grip,.0144)
+  // Press down while turning. The socket must be fully home first.
+  pose.axisWeight=44+16*turn
+}
 export function cores(s:State,f:Frame,table:Matrix4,box:Matrix4,actor?:Actor,pilot?:Actor){
   const a=s.astronaut
-  const active=isCore(a.work)&&!a.staging&&!!pilot&&!!actor
+  const active=(isCore(a.work)&&!a.staging||preparingTube(a))&&!!pilot&&!!actor
   const which=Number(a.work===job.coreB)
-  const t=active?a.workAt:0
+  const t=active?tubeTime(a):0
   const drive=tubeDrive(t,which)
   let handle=child(slot(table,+ (a.done>=job.coreA&&a.done<job.coreB)),0,extensionBase,0)
   if(a.core)handle=child(slot(table,0),0,extensionBase,0)
+  const prep=a.boxPrep??0
+  if(a.done<job.coreA){
+    const seat=smooth(16.18,17.85,prep),turn=smooth(17.98,19.11,prep)
+    handle=child(handle,0,.089*(1-seat),0,0,-.824*(1-turn))
+    if(pilot&&settingUp(a))fitExtension(pilot,table,prep,handle)
+  }
   let hammer=rack(table)
   const tray=phase(s,job.station)<11.03?child(stationFrame(s),0,.054,-.101):table
   let current:Matrix4|undefined,head:Matrix4|undefined
@@ -245,6 +279,11 @@ export function cores(s:State,f:Frame,table:Matrix4,box:Matrix4,actor?:Actor,pil
       const carrier=tip.multiply(M(0,-returnY,0))
       const stage=transfer(actor,t,carrier,table,box,id)
       tube=stage.tube;bit=stage.bit;coupling=stage.coupling;plug=stage.plug;handle=stage.handle
+      if(!id&&a.boxPrep==null&&t<1.404){
+        // A player who skipped the excursion or loaded an earlier
+        // game still takes the handle from its own clip on the rack.
+        handle=child(handle,0,.089*(1-smooth(.61,1.088,t)),0,0,-.824*(1-smooth(1.088,1.404,t)))
+      }
       current=tube
       // Keep the hammer in the pilot's right hand for the walk back.
       const holdingFrame=child(frame,-.375,.968,.344,.527,.483)

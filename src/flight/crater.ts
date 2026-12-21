@@ -1,3 +1,6 @@
+import {deploySeconds} from './science.ts'
+import {deploymentCrew,rockStance} from './scienceSurvey.ts'
+import {surfaceRoute,mark,type Key} from './surfaceRoute.ts'
 import {job} from './jobs.ts'
 import {clamp,mix,smooth} from './math.ts'
 import type {State} from './state.ts'
@@ -10,6 +13,24 @@ const met=(h:number,m:number,s:number)=>h*3600+m*60+s
 export const runStart=met(111,10,49)
 const outSeconds=75,stopSeconds=60,awaySeconds=195
 export const runEnd=runStart+awaySeconds
+
+// ALSJ 111:10:49. He retrieves the stereo camera in his left hand.
+// The path from frame 5953 round the seismometer to the boulder, the
+// times of individual grips and the place he stops for 5962 are estimates.
+// https://apollojournals.org/alsj/a11/a11.clsout.html#1111049
+type Crew=State['astronaut']
+export const getCamera=22.67,putDown=4.28,pickUp=4.86
+export const returningForCamera=(a:Crew)=>a.work===job.reflector&&a.gold!=null
+const endOfSurvey=deploymentCrew(deploySeconds,rockStance)
+const route:Key[]=[
+  [0,endOfSurvey],[1.21,mark(endOfSurvey.x,endOfSurvey.z,-1.64)],
+  [4.87,mark(4.36,-28.65,-1.64)],[6.07,mark(4.36,-28.65,.074)],
+  [16.29,mark(4.96,-20.44,.074)],[17.88,mark(rockStance.x,rockStance.z,-1.63)],
+  [18.96,rockStance],[20.99,rockStance],[getCamera,mark(rockStance.x,rockStance.z,-1.02)]
+]
+export const retrieving=(t:number)=>surfaceRoute(route,t)
+export const photoOnWayBack=3.08
+export const framingEagle=(a:Crew)=>a.done===job.reflector&&!a.work&&!!a.gold&&a.gold.frame>0&&a.gold.frame<photoOnWayBack
 
 // The survey grid puts the bowl's low point 66 m east and 10.5 m north of
 // Eagle. The west rim crests 51 m out. Both are kept in the site frame,
@@ -52,13 +73,16 @@ export const headingOut=(s:State)=>onTrip(s)&&s.astronaut.trip===trip.out
  * of both legs, so stopping to look around never runs the clock back. */
 export function tripSeconds(s:State,home:{x:number,z:number}){
   const a=s.astronaut,p=rimSite(s),left=Math.hypot(a.x-p.x,a.z-p.z)
-  if(a.trip===trip.pictures)return outSeconds+stopSeconds*clamp(a.tripAt/panSeconds)
+  if(a.trip===trip.pictures){
+    const part=a.gold?(a.tripAt+putDown)/(panSeconds+putDown+pickUp):a.tripAt/panSeconds
+    return outSeconds+stopSeconds*clamp(part)
+  }
   const legs=Math.hypot(home.x-p.x,home.z-p.z)
   return a.trip===trip.out?outSeconds*clamp(1-left/legs):
     outSeconds+stopSeconds+(awaySeconds-outSeconds-stopSeconds)*clamp(left/legs)
 }
-// The last event before the run was four minutes of unrecorded work at
-// the experiments. Cross that gap during the first strides.
+// Earlier saves leave an unrecorded interval before the run. Cross
+// that gap during the first strides. New walks reach it at the rock.
 const settle=8
 export const tripClock=(seconds:number,before:number)=>
   seconds<settle?mix(before,runStart+settle,seconds/settle):runStart+seconds

@@ -1,52 +1,74 @@
-import {M,X,Y,type Frame} from '../gpu/geometry.ts'
+import {M,V,X,Y,child,type Frame} from '../gpu/geometry.ts'
 import {clamp,mix,smooth} from '../flight/math.ts'
 import {MOON_G} from '../flight/dynamics.ts'
-import {exitCrawl} from '../flight/ladder.ts'
-import {porchTime} from '../flight/firstStep.ts'
+import {bagOffer,bagRelease,bagTaken} from '../flight/firstStep.ts'
 import {ground} from '../flight/terrain.ts'
 import type {State} from '../flight/state.ts'
 import {loose,type LooseSpec} from './loose.ts'
+import {between,pos,type Actor} from './fieldKit.ts'
+import {surfaceFrame} from './lander.ts'
 
-// Lunar Surface Journal 109:18:51 to 109:19:16. The pilot passed out a
-// bag of rubbish, the commander said "Got it" at 109:18:53 and dropped it
-// to the surface before reporting himself on the porch. AS11-40-5850, his
-// first picture, shows it on sunlit ground beside the descent stage, on
-// his own side of the ladder. Where it first landed and when he pushed
-// it there are not recorded, so it falls straight to that place here.
-const gotIt=109*3600+18*60+53,onPorch=109*3600+19*60+16
-export const bagAt=exitCrawl*(gotIt-porchTime)/(onPorch-porchTime)
-// Site frame, metres: +x to the ladder, +z to the pilot's side.
-const from={x:3.12,y:3.86,z:-.5},rest={x:3.22,z:-2.34}
-const radius=.225,roll=.42,rollTime=1.1,bounce=.17
-// Once down, a boot can kick it (loose.ts). Soft: a sack of rubbish
-// takes up little of a kick and does not bounce. Its weight is not
-// recorded: 4 kg is the game's guess.
+// ALSJ 109:18:51–109:19:16. In the cabin the pilot offers the bag.
+// The commander takes it and drops it before reporting on the porch.
+// No film of the pass. Glove choice, stowage and release are estimates.
+// https://apollojournals.org/alsj/a11/a11.step.html#1091851
+export const bagAt=bagRelease
+// In the first photograph, AS11-40-5850, it is on the commander's
+// side. The journal suggests he later pushed it under the stage. We
+// don't know where it first struck, so let the bounce and roll take
+// it there. After landing, loose.ts lets a boot move it again.
+const rest={x:3.22,z:-2.34},radius=.225,roll=.42,rollTime=1.1,bounce=.17
 export const bagSpec:LooseSpec={mass:4,mesh:'jettBag',friction:.9,restitution:0,damping:2.5,spin:1,soft:.6}
-export function jettisonBag(s:State,f:Frame){
-  const a=s.astronaut,d=s.descent
-  if(a.exitTime<bagAt)return
-  const age=a.exitTime-bagAt+(a.ladder>=1?60:0)
-  // Loose once it has landed, not in its fall from the porch.
-  const frame=loose({key:'jettisonBag',spec:bagSpec,age,frame:t=>bagFrame(d,t),from:drop(d).fall})
+
+// Local to the lander. Through the pressure frame first, then clear
+// of the aft end of the handrail before swinging over it.
+function carried(d:State['descent'],t:number){
+  const low=smooth(5.728,7.556,t),pass=smooth(7.39,bagOffer,t)
+  const out=smooth(bagTaken,9.395,t)
+  const over=smooth(9.084,bagRelease+.042,t)
+  const x=-.154+.224*low+.049*pass+.55*over
+  const y=4.864-.764*low-.049*pass+.37*smooth(8.923,9.504,t)
+  const z=1.524+.241*low+.403*pass+.311*out+.239*over
+  // The neck leads the weight as the arm swings outboard.
+  const tilt=-.68*smooth(8.848,9.345,t)
+  return child(surfaceFrame(d.x,d.floor,d.z),x,y,z,0,0,tilt).multiply(M(0,-radius,0))
+}
+export function jettisonBag(s:State,f:Frame,commander?:Actor,pilot?:Actor){
+  const a=s.astronaut,d=s.descent,t=a.exitTime
+  if(s.phase!=='eva'&&t<bagAt)return
+  const age=t-bagAt+(a.ladder>=1?60:0)
+  const frame=age<0?carried(d,t):released(d,age)
+  if(pilot&&t<9.67){
+    const support=carried(d,Math.min(t,bagTaken))
+    const hold=1-smooth(bagTaken,9.657,t)
+    pilot.pose.left!.lerp(pos(support,0,.226,-.224),hold)
+    pilot.pose.gripLeft=.216
+    pilot.pose.leftAxis!.lerp(V(1,0,0).transformDirection(support),hold).normalize()
+  }
+  if(commander&&t>7.948&&t<10.19){
+    const neck=carried(d,Math.min(t,bagRelease))
+    const hold=smooth(7.948,bagTaken,t)*(1-smooth(bagRelease,10.19,t))
+    commander.pose.right!.lerp(pos(neck,0,.442,0),hold)
+    commander.pose.gripRight=1-.723*smooth(7.948,8.35,t)*(1-smooth(8.51,bagTaken,t))-.672*smooth(bagRelease,9.92,t)*(1-smooth(10.019,10.19,t))
+    commander.pose.rightAxis!.lerp(V(0,1,0).transformDirection(neck),hold).normalize()
+    commander.pose.radiusRight=.041
+  }
   f.draw('jettBag',frame)
   return frame
 }
-function drop(d:State['descent']){
+function released(d:State['descent'],age:number){
   const floor=ground(d.x+rest.x,d.z+rest.z)+radius
-  const height=d.floor+from.y-floor
-  return {floor,height,fall:Math.sqrt(2*height/MOON_G)}
-}
-function bagFrame(d:State['descent'],t:number){
-  const {floor,height,fall}=drop(d),u=clamp(t/fall)
-  const after=Math.max(0,t-fall)
-  // One low rebound, then a short roll that dies away in the dust.
-  const up=bounce*MOON_G*fall,hop=clamp(after,0,2*up/MOON_G)
-  const settle=smooth(0,rollTime,after)
-  const land=1-roll/Math.abs(rest.z-from.z)
-  const along=after>0?mix(land,1,settle):land*u
-  const y=floor+height*(1-u*u)+up*hop-.5*MOON_G*hop*hop
-  const turn=2.2*Math.min(t,fall)+1.9*settle
-  const frame=M(d.x+mix(from.x,rest.x,along),y,d.z+mix(from.z,rest.z,along))
-    .multiply(Y(.7)).multiply(X(-turn+2.2*fall+1.9-1.38)).multiply(M(0,-radius,0))
-  return frame
+  const start=carried(d,bagAt),from=pos(start,0,radius,0)
+  const height=from.y-floor,fall=Math.sqrt(2*height/MOON_G)
+  const land=1-roll/Math.abs(d.z+rest.z-from.z)
+  function frame(t:number){
+    const u=clamp(t/fall),after=Math.max(0,t-fall)
+    const up=bounce*MOON_G*fall,hop=clamp(after,0,2*up/MOON_G)
+    const settle=smooth(0,rollTime,after)
+    const along=after>0?mix(land,1,settle):land*u
+    const y=floor+height*(1-u*u)+up*hop-.5*MOON_G*hop*hop
+    const turn=between(start,Y(.7).multiply(X(-1.38)),Math.min(1,u*.76+.24*settle))
+    return turn.setPosition(mix(from.x,d.x+rest.x,along),y,mix(from.z,d.z+rest.z,along)).multiply(M(0,-radius,0))
+  }
+  return loose({key:'jettisonBag',spec:bagSpec,age,frame,from:fall})
 }

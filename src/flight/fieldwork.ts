@@ -1,3 +1,4 @@
+import {exchangingFilm,filmGuide} from './goldFilm.ts'
 import {mobilityGuide} from './mobility.ts'
 import {surveyActive,surveyGuide as documentation} from './scienceSurvey.ts'
 import {elapsedOutside,firstMinutes,outsideGuide} from './firstMinutes.ts'
@@ -128,6 +129,7 @@ export function fieldGuide(s:State):[string,string,boolean?]{
   if(staging&&work===job.reflector&&s.astronaut.carryTime<traverseSeconds)return ['','Waiting for the pilot to bring the instruments.']
   if(staging)return ['',work===job.board?'Gather at the ladder.':'Getting into position.']
   if(firstMinutes(s))return ['',outsideGuide(elapsedOutside(s))]
+  if(work===job.reflector&&s.astronaut.gold)return ['','Returning for the close-up camera while the pilot walks back to Eagle.']
   if(work===job.inspection)return surveyGuide(t,s.hold)
   if(work===job.bulk){
     const note=mobilityGuide(s.astronaut)
@@ -146,12 +148,14 @@ export function fieldGuide(s:State):[string,string,boolean?]{
       const tag=count<2?'Tap':'Strike'
       return [tag+' · '+(count+1)+' of '+strokeCount,'One press is one blow. '+(count<2?'Start with light taps.':'It is getting harder. Swing from helmet height.')]
     }
-    return ['',work===job.coreA&&t<4.21?'Opening the sample box while the pilot takes the first tube.':t<2.87?'Pilot taking hammer and tube.':t<6.5?'Heading to the core site.':t<strokesAt?'Pressing the cutter into the soil.':t<pullAt?'Driving the tube.':t<18.9?'Withdrawing and inverting the tube.':t<24.6?'Returning to the sample table.':t<28?'Removing the extension and cutter.':'Capping and stowing the core.']
+    if(work===job.coreA&&s.astronaut.boxPrep!=null&&t<3.05)return ['','The pilot has the first tube ready.']
+    return ['',work===job.coreA&&s.astronaut.boxPrep==null&&t<4.21?'Opening the sample box while the pilot takes the first tube.':t<2.87?'Pilot taking hammer and tube.':t<6.5?'Heading to the core site.':t<strokesAt?'Pressing the cutter into the soil.':t<pullAt?'Driving the tube.':t<18.9?'Withdrawing and inverting the tube.':t<24.6?'Returning to the sample table.':t<28?'Removing the extension and cutter.':'Capping and stowing the core.']
   }
   if(work===job.basalt){
     if(s.hold)return t===closeAt?['Close the tongs','The wire jaws are either side of the rock.']:['Place in bag','Drag to turn the view. Pinch or scroll to inspect the surface.']
     return ['',t<closeAt?'Lowering the jaws over the rock.':t<inspectAt?'Lifting the rock for inspection.':t<dropAt?'Bringing the bag under the sample.':'Securing the rock in the bag.']
   }
+  if(exchangingFilm(s.astronaut))return ['',filmGuide(s.astronaut.filmAt!)]
   if(work===job.seal)return ['',t<5.26?'Packing the samples and solar wind collector.':
     t<7.46?'Pressing the lid against the seal.':t<8.13?'Locking both cam levers.':
     s.astronaut.legacyTransfer?'Lifting the documented samples.':
@@ -205,12 +209,12 @@ const coreRoutes=coreSites.map((p,i)=>{
   const path=fieldPath(lmpStation,{x:5.564,z:3.99},i?{x:4.41,z:6.96}:{x:4.327,z:6.21},{x,z})
   return {...path,h}
 })
-// Slow only the travelling portions for the longer traverse to
-// core two. The walking speed stays within the measured lope range.
+// Limit the travelling portions to the measured lunar lope. Pickup,
+// driving, handover and cap timing remain in the tool coordinates.
 export function coreTimeStep(second:boolean,t:number,dt:number){
   const route=coreRoutes[+second]
   const length=route.length
-  const rate=Math.min(1,3.25*(1-.184)*1.471/length)
+  const rate=Math.min(1,3.25*(1-.184)*1.04/length)
   for(const start of [3.05,20.1]){
     const end=start+3.25
     if(t<start&&t+dt>start)return start+(t+dt-start)*rate

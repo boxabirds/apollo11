@@ -1,3 +1,4 @@
+import {exchangingFilm,filmEnd} from '../flight/goldFilm.ts'
 import {lastScuff} from '../flight/errands.ts'
 import {atWork,finishFlag,type Mobility} from '../flight/mobility.ts'
 import {elapsedOutside,firstMinutes,meetingEnd,walkOut} from '../flight/firstMinutes.ts'
@@ -19,7 +20,7 @@ import {seismicSite,reflectorSite,traverseSeconds,unloadClock,deployTurn} from '
 import {frameTogether} from './alignView.ts'
 import {place} from './fieldKit.ts'
 import {tubeTop} from './driveTube.ts'
-import {onTrip,rimSite,trip} from '../flight/crater.ts'
+import {getCamera,onTrip,panSeconds,pickUp,putDown,returningForCamera,rimSite,trip} from '../flight/crater.ts'
 import {calledAt,planted} from '../flight/ceremony.ts'
 import {ladderTime} from '../flight/fieldwork.ts'
 import {plaque,plaqueTime,unveiling} from '../flight/plaque.ts'
@@ -160,6 +161,15 @@ export function fieldCamera(f:Frame,s:State,view:Tracking,aspect:number,actor:Ac
     const scale=clamp(1.2/aspect,1,1.9)
     const goal=origin(actor.frame).add(V(-3.4,.35,.2))
     composeView(view,goal,V(8.6,3.9,3.1).multiplyScalar(scale),55,q)
+    if(a.gold&&a.trip===trip.pictures){
+      // See the small stereo camera touch down beside the first
+      // exposure. Widen to reveal the bowl between the two reaches.
+      const low=now(a.tripAt,-putDown,-2.13,.09,3.61)+now(a.tripAt,panSeconds-2.56,panSeconds+.92,panSeconds+3.5,panSeconds+pickUp)
+      const aim=origin(actor.frame).add(V(-.121,.467,.218))
+      composeView(view,aim,V(1.886,.532,1.831).multiplyScalar(scale**.76),46,low)
+      f.shadowAt.lerp(aim,low)
+      f.shadowWidth=mix(f.shadowWidth,4.9,low)
+    }
   }
   if(!id||staging){
     const a=s.astronaut
@@ -362,7 +372,9 @@ export function fieldCamera(f:Frame,s:State,view:Tracking,aspect:number,actor:Ac
   }else if(isCore(id)&&buddy&&core.tube){
     const carrier=buddy.frame
     const rise=now(t,1.433,3.025,23.248,25.483)
-    table(focus)
+    // Clear the intermediate table framing behind the close-up so
+    // the last pullback has just one destination, even on a seek.
+    table(focus*(1-smooth(31.36,31.98,t)))
     // Pan around the pilot over the whole walking leg instead of
     // inheriting the sharp turn of the hips as they leave the table.
     const second=id===job.coreB
@@ -376,7 +388,11 @@ export function fieldCamera(f:Frame,s:State,view:Tracking,aspect:number,actor:Ac
     const returning=mix(driveAz,1.969,smooth(18.451,second?20.792:21.821,t))
     const follow=t<16?around:returning+.184*smooth(22.29,24.88,t)
     stage(pos(carrier,0,.989,.193),Y(follow),0,.611,2.664,47,rise)
-    if(!second){
+    if(!second&&s.astronaut.boxPrep!=null){
+      // The lid is already open. Watch the stereo camera go back
+      // under the table, then follow the pilot out with the tube.
+      stage(pos(station.table,.596,-.234,-.314),station.table,1.843,.614,-.394,49,now(t,0,.96,2.16,3.36))
+    }else if(!second){
       const open=now(t,0,1.074,4.087,5.793)
       stage(pos(station.box,0,.236,-.11),station.table,-.24,.469,-.052+.074*smooth(2.51,4.03,t),52,open,1)
       stage(pos(carrier,.146,.941,.158),station.table,.259,2.151,-.644,56,now(t,2.84,3.815,4.919,5.981),1)
@@ -414,10 +430,11 @@ export function fieldCamera(f:Frame,s:State,view:Tracking,aspect:number,actor:Ac
     }
     const cap=now(t,24.314,26.447,30.81,31.888)
     stage(pos(core.tube,0,.042,0),station.table,-.121,.279,.108,46,cap)
-    const packed=smooth(29.782,31.243,t)*(1-sweep(t,33.216,duration,.252))
+    const leave=32.013
+    const packed=smooth(29.782,31.243,t)*(1-sweep(t,leave,duration,.217))
     stage(pos(station.box,0,.164,.03),station.table,-.084,.47,-.035,53,packed,1)
-    if(!manual&&t>33.216){
-      const clear=pos(station.table,-.794,.532,.111).sub(origin(station.table))
+    if(!manual&&t>leave){
+      const clear=pos(station.table,-.476,.438,.051).sub(origin(station.table))
       view.eye.addScaledVector(clear,4*packed*(1-packed))
     }
     f.shadowAt.lerp(view.at,focus)
@@ -808,7 +825,41 @@ export function fieldCamera(f:Frame,s:State,view:Tracking,aspect:number,actor:Ac
     f.shadowAt.lerp(view.at,focus)
     f.shadowDepth=mix(370,13,focus)
   }
+  if(buddy&&!manual&&exchangingFilm(s.astronaut)){
+    const u=s.astronaut.filmAt!,pilot=buddy.frame
+    // Approach the free end of the table, low enough to see the
+    // handle clear its lip. Return to the lid only after the handoff.
+    const follow=now(u,.12,3.72,52.2,filmEnd)
+    const low=now(u,6.19,9.04,11.18,14.14)
+    const pull=now(u,19.55,22.67,29.05,31.89)
+    const pocket=now(u,32.27,35.36,46.67,49.51)
+    const leave=sweep(u,14.17,19.32),join=sweep(u,30.35,34.12),back=sweep(u,47.11,52.8)
+    const center=origin(pilot).lerp(origin(actor.frame),.38*join+.62*back)
+    center.y+=.859
+    const yaw=mix(mix(-.397,1.32,leave),2.38,join)-.238*back
+    const distance=(3.14+.446*join+.535*back)*widen
+    composeView(view,center,V(Math.sin(yaw)*distance,.91+.52*back,Math.cos(yaw)*distance),46,follow)
+    stage(pos(station.table,.731,-.269,-.383),station.table,1.429,.121,.218,49,low)
+    stage(pos(pilot,-.053,1.118,.403),Y(0),-.462,.662,-.59,44,pull)
+    const close=now(u,39.24,41.17,43.22,45.31)
+    stage(pos(pilot,.139,.968-.117*close,.205),Y(0),.341-.142*close,-.091-.037*close,-1.154+.481*close,46,pocket)
+    const details=Math.max(pull,pocket,low)
+    f.exposure=mix(f.exposure,mix(1.23+.63*low,2.06+.314*details,leave*(1-back)),follow)
+    f.shadowAt.copy(view.at)
+    f.shadowWidth=mix(f.shadowWidth,6.95-5.21*details,follow)
+    f.shadowDepth=mix(f.shadowDepth,13.91-7.34*details,follow)
+  }
   if(!manual&&buddy&&surveyActive(s.astronaut))documentScience(s,f,view,actor,buddy,aspect)
+  if(!manual&&returningForCamera(s.astronaut)){
+    // The commander returns to the boulder after the last photographs
+    // of the reflector. Approach over the open side of his left glove.
+    const u=s.astronaut.gold!.lift
+    const pick=now(u,15.1,18.78,20.92,getCamera)
+    const mark=origin(actor.frame).add(V(-.316,.593,-.216))
+    composeView(view,mark,V(-1.702,.673,-1.216).multiplyScalar(widen),47,pick)
+    f.shadowAt.lerp(mark,pick)
+    f.shadowWidth=mix(f.shadowWidth,4.6,pick)
+  }
 }
 
 // See the photographer and his subject between the pilot's close-ups.

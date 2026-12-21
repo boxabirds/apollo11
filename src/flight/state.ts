@@ -104,6 +104,13 @@ export function surfaceCrew(){
     tvAt:0,
     // The run to Little West crater: its stage, time spent on the pictures
     // and the furthest point reached on the recorded clock.
+    // Elapsed pilot time at box 1004 during the Little West excursion.
+    // Present on new closeouts after the pilot has rolled up the foil.
+    filmAt:undefined as number|undefined,
+    boxPrep:undefined as number|undefined,
+    // Seconds on the return for the ALSCC and while stopping for 5962.
+    // Absent on earlier saves after the experiments.
+    gold:undefined as {lift:number,frame:number,lower:number}|undefined,
     trip:0,tripAt:0,tripTime:0
   }
 }

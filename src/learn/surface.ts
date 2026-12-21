@@ -740,6 +740,20 @@ export const surface:Library={
     photo:photo('S69-31046','Practising with the folding contingency sampler on Earth before flight.','ap11-S69-31046'),
     sources:[early,inventory,steps,tools('contingency sampler',11)],related:['thigh-pocket','scoop','bag-sample','regolith','grain-size']
   },
+  'utility-pocket':{
+    title:'A pocket for the film',category:clothing,
+    plain:[
+      'Look at the front of the pilot’s left thigh. His suit has a small utility pocket sewn into it. The commander wore a second, strapped pocket for the first soil sample.',
+      'The pilot could get the film out of the close-up camera by himself. Getting it into the pocket took both men. He held the cassette while the commander bent his right knee to reach the flap. The pilot helped keep the pocket open until the cassette was inside.'
+    ],
+    technical:[
+      'The written procedure called for the film to go into the commander’s contingency sample pocket. The crew changed the plan on the Moon. At 111 hours 24 minutes the pilot asked for help filling the pocket on his own suit. Forty-eight seconds later the commander confirmed it was closed.'
+    ],
+    model:'The record tells us who did each part of the job. The exact grips, the shape of the opening and the path into the pocket are estimates.',
+    photo:frame(5903,'The pilot faces the camera. His left thigh is on the right of the picture.'),
+    sources:[ref('Journal, the film exchange at 111:24:04',journal+'a11.clsout.html#1112404'),ref('Final Lunar Surface Procedures, film stowage',journal+'a11flsp.pdf#page=83')],
+    related:['stereo-camera','thigh-pocket','glove']
+  },
   'thigh-pocket':{
     title:'Putting a sample away by feel',category:clothing,
     plain:[
@@ -753,7 +767,7 @@ export const surface:Library={
     ],
     model:'The TV camera caught the left hand opening the flap and then lost sight of the extraction. The folding sequence, hinge offsets, pocket dimensions and exact finger placements are reconstructed. The bag uses a cloth grid in a cavity with stiffened sides.',
     photo:photo('S69-38889','The commander’s suit before launch. Find the loop on the left thigh, on the right side of the photograph.','ap11-S69-38889HR'),
-    sources:[ref('Journal, the pilot checks the pocket at 109:36:33',journal+'a11.step.html#1093633'),steps,early,tools('folding tool',11)],related:['contingency','glove','plss']
+    sources:[ref('Journal, the pilot checks the pocket at 109:36:33',journal+'a11.step.html#1093633'),steps,early,tools('folding tool',11)],related:['contingency','glove','plss','utility-pocket']
   },
   scoop:{
     title:'Two kinds of scoop',category:field,
@@ -912,9 +926,9 @@ export const surface:Library={
     ],
     technical:[
       'An unflown bag of the same kind measures about 1.0 m by 0.7 m when it lies flat and empty.',
-      tex`Dropped from the porch, about $3.3\,\mathrm m$ up, it takes $t=\sqrt{2h/g}\simeq2\,\mathrm s$ to land in lunar gravity.`
+      tex`The bag clears the porch rail and falls about $4.2\,\mathrm m$ in the model. In lunar gravity the fall takes $t=\sqrt{2h/g}\simeq2.3\,\mathrm s$.`
     ],
-    model:'The bag falls at the recorded moment and stays where the first photograph shows it. Nobody is shown handing it out. The record says the commander later pushed it under the descent stage with his boot. The game leaves that out.',
+    model:'The recording gives the time of the handover. We estimated the grip, the instant of release and the first bounce. The commander may have nudged the bag under the stage. Here it rolls there and a boot can move it again.',
     photo:frame(5850,'The jettison bag in the commander’s first photograph.'),
     sources:[steps,ref('Lunar Surface Journal, Jettison Bag',journal.replace('a11/','')+'alsj-JettBag.html')],related:['tool-tether','ladder','lunar-gravity']
   },
@@ -1017,6 +1031,22 @@ export const surface:Library={
     photo:frame(5942,'The pilot crosses a small crater rim carrying the two experiment pallets.'),
     sources:[catalog('seismic package',101),catalog('laser reflector',59),science('Weights of both instrument packages',78),handbook,closeout,archive],related:['seq','glove','lunar-gravity']
   },
+  'stereo-camera':{
+    title:'Two views of a patch of soil',category:scienceKit,
+    plain:[
+      'The close-up camera took two pictures at once. Each lens saw a clump of soil from a slightly different angle. Viewed together the pictures let scientists see how far a grain stood out from the surface.',
+      'The commander set the hood down over the soil. That put the lenses at the right distance and kept sunlight out. A flash lit the ground inside.',
+      'The pilot later steadied himself against the work table and picked up the camera with his right hand. He went into the shade by the ladder to recover the film. The camera stayed on the Moon.'
+    ],
+    technical:[
+      tex`The two lenses looked straight down, $29\,\mathrm{mm}$ apart. They focused at $184.5\,\mathrm{mm}$. Their separation divided by that distance was $29/184.5\simeq0.16$. The common patch measured $72\times82.8\,\mathrm{mm}$.`,
+      'Two pulls released the cover. The pilot turned the cutter to separate the film, lifted the retaining arm and took out the cassette.'
+    ],
+    model:'The pictures help place the camera at the reflector and at Little West crater. The individual patches of soil are too small to locate with confidence. The handle extension and the parts inside the cover are estimates.',
+    photo:reflector,
+    sources:[ntrs('NASA SP-214, Closeup Stereoscopic Photography, pp. 187–188',19700000726,195),ref('Final Lunar Surface Procedures, film removal',journal+'a11flsp.pdf#page=83'),ref('Journal, the camera under the table',journal+'a11.clsout.html#1112319')],
+    related:['utility-pocket','retroreflector','glove']
+  },
   retroreflector:{
     title:'Timing a journey to the Moon and back',category:scienceKit,
     plain:[
@@ -1031,7 +1061,7 @@ export const surface:Library={
       tex`The Apollo 11 pallet measured about $68.6\times66.0\,\mathrm{cm}$. The crew turned the aiming handle $45^\circ$ and extended it 9.5 in (24.1 cm) to release the tilt adjustment. The site setting fixes the tilt of the optics relative to the pallet.`
     ],
     model:'The game fits an Earth-facing angle for this site. The model omits observatory pulses and lunar libration.',
-    photo:reflector,sources:[ranging,cube,catalog('laser reflector',59),handbook,ref('EASEP-MT-01, alignment handle and trigger','https://www.lpi.usra.edu/lunar/ALSEP/pdf/31111000651461.pdf#page=116')],related:['corner-cube','gnomon','level','pallet']
+    photo:reflector,sources:[ranging,cube,catalog('laser reflector',59),handbook,ref('EASEP-MT-01, alignment handle and trigger','https://www.lpi.usra.edu/lunar/ALSEP/pdf/31111000651461.pdf#page=116')],related:['corner-cube','gnomon','level','pallet','stereo-camera']
   },
   'corner-cube':{
     title:'A corner that sends light back',category:scienceKit,

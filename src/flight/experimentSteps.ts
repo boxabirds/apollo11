@@ -108,6 +108,7 @@ const plans:(Landing[]|undefined)[]=[]
 const carrySteps=()=>plans[4]??=plan(carryIn,traverseSeconds,.323)
 function track(a:State['astronaut'],pilot:boolean):StepPlan|undefined{
   const id=a.work
+  if(id===job.reflector&&a.gold)return
   if(pilot&&(walkingWithLoads(a)||a.done===job.fetch&&(id!==job.reflector||a.staging))){
     // Boots follow the live gait while walking around the commander.
     if(a.carryRejoin)return

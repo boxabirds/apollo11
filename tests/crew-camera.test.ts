@@ -1,3 +1,4 @@
+import {stepAcross} from '../src/flight/coreSetup.ts'
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
 import {readFileSync} from 'node:fs'
@@ -11,7 +12,7 @@ import {job} from '../src/flight/jobs.ts'
 import {exchanges,inspectionCrew} from '../src/flight/inspection.ts'
 import {handoverFrame} from '../src/world/pilotCamera.ts'
 import {lead,assistant,equipment} from '../src/world/moonwalk.ts'
-import {origin} from '../src/world/fieldKit.ts'
+import {origin,pos} from '../src/world/fieldKit.ts'
 import {angle} from '../src/flight/math.ts'
 
 setTerrain(Uint8Array.from(readFileSync('public/assets/world/tranquility.bin')).buffer)
@@ -121,6 +122,35 @@ test('the pilot can watch the toe pass and the soil fall from inside the helmet'
       const groundAhead=V(0,0,1.62).applyMatrix4(pilot.frame)
       assert(ray.angleTo(toe.sub(eye))<.353,'toe missed at '+(kick+dt))
       assert(ray.angleTo(groundAhead.sub(eye))<.59,'ground missed at '+(kick+dt))
+    }
+  }
+})
+
+test('the pilot follow view sees past the pack to the lid and both extension and hammer grips',()=>{
+  const s=new Mission('easy').s,a=s.astronaut,follow=new FollowSuit()
+  s.phase='eva';s.age=140
+  Object.assign(a,{done:job.reflector,ladder:1,pilotAt:10,x:20,z:10})
+  const f=new Frame(new Map()),cam=f.cam
+  f.draw=()=>{}
+  for(let i=0;i<22*30;i++){
+    const t=a.boxPrep=i/30
+    const p=stepAcross(t)
+    Object.assign(a,{partnerX:p.x,partnerZ:p.z,partnerAngle:p.heading})
+    const pilot=assistant(s)!
+    const field=equipment(s,f,lead(s),pilot)
+    const {eye,at,fov}=follow.shot(pilot,s,140+t,true)
+    if(!(t>1.71&&t<3.86||t>16&&t<19))continue
+    const center=origin(pilot.frame)
+    const sight=pos(field.station.table,t<4?.428:-.79,.12,-.2)
+    const ray=eye.clone().sub(sight).setY(0).normalize()
+    const delta=center.clone().sub(sight).setY(0)
+    delta.addScaledVector(ray,-Math.max(0,ray.dot(delta)))
+    assert(delta.length()>.32,'blocked by suit at '+t)
+    cam.eye.copy(eye);cam.target.copy(at);cam.vertical.set(0,1,0);cam.fov=fov;cam.near=.028
+    for(const aspect of [1.62,.46]){
+      cam.build(aspect)
+      const local=cam.ndc(sight)
+      assert(Math.abs(local.x)<.96&&Math.abs(local.y)<.75,'table cropped at '+[aspect,t,local.x,local.y])
     }
   }
 })

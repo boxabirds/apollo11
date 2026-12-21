@@ -142,7 +142,10 @@ function crawl(s:State,clock:number,pilot:boolean,inbound:boolean):Actor{
   const x=side*(.333*across-.247*pull-.132*deliver)+clearHinge
   const pass=pilot?0:.081*smooth(6.29,6.984,t)*(1-smooth(7.136,pathTime,t))
   const station=z-(pilot?.228:.044)*smooth(6.59,7.607,t)+.027*pull+.214*deliver+pass
-  const chest=child(base,x,y-.306*pull-.256*bend-.019*deliver,station,lean+.386*pull+.014*bend+.04*deliver,yaw)
+  // Leave room above the right rail for the bag. Both feet and
+  // the supporting left glove stay on their existing marks.
+  const away=pilot||inbound?0:.142*smooth(1.18,.788,t)*smooth(.036,.56,t)
+  const chest=child(base,x-away,y-.306*pull-.256*bend-.019*deliver,station,lean+.386*pull+.014*bend+.04*deliver,yaw)
   const anchor=point(chest,0,B.lumbarY,B.lumbarZ)
   const pelvis=child(base,0,0,0,hip+.136*low,yaw).setPosition(anchor).multiply(M(0,-B.lumbarY,-B.lumbarZ))
   const tuck=smooth(1.748,2.703,t)*(1-.277*smooth(5.935,6.859,t))+.239*low
@@ -211,6 +214,24 @@ function crawl(s:State,clock:number,pilot:boolean,inbound:boolean):Actor{
   return {frame,pose}
 }
 
+
+// The pilot is still inside while the commander backs out. Use the
+// same stance he starts from at his own egress. The forward lean and
+// return to the station during the bag pass are reconstructed.
+export function atHatch(s:State){
+  const p=crawl(s,crawlTime,true,false),base=orient(s)
+  const r=p.pose.crawl!,t=s.astronaut.exitTime
+  const bend=smooth(5.73,7.72,t)*(1-smooth(8.912,10.994,t))
+  const reach=smooth(7.08,8.66,t)*(1-smooth(9.12,10.131,t))
+  const chest=child(base,-.188,4.198,1.043+.174*reach,.971)
+  const lumbar=point(chest,0,B.lumbarY,B.lumbarZ)
+  const pelvis=child(base,0,0,0,.373).setPosition(lumbar).multiply(M(0,-B.lumbarY,-B.lumbarZ))
+  r.chest=blendFrame(r.chest,chest,bend)
+  r.pelvis=blendFrame(r.pelvis,pelvis,bend)
+  p.pose.right!.lerp(point(base,-.319,3.918,1.782),bend)
+  p.pose.neckPitch=.186*bend
+  return p
+}
 
 type Ladder=(s:State,time:number,pilot?:boolean,climbing?:boolean)=>Actor
 
@@ -460,8 +481,14 @@ export function boardingCamera(f:Frame,s:State,view:Tracking,aspect:number,actor
     return
   }
   if(a.ladder<1){
-    const out=smooth(1.92,endOfCrawl-.211,a.exitTime)
-    composeView(view,opening.lerp(porch,out),offset(-.296-1.247*out,.268+.104*out,2.417),46,1-smooth(endOfCrawl-.071,endOfCrawl+2.24,a.exitTime))
+    // Follow the side of the open hatch the bag emerges from. See
+    // the neck above the rail, then pull back as the commander lets go.
+    const t=a.exitTime
+    const out=smooth(1.92,7.917,t)
+    const lift=smooth(8.62,9.572,t),fall=smooth(9.806,11.998,t)
+    const aim=point(frame,.143*out+.221*lift,4.139-.197*out+.323*lift-.788*fall,2.118+.267*out+.386*lift)
+    const eye=offset(-.296+2.393*out,.268-.039*out,2.417-1.509*out)
+    composeView(view,aim,eye,46,1-smooth(9.89,endOfCrawl+2.24,t))
     return
   }
   const t=a.workAt

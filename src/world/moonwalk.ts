@@ -1,3 +1,4 @@
+import {settingUp} from '../flight/coreSetup.ts'
 import {collectFoilTime} from '../flight/operations.ts'
 import {equipmentDust} from './soil.ts'
 import {boxContacts} from './boxContact.ts'
@@ -36,7 +37,7 @@ import {collect} from './rockSample.ts'
 import {cores} from './driveTube.ts'
 import type {SampleBag} from '../cloth/sampleBag.ts'
 import {ladderTime,buddyReturn} from '../flight/eva.ts'
-import {boardActor,exitLadder,ingressHatch,blendFrame} from './boarding.ts'
+import {atHatch,boardActor,exitLadder,ingressHatch,blendFrame} from './boarding.ts'
 import {mix,clamp,smooth} from '../flight/math.ts'
 import {ground} from '../flight/terrain.ts'
 import {MOON_G} from '../flight/dynamics.ts'
@@ -317,7 +318,7 @@ function handle(pose:Pose,right:boolean,grip:Vector3,axis:Vector3){
 function workshop(s:State,f:Frame,delta:Matrix4|undefined,actor?:Actor,buddy?:Actor,bag?:SampleBag,bulkBag?:SampleBag){
   const start=f.count
   const station=showStation(s,f,actor,buddy)
-  stereoCamera(f,s,station.table,actor)
+  stereoCamera(f,s,station.table,actor,buddy)
   const sample=collect(s,f,station.table,station.box,actor,bag)
   const core=cores(s,f,station.table,station.box,actor,buddy)
   const bulk=bulkCollection(s,f,station.table,core.handle,station.bulkBox,actor,bulkBag)
@@ -345,7 +346,9 @@ export function equipment(s:State,f:Frame,actor?:Actor,buddy=actor?assistant(s):
   const {station,sample,core,bulk,wind}=workshop(s,f,clock<resumeAt?base.multiply(target.invert()):undefined,actor,buddy,bag,bulkBag)
   const early=contingency(s,f,actor,pouch)
   tether(s,f,actor)
-  jettisonBag(s,f)
+  // Cabin crew have no surface task, waypoint, or exterior camera.
+  const inside=s.phase==='eva'&&a.pilotAt<0&&!buddy?atHatch(s):undefined
+  jettisonBag(s,f,actor,inside)
   if(buddy)kick(s,buddy)
   const flag=flagAssembly(s,f,actor,buddy)
   plaqueScene(s,f,actor)
@@ -358,7 +361,7 @@ export function equipment(s:State,f:Frame,actor?:Actor,buddy=actor?assistant(s):
   if(buddy)standingLife(s,buddy,true)
   if(buddy)holdingLife(s,buddy,flag.lower)
   ceremonyPoses(s,actor,buddy)
-  return {sample,core,bulk,station,buddy,early,wind,flag,science}
+  return {sample,core,bulk,station,buddy,early,wind,flag,science,inside}
 }
 export type Field=ReturnType<typeof equipment>
 
@@ -373,7 +376,7 @@ export function assistant(s:State):Actor|undefined{
   // Once the second core is ready the pilot follows the collector’s
   // own clock. Putting the basalt away and sealing the box must not
   // move the pilot's pelvis from a walking stance to a tool stance.
-  const work=a.done<job.coreB?!!a.work&&!a.staging&&a.work!==job.bulk&&!walkingWithLoads(a):a.foilTime>=5.915&&a.foilTime<collectFoilTime
+  const work=a.done<job.coreB?settingUp(a)&&a.boxPrep!>0||!!a.work&&!a.staging&&a.work!==job.bulk&&!walkingWithLoads(a):a.foilTime>=5.915&&a.foilTime<collectFoilTime
   const planned=plantedFeet(a,true,true)
   const treads=walkingTreads(s,true,planned)
   const pose:Pose={step:a.partnerStep,phase:2.61,move:a.partnerSpeed,eva:true,stride:a.partnerFeet??undefined,

@@ -8,7 +8,7 @@ import {Mission} from '../src/flight/mission.ts'
 import {setTerrain,ground} from '../src/flight/terrain.ts'
 import {job} from '../src/flight/fieldwork.ts'
 import {dataCamera,handOver} from '../src/flight/dataCamera.ts'
-import {posing,onTrip} from '../src/flight/crater.ts'
+import {posing,onTrip,framingEagle} from '../src/flight/crater.ts'
 import {bothAt,freeAt,offAt,rightAt} from '../src/flight/firstStep.ts'
 import {neutral,type Input} from '../src/flight/state.ts'
 import {Frame,V} from '../src/gpu/geometry.ts'
@@ -209,9 +209,20 @@ test('the data camera is worn on the chest, set on the table for the bulk sample
     const body=cameraFrame(camera,rig.chest,rig.limbs)
     assert.equal(drawn(f,'filmBody').length,0,'a second camera is drawn at '+stage)
     if(running){
-      // Fixed to the bracket, both arms free to swing, hands up for a picture.
-      assert(origin(body).distanceTo(origin(chestMount(rig.chest)))<1e-9)
-      if(!posing(s)){assert(!cdr.pose.right&&!cdr.pose.left);free++}
+      // The Hasselblad rides on its bracket except for the return
+      // photograph. The left glove now carries the stereo camera.
+      if(camera.held){
+        assert(framingEagle(a)&&camera.hand<0&&cdr.pose.right)
+        // Grip and mount share the load as he raises the camera.
+        if(camera.mount===0)assert(pos(body,...cameraGrip).distanceTo(anchor(rig.limbs[0]))<.001)
+      }else assert(origin(body).distanceTo(origin(chestMount(rig.chest)))<1e-9)
+      if(!posing(s)){
+        if(!framingEagle(a)){assert(!cdr.pose.right);free++}
+        if(a.gold){
+          assert(cdr.pose.left&&anchor(rig.limbs[1]).distanceTo(cdr.pose.left)<.012)
+          assert.equal(drawn(f,'closeupCamera').length,1)
+        }else assert(!cdr.pose.left)
+      }
       worn++
     }else if(camera.held===1&&camera.mount===0){
       // The left glove takes it from the pilot by its other side.
@@ -267,8 +278,10 @@ test('the jettison bag falls from the porch and stays beside the descent stage',
     auto(m,i)
     f.reset()
     const bag=jettisonBag(s,f)
-    if(a.exitTime<bagAt){assert(!bag);before++;continue}
-    heights.push(pos(bag!,0,.225,0).y)
+    assert(bag)
+    const height=pos(bag,0,.225,0).y
+    if(a.exitTime<bagAt){assert(height>d.floor+3,'supported until release');before++;continue}
+    heights.push(height)
   }
   assert(before>100&&heights.length>600)
   assert(heights[0]>d.floor+3,'it starts at the porch')

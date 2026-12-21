@@ -954,7 +954,7 @@ function draw(now:number){
       exteriorMove.update(f.cam,dt)
       // The broadcast look settles in as the camera arrives at the TV.
       f.television*=exteriorMove.progress
-      hud.marker(m.s,f.cam)
+      hud.marker(m.s,f.cam,pilotView(w.mode))
       if(w.lens.active)hud.scale(f.cam,w.lens.light)
       // Holding on through a key moment: point to what the director is showing.
       arrow.update(playing()&&leash.key&&w.holding&&!helmetView(w.mode)&&!w.lens.active?f.cam:undefined,w.subject)

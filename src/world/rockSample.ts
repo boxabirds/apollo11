@@ -50,7 +50,10 @@ const handleOut=(m:Matrix4)=>m.multiply(M(gripX,0,0)).multiply(Y(-.476)).multipl
 // contact frame then drives both the jaws and the 10072 specimen.
 export function collect(s:State,f:Frame,table:Matrix4,box:Matrix4,actor?:Actor,bag?:SampleBag){
   const a=s.astronaut
-  const t=phase(s,job.basalt),equip=phase(s,job.tools),pack=phase(s,job.seal)
+  const t=phase(s,job.basalt),equip=phase(s,job.tools)
+  // Once the hoop is down the bag can finish settling while the crew
+  // attend to the stereo camera, independently of the lid.
+  const pack=phase(s,job.seal)+Math.min(.25,a.filmAt??0)
   const active=actor&&a.work===job.basalt&&!a.staging
   const point=place(s.descent,basaltSite)
   const rest=poseAt(point).multiply(Y(rockYaw))

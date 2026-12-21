@@ -1,5 +1,9 @@
+import {exchangingFilm} from '../flight/goldFilm.ts'
 import {angle,clamp,DEG,mix,smooth,smoother} from '../flight/math.ts'
 import type {State} from '../flight/state.ts'
+import {onTrip,panSeconds,posing,returningForCamera} from '../flight/crater.ts'
+import {settingUp,takeAt} from '../flight/coreSetup.ts'
+import {cdrStation,tableYaw} from '../flight/mesa.ts'
 import {job} from '../flight/jobs.ts'
 import {exchanges,inspectingEagle} from '../flight/inspection.ts'
 import {traverseSeconds} from '../flight/science.ts'
@@ -18,7 +22,7 @@ export function eyes(actor:Actor,clock:number){
   const rig=solvePose(actor.frame,actor.pose,clock)
   // The head can move inside the fixed EVA helmet. Let the eyes come
   // forward to see past the neck ring. The bubble ends at z = .179 m.
-  const lean=actor.pose.watchGround??0
+  const lean=actor.pose.watchGround??actor.pose.leanForward??0
   return pos(rig.helmet,0,.179-.014*lean,.034+.082*lean)
 }
 function lookDown(actor:Actor,eye:ReturnType<typeof V>){
@@ -42,11 +46,47 @@ function lookDown(actor:Actor,eye:ReturnType<typeof V>){
 export function gaze(s:State,actor:Actor,eye:ReturnType<typeof V>,pilot:boolean){
   const a=s.astronaut
   let down=lookDown(actor,eye),turn=0
+  if(!pilot&&a.ladder<1){
+    // Look through the opening, then out over the right rail. Anticipate
+    // the lift so the near hand crossing the eye line cannot whip the view.
+    const t=a.exitTime
+    const accept=smooth(6.34,7.874,t)*(1-smooth(8.317,9.054,t))
+    const watch=smooth(8.429,9.548,t)*(1-smooth(10.938,12.178,t))
+    const drop=smooth(10.053,11.689,t)
+    turn=-.227*accept-1.526*watch
+    down=mix(mix(down,.107,accept),.42+.766*drop,watch)
+  }
   // With both packages in his gloves the pilot needs to see the ground
   // ahead of him. The grip alone must not pull his gaze into his chest.
   if(pilot&&a.carryTime>0&&(a.work===job.fetch||a.done===job.fetch)){
     const walking=smooth(0,1.31,a.carryTime)*(1-smooth(traverseSeconds-1.31,traverseSeconds,a.carryTime))
     down=mix(down,.34,walking)
+  }
+  // Look ahead when carrying the stereo camera. Look down to
+  // place it on the rim and to collect it after the panorama.
+  if(!pilot&&a.gold&&(onTrip(s)||returningForCamera(a))){
+    const stoop=posing(s)?smooth(-3.6,-1.57,a.tripAt)*(1-smooth(panSeconds+3.51,panSeconds+4.76,a.tripAt))*
+        (1-smooth(-.7,.81,a.tripAt)+smooth(panSeconds-.33,panSeconds+1.71,a.tripAt)):
+      returningForCamera(a)?1-smooth(20.07,21.46,a.gold.lift):0
+    if(!actor.pose.camera?.held)down=mix(.259,down,stoop)
+  }
+  if(pilot&&settingUp(a)){
+    const t=a.boxPrep!
+    const bench=smooth(0,1.14,t)*(1-smooth(takeAt+1.43,takeAt+2.75,t))
+    down=mix(down,Math.max(.641,down),bench)
+    down=mix(down,.328,smooth(takeAt+1.7,takeAt+3.73,t))
+  }
+  if(exchangingFilm(a)){
+    const t=a.filmAt!
+    const task=pilot?smooth(6.93,8.83,t)*(1-smooth(12.22,13.52,t)):0
+    const travel=pilot?smooth(12.97,13.71,t)*(1-smooth(20.38,21.84,t)):0
+    const undo=pilot?smooth(21.37,22.72,t)*(1-smooth(30.71,31.92,t)):0
+    const pocket=smooth(34.43,36.29,t)*(1-smooth(46.58,47.8,t))
+    down=mix(down,.32,travel)
+    down=mix(down,1.293,task)
+    down=mix(down,1.241,undo)
+    down=mix(down,pilot?.806:1.247,pocket)
+    turn=-.32*task+.107*undo+(pilot?.327:-.231)*pocket
   }
   // Watch the arc leave the toe and land ahead of the suit. Keep the
   // gaze steady over repeated kicks, then look up before walking on.
@@ -80,17 +120,21 @@ export class FollowSuit{
   private last=-1
   private yaw?:number
   reset(){this.yaw=undefined}
-  shot(actor:Actor,s:State,clock:number){
+  shot(actor:Actor,s:State,clock:number,pilot=false){
     const center=origin(actor.frame),dx=center.x-s.descent.x,dz=center.z-s.descent.z
     const toward=bearing(actor)+2.26
     const radial=Math.atan2(dx,dz)
-    const yaw=toward+angle(radial-toward)*(1-smooth(4,9,Math.hypot(dx,dz)))
+    // Beside Eagle a view from directly behind shows only the pack.
+    // Come around the end of the table before the latches open.
+    const bench=pilot&&settingUp(s.astronaut)?1-smooth(1.08,3.1,Math.hypot(dx-cdrStation.x,dz-cdrStation.z)):0
+    const yaw=toward+angle(radial-toward)*(1-smooth(4,9,Math.hypot(dx,dz)))-1.452*bench
     const dt=clamp(clock-this.last,0,.1)
     this.last=clock
     if(this.yaw==null)this.yaw=yaw
     else this.yaw=angle(this.yaw+clamp(angle(yaw-this.yaw),-.98,.98)*(1-Math.exp(-1.46*dt)))
-    const at=center.add(V(0,.97,0))
-    return {at,eye:at.clone().add(V(4.16*Math.sin(this.yaw),1.15,4.16*Math.cos(this.yaw))),fov:43}
+    const at=center.add(V(.258*bench*Math.sin(tableYaw),.97+.131*bench,.258*bench*Math.cos(tableYaw)))
+    const radius=mix(4.16,2.74,bench)
+    return {at,eye:at.clone().add(V(radius*Math.sin(this.yaw),1.15+.14*bench,radius*Math.cos(this.yaw))),fov:43}
   }
 }
 
