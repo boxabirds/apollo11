@@ -72,9 +72,10 @@ export function brief(m:Mission,[button,hint,off]:[string,string,boolean?]):Brie
       d.closing>.25||d.az<-.001?hint+(hint.includes('0.25')?'':' Aim below 0.25 m/s at contact.'):
       ringGoal+' Tap '+control(s,'Forward')+' to close and '+control(s,'Back')+' to slow below 0.25 m/s.'
     detail='Use '+control(s,'Left')+' and '+control(s,'Right')+' for horizontal movement, '+control(s,'Up')+' and '+control(s,'Down')+' for vertical movement. Keep the orange ring inside the crosshairs. Tap '+control(s,'Forward')+' to close and '+control(s,'Back')+' to brake. At contact stay within 0.18 m of center with less than 0.12 m/s of sideways motion.'
-    detail+=' The Cockpit view has the real sight: fly toward Eagle’s target until it fills the middle of the mark.'
+    detail+=' In Cockpit view, fly toward Eagle’s target until it fills the center of the sight.'
     if(!d.auto)watch=['Closing','Target speed']
-    if(!m.hard&&!d.auto)detail+=lunar?' Assist docking flies the approach for you.':' Assist docking hands the approach to the crew.'
+    if(!m.hard&&!d.auto)detail+=' Assist docking flies the approach until you use a thruster.'
+    detail+=' To hand back the whole task, return to flight and press Esc or choose Give control to the crew.'
     detail+=lunar?' You are now the command module pilot, alone in Columbia, as Mike Collins was. Eagle holds its attitude and does not come toward you.':' On Apollo 11 Mike Collins flew this from the left seat.'
   }else if(p==='tli'){
     title='Control the departure burn'

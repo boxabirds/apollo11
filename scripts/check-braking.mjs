@@ -38,11 +38,16 @@ try{
     await wait(()=>document.querySelector('#task-goal').textContent.includes('Forward (E)'))
     assert.match(await page.locator('#task-goal').textContent(),/Back \(Q\)/)
     await checkKeys()
+    console.log('translation ready',mobile?'touch':'keys',await page.evaluate(()=>[flight.s.time,flight.s.docking.range]))
     const cdp=await context.newCDPSession(page)
     const touch=new Map()
     const key=async(k,down)=>{
       if(!mobile)return page.keyboard[down?'down':'up'](k)
-      const {x,y,width,height}=await page.locator('[data-control="'+k+'"]').boundingBox()
+      // The row moves into place as the last key-moment caption fades.
+      // CDP sends coordinates, so wait for actionability as a person would.
+      const button=page.locator('[data-control="'+k+'"]')
+      if(down&&touch.size===0)await button.tap({trial:true})
+      const {x,y,width,height}=await button.boundingBox()
       const point={id:k==='e'?1:2,x:x+width/2,y:y+height/2}
       if(down)touch.set(k,point)
       else touch.delete(k)
@@ -58,6 +63,7 @@ try{
     // only the long approach, with normal timing at the reported range.
     await page.evaluate(()=>flight.rate=8)
     await key('e',true)
+    if(mobile)await wait(()=>document.querySelector('[data-control="e"]').classList.contains('held'))
     await wait(()=>flight.s.docking.closing>.028)
     await checkKeys()
     await page.screenshot({path:out+'/approach-'+(mobile?'touch':'keyboard')+'.jpg',quality:93,type:'jpeg'})

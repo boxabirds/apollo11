@@ -179,6 +179,7 @@ test('both docking approaches keep all six keys visible after the first input',(
     assert.equal(g.cue.step,'yours')
     const task=brief(g.m,['',''])!
     assert.match(task.goal,/Forward \(E\).*Back \(Q\)/)
+    assert.match(task.detail,/Esc.*Give control to the crew/)
     const controls=axes(g.m.s)
     assert.equal(controls.length,6)
     for(const [k,name] of controls)assert(task.detail.includes(name+' ('+k.toUpperCase()+')'))
