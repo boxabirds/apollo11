@@ -4,9 +4,10 @@ Start with the first lines and latest feedback rows in [the plan](plan.md), then
 
 ## Surface work on 21 December 2026
 
-Build `c13b5f1009f13a4` is installed on [4196](http://127.0.0.1:4196/) and [4197](http://127.0.0.1:4197/). All 1,521 files in the offline manifest verified on both origins. Continue testing headlessly while the owner uses the browser.
+Build `3035cca7184f631` is installed on [4196](http://127.0.0.1:4196/) and [4197](http://127.0.0.1:4197/). All 1,521 files in the offline manifest verified on both origins. Continue testing headlessly while the owner uses the browser.
 
-- W1(g), `8ebfe9a`. At the [equipment bay](http://127.0.0.1:4197/?eva=station) the pilot works at the table and carries the [solar wind collector](audit/surface-record.md#the-collector-and-the-tv-panorama-on-21-december) while the commander pans with the TV camera. W2, the two cuff lists, is in progress.
+- W2, `539986a`. **Tasks** or **Shift+T** shows the [crew checklists](audit/surface-record.md#two-cuff-checklists-on-21-december), also in [Learn](http://127.0.0.1:4197/?learn=surface-checklist). W3 is comparing the visor with the record. `5365bc9` fixes the staff rest, `8315a15` the final scoop close-up, and `93301ac` the touch test at the basalt.
+- W1(g), `8ebfe9a`. At the [equipment bay](http://127.0.0.1:4197/?eva=station) the pilot works at the table and carries the [solar wind collector](audit/surface-record.md#the-collector-and-the-tv-panorama-on-21-december) while the commander pans with the TV camera.
 - W1(f), `f810f0f`. [Bulk sample](http://127.0.0.1:4197/?eva=bulk) and [first core](http://127.0.0.1:4197/?eva=cores) now include [both cable encounters](audit/surface-record.md#two-encounters-with-the-tv-cable-on-21-december).
 - `c420089` follows the Little West release. The pilot finishes moving his arms before boarding, both new articles have short names, and light from the engines leaves the stage behind it selectable. Pausing music during its first read keeps it available on resume. See [checks](audit/surface-record.md#checks-after-little-west).
 - W1(e), `3002790`. [Little West and box 1004](http://127.0.0.1:4197/?eva=crater), [film recovery after the basalt](http://127.0.0.1:4197/?eva=basalt) and [bag through the hatch](http://127.0.0.1:4197/?chapter=landed). [Evidence, estimates and checks](audit/surface-record.md#little-west-the-film-and-the-hatch-on-21-december).
