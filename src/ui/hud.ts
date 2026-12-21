@@ -1,3 +1,4 @@
+import {handoverRange} from '../flight/crewWalk.ts'
 import {setupNote} from '../flight/coreSetup.ts'
 import {atWork,mobilityTask} from '../flight/mobility.ts'
 import {workProgress} from '../flight/operations.ts'
@@ -173,6 +174,9 @@ export function stepAction(m:Mission):[string,string,boolean?]{
     case 'eva':
       if(a.ladder<1)return egressGuide(s)
       if(firstView(s))return ['','']
+      if(a.pilotWalk?.active)return a.partnerJump?['','']:
+        ['Rejoin the crew','The commander heads to the next site.']
+      if(a.pilotWalk&&a.move&&!a.work)return ['','Heading to the next site together.']
       const yielding=blockingPilot(s)?'The pilot is waiting for you to clear their path. Step farther aside.':''
       if(framingEagle(a))return ['','Photographing Eagle on the way back · AS11-40-5962']
       if(posing(s)){
@@ -333,7 +337,10 @@ export function measurements(s:State){
   if(p==='eva'){
     const crew=a.support?.crew
     const oxygen=crew?crew.map(q=>Math.round(oxygenFraction(q)*100)+'%').join(' / '):Math.round(a.oxygen*100)+'%'
-    const rows=[[crew?'O₂ · CDR / LMP':'Oxygen',oxygen],['Eagle',distance(Math.hypot(a.x,a.z))],['Walked',distance(s.stats.walked)],['Samples',a.sampleMass.toFixed(3)+' kg · record '+recordSampleMass+' kg']]
+    const pilot=!!a.pilotWalk
+    const fromEagle=pilot?Math.hypot(a.partnerX,a.partnerZ):Math.hypot(a.x,a.z)
+    const walked=pilot?['Pilot walked',a.pilotMetres==null?'—':distance(a.pilotMetres)]:['Walked',distance(s.stats.walked)]
+    const rows=[[crew?'O₂ · CDR / LMP':'Oxygen',oxygen],['Eagle',distance(fromEagle)],walked,['Samples',a.sampleMass.toFixed(3)+' kg · record '+recordSampleMass+' kg']]
     if(crew){
       const limits=crew.map(reserve)
       const id=limits[0].time<limits[1].time?0:1
@@ -565,7 +572,7 @@ export class Hud{
     document.body.classList.toggle('hide-pointer',c.mode==='key'&&!this.revealed)
     label.hidden=!c.label||c.mode==='key'
     label.classList.toggle('yours',c.yours)
-    put(label,c.yours&&watchingPilot?'You control the commander':c.label)
+    put(label,c.yours&&watchingPilot&&c.label==='You have control'?'You control the commander':c.label)
     const line=$('#cue-line')
     line.hidden=!c.line
     line.classList.toggle('caption',c.mode==='key')
@@ -612,8 +619,10 @@ export class Hud{
     if(!pin)return
     // The distance belongs to the commander. His waypoint can look like
     // an instruction to the pilot and cover the tools in the other view.
-    if(watchingPilot||s.phase!=='eva'||firstFocus(s)>.12||s.astronaut.ladder<1||s.level==='hard'||s.astronaut.work){pin.hidden=true;return}
-    const {distance,target,n,ready}=objective(s)
+    const a=s.astronaut,pilot=a.pilotWalk?.active
+    if(watchingPilot&&!pilot||s.phase!=='eva'||firstFocus(s)>.12||a.ladder<1||s.level==='hard'||a.work){pin.hidden=true;return}
+    const gap=pilot?Math.hypot(a.partnerX-a.x,a.partnerZ-a.z):0
+    const {distance,target,n,ready}=pilot?{target:a,distance:gap,ready:gap<=handoverRange,n:0}:objective(s)
     if(ready||distance<.9){pin.hidden=true;return}
     pin.hidden=false
     const x=s.descent.x+target.x,z=s.descent.z+target.z
@@ -636,7 +645,7 @@ export class Hud{
     const side=behind||factor>1
     pin.classList.toggle('edge',side)
     if(side)pin.style.setProperty('--heading',Math.atan2(nx*innerWidth,ny*innerHeight)+'rad')
-    markup(pin.firstElementChild as HTMLElement,icon(tasks[n].icon,15))
+    markup(pin.firstElementChild as HTMLElement,icon(pilot?'User':tasks[n].icon,15))
     put(pin.children[1] as HTMLElement,distance.toFixed(distance<10?1:0)+' m')
   }
   scale(cam:Camera,light:boolean){
@@ -679,7 +688,7 @@ export class Hud{
   }
   refresh(m:Mission,mode:number,dt:number,force=false,frozen=false,group:Group=grouping(m.s),interval=0,subject=mode){
     const s=m.s,e=s.telemetry,p=s.phase
-    this.cuffs?.refresh(s,!m.autoPlay&&this.shown?.owner==='player'?'commander':undefined)
+    this.cuffs?.refresh(s,!m.autoPlay&&this.shown?.owner==='player'?s.astronaut.pilotWalk?'pilot':'commander':undefined)
     if(!force&&this.cache===p&&dt<=0)return
     this.captionTime-=dt
     if(this.recent&&(this.recent.remaining-=dt)<=0){

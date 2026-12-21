@@ -55,6 +55,12 @@ export class CrewViews{
   private exterior:number=view.director
   private returnToDirector=false
   reset(){this.group='solo';this.follow=view.commander;this.exterior=view.director;this.state=undefined;this.returnToDirector=false}
+  transfer(mode:number,pilot:boolean){
+    this.follow=pilot?view.pilot:view.commander
+    this.returnToDirector=false
+    this.exterior=this.group==='together'?view.together:this.follow
+    return helmetView(mode)?pilot?view.pilotHelmet:view.commanderHelmet:this.exterior
+  }
   toggle(mode:number,subject=mode){
     if(helmetView(mode)){
       if(this.returnToDirector)return view.director
@@ -63,14 +69,17 @@ export class CrewViews{
         this.group==='apart'&&this.exterior===view.together?this.follow:this.exterior
     }
     this.returnToDirector=mode===view.director&&subject!==mode
-    return subject===view.pilot?view.pilotHelmet:view.commanderHelmet
+    return subject===view.pilot||subject===view.together&&this.group!=='solo'&&this.follow===view.pilot?view.pilotHelmet:view.commanderHelmet
   }
   next(mode:number,tv:boolean){
     const choices=viewChoices(this.group,tv)
     return choices[(choices.indexOf(mode)+1)%choices.length]
   }
   sync(s:State,mode:number){
-    if(this.state!==s){this.reset();this.state=s}
+    if(this.state!==s){
+      this.reset();this.state=s
+      if(s.astronaut.pilotWalk)this.follow=view.pilot
+    }
     this.group=grouping(s,this.group)
     if(s.phase!=='eva')return mode>=view.pilotHelmet?view.director:mode
     if(!helmetView(mode)){this.exterior=mode;this.returnToDirector=false}

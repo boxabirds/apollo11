@@ -4,7 +4,7 @@ import {footWidth} from './locomotion.ts'
 import {carryStep,packedBoxMass} from './carry.ts'
 import {separate,type Placement,type Stride,type Tread} from './steps.ts'
 
-export const preload=13/30,launchSpeed=1.23
+export const preload=13/30,launchSpeed=1.23,hopLaunch=.82
 
 // While the boots stay planted the wearer unloads, then pushes through
 // the knees and ankles. Choose the changeover so the centre of mass

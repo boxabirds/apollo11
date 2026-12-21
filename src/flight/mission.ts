@@ -171,6 +171,7 @@ export class Mission {
     if(value===this.autoPlay)return
     this.autoPlay=value
     const s=this.s
+    if(value&&s.phase==='eva')s.astronaut.pilotWalk=undefined
     if(!value){
       // Give the controls back in the same frame of reference.
       if(isDock(s.phase))s.docking.auto=false
@@ -1076,7 +1077,7 @@ export class Mission {
       return
     }
     if (p==='eva'){
-      const outside=s.astronaut.ladder>=1,jumps=s.astronaut.jumps
+      const outside=s.astronaut.ladder>=1,jumps=s.astronaut.jumps,pilotJumps=s.astronaut.pilotJumps??0
       if(this.autoPlay)crewAlignment(s,dt)
       walk(s,i,dt,(line,tag)=>{
         if(!outside)this.clock(Math.max(s.time,initialClock(s.astronaut.exitTime)))
@@ -1089,7 +1090,7 @@ export class Mission {
       if(outside&&crossed(t,s.time,heard.plaque))this.call('plaque','plaque:tape')
       if(s.astronaut.flag&&crossed(t,s.time,heard.president))this.call('president','president:tape')
       if(s.astronaut.flag&&crossed(t,s.time,heard.honor))this.call('honor','honor:tape')
-      const fault=supportStep(s,t,dt,s.astronaut.jumps-jumps)
+      const fault=supportStep(s,t,dt,s.astronaut.jumps-jumps,(s.astronaut.pilotJumps??0)-pilotJumps)
       if(fault)this.fail(fault)
       else if(s.astronaut.work===job.board&&s.astronaut.workAt>=boardTime){
         s.astronaut.done=job.board;s.astronaut.work=0;s.astronaut.workAt=0

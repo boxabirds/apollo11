@@ -395,7 +395,7 @@ export const surface:Library={
       'The official hatch-open interval runs from mission time 109 h 07 min 33 s to 111 h 39 min 13 s. The elapsed time was 9,100 seconds. It includes passage through the hatch and equipment transfer.',
       tex`The mission summary lists 21.55 kg returned. The five contributions here total $1.011267+14.633566+0.0534+0.0448+0.447=16.190033\,\mathrm{kg}$. The bulk sample accounts for most of the difference between the first pocketful and the final load.`
     ],
-    model:'The player controls an original commander. The route compresses the EVA and includes about 75% of the historical returned mass. Several documented specimens and the separate photography excursions are outside this route. Aldrin dropped a small packet near Eagle at about 111:37. It carried the Apollo 1 patch, medals, a message disk and an olive branch, and the route does not show it.',
+    model:'You start as the commander. On the ground you can also walk the pilot. The route compresses the EVA and includes about 75% of the historical returned mass. Several documented specimens and photographs are outside this reconstruction. Aldrin dropped a small packet near Eagle at about 111:37. It carried the Apollo 1 patch, medals, a message disk and an olive branch, and the route does not show it.',
     photo:frame(5863,'The pilot backing out. The backpack has almost cleared the opening.'),
     sources:[timeline,total,steps,closeout],related:['ladder','contingency','suit','pallet','tv-broadcast','plaque-call']
   },
@@ -551,7 +551,7 @@ export const surface:Library={
     plain:[
       'Look at the top of the pilot’s cuff. The words in brackets remind him what the commander will be doing. While the commander pans the television camera, the pilot has time to set up the solar wind collector.',
       'The cards were a plan. The commander’s card lists recovery of the foil, but the pilot brought it back. The table follows the work as it happened. GET means ground elapsed time, measured from launch.',
-      'Open Tasks during the moonwalk to see who is working on each step. The game adds a tick when the work is done. The photographs show no boxes to tick.'
+      'Open Tasks during the moonwalk to see who is working on each step. The game adds a tick when the work is done. The photographs show no boxes to tick. When both astronauts are within 6 m on the ground, you can switch walkers here. Views lets you look through either helmet without moving the other person.'
     ],
     technical:[
       'CDR and LMP stand for commander and lunar module pilot. Each cuff lists the wearer’s jobs in order, with some of the other man’s tasks in parentheses. The abbreviations SWC, PSE and SRC refer to the solar wind composition experiment, passive seismic experiment and sample return container.',

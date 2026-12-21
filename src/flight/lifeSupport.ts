@@ -1,3 +1,4 @@
+import {hopLaunch} from './leap.ts'
 import {clamp,smooth} from './math.ts'
 import {earlyMass,job,rockMass} from './fieldwork.ts'
 import {packedBoxMass} from './carry.ts'
@@ -149,20 +150,20 @@ function excess(profile:typeof packs[number],begin:number,end:number,effort:numb
   }
   return value
 }
-export function supportStep(s:State,from:number,dt:number,jumps=0){
+export function supportStep(s:State,from:number,dt:number,jumps=0,pilotJumps=0){
   const a=s.astronaut
   const support=a.support??=packsAt(from)
   if(support.time>s.time){restoreSuits(s);return ''}
   const elapsed=s.time-support.time
   const extension=Math.max(0,s.time-Math.max(evaStop,support.time))
-  const manual=a.ladder>=1&&!a.move&&!a.work
+  const manual=a.ladder>=1&&!a.work
   const live=Math.min(elapsed,dt)
   const t=Math.min(s.time,evaStop)
   for(let id=0;id<2;id++){
     const pilot=id===1,pack=support.crew[id]
     const history=at(packs[id],t).watts
     const late=taskRate(a,pilot)
-    const effort=manual?workRate(a,pilot):0
+    const effort=manual&&(!a.move||pilot&&a.pilotWalk?.active)?workRate(a,pilot):0
     // During a compressed operation only extra *real* motion can
     // supplement the log. The mission clock always charges the full
     // historical interval, including time skipped between sample sites.
@@ -170,6 +171,8 @@ export function supportStep(s:State,from:number,dt:number,jumps=0){
     pack.extra+=Math.max(0,effort-late)*over+late*extension
     if(effort>0&&field>0)pack.extra+=excess(packs[id],t-field,t,effort)
     if(!pilot&&jumps>0)pack.extra+=jumps*jumpWork(a)
+    // Use the same estimated suited mass for the pilot's unloaded hop.
+    if(pilot&&pilotJumps>0)pack.extra+=pilotJumps*equipped*hopLaunch**2/(2*jumpEfficiency)
     evaluate(pack,id,s.time,Math.max(effort,s.time>=evaStop?late:history))
   }
   support.time=s.time

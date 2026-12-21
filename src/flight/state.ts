@@ -1,3 +1,4 @@
+import type {PilotWalk} from './crewWalk.ts'
 import type {Snags} from './cableSnags.ts'
 import type {Mobility} from './mobility.ts'
 import type {BootContact} from './bootSoil.ts'
@@ -74,6 +75,7 @@ import type {Errand} from './errands.ts'
 export interface Print {impression?:number;x:number,z:number,yaw:number,foot:number,time:number,impact:number,crew:number,contact?:BootContact}
 export function surfaceCrew(){
   return {
+    pilotWalk:undefined as PilotWalk|undefined,pilotJumps:0,pilotMetres:0,
     feet:null as Stride|null,partnerFeet:null as Stride|null,support:null as LifeSupport|null,
     x:5.4,z:0,h:0,dx:0,dz:0,dy:0,heading:0,turnSpeed:0,step:0,ladder:0,oxygen:1,flag:false,
     flagX:0,flagZ:0,flagT:0,flagYaw:0,partnerX:1.7,partnerZ:4.7,partnerStep:0,partnerAngle:0,partnerSpeed:0,partnerTurn:0,move:false,

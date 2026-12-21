@@ -1,3 +1,4 @@
+import {boundRate,freePilot,lopeAcceleration,steerPilot,strollPace,turnRate,walkAcceleration} from './crewWalk.ts'
 import {takingWind,windStep} from './windTimes.ts'
 import {windPilot,windCommander} from './windCrew.ts'
 import {advanceCable} from './cableMotion.ts'
@@ -15,7 +16,7 @@ import {sealCrew,returnCrew,pilotInside,secondLift,padApproach,lockFilm,pilotPor
 import access from '../data/egress.json' with {type:'json'}
 import {avoidOverlap,clearTime,keepDistance,navigate,tableSpace,walkingSpace} from './crewClearance.ts'
 import {oxygenFraction} from './lifeSupport.ts'
-import {leap,preload,launchSpeed} from './leap.ts'
+import {leap,preload,launchSpeed,hopLaunch} from './leap.ts'
 import {bulkLegs,nearby,nextLeg,lastScuff,surveyLeg,scuffStop,outings,pick,printPatch,spotOf,type Errand,type Spot} from './errands.ts'
 import {inspectionCrew,inspectionStart,inspectingEagle} from './inspection.ts'
 import {cameraStep,pilotPrint} from './dataCamera.ts'
@@ -223,6 +224,14 @@ export function evaAction(s:State){
   }
   if(a.work||a.h>0||a.dy||a.jumpDelay>0)return
   if(posing(s))return
+  const p=a.pilotWalk
+  if(p?.active){
+    if(a.partnerJump)return
+    // Release the pilot to walk back to his mark, without moving either
+    // suit in this frame. Both crew then stage the next job as usual.
+    p.active=false;p.after=a.done+1
+    if(!objective(s).ready){a.move=true;return}
+  }
   const {n,target,ready,distance,crater}=objective(s)
   if(ready&&crater){
     a.trip=trip.pictures;a.tripAt=a.gold?-putDown:0;a.move=false
@@ -238,6 +247,7 @@ export function evaAction(s:State){
       a.flagYaw=yaw
     }
     const id=a.work=n+1
+    if(id>=job.seal)a.pilotWalk=undefined
     a.workAt=0;a.move=false;a.staging=true
     const bearing=id===job.basalt?2.68:distance<.008?a.heading:Math.atan2(target.x-a.x,target.z-a.z)
     const r=id===job.basalt?stopDistance(id):0
@@ -346,15 +356,12 @@ const panTurn=1.1,runUntil=4
 const leapForward=1.15,leapReach=.35
 // The bound builds quickly from a walk. Just after a jump the legs have to
 // push up from a crouch first, so it takes longer.
-const lopeAcceleration=.72,boundRate=2.5,recoveryRate=.7,recovery=2.2
+const recoveryRate=.7,recovery=2.2
 // Faster than the Apollo 16 walking traverse, the second astronaut lopes.
 const lopeFrom=(EVA_WALK+EVA_LOPE)/2
 // Gait speed reported for the timed routes of scripted work. Those routes
 // keep their recorded clocks, so they keep the earlier ceiling.
 const routeTop=1.4
-// Above an ordinary walk, a stop from a lope eases off over "two to three
-// or maybe four easy paces" (Aldrin, 110:13:42, Apollo 11 mobility page).
-const strollPace=.56
 function work(s:State,dt:number,call:Callout){
   const a=s.astronaut,id=a.work
   if(!id)return
@@ -675,7 +682,7 @@ function outingHolds(s:State,spot:Spot){
 // The two-footed hop. "The so-called kangaroo hop does work, but it seems
 // as though your forward mobility is not quite as good" (110:13:42). The
 // height and the pace of it are estimates.
-const hopLaunch=.82,hopGather=.34,hopSettle=.3
+const hopGather=.34,hopSettle=.3
 function hop(s:State,go:Spot|undefined,dt:number){
   const a=s.astronaut,d=s.descent
   let j=a.partnerJump
@@ -697,6 +704,7 @@ function hop(s:State,go:Spot|undefined,dt:number){
       if(j.delay<hopGather*.6)j.speed=approach(j.speed,go?.pace??0,dt*(go?.pace??0)/(hopGather*.6))
       if(j.delay<=0){
         j.delay=0;j.dy=hopLaunch
+        if(a.pilotWalk?.active)a.pilotJumps=(a.pilotJumps??0)+1
         for(const [i,pad] of a.partnerFeet?.pads.entries()??[])
           a.prints.push({x:pad.sole.x,z:pad.sole.z,yaw:pad.sole.yaw,time:s.age,foot:2*i-1,crew:1,impact:.9,contact:pushOff(s.age-dt,2,hopLaunch,preload)})
       }
@@ -704,13 +712,24 @@ function hop(s:State,go:Spot|undefined,dt:number){
       j.speed=approach(j.speed,0,dt*(go?.pace??.9)/hopSettle)
       if(j.ago>hopSettle+.08&&j.speed===0){
         if(go?.hop&&left>1.2)j.delay=preload
-        else if(j.ago>=preload){a.partnerJump=undefined;a.partnerSpeed=0;return true}
+        else if(j.ago>=preload){
+          a.partnerJump=undefined;a.partnerSpeed=0
+          if(a.pilotWalk?.active)a.pilotWalk.dx=a.pilotWalk.dz=0
+          return true
+        }
       }
     }
   }
-  const step=surfaceStep(d,{x:x0,z:z0},si*j.speed*dt,co*j.speed*dt,a.partnerFeet?.relief)
+  // Preserve the pilot's horizontal impulse, including a sidestep.
+  // Deceleration starts only after the landing has transferred the load.
+  const p=a.pilotWalk?.active?a.pilotWalk:undefined
+  const scale=p&&!j.delay&&!j.h&&!j.dy?1-smooth(0,hopSettle,j.ago):1
+  const dx=p?p.dx*scale:si*j.speed,dz=p?p.dz*scale:co*j.speed
+  const step=surfaceStep(d,{x:x0,z:z0},dx*dt,dz*dt,a.partnerFeet?.relief,p?j.h:0)
   const free=avoidOverlap(x0-a.x,z0-a.z,step.x,step.z,walkingSpace)
-  a.partnerX+=free.x;a.partnerZ+=free.z
+  if(!p||!solid(s,x0+free.x,z0+free.z)){
+    a.partnerX+=free.x;a.partnerZ+=free.z
+  }else free.x=free.z=0
   a.partnerSpeed=Math.hypot(free.x,free.z)/dt;a.partnerTurn=0
   if(j.h>0||j.dy){
     const bed=ground(d.x+x0,d.z+z0)-ground(d.x+a.partnerX,d.z+a.partnerZ)
@@ -730,7 +749,7 @@ export const pilotEase=1.5 // s
 // Once a job is called he lets his own business go at once: the job
 // waits for it to end (work), so a slow ease-out kept the player waiting.
 const jobCalled=4 // per second
-function partner(s:State,dt:number){
+function partner(s:State,dt:number,input:Input){
   const a=s.astronaut
   if(a.seismic){a.seismicAge+=dt}
   const arrival=a.pilotAt+ladderTime
@@ -743,6 +762,17 @@ function partner(s:State,dt:number){
     a.partnerFeet=stance({...buddyReturn,yaw:facingEagle})
     // Finish the last foot plant before integrating a free step or turn.
     a.partnerTurn=0;a.partnerSpeed=0
+    return
+  }
+  if(a.pilotWalk?.active){
+    a.pilotRest=Math.max(0,(a.pilotRest??0)-1.5*dt)
+    holdClock(a,dt)
+    const p=a.pilotWalk
+    if(input.jump&&!p.jumpHeld&&!a.partnerJump){
+      a.partnerJump={h:0,dy:0,delay:preload,ago:preload,speed:0}
+    }
+    p.jumpHeld=input.jump
+    if(!hop(s,undefined,dt))steerPilot(s,p,input,dt,solid)
     return
   }
   const call=helpWithCable(a)??(onFilm(a)?filmRoute(true,a.filmAt!):callWalk(a,true))
@@ -1017,7 +1047,18 @@ export function walk(s:State,i:Input,dt:number,call:Callout) {
   // The same for the commander while the player leaves him standing.
   const waiting=a.ladder>=1&&!working&&Math.hypot(a.dx,a.dz)<pilotStill
   a.leadRest=waiting?Math.min(pilotEase,(a.leadRest??0)+dt):Math.max(0,(a.leadRest??0)-1.5*dt)
-  partner(s,dt)
+  if(!working&&a.pilotWalk)freePilot(s)
+  const px=a.partnerX,pz=a.partnerZ
+  partner(s,dt,i)
+  // Omit the change of origin when the pilot leaves the ladder.
+  if(a.pilotMetres!=null&&a.pilotAt>=0&&s.age-dt>=a.pilotAt+ladderTime)
+    a.pilotMetres+=Math.hypot(a.partnerX-px,a.partnerZ-pz)
+  if(a.pilotWalk&&!working){
+    // Leave the other suit on its assigned walk. The player can
+    // interrupt that walk later by taking the commander back.
+    i={x:0,y:0,z:0,jump:false,yaw:0}
+    if(!a.move&&!objective(s).ready)a.move=true
+  }
   const clearing=firstView(s)
   if(clearing){
     // Clear the ladder in a straight, backward shuffle. A pivot on the
@@ -1029,9 +1070,8 @@ export function walk(s:State,i:Input,dt:number,call:Callout) {
     const turn=i.turn??0
     if(turn)a.move=false
     const speed=Math.hypot(a.dx,a.dz)
-    const goal=turn*(1.66-.85*smooth(.35,1.47,speed))
     const prev=a.turnSpeed??0
-    a.turnSpeed=approach(prev,goal,dt*(goal===0?8.1:6.2))
+    a.turnSpeed=turnRate(prev,turn,speed,dt)
     a.heading+=.5*(prev+a.turnSpeed)*dt
   }else a.turnSpeed=0
   const bearing=i.turn===undefined?i.yaw:a.heading+Math.PI
@@ -1050,7 +1090,7 @@ export function walk(s:State,i:Input,dt:number,call:Callout) {
   const running=onTrip(s)&&a.move&&distance>runUntil
   const pace=i.run&&!backing&&!side||running?EVA_LOPE:a.move?
     .48+(EVA_WALK-.48)*smooth(.5,4.8,distance)+(EVA_LOPE-EVA_WALK)*smooth(5.8,10,distance):
-    backing||side?.42:.56
+    backing||side?.42:strollPace
   if(a.move&&!cameraStop){
     if(x||z||i.jump)a.move=false
     else{
@@ -1190,7 +1230,7 @@ export function walk(s:State,i:Input,dt:number,call:Callout) {
     // Guided walks lope too when they are long and the hands are empty.
     const guided=a.move&&pace>lopeFrom&&a.done<job.coreB&&!carriedSamples(s)
     if(a.feet)a.feet.bound=approach(a.feet.bound??0,free&&i.run&&i.z<0||guided?1:0,dt*(a.landedAgo<recovery?recoveryRate:boundRate))
-    const amount=Math.min(1,(working?2.72:loping?lopeAcceleration:1.21)*dt/Math.max(1e-8,Math.hypot(dx,dz)))
+    const amount=Math.min(1,(working?2.72:loping?lopeAcceleration:walkAcceleration)*dt/Math.max(1e-8,Math.hypot(dx,dz)))
     a.dx+=amount*dx;a.dz+=amount*dz
   }
   const visible=a.pilotAt>=0&&s.age>=a.pilotAt+ladderTime

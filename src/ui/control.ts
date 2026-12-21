@@ -121,6 +121,7 @@ export class Control{
   step:Step='crew'
   private job=''
   private had=false
+  private pilot=false
   private age=0
   private idle=0
   private used=false
@@ -158,7 +159,7 @@ export class Control{
     this.said=result+' I have control.'
   }
   /** Leave the job behind, as after a jump in time or a new flight. */
-  reset(){this.step='crew';this.job='';this.had=false;this.age=this.idle=0;this.used=false;this.ceded=''}
+  reset(){this.pilot=false;this.step='crew';this.job='';this.had=false;this.age=this.idle=0;this.used=false;this.ceded=''}
   /** `until`: wall-clock seconds to the next key moment or the end of the scene (leash.ts). */
   update(m:Mission,tension:Tension,dt:number,input:boolean,until=Infinity):Cue{
     const s=m.s,job=jobOf(s.phase)
@@ -186,6 +187,14 @@ export class Control{
     if(s.failure&&(this.step==='given'||this.step==='yours'))this.step='crew'
     const owner:Owner=this.step==='given'||this.step==='yours'?'player':now
     const mode:Mode=owner==='player'?tension==='free'?'free':'task':tension==='key'&&this.step!=='returning'?'key':'quiet'
+    const pilot=surface&&!!s.astronaut.pilotWalk?.active
+    if(this.pilot!==pilot){
+      this.pilot=pilot
+      if(surface&&(!s.astronaut.pilotWalk||pilot)){
+        this.chime=true
+        this.said=pilot?'You control the pilot.':'You control the commander.'
+      }
+    }
     this.cue=this.describe(m,mode,owner,until,!!task)
     return this.cue
   }
@@ -198,8 +207,8 @@ export class Control{
     const look=owner==='player'&&!told&&scripted(m,task)
     const yours=(owner==='player'||told)&&!look
     let label='',line=''
-    if(yours)label='You have control'
-    if(look)label='You can look around'
+    if(yours)label=this.pilot?'You control the pilot':s.astronaut.pilotWalk?'Pilot selected':'You have control'
+    if(look)label=s.astronaut.pilotWalk?'Pilot selected · Crew working':'You can look around'
     if(step==='returning'){
       if(!told)label='I have control'
       line=this.result

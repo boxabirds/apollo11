@@ -1,3 +1,4 @@
+import {canChangeWalker,chooseWalker} from './flight/crewWalk.ts'
 import {AdaptiveScale} from './gpu/adaptive.ts'
 import {upgradeFlag} from './flight/flagProgram.ts'
 import {contact,recoveryState} from './flight/flotation.ts'
@@ -177,6 +178,14 @@ function changed(){
   visual=0
   if(!aboard&&!continuous&&(!joined||world?.mode))world?.reset()
   if(world&&phase!=='orbit')world.riseView=false
+  if(world&&phase==='eva'&&flight?.s.astronaut.pilotWalk){
+    const views=world.views
+    views.sync(flight.s,world.mode)
+    world.mode=views.transfer(world.mode,true)
+  }
+  // A paused restore can sit here indefinitely without a simulation tick.
+  // Give the control cue and the cuff headings the restored owner now.
+  if(frozen&&phase==='eva'&&flight)handover(flight,0)
   save()
   refresh()
 }
@@ -474,6 +483,24 @@ async function action(id:string){
   const [name,arg]=id.split(':')
   if(!modal&&!frozen&&!mixing(name)&&!['mute','play','rewind','forward'].includes(name))audio.tone()
   const m=flight
+  if(name==='walker'&&m&&world&&renderer&&!modal&&!m.autoPlay&&m.s.phase==='eva'){
+    if(arg!=='pilot'&&arg!=='commander'||!canChangeWalker(m.s))return
+    const pilot=arg==='pilot'
+    if(pilot===!!m.s.astronaut.pilotWalk)return
+    command(m,()=>chooseWalker(m.s,arg))
+    controls.clear()
+    document.getElementById('cuff-panel')?.hidePopover()
+    cockpitDirector.manual()
+    exteriorMove.reset()
+    const {views}=world
+    views.sync(m.s,world.mode)
+    const mode=views.transfer(world.mode,pilot)
+    if(world.mode!==mode)world.changeMoonView(mode,renderer.frame)
+    views.sync(m.s,mode)
+    handover(m,0)
+    refresh();save()
+    return
+  }
   if(m&&world&&renderer&&!modal&&m.s.phase==='eva'&&['crew-view','view','cockpit','director-interval'].includes(name)){
     const list=document.getElementById('crew-views')
     if(list?.matches(':popover-open'))list.hidePopover()
@@ -774,7 +801,7 @@ function handover(m:Mission,dt:number){
   }
   ceded=control.ceded
   if(controls.points.size&&!prefs.looked){prefs.looked=true;settingsChanged()}
-  if(control.chime){control.chime=false;if(prefs.tones)audio.tone(handoverTone.hz,handoverTone.seconds,handoverTone.gain)}
+  if(control.chime){control.chime=false;if(!frozen&&prefs.tones)audio.tone(handoverTone.hz,handoverTone.seconds,handoverTone.gain)}
   if(control.said){hud.announce(control.said);control.said=''}
   hud.cue(cue,prefs.looked,m.s.phase==='eva'&&!!world&&pilotView(world.fieldView))
   return cue

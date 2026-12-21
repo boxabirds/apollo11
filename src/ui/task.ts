@@ -112,7 +112,13 @@ export function brief(m:Mission,[button,hint,off]:[string,string,boolean?]):Brie
     if(kind==='walk'){
       title='Reach the next site'
       goal='Follow the marker. '+hint+'.'
+      if(s.astronaut.pilotWalk?.active){
+        title='Walk the pilot'
+        goal='Rejoin to continue. Switch walkers in Tasks when close.'
+      }
       detail='W walks in the direction you face. S backs up. With the keyboard alone, A and D turn, and Q and E or Shift+A and Shift+D sidestep. With the mouse, drag to steer, and A and D sidestep. Shift+W starts a lope. Space jumps. On a touchscreen use the stick and side arrows. Enter handles equipment.'
+      if(s.astronaut.pilotWalk?.active)
+        detail+=' The marker points to the commander. Rejoin the crew sends you back to your station. The crew finish each job before you can walk again.'
     }else if(kind==='align'){
       title='Align the reflector'
       watch=['Azimuth','Level']

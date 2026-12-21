@@ -137,7 +137,7 @@ export const making:Library={
   'making-choices':{
     title:'Where the game differs on purpose, or by mistake',category,
     plain:[
-      'You play an invented commander, and you can choose the flag. Apollo 11 carried United States markings and was commanded by Neil Armstrong.',
+      'You start as an invented commander and choose the flag. On the surface you can also walk as the lunar module pilot. Apollo 11 carried United States markings and was commanded by Neil Armstrong.',
       'Some tasks give you control that the crew did not have. The Saturn rocket steered itself and separated its own stages. Here you approve those events.',
       'You can also stop the engine that puts Columbia into lunar orbit, and the one that sends her home. On Apollo 11 the computer was in charge of both, and the crew stood by to do it by hand. On the way home Michael Collins threw the switches in the same second as the computer. At the liftoff from the Moon you work the three controls that Neil Armstrong and Buzz Aldrin shared. Before entry you turn the heat shield forward, as Michael Collins did by hand.',
       'You change places for the dockings. Michael Collins flew both of them from Columbia, so the game hands you his controls. After leaving the Moon you are first in Eagle and then, for the last 18 metres, in Columbia.'

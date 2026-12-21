@@ -50,6 +50,7 @@ export function request(m:Mission):Request|undefined{
       if(aligning(s))return 'align'
       const a=s.astronaut
       if(s.hold)return 'confirm'
+      if(a.pilotWalk?.active)return a.partnerJump?undefined:'walk'
       if(posing(s)||a.work||a.staging||a.move||a.ladder<1||a.h||a.dy||a.jumpDelay>0||a.done>=job.board)return
       return objective(s).ready?'confirm':'walk'
     }

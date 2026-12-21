@@ -64,3 +64,10 @@
   #cuff-panel{--pad:calc(var(--safeT) + 7px)}
   .task-key{padding-block:6px}
 }
+.task-walk:not([hidden]){display:flex;gap:8px;align-items:center;justify-content:space-between;padding:0 10px 9px 13px;font-size:13px;line-height:1.25;color:#c6d7ea}
+#walker{background:#223b51;flex-shrink:0;color:#d8edff;min-height:44px;border:1px solid #86bdea61;border-radius:7px;font-size:14px;font-weight:600;line-height:1.2;padding:0 11px}
+#walker:disabled{color:#aebac6;background:#142332;border-color:var(--rule)}
+#walker:enabled:is(:focus-visible,:hover){background:#304a64}
+@media(max-width:380px){
+  #walker{max-width:117px;padding:0 6px}
+}
