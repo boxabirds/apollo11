@@ -89,6 +89,7 @@ export function keyNow(s:State){
 }
 /** Tension of the scene itself, before any nearby key moment. */
 export function tensionOf(s:State):Tension{
+  if(s.cabin&&s.cabin.stage!=='done')return s.cabin.stage==='burn'&&s.age<6&&s.cabin.crew?'key':'task'
   if(s.phase!=='eva')return sceneTension[s.phase]
   const a=s.astronaut
   // The climb down and the first step are one key moment.

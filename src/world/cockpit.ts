@@ -5,6 +5,7 @@ import {departureSight} from './coastAttitude.ts'
 import {coastCrossing,coastWindowHalf} from '../flight/pace.ts'
 import {smoother,mix} from '../flight/math.ts'
 import type {World} from './world.ts'
+import {insideJob} from './cabinAim.ts'
 import {inCabin} from './cabin.ts'
 import {inEagle} from './lmCabin.ts'
 
@@ -91,6 +92,17 @@ export class CockpitDirector{
     this.back=this.last=this.glance=this.chosen=undefined
     this.declined=true
   }
+  /** L hands the framing of the checklist back to the Director.
+   * A restored panel is a working position, never its own destination
+   * when the burn sends the camera back out to Columbia. */
+  findPanel(w:Camera){
+    if(!this.last)this.back=w.mode===2?{...tracking}:
+      {mode:w.mode,yaw:w.yaw,pitch:w.pitch,zoom:w.zoom,panX:w.panX,panY:w.panY}
+    this.declined=false
+    this.chosen=this.glance=undefined
+    this.last=frame(0,0,1)
+    Object.assign(w,this.last)
+  }
   toggle(w:Camera,s:State){
     if(!hasCockpit(s))return false
     this.declined=true
@@ -124,6 +136,11 @@ export class CockpitDirector{
     }
     if(this.declined)return false
     const s=m.s
+    if(s.cabin&&insideJob(s.cabin)){
+      if(this.last)return false
+      this.findPanel(w)
+      return true
+    }
     const departure=m.travelling&&!m.fast?transit(s).departure:undefined
     const t=departure??((m.guided||m.autoPlay)&&!m.rate&&!m.fast&&!s.hold&&s.running?interval(s):-1)
     if(t<0||t>=1){

@@ -4,7 +4,7 @@ import {lmCabin} from './lmCabin.mjs'
 // The main console is almost 7 ft wide x 3 ft high. Its plane is separate
 // from the couches and cabin, and has its own millimetre layout in console.mjs.
 import {sides,around,arc} from './kit.mjs'
-import {place,scale,outlines,bolts,dials,tapes,wheels,readouts,lamps,dsky} from './console.mjs'
+import {place,scale,outlines,bolts,dials,tapes,wheels,readouts,lamps,dsky,dskyKeys} from './console.mjs'
 const normal=[90,0,0],lateral=normal,across=[0,0,90]
 function fastener(d,x,y,z,r=.0045){
   d.cyl('aluminium',[x,y,z],r,.0042,9,normal)
@@ -119,7 +119,7 @@ function instrumentPanel(d){
       d.box('darkMetal',[x+k*.0885,y,.003],[.003,.206,.006])
       d.box('darkMetal',[x,y+k*.1035,.003],[.18,.003,.006])
     }
-    for(const [u,v] of [[1711,908],[1711,940],[1907,908],[1907,940],...[0,1,2].flatMap(j=>[0,1,2,3,4].map(i=>[1742+i*32.8,892+j*32.5]))]){
+    for(const [u,v] of dskyKeys){
       const [X,Y]=at(2,u,v);d.box('face',[X,Y,.0035],[.022,.0215,.007],.0012,undefined,1)
     }
   }

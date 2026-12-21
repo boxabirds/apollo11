@@ -56,6 +56,7 @@ fn litLens(p:vec2f,size:f32,spot:f32,colour:f32,px:f32,face:ptr<function,vec3f>)
   *face=textureSampleLevel(panelMap,linearS,vec2f(.5+at.x/2.12,.5-at.y/.92),max(0.,log2(px*2700.))).rgb;
   let word=smoothstep(.2,.42,(*face).g);
   let glow=select(select(vec3f(2.3,2.2,2.),vec3f(3.1,1.75,.13),colour<2.5),vec3f(3.4,.19,.1),colour<1.5);
+  if(colour==4.){return vec3f(.23,1.81,.79)*word;}
   let round=dims.x==dims.y&&dims.x<.016;
   let inside=select(1.,1.-smoothstep(.46,.5,length(p)),round);
   return glow*inside*(1.-.94*word)*(1.-.35*dot(p,p));

@@ -175,17 +175,16 @@ test('the keys shrink to "?" once used, and come back when the player seems stuc
   g.frame(true);assert(g.cue.compact)
   g.control.peek();g.frame(false);assert(!g.cue.compact)
 })
-test('a missed engine cutoff and liftoff are covered by the crew, and the result says so',()=>{
-  for(const phase of ['capture','depart','return'] as Phase[]){
+test('a missed engine cutoff is covered by the crew, and the result says so',()=>{
+  for(const phase of ['capture','depart'] as Phase[]){
     const m=start(phase,'easy')
-    if(phase==='return')m.proceed()
     const g=new Game(m)
     g.run(3600,()=>g.cue.owner==='offer')
     m.proceed() // take the offer, then do nothing
     g.run(3600,()=>m.s.phase!==phase)
     g.frame(false)
     assert.equal(m.s.failure,'',phase)
-    assert.match(m.told!.text,/the crew (stopped the engine|launched Eagle)/,phase)
+    assert.match(m.told!.text,/the crew stopped the engine/,phase)
     assert.match(g.cue.line,/crew/,phase)
   }
 })

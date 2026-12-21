@@ -15,6 +15,7 @@ export const fdai:Spot[]
 export const bolts:Spot[]
 export const screws:Spot[]
 export const dsky:Spot
+export const dskyKeys:[number,number,string][]
 export const lamps:Lamp[]
 export const readouts:Record<'mission'|'event'|'deltaV'|'oxid'|'fuel',Box>
 export const headings:{x0:number,x1:number,y:number,text:string,side:number}[]

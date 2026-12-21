@@ -1,7 +1,8 @@
+import type {Perspective} from './practice.ts'
 import type {Print,State} from './state.ts'
 
-export type FlightPoint={s:State,checkpoint:State,rate?:number,fast?:boolean,accum?:number}
-export type Save=FlightPoint&{origin?:FlightPoint,frozen?:boolean,paused?:'jump'|'restored'}
+export type FlightPoint={s:State,checkpoint:State,practice?:State[],rate?:number,fast?:boolean,accum?:number}
+export type Save=FlightPoint&{session?:string,returnView?:Perspective,origin?:FlightPoint,frozen?:boolean,paused?:'jump'|'restored'}
 
 // The active flight, retry checkpoint and two return states can contain
 // four separate copies of a long walk. Pool complete blocks of settled

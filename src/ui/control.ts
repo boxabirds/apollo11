@@ -1,3 +1,5 @@
+import {activeCabin} from '../flight/cabinFlight.ts'
+import {insertionResult,insertionIntro} from './insertion.ts'
 import type {Mission} from '../flight/mission.ts'
 import {offered,timed} from '../flight/handsOn.ts'
 import {phases,sequence,type Phase} from '../flight/state.ts'
@@ -162,11 +164,11 @@ export class Control{
   reset(){this.pilot=false;this.step='crew';this.job='';this.had=false;this.age=this.idle=0;this.used=false;this.ceded=''}
   /** `until`: wall-clock seconds to the next key moment or the end of the scene (leash.ts). */
   update(m:Mission,tension:Tension,dt:number,input:boolean,until=Infinity):Cue{
-    const s=m.s,job=jobOf(s.phase)
+    const s=m.s,job=activeCabin(s)?'capture':jobOf(s.phase)
     if(job!==this.job){
       // A new object each time, so one from an earlier job is not mistaken for this one's.
       const fresh=m.told!==this.toldBefore?m.told?.text:undefined
-      if(this.step==='given'||this.step==='yours')this.giveBack(fresh??resultOf(this.job))
+      if(this.step==='given'||this.step==='yours')this.giveBack(this.job==='capture'&&s.cabin?.stage==='done'?insertionResult(s):fresh??resultOf(this.job))
       this.toldBefore=m.told
       this.job=job;this.had=false;this.used=false;this.ceded=''
     }
@@ -218,8 +220,13 @@ export class Control{
       // The heads-up names the player's next job, so the label need not.
       const warn=owner==='crew'&&!!ahead&&until<headsUpSeconds
       label=owner==='offer'?'Crew flying · Your choice':'Crew flying'+(!warn&&after&&after!=='complete'?' · Next: '+phases[after]:'')
-      if(warn)line=headsUp(ahead!,s.level)
+      if(warn)line=ahead==='capture'&&s.cabinMode?insertionIntro(s.level):headsUp(ahead!,s.level)
       if(mode==='key')line=(upcoming?keyStarts[next(p)]:keyStarts[p])??phases[p]
+    }
+    if(activeCabin(s)){
+      if(owner==='crew')label='Crew flying'
+      else if(!told)label=s.cabin?.stage==='burn'&&!s.cabin.line?'You have control':task?'You have control':'Crew working'
+      if(mode==='key')line=s.cabin?.cutoff?insertionResult(s):'Lunar orbit insertion · Ignition'
     }
     const holding=step==='given'&&holdsClock.includes(p)&&!timed(s)
     // The walking keys are the guide for the whole moonwalk: they never shrink to "?".

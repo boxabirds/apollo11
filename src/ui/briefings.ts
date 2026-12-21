@@ -20,7 +20,7 @@ function flight(touch:boolean){
   const audio=prefs.authentic?
     'Tape marks original NASA recordings. '+(prefs.generated?'AI marks recreated voices for game instructions and reactions.':'Extra instructions appear as captions.'):
     'The crew uses simulated voices. Turn on Authentic mission voices in Sound to hear NASA recordings.'
-  return row('Hand','Who has control','Grey means the crew is flying. When they say “You have control”, an orange label and orange corners appear with the '+(touch?'controls':'keys')+' you can use. Nothing happens until you start, and nothing counts down. '+(touch?'Select Give control to the crew':'Press '+key('Esc'))+' to hand the job back.')+
+  return row('Hand','Who has control','Grey means the crew is flying. When they say “You have control”, an orange label and orange corners appear with the '+(touch?'controls':'keys')+' you can use. Look for the task cue. If a countdown is running, finish before zero. '+(touch?'Select Give control to the crew':'Press '+key('Esc'))+' to hand the job back.')+
     row('Orbit','Look around','Drag to orbit the camera. '+(touch?'Pinch to zoom and drag with two fingers to pan.':'Scroll to zoom. Shift-drag to pan.'))+
     row('GraduationCap','Learn','Select Learn and '+(touch?'tap':'click')+' an object for photos, plain English explanations or technical detail.',touch?'':'K')+
     row('FastForward','Mission clock','Time speeds up between key moments. Pause or rewind on the top bar.')+

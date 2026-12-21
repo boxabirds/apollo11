@@ -3,7 +3,7 @@
 // lit lamps are separate solids. The handbook's large area letters are not on the real panel.
 import {writeFileSync,mkdirSync} from 'node:fs'
 import {execFileSync} from 'node:child_process'
-import {outlines,switches,knobs,dials,tapes,poles,wheels,fdai,screws,dsky,lamps,readouts,headings,texts,dialScale,place,scale} from '../models/console.mjs'
+import {outlines,switches,knobs,dials,tapes,poles,wheels,fdai,screws,dsky,dskyKeys,lamps,readouts,headings,texts,dialScale,place,scale} from '../models/console.mjs'
 const ink='#f6f6ec',faint='#c3cbc6',paint='#6b7577',edge='#3b4448',black='#14191c'
 const type=3.8,line=3.9 // letter size and line step
 const width=6144,height=Math.round(width*920/2120),tones=64
@@ -98,11 +98,28 @@ for(const {x,y,w,h,kind} of tapes){
   const launch=kind==='sii'||kind==='sivb'
   for(const k of [-1,1]){
     rect(x+k*w*.4,y,w*.12,h*.95,'#d9d8cb')
-    for(let j=0;j<=20;j++)path([[x+k*w*.32,y+h*(j/20-.5)*.9],[x+k*w*(j%5?.26:.2),y+h*(j/20-.5)*.9]],ink,j%5?.35:.6)
+    if(launch){
+      // Dual scales. Tank pressure during launch, gimbal degrees on
+      // the way to the Moon (Apollo Operations Handbook, MDC-1).
+      for(let j=0;j<=16;j++){
+        const at=y+h*(j/16-.5)*.9,major=j%4===0
+        path([[x+k*w*.32,at],[x+k*w*(major?.21:.268),at]],ink,major?.64:.35)
+      }
+    }else for(let j=0;j<=20;j++)path([[x+k*w*.32,y+h*(j/20-.5)*.9],[x+k*w*(j%5?.26:.2),y+h*(j/20-.5)*.9]],ink,j%5?.35:.6)
   }
-  const percent=kind.endsWith('Qty')&&kind!=='rcsQty'||kind==='rcsQty',rows=kind==='spsTemp'?['0','5','10','15','20']:percent?['0','25','50','75','100']:launch?['0','','','','50']:[]
+  if(launch){
+    label(x,y+h*.5+6.2,kind==='sii'?'PITCH':'YAW',3.7)
+    for(let j=0;j<=4;j++){
+      const at=y+h*(j/4-.5)*.9
+      if(j%2===0)label(x-3.8,at,j*12.5,2.8,faint)
+      label(x+2.5,at,['−4','−2','0','+2','+4'][j]+'°',3.7)
+    }
+    label(x-3.4,y+h*.37,'PSIA',2.1,faint)
+    continue
+  }
+  const percent=kind.endsWith('Qty')&&kind!=='rcsQty'||kind==='rcsQty',rows=kind==='spsTemp'?['0','5','10','15','20']:percent?['0','25','50','75','100']:[]
   rows.forEach((s,j)=>s&&label(x,y+h*(j/4-.5)*.9,s,3.2))
-  label(x,y+h*.5-1.4,({h2Qty:'%',o2Qty:'%',rcsQty:'%',spsTemp:'°F',spsPress:'PSIA',cabinPress:'PSIA',h2Press:'PSIA',o2Press:'PSIA',cabinTemp:'°F',co2:'MMHG',sii:'PSIA',sivb:'PSIA'})[kind]??'',2.2,faint)
+  label(x,y+h*.5-1.4,({h2Qty:'%',o2Qty:'%',rcsQty:'%',spsTemp:'°F',spsPress:'PSIA',cabinPress:'PSIA',h2Press:'PSIA',o2Press:'PSIA',cabinTemp:'°F',co2:'MMHG'})[kind]??'',2.2,faint)
 }
 for(const {x,y} of poles){
   rect(x,y,15,15,'#9aa3a4',edge,.7,1.6)
@@ -183,9 +200,7 @@ for(const {id,x,y,w,h,text,round} of lamps){
   const glow='#98fdbc'
   label(...at(1841,735),'COMP\nACTY',3.6,'#6fae8b');for(const [u,v,s] of [[1890,727,'PROG'],[1842,761,'VERB'],[1890,761,'NOUN']])label(...at(u,v),s,3.8,glow)
   for(const v of [786,812,838])path([at(1826,v),at(1904,v)],glow,.7)
-  const keys=[[1711,908,'VERB'],[1711,940,'NOUN'],[1907,908,'ENTR'],[1907,940,'RSET']]
-  ;[['+','7','8','9','CLR'],['−','4','5','6','PRO'],['0','1','2','3','KEY\nREL']].forEach((row,j)=>row.forEach((s,i)=>keys.push([1742+i*32.8,892+j*32.5,s])))
-  for(const [u,v,s] of keys){const p=at(u,v);rect(...p,22,21.5,'#1f2628','#b3bab0',.7,1.4);label(...p,s,s.length===1?9:s.length>3?5.2:6)}
+  for(const [u,v,key] of dskyKeys){const s=key.replace(' ','\n');const p=at(u,v);rect(...p,22,21.5,'#1f2628','#b3bab0',.7,1.4);label(...p,s,s.length===1?9:s.length>3?5.2:6)}
 }
 body+='</svg>'
 mkdirSync('artifacts/models',{recursive:true})

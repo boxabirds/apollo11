@@ -13,6 +13,7 @@ const thrust=jetThrust*2
 const flow=thrust/(jetIsp*G0)
 const ft=.3048
 export const ascentCutoff={r:MOON.radius+18520,v:1686.982,u:8.278,theta:0}
+export const columbiaAtDocking=():Orbit=>({r:MOON.radius+60.64*1852,u:5.310316,v:1627.241132,theta:dockingPhase})
 export const dockPitch=-54*DEG
 export const formation=GET.dock-118.48
 const braking=GET.tpf-145
@@ -133,7 +134,7 @@ function station(c:Orbit){
 // event. The flown solution is checked again on arrival.
 export function planEncounter(o:Orbit,mass:number,time:number):Encounter|null {
   if(time>=GET.csi||mass<=trimBefore)return null
-  const columbia={r:MOON.radius+60.64*1852,u:5.310316,v:1627.241132,theta:dockingPhase}
+  const columbia=columbiaAtDocking()
   coast(columbia,MOON,GET.station-GET.dock)
   const goal=station(columbia)
   function residual(x:number[]){

@@ -1,0 +1,125 @@
+// Independent, optional audit. Run with node --import tsx scripts/check-computer.mjs
+// [directory containing yaAGC.wasm and the three .bin files]. With no path,
+// fetch the pinned reference artifacts and verify their digests in memory.
+// The reference does not ship in the game or run during a build.
+import {strict as assert} from 'node:assert'
+import {readFile} from 'node:fs/promises'
+import {join} from 'node:path'
+import {createHash} from 'node:crypto'
+import {BlockII} from '../src/agc/blockII.ts'
+import {program} from '../src/agc/programs.ts'
+import {advanceComputer,enter,startComputer} from '../src/agc/computer.ts'
+import {Mission} from '../src/flight/mission.ts'
+import {setTerrain} from '../src/flight/terrain.ts'
+import {neutral} from '../src/flight/state.ts'
+import {activeCabin} from '../src/flight/cabinFlight.ts'
+import {GET} from '../src/flight/transfer.ts'
+
+const base='https://raw.githubusercontent.com/michaelfranzl/webAGC/0575ea7a1231e3948bae7d2c22a6ac146da0c38d/'
+const digests={
+  'yaAGC.wasm':'a595f3ad3cc6833638b49879e2d41149a7327b1a10577828f50466d6c7747f14',
+  'Comanche055.bin':'2ba31de9291cd10fb351a64d261bae8514a1cb75b4651bfa6a135dfa821a2d79',
+  'Luminary099.bin':'1f5326e038de5b741b2f27b01ec949dbd688cf1906994e997402587c8628f40e',
+  'Validation.bin':'ff8a6baab6c10839da69f7b3a828e3981bc909570e36896e2eead311fd346545'
+}
+async function get(name){
+  const url=base+(name.endsWith('.bin')?'demo/agc/':'src/')+name
+  const data=process.argv[2]?await readFile(join(process.argv[2],name)):
+    Buffer.from(await (await fetch(url)).arrayBuffer())
+  assert.equal(createHash('sha256').update(data).digest('hex'),digests[name],name)
+  return data
+}
+const wasm=new WebAssembly.Module(await get('yaAGC.wasm'))
+const binaries={}
+for(const [craft,file] of [['cm','Comanche055'],['lm','Luminary099'],['validation','Validation']]){
+  const data=await get(file+'.bin')
+  binaries[craft]=data
+  const words=Uint16Array.from({length:36*1024},(_,i)=>data.readUInt16BE((i<4096?i^2048:i)*2)>>1)
+  if(craft==='validation')binaries.test=words
+  else assert.deepEqual(program(craft),words)
+}
+function reference(craft){
+  const memory=new WebAssembly.Memory({initial:5}),stub=()=>0
+  const api=new WebAssembly.Instance(wasm,{env:{memory},wasi_snapshot_preview1:{fd_close:stub,fd_fdstat_get:stub,fd_seek:stub,fd_write:stub}}).exports
+  const bytes=binaries[craft],p=api.malloc(bytes.byteLength)
+  new Uint8Array(memory.buffer,p,bytes.byteLength).set(bytes)
+  api.set_fixed(p)
+  api.free(p)
+  api.cpu_reset()
+  const ram=new Uint16Array(memory.buffer,api.get_erasable_ptr(),2048)
+  return {api,ram,last:ram.slice(),relays:new Uint16Array(16),engine:false,changes:[],writes:0}
+}
+const run=BlockII.prototype.run,input=BlockII.prototype.input
+let ref
+// Observe the game's bus at the boundary to the rest of the spacecraft.
+// Changes outside run() include the initial training load and PIPA counts.
+// Never overwrite emulation results to fix a divergence.
+BlockII.prototype.input=function(ch,value){
+  ref.api.packet_write(ch,value)
+  return input.call(this,ch,value)
+}
+BlockII.prototype.run=function(n){
+  const {api,ram,last,relays}=ref
+  const actual=this.ram
+  for(let i=0;i<2048;i++){
+    if(actual[i]!==last[i]){
+      assert.equal(ram[i],last[i])
+      ram[i]=actual[i]
+      ref.writes++
+    }
+  }
+  for(let j=0;j<n;j++){
+    api.cpu_step(1)
+    run.call(this,1)
+    for(let i=0;i<8;i++){
+      if(actual[i]!==ram[i])assert.fail('RAM '+i+' at cycle '+this.cycles+' · '+actual[i]+' vs '+ram[i])
+    }
+    let packet
+    while((packet=api.packet_read())){
+      const ch=packet>>>16,value=packet&0x7fff
+      if(ch===0o10)relays[value>>11]=value&2047
+      if(ch===0o11&&ref.engine!==!!(value&0o10000)){
+        ref.engine=!ref.engine
+        ref.changes.push([this.cycles,ref.engine])
+      }
+    }
+    if(ref.engine!==!!(this.channels[0o11]&0o10000))assert.fail('Engine mismatch at cycle '+this.cycles)
+  }
+  for(let i=0;i<2048;i++){
+    if(actual[i]!==ram[i])assert.fail('RAM '+i.toString(8)+' at cycle '+this.cycles+' · '+actual[i]+' vs '+ram[i])
+  }
+  for(let i=1;i<=12;i++)assert.equal(this.relays[i],relays[i],'relay '+i+' at cycle '+this.cycles)
+  last.set(actual)
+}
+
+ref=reference('validation')
+const validation=new BlockII(binaries.test)
+for(let k=0;k<600;k++)validation.run(10000)
+console.log('Validation',validation.cycles)
+for(const craft of ['cm','lm']){
+  ref=reference(craft)
+  const c=startComputer(craft)
+  for(const [keys,time] of [
+    [['VERB','3','5','ENTR'],7],
+    [['VERB','0','5','NOUN','0','9','ENTR'],1],
+    [['VERB','1','6','NOUN','6','5','ENTR'],7],
+    [['KEY REL','VERB','3','7','ENTR','0','0','ENTR'],2]
+  ]){
+    enter(c,keys)
+    advanceComputer(c,time)
+  }
+  console.log(craft,c.core.cycles)
+}
+setTerrain(Uint8Array.from(await readFile('public/assets/world/tranquility.bin')).buffer)
+for(const level of ['medium','hard']){
+  ref=reference('cm')
+  const m=Mission.start('loi',level)
+  m.configureCabin()
+  m.setAutoPlay(true)
+  for(let frame=0;activeCabin(m.s)&&!m.s.failure&&frame<20000;frame++)m.advance(.05,neutral())
+  assert.equal(m.s.failure,'')
+  assert.equal(m.s.cabin.stage,'done')
+  assert.deepEqual(ref.changes.map(c=>c[1]),[true,false])
+  console.log(level,{cycles:m.s.cabin.flight.computer.core.cycles,engine:ref.changes,inputs:ref.writes,
+    duration:m.s.cabin.cutoff-GET.loi,residuals:m.s.cabin.remaining})
+}

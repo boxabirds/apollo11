@@ -1,3 +1,4 @@
+import type {CabinJob,CabinMode} from './cabinJob.ts'
 import type {PilotWalk} from './crewWalk.ts'
 import type {Snags} from './cableSnags.ts'
 import type {Mobility} from './mobility.ts'
@@ -126,6 +127,7 @@ export function freshGame(level:Difficulty,flag:string) {
     phase:'arm' as Phase, level, flag, start:'arm' as Phase, time:-9300, age:0, running:false, hold:false,
     power:reactants(), failure:'', notice:'', order:false, approvedAt:0,
     // Who ends this burn or starts this launch, the planned instant once it is off plan, and the launch switches set.
+    ...{} as {cabinMode?:CabinMode,cabin?:CabinJob},
     hands:'' as ''|'player'|'crew', moment:0, armed:0, turn:null as Turn|null, signal:true, flags:[] as string[],
     log:[] as RadioEntry[], target:0, lastFixedOrbit:0, orbit:padOrbit() as Orbit, path:null as VectorState|null,
     transferOrigin:null as {time:number,path:VectorState,mass?:number,sps?:number,smRcs?:number}|null,departureAngle:0,

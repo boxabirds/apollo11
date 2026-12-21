@@ -33,6 +33,11 @@ export const fdai=spots(layout.fdai)
 export const bolts=spots(layout.bolts)
 export const screws=spots(layout.screws)
 export const [dsky]=spots([layout.dsky])
+// One set of centres for key caps, legends and hit tests.
+export const dskyKeys=[[1711,908,'VERB'],[1711,940,'NOUN'],[1907,908,'ENTR'],[1907,940,'RSET']]
+;[['+','7','8','9','CLR'],['−','4','5','6','PRO'],['0','1','2','3','KEY REL']].forEach((row,j)=>{
+  row.forEach((key,i)=>dskyKeys.push([1742+i*32.8,892+j*32.5,key]))
+})
 // Lamp centres and sizes are whole mm. The lit lens finds its legend from them.
 const lamp=(id,panel,x,y,w,h,text,colour,topic)=>{
   const [X,Y]=place(panel,x,y).map(Math.round)

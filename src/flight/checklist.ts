@@ -1,3 +1,5 @@
+import {activeCabin} from './cabinFlight.ts'
+import {needsPlayer} from './cabinJob.ts'
 import {recoveryDone} from './recoveryForce.ts'
 import {crewRelease} from './flotation.ts'
 import type {Mission} from './mission.ts'
@@ -23,6 +25,8 @@ export type Request='confirm'|'pilot'|'optional'|'walk'|'align'
 export function request(m:Mission):Request|undefined{
   const s=m.s,p=s.phase
   if(s.failure||p==='complete')return
+  const cabin=activeCabin(s)
+  if(cabin)return needsPlayer(cabin)?'pilot':undefined
   if(isDock(p)){
     const d=s.docking
     if(d.roll>0||d.contactAge>=0)return
@@ -95,6 +99,7 @@ export const hearOut:Phase[]=['hatch','ready']
 // jumps, time skips or replacement of the player's chosen difficulty.
 export function crewCommand(m:Mission){
   const s=m.s,p=s.phase
+  if(activeCabin(s)){s.cabin!.crew=true;return}
   if(p==='tli')s.manualInjection=false
   if(p==='final'){s.descent.manual=false;s.descent.pilot=false}
   if(timed(s)){if(s.hands!=='crew')m.crewTiming();return}

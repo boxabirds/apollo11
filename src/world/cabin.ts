@@ -1,3 +1,6 @@
+import {cm,controlById,fits} from '../flight/cabinControls.ts'
+import {readDisplay} from '../agc/computer.ts'
+import {aimCabin,gimbalReadings} from './cabinAim.ts'
 import {lensRange} from './lensLimits.ts'
 import type {Matrix4} from 'three'
 import {Frame, M, V, X, Z, child} from '../gpu/geometry.ts'
@@ -26,7 +29,7 @@ import type {Lamp,Switch} from '../../models/console.mjs'
 
 // Group consecutive instances by fitting to avoid a draw per switch.
 const fitting:Record<Switch['state'],string>={u:'cmToggle',c:'cmCentre',d:'cmToggle',g:'cmCover',s:'cmStripedCover',L:''}
-const fittings=desk.switches.filter(v=>fitting[v.state]).map(v=>({...v,mesh:fitting[v.state]})).sort((a,b)=>a.mesh.localeCompare(b.mesh))
+const fittings=desk.switches.filter(v=>fitting[v.state]).map(v=>({...v,control:controlById.get(fits.get(v)!),mesh:fitting[v.state]})).sort((a,b)=>a.mesh.localeCompare(b.mesh))
 const lampAt=new Map(desk.lamps.map(v=>[v.id,v]))
 const tapeAt=Object.fromEntries(desk.tapes.map(v=>[v.kind,v]))
 const dialAt=Object.fromEntries(desk.dials.map(v=>[v.kind,v]))
@@ -105,6 +108,15 @@ export function panelReadings(s:State) {
   const pointers:Record<string,[number,number]>={
     rcsQty:[remaining,remaining],cabinPress:[pressure,pressure],
     h2Qty:[reserve(w.hydrogen,54.1),reserve(w.hydrogen,54.1)],o2Qty:[reserve(w.oxygen,615),reserve(w.oxygen,615)]
+  }
+  // After separation the LV/SPS indicator switch connects the same
+  // redundant meters to the gimbals. The scale runs from −4° to +4°.
+  if(s.cabin&&s.cabin.control.position[cm.indicator]==='GPI'){
+    const {pitch,yaw}=gimbalReadings(s.cabin)
+    pointers.sii=[.5+pitch/8,.5+pitch/8]
+    pointers.sivb=[.5+yaw/8,.5+yaw/8]
+  }else if(s.cabin){
+    pointers.sii=pointers.sivb=[0,0]
   }
   // The DC selector rests on fuel cell 1, or on a battery bus after separation.
   const dials={altimeter:isMoon(p)?planet.radius:height/.3048,g:e.g,pc:e.stage===4&&e.thrust>0&&!afterSeparation?spsPressure:0,
@@ -218,7 +230,25 @@ export function drawCabin(f:Frame,s:State,m:Matrix4,crew?:CrewMember[],boarding?
     const index=(u:number,v:number,turn:number)=>f.draw('cmPointer',put(x+u,y+v,indexDepth,turn),1,0,false)
     index(qr,scaleEdge,-Math.PI/2);index(scaleEdge,qp,Math.PI);index(qy,-scaleEdge,Math.PI/2)
   }
-  for(const {x,y,mesh,state,id} of fittings){
+  const training=s.cabin?.control
+  for(const {x,y,mesh,state,id,control} of fittings){
+    if(training&&control&&control.kind!=='fixed'){
+      const key=control.id
+      const closed=control.kind==='guard'&&!training.open[key]
+      if(closed)f.draw(mesh,put(x,y),1,0,false)
+      else{
+        if(control.kind==='guard'){
+          // Pivot the cover about the pin just above the switch.
+          const hinge=put(x,y+18,.009)
+          f.draw('cmCover',child(hinge,0,.005,.017,-Math.PI/2),1,0,false)
+        }
+        const names=control.positions
+        const position=training.releasedAt[key]>s.time?'START':training.position[key]
+        const index=names.indexOf(position)
+        f.draw(index===1&&names.length===3?'cmCentre':'cmToggle',put(x,y,0,index===names.length-1?Math.PI:0),1,0,false)
+      }
+      continue
+    }
     // Main bus switches show a fuel cell taken off the line.
     const down=id?.startsWith('FC')?!w.stacks[+id.slice(-1)-1]||postSM:state==='d'
     f.draw(id&&down?'cmToggle':mesh,put(x,y,0,down?Math.PI:0),1,0,false)
@@ -249,8 +279,33 @@ export function drawCabin(f:Frame,s:State,m:Matrix4,crew?:CrewMember[],boarding?
   }
   const figures=(panel:number,places:number[],v:number,n:number,size?:number)=>
     places.forEach((u,i)=>digit(panel,u,v,Math.floor(n/10**(places.length-1-i))%10,size))
-  figures(2,[1883,1897],743,r.program)
-  if(r.display!=='blank'){
+  if(s.cabin){
+    const panel=readDisplay(s.cabin.flight.computer)
+    const row=(at:number[],v:number,text:string)=>{
+      for(let i=0;i<at.length;i++){
+        const ch=text[i]
+        if(ch&&ch!==' ')digit(2,at[i],v,ch==='−'?10:ch==='+'?11:Number(ch))
+      }
+    }
+    row([1883,1897],743,panel.program)
+    if(!panel.hidden){
+      row([1835,1849],775,panel.verb)
+      row([1883,1897],775,panel.noun)
+    }
+    panel.registers.forEach((v,i)=>row([1830,1843,1856.5,1870,1883.5,1897],799+26*i,v))
+    if(r.powered){
+      const cells=['UPLINK ACTY','TEMP','NO ATT','GIMBAL LOCK','STBY','PROG','KEY REL','RESTART','OPR ERR','TRACKER']
+      for(const name of panel.lights){
+        const i=cells.indexOf(name),active=name==='COMP ACTY'
+        if(i<0&&!active)continue
+        const [x,y]=desk.place(2,active?1841:1730+i%2*41.5,active?735:729+Math.floor(i/2)*20.9)
+        const width=active?23:28,height=active?12:13
+        f.draw('lens',put(x,y).scale(V(width/1000,height/1000,1)),width*64+height,active?4:i%2?2:3,false,
+          (Math.round(x)+panelEdge[0])*1024+Math.round(y)+panelEdge[1])
+      }
+    }
+  }else figures(2,[1883,1897],743,r.program)
+  if(!s.cabin&&r.display!=='blank'){
     figures(2,[1835,1849],775,6);figures(2,[1883,1897],775,r.display==='boost'?62:43)
     // Boost: speed and altitude rate in ft/s, altitude in tenths of a nautical mile. Position: latitude and longitude in hundredths of a degree.
     const registers=r.display==='boost'?[r.velocity/.3048,r.vertical/.3048,r.height/185.2]:[splashFix.lat*100,splashFix.lon*100,r.height/185.2]
@@ -343,6 +398,7 @@ export function cabinView(f:Frame,s:State,crew:CrewMember[],aspect:number,yaw:nu
   cam.target.copy(cam.eye).add(direction)
   const fit=mix(Math.max(1,Math.min(1.56,.85/aspect)),Math.max(1,1/aspect),lean)
   cam.fov=2*Math.atan(Math.tan(mix(.506+.091*opening+.067*glance,sightField,sight))*clamp(zoom,...lensRange)*fit)/DEG
+  if(s.cabin&&s.cabin.stage!=='done')aimCabin(cam,s.cabin,clock,aspect,yaw,pitch,zoom)
   cam.near=.012
   cam.build(aspect)
   drawCabin(f,s,M(),crew,boarding)

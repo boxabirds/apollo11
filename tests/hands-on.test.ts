@@ -191,20 +191,29 @@ test('liftoff: three controls in order, not before five seconds, and the engine 
     assert.match(m.told!.text,/on time/)
   }
 })
-test('liftoff: late, Eagle chases Columbia and still meets her; much too late she is out of reach',()=>{
-  const m=countdown('medium',4)
-  press(m,A);press(m,S)
-  for(let i=0;i<60*8;i++)m.advance(tick,neutral())
-  m.proceed()
-  assert.equal(m.s.phase,'rise');assert(m.s.time>GET.liftoff+3.5)
-  assert.match(m.told!.text,/late\. Columbia is \d+ km farther/)
-  onward(m,'dock')
-  const easy=countdown('easy',12);easy.proceed()
-  for(let i=0;i<60*20&&easy.s.phase==='return';i++)easy.advance(tick,neutral())
-  assert.equal(easy.s.phase,'rise','the crew finishes the list')
-  const hard=countdown('hard',4)
-  for(let i=0;i<60*90&&!hard.s.failure&&hard.s.phase==='return';i++)hard.advance(tick,neutral())
-  assert.match(hard.s.failure,/too late/)
+test('a missed liftoff cannot light late. Every level can repeat the last twelve seconds',()=>{
+  for(const level of ['easy','medium','hard'] as const){
+    const m=countdown(level,12)
+    if(level==='easy')m.proceed()
+    for(let trial=0;trial<3;trial++){
+      wait(m,4)
+      press(m,A);press(m,S)
+      for(let i=0;i<60*8&&!m.s.failure;i++)m.advance(tick,neutral())
+      assert.equal(m.s.phase,'return')
+      assert.equal(m.s.time,GET.liftoff)
+      assert.match(m.s.failure,/Liftoff missed.*Proceed/)
+      m.proceed()
+      assert.equal(m.s.phase,'return')
+      m.retry()
+      assert.equal(m.s.time,GET.liftoff-12)
+      assert.equal(m.s.armed,0)
+    }
+    wait(m,4);press(m,A);press(m,S);m.proceed()
+    wait(m,0)
+    assert.equal(m.s.phase,'rise')
+    assert.equal(m.s.time,GET.liftoff)
+    if(level==='medium')onward(m,'dock')
+  }
 })
 test('the turn before entry: in Easy it stops on release, above it the capsule keeps turning and the vent pushes',()=>{
   const right=(level:Difficulty)=>{const t=startTurn();for(let i=0;i<60;i++)stepTurn(t,1,tick,level,false);return t}
@@ -285,6 +294,12 @@ test('a player who starts a task in Easy and then stops is never stranded, with 
         if(phase==='return'&&taken){wait(m,4);press(m,A)}
       }
       for(let i=0;i<60*900&&m.s.phase===phase&&!m.s.failure;i++)m.advance(tick,neutral())
+      if(phase==='return'&&taken){
+        assert.match(m.s.failure,/Engine Arm/)
+        m.retry()
+        crewCommand(m)
+        wait(m,0)
+      }
       assert.equal(m.s.phase,next,label+' '+m.s.failure)
       assert(!m.autoPlay&&!m.s.hold,label)
     }

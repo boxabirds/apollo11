@@ -1,3 +1,5 @@
+import {activeCabin} from '../flight/cabinFlight.ts'
+import {insertionBrief} from './insertion.ts'
 import {isDock,type Phase} from '../flight/state.ts'
 import type {Mission} from '../flight/mission.ts'
 import {request,routine,type Request} from '../flight/checklist.ts'
@@ -52,6 +54,8 @@ const explanation:Partial<Record<Phase,string>>={
 // The short wording stays next to the actual control. The expanded
 // explanation is available without losing mission time or moving the camera.
 export function brief(m:Mission,[button,hint,off]:[string,string,boolean?]):Brief|undefined{
+  const cabin=activeCabin(m.s)
+  if(cabin&&!m.autoPlay&&!m.s.failure)return insertionBrief(m.s,cabin)
   if(m.autoPlay||routine(m))return
   const kind=request(m)
   if(!kind)return
@@ -99,7 +103,7 @@ export function brief(m:Mission,[button,hint,off]:[string,string,boolean?]):Brie
     title='Launch Eagle'
     goal=offered(m)?'Liftoff takes three controls in order, in the last five seconds. You can work them yourself.':
       'At 5: '+launchSteps.join(', then ')+'. Finish before zero.'
-    detail='Abort Stage lets go of the lower half of Eagle. Engine Arm lets the computer fire the engine. Proceed tells it to go at zero. Columbia passes over on her own clock, so a late liftoff means a longer chase. On Apollo 11 Buzz Aldrin counted down and pressed Proceed. Neil Armstrong worked the other two. The word “Ascent” on the tape is the position of the Engine Arm switch.'
+    detail='Abort Stage lets go of the lower half of Eagle. Engine Arm lets the computer fire the engine. Proceed tells it to go at zero. Columbia passes overhead on a fixed schedule. Miss zero and you can retry the count. On Apollo 11 Buzz Aldrin counted down and pressed Proceed. Neil Armstrong worked the other two. The word “Ascent” on the tape is the position of the Engine Arm switch.'
   }else if(p==='orient'){
     title='Turn the heat shield forward'
     goal='Use '+control(s,'Turn right')+' until the needle is in the middle, within 5°. Stop the turn, then let the computer hold it.'
@@ -132,11 +136,11 @@ export function brief(m:Mission,[button,hint,off]:[string,string,boolean?]):Brie
   }else if(p==='splash'){
     detail=s.sea.stableAt>=0?'Open the flight report to review the mission.':s.sea.released<0?'Release the parachutes before the wind drags the capsule over.':'The capsule has rolled over. Start the compressors to fill the flotation bags and raise the hatch above water.'
   }
-  // The unassisted level identifies the task, but never reveals the arming
-  // window, steering solution or safety limits.
+  // Keep the Hard flight display terse. A pilot who asks for help
+  // still gets the actual technique and the instrument to watch.
   if(m.hard){
+    detail=[goal!==title?goal:'',detail].filter(Boolean).join(' ')
     goal=title
-    detail='Manual flight. Use the instruments and flight controls to complete this task.'
     if((kind==='pilot'||kind==='walk')&&!timed(s))action=''
   }
   return {kind,held,title,goal,detail,action,key,watch,
