@@ -147,3 +147,13 @@ At 0.1 m, 0.18 s before contact, the lower grid loses 71.5% of direct light. The
 The [landing guide tests](../../tests/landing-guide.test.ts) check the ring values at forty feet, zero new mass after cutoff, the absence of persistent haze and selection of the different engine families. The browser check selects both the main descent plume on approach and the ascent plume three seconds after ignition. It verifies that the flight state and checkpoint remain unchanged during inspection, including offline on a touch viewport. The photograph [AS11-40-5918](https://apollojournals.org/alsj/a11/images11.html#5918) is the [NASA archive scan](https://apollojournals.org/alsj/a11/AS11-40-5918.jpg), stored locally without editing.
 
 The [broader offline inspection test](../../scripts/check-learn.mjs) also forces the terrain worker to deliver a replacement while the inspection view still displays its predecessor. The earlier code destroyed the displayed mesh immediately, which could produce a WebGPU validation error on a selection during that interval. [Frame.reset](../../src/gpu/geometry.ts) now releases the displaced buffers when it discards the old draw list. The forced swap checks the previous frame’s actual hit before reading the new surface.
+
+## Looking through the window on 21 December
+
+In `a1ecd54`, the clear layers of Eagle’s windows no longer intercept Learn selections. The etched scale remains a separate mesh. [The cockpit check](window-dust.jpg) found the moving dust beyond the glass at 12.2 and 5 m, then bare soil after the dust settled. At 5 m the selected ray had an optical depth of 0.422 on the desktop and 0.555 in portrait. Different views sample different parts of the ring. The console and both firing engines remained selectable. The run did not specifically target an etched line.
+
+A comparison also found a lighting difference between the two lunar ground shaders. Both paths now call the same function for near soil, including the shadows and the relief on small stones. All eight scenes in three viewport configurations agreed to within one step of the half-precision colour buffer.
+
+The [headless rehearsal](../../scripts/check-erosion.mjs) now allows 420 mission seconds for the flag after the changes to the pilot’s descent, the TV panorama and the collector. The flag frame arrived at about 344 s. The manual bank check now moves the roll axis and measured 1.143°. The 0.4° minimum is unchanged.
+
+The 1,812 × 1,046 desktop, 412 × 898 touch viewport at 1.5× and 1,280 × 832 desktop at 2× all restored the same offline checkpoint, 17.6 seconds after hatch release. TypeScript and 40 focused tests passed.
