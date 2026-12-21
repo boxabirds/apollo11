@@ -371,14 +371,25 @@ export function suitedArm(space:SuitSpace,pose:Pose,k:number,rest:Point,natural:
   const signed=k<0?pose.signedRight:pose.signedLeft
   const palm=(k<0?pose.palmRight:pose.palmLeft)?.clone().transformDirection(inv)
   const wanted=(shaft??ideal).clone()
+  let choosing=false
   if(!signed){
     // An open glove can approach a cylindrical handle from either
     // side. Use the reach from shoulder to grip to estimate the two
     // opposed palm normals before the thumb closes around the bar.
-    const free=shaft&&!pose.crawl&&!pose.rail&&!pose.climb&&(!priorX||weight<.65)
-    const normal=free?V().crossVectors(u,wanted):null
-    const bias=normal?-normal.dot(upward)+.34*k*wanted.dot(upward):0
-    if(wanted.dot(!free&&weight>.21&&priorX?priorX:ideal)+1.81*bias<0)wanted.negate()
+    const curl=(k<0?pose.gripRight:pose.gripLeft)??smooth(.68,.97,weight)
+    const free=shaft&&!pose.crawl&&!pose.rail&&!pose.climb&&(!priorX||weight<.63||curl<.7)
+    choosing=!!free
+    const closing=free&&aim?unit(aim.clone().applyMatrix4(inv).sub(root)):u
+    // The handle's sign is arbitrary. Estimate both palm normals
+    // from the reach. Near an axial approach prefer a thumb beside
+    // an upright handle or fingers over a transverse one. Consider
+    // the end of a lift before locking the grip.
+    const prefer=(dir:Point)=>-.42*V().crossVectors(closing,dir).dot(upward)
+      -1.13*dir.x+.35*k*dir.dot(upward)
+    const finish=free&&(k<0?pose.finishRight:pose.finishLeft)?.clone().transformDirection(inv)
+    const side=free?prefer(wanted)+(finish?1.32*prefer(finish):0)+.17*wanted.dot(priorX??ideal)
+      :wanted.dot(weight>.21&&priorX?priorX:ideal)
+    if(side<0)wanted.negate()
   }
   const lift=limit(ideal.dot(wanted))
   const orient=lift>.97||lock===1?wanted:ideal.clone()
@@ -421,7 +432,7 @@ export function suitedArm(space:SuitSpace,pose:Pose,k:number,rest:Point,natural:
       cost+=carrying*(.48*lift+.28*f*f+.45*b*b)
     }
     const alignment=limit(gx.dot(orient))
-    const fit=1-(!signed&&lock>.95?Math.abs(alignment):alignment)
+    const fit=1-(!signed&&!choosing&&lock>.95?Math.abs(alignment):alignment)
     cost+=(.23+lock*gripAxisWeight)*fit
     if(palm)cost+=2.73*(1-carrying)*weight*(pose.crawl?press:1)*(1-limit(gz.dot(palm)))
     if(priorY&&priorX&&priorZ){
@@ -450,12 +461,14 @@ export function suitedArm(space:SuitSpace,pose:Pose,k:number,rest:Point,natural:
     // Roll is measured about the radius and ulna. A reversible grip
     // usually costs less with the palm down or inwards. Do not demand
     // that pose when a support, latch or key needs the other face.
-    const pronation=-armZ.dot(gz)/co
+    // Use the forearm's own Z. Upper-arm Z rotates away as the
+    // elbow folds and can reverse the apparent sign of the roll.
+    const pronation=-p.crossVectors(armX,fore).dot(gz)/co
     const palmUp=positive(gz.dot(upward))
     const strain=sq(f/1.0)+sq(b/.524)
     const under=positive(-pronation)
-    const effort=.103*(1-rotation)+.085*under+.152*sq(under)+.062*sq(strain)
-      +.129*sq(palmUp)+.092*sq(positive(.23-pronation))
+    const effort=.157*(1-rotation)+.181*under+.413*sq(under)+.062*sq(strain)
+      +.466*sq(palmUp)+.112*sq(positive(.23-pronation))
     cost+=.067*(1-face)+.095*(1-rotation)+comfort*effort
     if(priorH){
       const dx=2*(1-limit(priorH.dot(armX)))

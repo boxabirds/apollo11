@@ -333,7 +333,7 @@ export function contingency(s:State,f:Frame,actor?:Actor,pouch?:Pouch,live=false
       if(t<23.72){
         const loop=V(0,0,1).transformDirection(bay.pocket)
         actor.pose.leftAxis=V(1).transformDirection(pouchFrame).lerp(loop,u).normalize()
-        actor.pose.signedLeft=true
+        if(u>0)actor.pose.signedLeft=true
       }
       actor.pose.palmLeft=V(-1,0,0).transformDirection(frame)
       actor.pose.gripLeft=.152+.756*(1-reachFor(t,22.969,23.136,23.578,23.796))
@@ -352,6 +352,10 @@ export function contingency(s:State,f:Frame,actor?:Actor,pouch?:Pouch,live=false
     // the thigh flap. Transfer the gathered neck back to the left hand.
     const cradle=reachFor(t,21.891,23.081,27.391,27.84)
     grasp(actor,true,pouchFrame,[-.049,0,-.134],V(0,1,0),cradle,.037)
+    if(cradle){
+      actor.pose.palmRight=V(0,1)
+      actor.pose.signedRight=true
+    }
     if(t>27.236&&t<27.84)actor.pose.gripRight=1-.897*smooth(27.265,27.398,t)
     const press=reachFor(t,26.681,27.288,31.291,31.501)
     if(t>=31.17&&t<31.841){

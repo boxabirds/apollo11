@@ -1067,7 +1067,6 @@ function deploySeismic(s:State,f:Frame,pallet:Matrix4,t:number,pilot?:Actor){
       ;(pose.panels??=[]).push(...guard)
     }
     if(t>=17.2&&t<18.695)pose.handArc={x:-.013,y:.235,z:.043}
-    if(t>18.353&&t<25.315)pose.signedRight=true
     if(t>18.22&&t<21.24)pose.axisWeight=30
     // Extend the reaching hand before following the T around its
     // quarter turn. Let both knees recover as the sensor comes level.

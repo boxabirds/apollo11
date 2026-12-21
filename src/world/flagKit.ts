@@ -151,7 +151,6 @@ export function flagAssembly(s:State,f:Frame,lead?:Actor,pilot?:Actor){
     }
     if(pull){
       grasp(pilot,false,slide,[.015,.003,0],V(1,0,0),pull,.0108)
-      pilot.pose.signedLeft=true
       pilot.pose.shaftLeft={a:pos(slide,-.074,0,0),b:pos(slide,.03,0,0),r:.0108}
     }
     pilot.pose.neckPitch=-.196*pull+.215*to(t,11,13.8,17.14,18.76)

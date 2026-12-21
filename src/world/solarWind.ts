@@ -130,6 +130,9 @@ function placeStaff(s:State,home:Matrix4,mounted:Matrix4,t:number,actor?:Actor){
   pole.elements[13]+=.016*hold(t,18.041,18.542,18.891,19.41)
   if(actor){
     const {pose}=actor
+    // He will turn the upright package across his body to extend it.
+    // Consider the horizontal grip before closing on the stowed one.
+    if(swing<1)pose.finishLeft=direction().transformDirection(fixed)
     pose.axisWeight=mix(7.3,17,checking)+31*smooth(25.48,26.01,t)
     if(t<18.857)pose.handArc={x:.044,z:.023+.102*smooth(16.95,17.32,t),y:.166-.107*smooth(16.95,17.32,t)}
     const pick=hold(t,15.737,16.391,16.895,17.778)
@@ -245,9 +248,9 @@ export function solarWind(f:Frame,s:State,box:Matrix4,pilot?:Actor){
     left.elements[14]+=.074*arch
     if(t>27.247)pilot.pose.palmLeft=V(-1,0,-.025)
     if(t>30.204)pilot.pose.handArc={z:.001,x:.012}
-    // The left thumb points inboard on the reel, then down the tube
-    // at the next grip. Transport that orientation through the pivot.
-    pilot.pose.signedLeft=true
+    // Keep the inboard index on the pivot as it swings. The staff
+    // itself allows either direction before it comes out of the rack.
+    if(steady>0)pilot.pose.signedLeft=true
     grasp(pilot,false,left,[0,0,0],direction(),release,.021)
     const graspLoad=hold(t,16.305,16.489,30.357,30.565)*(1-hold(t,27.033,27.352,27.781,27.996))
     pilot.pose.gripLeft=.058+.942*graspLoad-.079*Math.sin(Math.PI*take)-.661*cap
@@ -266,7 +269,6 @@ export function solarWind(f:Frame,s:State,box:Matrix4,pilot?:Actor){
       }
       grasp(pilot,true,right,[0,0,0],direction(),1-smooth(29.619,30.157,t),mix(.021,.00145,across))
       pilot.pose.gripRight=(1-.772*shift)*(1-.91*smooth(29.374,29.65,t))
-      if(t>27.106&&t<29.93)pilot.pose.palmRight=V(-1,0,-.06)
       if(t>29.35&&t<30.151)pilot.pose.handArc={x:.094,y:.055,z:-.014}
     }
   }
@@ -357,11 +359,9 @@ export function solarWind(f:Frame,s:State,box:Matrix4,pilot?:Actor){
       const wire=hold(r,7.342,8.183,16.372,17.137)
       const radius=mix(.00145,.0136,close)
       pose.axisWeightRight=32+224*hold(r,7.924,8.169,16.412,16.879)
-      pose.signedRight=true
       if(r>=7.342&&r<8.183)pose.handArc={x:.055,y:.006,z:0}
       if(r>7.815&&r<8.176)pose.gripRight=.094+.906*smooth(8.013,8.176,r)
       if(r>9.741&&r<10.78)pose.gripRight=1-.911*hold(r,9.741,9.981,10.536,10.78)
-      if(r<10.385)pose.palmRight=V(0,.16,1).transformDirection(frame)
       grasp(pilot,true,right,[0,0,-slot],spindle(),wire,radius)
       pose.shaftRight={a:pos(right,0,0,-.15),b:pos(right,0,0,-.022),r:radius}
       if(r>=16.279&&r<16.767)pose.gripRight=1-.906*smooth(16.279,16.519,r)

@@ -76,6 +76,10 @@ export interface Pose{
   /** Require positive glove X to follow this hand's axis rather than its inverse. */
   signedRight?:boolean
   signedLeft?:boolean
+  /** Where a reversible handle will point at the end of this lift.
+   * Evaluate both grips while the glove is still open. */
+  finishRight?:Vector3
+  finishLeft?:Vector3
   /** Desired palm normal (+Z) in world coordinates. */
   palmRight?:Vector3
   palmLeft?:Vector3

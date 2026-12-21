@@ -210,7 +210,6 @@ export function sampling(s:State,at:number,table:Matrix4,extension:Matrix4,actor
       const ready=V(-.303,.571,.762).transformDirection(actor.frame)
       const axis=actor.pose.leftAxis??V(.953,-.116,.239).transformDirection(table)
       actor.pose.leftAxis=ready.lerp(axis,smooth(16.477,17.451,local)).normalize()
-      actor.pose.signedLeft=true
       actor.pose.gripLeft=.192+.401*(1-smooth(13.644,14.36,local))+.808*smooth(17.348,17.591,local)
     }
     if(right||steady||release){
@@ -221,11 +220,7 @@ export function sampling(s:State,at:number,table:Matrix4,extension:Matrix4,actor
         guards.push({a:pos(pan,0,.025,-.023),b:pos(pan,0,.127,-.023),r:.069,solid:true})
         ;(actor.pose.panels??=[]).push(rodPanel(child(tool,0,.025,0),.02,.025))
       }
-      if(steady)actor.pose.palmLeft=up()
-      if(steady||release){
-        actor.pose.signedLeft=true
-        actor.pose.shaftLeft=shaft
-      }
+      if(steady||release)actor.pose.shaftLeft=shaft
     }
   }
   return {id,local,site,pan,tool,sweep,tip,lower,receiving}
