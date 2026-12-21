@@ -25,7 +25,7 @@ import './ui/style.css'
 import './ui/hud.css'
 import './ui/playback.css'
 import './ui/dialogs.css'
-import {offline} from './offline.ts'
+import {assetResponse,offline} from './offline.ts'
 import {Renderer} from './gpu/renderer.ts'
 import {World} from './world/world.ts'
 import {CockpitDirector} from './world/cockpit.ts'
@@ -33,7 +33,7 @@ import {inCabin} from './world/cabin.ts'
 import {ExteriorMove} from './world/cameraPath.ts'
 import {inEagle} from './world/lmCabin.ts'
 import {Mission} from './flight/mission.ts'
-import {loadRehearsal,installRehearsal} from './flight/rehearsal.ts'
+import {readRehearsal,installRehearsal} from './flight/rehearsal.ts'
 import {audible,noteDelivery} from './sound/missionVoices.ts'
 import {surfaceCrew,sequence,type Difficulty,type Phase,type Line,type State,type RadioEntry} from './flight/state.ts'
 import {GET} from './flight/transfer.ts'
@@ -266,7 +266,7 @@ function error(e:unknown){
 // This small, versioned asset is optional. Development builds and a
 // damaged/missing cache can always integrate from the access arm.
 const seedPath=document.querySelector<HTMLMetaElement>('meta[name=rehearsal]')?.content
-const starts=localReady.then(()=>seedPath?loadRehearsal(seedPath):undefined).catch(()=>undefined)
+const starts=localReady.then(()=>seedPath?assetResponse(seedPath).then(readRehearsal):undefined).catch(()=>undefined)
 const load=localReady.then(()=>Renderer.open(canvas,prefs.flag)).then(r=>{
   renderer=r
   world=new World(r.device)

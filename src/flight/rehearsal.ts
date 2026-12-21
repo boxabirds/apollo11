@@ -52,8 +52,7 @@ export function installRehearsal(data:Rehearsal){
   ready=data
 }
 
-export async function loadRehearsal(path:string){
-  const file=await fetch(path)
+export async function readRehearsal(file:Response){
   if(!file.ok||!file.body)throw Error('Could not load rehearsal')
   const raw=file.body.pipeThrough(new DecompressionStream('gzip'))
   return unpackRehearsal(await new Response(raw).text())

@@ -9,6 +9,7 @@ import type {Print} from '../flight/state.ts'
 import {skyColumns,skyColumnSize} from '../flight/skyColumns.ts'
 import {solarRadius} from '../flight/solar.ts'
 import { DEG } from '../flight/math.ts'
+import {assetResponse} from '../offline.ts'
 
 export const VERTEX_BYTES=24
 export const VERTEX_FORMAT:GPUVertexBufferLayout={
@@ -21,9 +22,10 @@ export const VERTEX_FORMAT:GPUVertexBufferLayout={
 }
 export const baseUrl = import.meta.env?.BASE_URL+'assets/'
 export async function download(path:string) {
+  const url=baseUrl+path
   for(let i=0;;i++){
     try{
-      const response=await fetch(baseUrl+path,i?{cache:'no-store'}:undefined)
+      const response=await (i?fetch(url,{cache:'no-store'}):assetResponse(url))
       if(response.ok)return response
       if(response.status<500&&response.status!==408&&response.status!==429)
         throw Error('Could not load '+path+' ('+response.status+')')

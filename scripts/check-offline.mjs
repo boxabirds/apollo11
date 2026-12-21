@@ -63,6 +63,7 @@ try{
     assert.equal(stats[0],version)
     assert.equal(stats[1],Object.keys(checks).length+1-(version===first?3:0))
     assert(stats[2])
+    assert.equal(await page.evaluate(()=>document.documentElement.dataset.rehearsal),'loaded')
   }
   const range=async(spec,expected)=>{
     const part=await page.evaluate(async spec=>{
@@ -75,8 +76,10 @@ try{
     assert.deepEqual(part,[206,'bytes '+lo+'-'+hi+'/'+file.length,[...file.subarray(lo,hi+1)]])
   }
   await load('initial',first)
-  const large='assets/world/moon8.webp'
-  const baseRequests=count[large]
+  const rehearsal=await page.getAttribute('meta[name=rehearsal]','content')
+  const large=['assets/world/moon8.webp','assets/world/apollo11-earth.webp',rehearsal]
+  const initial=large.map(path=>count[path])
+  assert(initial.every(n=>n>0))
   interrupt=update=true
   await load('interrupted',first)
   assert(count['lab/broken.bin']>=1&&count['lab/partial.bin']>=1)
@@ -98,7 +101,7 @@ try{
   if(process.env.DEBUG_CACHE)console.log('receipt',new Date(),await page.evaluate(async()=>[(await navigator.serviceWorker.getRegistration())?.installing?.state,document.documentElement.dataset.offline]))
   await load('updated',next)
   assert.equal(count['lab/verified.bin'],1,'should resume, not fetch the same file twice')
-  assert.equal(count[large],baseRequests,'unchanged texture was downloaded again')
+  large.forEach((path,i)=>assert.equal(count[path],initial[i],path+' was downloaded again'))
   // A deleted cache entry must be repaired even if the name still exists.
   await page.evaluate(async key=>(await caches.open(key)).delete('lab/broken.bin'),partialKey)
   await load('repaired',next)

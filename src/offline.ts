@@ -11,6 +11,19 @@ function mark(value:string){
 
 type Receipt={bundle:string;ready:boolean}
 
+// A navigation can receive a complete build just before its worker
+// takes control. During that handover some requests bypass both workers.
+// Read this document's verified files directly until the controller
+// confirms the same build. A missing file still goes through fetch.
+let starting:Cache|undefined
+export async function assetResponse(url:string){
+  if(starting){
+    const hit=await starting.match(url).catch(()=>undefined)
+    if(hit)return hit
+  }
+  return fetch(url)
+}
+
 // A cache name is allocated at the start of installation. Only the
 // controlling worker can report that its full set of files is present.
 function status(worker:ServiceWorker){
@@ -36,6 +49,7 @@ export async function offline(){
     if(!worker)return
     const check=await status(worker)
     if(worker!==workers.controller||!check)return
+    if(check.ready&&check.bundle===build)starting=undefined
     mark(!check.ready?'incomplete':check.bundle===build?'ready':'refresh')
   }
   const register=async()=>{
@@ -61,7 +75,8 @@ export async function offline(){
     const registration=await register()
     // Returning from the original, network-first service worker can
     // deliver new HTML before the matching models and atlas are ready.
-    if(controller&&controller===workers.controller&&!await caches.has('apollo-11-'+scope.href+'#'+build)){
+    const name='apollo-11-'+scope.href+'#'+build
+    if(controller&&controller===workers.controller&&!await caches.has(name)){
       mark('updating')
       await new Promise<void>(resolve=>{
         const timeout=setTimeout(done,8500)
@@ -74,6 +89,9 @@ export async function offline(){
         if(workers.controller!==controller)done()
         else if(!registration.installing&&!registration.waiting)void registration.update().catch(done)
       })
+    }else if(controller&&(registration.installing||registration.waiting||registration.active!==controller)){
+      const store=await caches.open(name)
+      if(await store.match(new URL('__offline-receipt__',scope)))starting=store
     }
     void workers.ready.then(verify).catch(()=>{})
   }catch{

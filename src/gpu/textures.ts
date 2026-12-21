@@ -62,9 +62,17 @@ export class Textures {
   lunar(small:boolean){
     const d=this.device
     const worker=new Worker(new URL('../world/lunar.worker.ts',import.meta.url),{type:'module'})
+    // Chrome can abandon a module request without reporting an error
+    // when a new service worker takes control. Retry only if the map
+    // worker has not yet sent any data.
+    const updates=navigator.serviceWorker
+    const watch=new AbortController()
     return new Promise<void>((resolve,reject)=>{
+      if(updates?.controller)updates.addEventListener('controllerchange',
+        ()=>reject(new SurveyUnavailable()),{signal:watch.signal})
       worker.onerror=e=>reject(workerFailure(e))
       worker.onmessage=({data})=>{
+        watch.abort()
         if(data.error){reject(data.unavailable?new SurveyUnavailable(data.error):Error(data.error));return}
         const {name,w,h,buffer}=data
         // Half floats are directly filterable in WebGPU. Rebase the approach
@@ -78,7 +86,7 @@ export class Textures {
         if(name==='wac')resolve()
       }
       worker.postMessage({small,root:new URL(baseUrl+'world/',document.baseURI).href})
-    }).finally(()=>worker.terminate())
+    }).finally(()=>{watch.abort();worker.terminate()})
   }
   private finish(key:string,tex:GPUTexture,w:number,h:number,levels:number,staging?:GPUTexture){
     const d=this.device
