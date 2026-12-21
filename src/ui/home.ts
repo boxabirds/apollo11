@@ -35,7 +35,7 @@ export function home(scene:number=0){
       <div class="start-row">
         <button class="primary launch" data-do="start">${icon(prefs.autoPlay?'Eye':'Rocket',21)}<span>${prefs.autoPlay?'Watch':'Fly'}${selected==='arm'?' the mission':'<small>'+sceneName+'</small>'}</span>${icon('ArrowRight',22)}</button>
         <button class="btn start-other" data-do="start:${prefs.autoPlay?'fly':'watch'}" title="${prefs.autoPlay?'Fly: you take the controls when the crew hands them over':'Watch: the crew flies the whole mission and you look around'}">${icon(prefs.autoPlay?'Rocket':'Eye',18)}${prefs.autoPlay?'Fly':'Watch'}</button>
-        <button class="btn start-other start-present" data-do="present" title="Present: the crew flies, with only the picture on screen. Esc or a long press ends it">${icon('Projector',18)}Present</button>
+        <button class="btn start-other start-present" data-do="present" title="Watch the crew fly with the controls hidden. Press Esc or touch and hold to pause.">${icon('Projector',18)}Present</button>
       </div>
       ${showResume?`<button data-do="resume" class="resume btn">${icon('Play',15)}Resume · ${phases[save.s.phase]}</button>`:''}
       <div class="home-links"><button data-do="chapters">${icon('Layers3',18)}Scene select</button><i></i><button data-do="manual">${icon('BookOpen',18)}Flight manual</button></div>

@@ -470,7 +470,10 @@ kbd{font:500 11px var(--mono);text-transform:uppercase;background:#0815241a;bord
   .hud .inputs.tucked{opacity:.5}
 }
 .hud.presentation{background:none}
-.hud.presentation>*{display:none!important}
+/* The animated flight path belongs to the picture. Keep only its SVG
+   so the chart labels and the rest of the HUD stay out of Present. */
+.hud.presentation>:not(.flight-chart),
+.hud.presentation>.flight-chart>:not(svg){display:none!important}
 .presenting,.presenting *{cursor:none!important}
 /* Radio subtitles in a presentation, when Settings asks for them: the crew and Houston only. */
 .hud.presentation.subtitles>.stack{display:block!important}

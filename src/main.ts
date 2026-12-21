@@ -439,8 +439,8 @@ function jumpTo(target?:State|FlightPoint,inline=false,replay?:Perspective){
 }
 const mixing=(panel:string)=>panel==='sound'||panel==='settings'
 function show(name:string,back=''){
-  // Nothing comes up over a presentation.
-  if(presenting)return
+  // Only an explicit pause can interrupt an unattended presentation.
+  if(presenting&&name!=='presentation-pause')return
   hideControls(false)
   timeline.close()
   controls.clear()
@@ -483,6 +483,10 @@ function show(name:string,back=''){
     document.body.classList.add('marble-open')
   }
   if(name==='sound'){panel.sound();syncIcons()}
+  if(name==='presentation-pause'&&flight){
+    document.body.classList.remove('presenting')
+    panel.presentationPause(flight.s)
+  }
   if(name==='pause'&&flight)panel.pause(flight.s,practice.size,origin?.s.time)
   if(name==='practice'&&flight)panel.practice(practice.entries,origin?.s.time)
   if(name==='report'&&flight){
@@ -529,6 +533,7 @@ function close(){
   const arrived=modal==='jump',resumed=arrived||modal==='restored'
   timeline.close()
   if(modal==='sound')audio.stopPreview()
+  if(presenting)document.body.classList.add('presenting')
   modal=''
   app.inert=false;overlay.innerHTML=''
   if(!flight){if(!fromGallery)viewHome()}
@@ -867,9 +872,8 @@ function hideControls(on=!bare){
   // A keyboard has the key, but nothing says so: a short note that fades away.
   else if(bare)app.insertAdjacentHTML('beforeend','<span class="bare-exit bare-hint" role="status">Controls hidden. Press Tab or Esc to show them.</span>')
 }
-// A presentation: a run of its own, Watch with the director's camera only
-// and nothing over the picture. Ready for recording: a fixed start from the
-// chosen chapter, no save, no briefings, no panels (present.ts).
+// Present follows the director and shows the route on the wide maps.
+// Start at the chosen chapter without saving or opening briefings or panels.
 let presenting=false
 async function present(){
   if(starting||presenting)return
@@ -887,7 +891,12 @@ function endPresentation(){
   clearTimeout(pressing)
   app.classList.remove('presentation','subtitles');document.body.classList.remove('presenting')
 }
-function leavePresentation(){endPresentation();viewHome()}
+function pausePresentation(){
+  clearTimeout(pressing)
+  if(!flight||starting)return
+  if(modal==='presentation-pause')close()
+  else show('presentation-pause')
+}
 let pressing:ReturnType<typeof setTimeout>|undefined
 // Come before every other listener, so that no key or drag gets through.
 window.addEventListener('keydown',e=>{
@@ -898,21 +907,24 @@ window.addEventListener('keydown',e=>{
     return
   }
   if(e.key==='Tab'&&!presenting&&app.querySelector('.flight-switches :popover-open'))return
-  const what=pictureKey(e.key,e.shiftKey,{presenting,hidden:bare,flying:!!flight&&!modal&&!starting})
+  const what=pictureKey(e.key,e.shiftKey,{presenting,hidden:bare,flying:!!flight&&!modal&&!starting,menu:modal==='presentation-pause'})
   if(what==='pass')return
   e.preventDefault();e.stopImmediatePropagation()
   if(e.repeat)return
-  if(what==='leave')leavePresentation()
+  if(what==='pause')pausePresentation()
   else if(what==='toggle')hideControls()
   else if(what==='show')hideControls(false)
 },true)
 for(const type of ['keyup','pointerdown','pointermove','pointerup','pointercancel','wheel','click','dblclick','contextmenu','touchstart','touchmove','touchend'] as const)
   window.addEventListener(type,e=>{
-    if(!presenting)return
+    if(!presenting||modal==='presentation-pause'&&e.target instanceof Node&&overlay.contains(e.target))return
     e.stopImmediatePropagation()
-    if(type==='wheel'||type==='touchmove'||type==='contextmenu')e.preventDefault()
-    // A long press is the way out on a touchscreen.
-    if(type==='pointerdown'&&(e as PointerEvent).pointerType!=='mouse'){clearTimeout(pressing);pressing=setTimeout(leavePresentation,longPress)}
+    // A hold over the canvas must not click the menu that opens under the finger.
+    if(type==='wheel'||type==='touchstart'||type==='touchmove'||type==='contextmenu')e.preventDefault()
+    if(!modal&&type==='pointerdown'&&(e as PointerEvent).pointerType!=='mouse'){
+      clearTimeout(pressing)
+      pressing=setTimeout(pausePresentation,longPress)
+    }
     if(type==='pointerup'||type==='pointercancel')clearTimeout(pressing)
   },{capture:true,passive:false})
 // A key moment hides the controls. Moving the pointer, touching, a key or

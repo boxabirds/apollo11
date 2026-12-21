@@ -16,10 +16,17 @@ test('Tab hides and shows the controls, and Esc shows them again. Every other ke
   assert.equal(pictureKey('Tab',true,flying),'pass')
   assert.equal(pictureKey('Tab',false,{...flying,flying:false}),'pass')
 })
-test('a presentation swallows every key except Esc, which leaves it',()=>{
+test('Esc pauses a presentation and other keys cannot change the flight',()=>{
   const on={presenting:true,hidden:false,flying:true}
-  assert.equal(pictureKey('Escape',false,on),'leave')
+  assert.equal(pictureKey('Escape',false,on),'pause')
   for(const key of ['Tab','w','a','Enter',' ','p','n','k','v','c','?','ArrowLeft'])assert.equal(pictureKey(key,false,on),'swallow',key)
+})
+test('the presentation menu accepts button navigation and Esc without passing flight shortcuts',()=>{
+  const menu={presenting:true,hidden:false,flying:false,menu:true}
+  assert.equal(pictureKey('Escape',false,menu),'pause')
+  assert.equal(pictureKey('Tab',true,menu),'pass')
+  for(const key of ['Tab','Enter',' '])assert.equal(pictureKey(key,false,menu),'pass',key)
+  for(const key of ['p','w','n','k','v','c','b','?','ArrowRight'])assert.equal(pictureKey(key,false,menu),'swallow',key)
 })
 test('?present starts a presentation, from a chapter when one is given',()=>{
   assert(presentOnLoad('?present'))
