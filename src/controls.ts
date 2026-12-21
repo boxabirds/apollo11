@@ -53,6 +53,7 @@ export class Controls{
   touch(){this.touchedAt=performance.now()}
   consume(){this.jumpPulse=false;this.taps.clear()}
   get steering(){return this.held.size>0||this.touches.size>0||this.stick.id!==-1}
+  cabinKey?:(e:KeyboardEvent)=>boolean
   constructor(world:()=>World|undefined,playing:()=>boolean,act:(name:string)=>void,eva:()=>boolean,canFrame=playing,paused=()=>false){
     const key=(e:KeyboardEvent)=>e.key===' '&&eva()?'j':keys[e.key]??e.key.toLowerCase()
     const mark=(k:string,state:boolean)=>{
@@ -108,6 +109,7 @@ export class Controls{
         }
       }
       if(e.key===' '&&document.activeElement instanceof HTMLButtonElement&&document.activeElement.matches(':focus-visible'))return
+      if(this.cabinKey?.(e)){e.preventDefault();return}
       const action=keyActions[k]
       if(action){
         if((e.key==='Enter'||e.key===' ')&&document.activeElement instanceof HTMLButtonElement&&document.activeElement.matches(':focus-visible'))return

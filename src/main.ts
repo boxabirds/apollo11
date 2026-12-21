@@ -13,6 +13,9 @@ import {migrateInspection,migrateBulk,migrateScience,migratePocket,migrateStatio
 import {canWalk,isBriefing,showBriefing,rememberBriefing} from './ui/briefings.ts'
 import {EarthGallery} from './ui/marble.ts'
 import {FlightChart} from './ui/chart.ts'
+import {insertionBrief} from './ui/insertion.ts'
+import {PracticeStore} from './ui/practiceStore.ts'
+import {PracticeLog,perspective,type Perspective} from './flight/practice.ts'
 import {FlightRecording} from './flight/recording.ts'
 import {Playback} from './ui/playback.ts'
 import {Timeline,pausedAt} from './ui/timeline.ts'
@@ -45,6 +48,9 @@ import {app,overlay,canvas,prefs,percent,settingsChanged,selected,fieldStart,sel
 import {home} from './ui/home.ts'
 import {brief} from './ui/task.ts'
 import {Control} from './ui/control.ts'
+import {cabinPanel} from './ui/cabinPanel.ts'
+import {activeCabin} from './flight/cabinFlight.ts'
+import type {Stage} from './flight/cabinJob.ts'
 import {LearnHint} from './ui/learnHint.ts'
 import {routine} from './flight/checklist.ts'
 import {nearest,farthest} from './world/lensLimits.ts'
@@ -56,6 +62,9 @@ import {helmetView,pilotView,viewChoices} from './flight/crewViews.ts'
 
 const localReady=offline()
 const cockpitDirector=new CockpitDirector()
+const journal=new PracticeStore()
+const practice=new PracticeLog(row=>{void journal.append(row)})
+let returnView:Perspective|undefined
 const leash=new Leash(),arrow=new SubjectArrow()
 const exteriorMove=new ExteriorMove()
 const initialView=new URLSearchParams(location.search).get('view')
@@ -71,6 +80,8 @@ audio.onRadioCleared=()=>hud.dismissRadio()
 let renderer:Renderer|undefined,world:World|undefined,flight:Mission|undefined
 let showcase=0,modal='',parent='',fatal='',starting=false
 let initialSubject=''
+let trainer:import('./ui/computer.ts').ComputerTraining|undefined
+let practiceCraft:'cm'|'lm'='cm'
 let guide:import('./learn/guide.ts').Guide|undefined
 let prior=''
 let clock=0,visual=0,saved=0,lastTick=0,lastHud=0
@@ -80,13 +91,41 @@ const fps=document.createElement('div')
 fps.id='fps';fps.hidden=true;document.body.append(fps)
 const playing=()=>!!flight&&!modal&&!starting&&!frozen&&!playback.seeking
 const controls=new Controls(()=>world,playing,id=>void action(id),()=>flight?.s.phase==='eva',()=>(!modal||modal==='learn')&&!starting,()=>frozen&&!modal&&!playback.seeking)
+controls.cabinKey=e=>{
+  if(!flight||flight.autoPlay||!playing())return false
+  const job=activeCabin(flight.s)
+  const key=job&&cabinPanel.keyboard(e,job)
+  if(!key)return false
+  if(!e.repeat||key==='up'||key==='down')void action('panel:'+key)
+  return true
+}
+// A tap can select a physical switch. Dragging and pinching keep their
+// usual camera behaviour, including a drag that starts on a key cap.
+let panelTap:{x:number,y:number,id:number}|undefined
+canvas.addEventListener('pointerdown',e=>{
+  panelTap=e.isPrimary&&e.button===0&&flight&&activeCabin(flight.s)&&playing()&&world?.mode===2?
+    {x:e.clientX,y:e.clientY,id:e.pointerId}:undefined
+})
+canvas.addEventListener('pointermove',e=>{
+  if(panelTap&&Math.hypot(panelTap.x-e.clientX,panelTap.y-e.clientY)>7)panelTap=undefined
+})
+canvas.addEventListener('pointercancel',()=>{panelTap=undefined})
+canvas.addEventListener('pointerup',e=>{
+  const tap=panelTap
+  panelTap=undefined
+  if(!tap||tap.id!==e.pointerId||!flight||flight.autoPlay||!playing()||!renderer||world?.mode!==2)return
+  const j=activeCabin(flight.s)
+  if(!j)return
+  const id=cabinPanel.pick(renderer.frame.cam,j,e.clientX,e.clientY)
+  if(id)void action('panel:pick.'+id)
+})
 function save(){
   const m=flight
   // A presentation is not the player's flight.
   if(!m||presenting||m.s.phase==='complete')return
   const active=modal==='timeline'?parent:modal
   const paused=active==='jump'||active==='restored'?active:undefined
-  saveFlight({s:m.s.failure?m.checkpoint:m.s,checkpoint:m.checkpoint,origin,paused,...(frozen?{frozen}:{}),
+  saveFlight({session:journal.id,returnView,s:m.s.failure?m.checkpoint:m.s,checkpoint:m.checkpoint,practice:m.practicePoints,origin,paused,...(frozen?{frozen}:{}),
     ...(paused||frozen?{rate:m.rate,fast:m.fast,accum:m.accum}:{})})
 }
 function message(s:string){
@@ -192,12 +231,14 @@ function changed(){
 function viewHome(){
   endPresentation();bare=false
   if(gallery)endGallery()
+  trainer?.dispose();trainer=undefined
   guide?.dispose();guide=undefined
   playback.cancel()
   frozen=false
   timeline.destroy()
   recording.reset()
   origin=undefined
+  practice.reset();returnView=undefined
   chart.reset()
   world?.windows.reset()
   exteriorMove.reset()
@@ -230,7 +271,9 @@ const load=localReady.then(()=>Renderer.open(canvas,prefs.flag)).then(r=>{
     document.documentElement.dataset.rehearsal=data?'loaded':'live'
     document.documentElement.dataset.flight='loaded'
     const page=new URLSearchParams(location.search).get('learn')
-    if(page&&!flight&&!modal&&!starting){initialSubject=page;show('learn')}
+    const training=new URLSearchParams(location.search).get('computer')
+    if((training==='cm'||training==='lm')&&!flight&&!modal&&!starting){practiceCraft=training;show('computer')}
+    else if(page&&!flight&&!modal&&!starting){initialSubject=page;show('learn')}
     else if((initialView==='marble'||initialView==='marble11')&&!flight&&!modal&&!starting)show(initialView)
     else if(presentOnLoad(location.search)&&!flight&&!modal&&!starting)void present()
   })
@@ -247,6 +290,7 @@ async function start(resume=false){
     const m=snapshot?new Mission(snapshot.s.level,snapshot.s.flag):
       fieldStart?Mission.field(fieldStart,prefs.level,prefs.flag):
       selected==='splash'?Mission.recovery(prefs.level,prefs.flag):Mission.start(selected,prefs.level,prefs.flag)
+    if(!snapshot&&(m.medium||m.hard&&prefs.cabinControls))m.configureCabin()
     if(snapshot){
       for(const state of [snapshot.s,snapshot.checkpoint,...(snapshot.origin?[snapshot.origin.s,snapshot.origin.checkpoint]:[])]){
         if(state.phase==='rendezvous'&&!state.encounter){
@@ -325,6 +369,9 @@ async function start(resume=false){
     await renderer.country(m.s.flag)
     audio.stop()
     origin=snapshot?.origin
+    practice.reset(await journal.open(snapshot?.session))
+    if(snapshot)practice.recover(snapshot.origin?.practice??snapshot.practice,s=>insertionBrief(s,s.cabin!).title)
+    returnView=snapshot?.returnView
     flight=m
     control.reset();ceded=''
     world?.windows.reset()
@@ -349,20 +396,23 @@ async function start(resume=false){
 }
 function restorePoint(m:Mission,point:FlightPoint){
   m.s=point.s;m.checkpoint=point.checkpoint
+  m.restorePractice(point.practice)
   m.accum=point.accum??0;m.rate=point.rate??0;m.fast=point.fast??false
 }
 // The first confirmed jump detaches the old flight. Further jumps replace
 // only the replay. The return point and active checkpoint share one atomic
 // localStorage record, even after the browser has been closed.
-function jumpTo(target?:State|FlightPoint,inline=false){
+function jumpTo(target?:State|FlightPoint,inline=false,replay?:Perspective){
   if(!target||!('s' in target))recording.reset()
   const m=flight
   if(!m)return
   if(target){
-    origin??={s:m.s,checkpoint:m.checkpoint,rate:m.rate,fast:m.fast,accum:m.accum}
+    if(!origin&&world)returnView=perspective(world)
+    origin??={s:m.s,checkpoint:m.checkpoint,practice:m.practicePoints,rate:m.rate,fast:m.fast,accum:m.accum}
     restorePoint(m,'s' in target?target:{s:target,checkpoint:structuredClone(target)})
   }else{
     if(!origin)return
+    replay=returnView;returnView=undefined
     restorePoint(m,origin)
     origin=undefined
   }
@@ -378,6 +428,7 @@ function jumpTo(target?:State|FlightPoint,inline=false){
   if(inline)pausePlayback(true)
   else show(target?'jump':'restored')
   changed()
+  if(world&&replay)Object.assign(world,replay)
   saved=clock
 }
 const mixing=(panel:string)=>panel==='sound'||panel==='settings'
@@ -400,6 +451,12 @@ function show(name:string,back=''){
     else void audio.ctx.suspend()
   }
   if(isBriefing(name))showBriefing(name)
+  if(name==='computer'){
+    overlay.innerHTML='<button class="btn" data-do="close">Preparing the computer…</button>'
+    void Promise.all([load,import('./ui/computer.ts')]).then(([,module])=>{
+      if(modal==='computer'&&!trainer)trainer=new module.ComputerTraining(practiceCraft,close)
+    }).catch(error)
+  }
   if(name==='learn'){
     overlay.innerHTML='<button class="btn" data-do="close">Opening guide…</button>'
     void import('./learn/guide.ts').then(({Guide})=>{
@@ -418,10 +475,11 @@ function show(name:string,back=''){
     document.body.classList.add('marble-open')
   }
   if(name==='sound'){panel.sound();syncIcons()}
-  if(name==='pause'&&flight)panel.pause(flight.s)
+  if(name==='pause'&&flight)panel.pause(flight.s,practice.size,origin?.s.time)
+  if(name==='practice'&&flight)panel.practice(practice.entries,origin?.s.time)
   if(name==='report'&&flight){
     const finale=audio.music?.current
-    panel.report(flight.s,origin?.s.time,!!finale)
+    panel.report(flight.s,origin?.s.time,!!finale,practice.size)
     finale?.source?.addEventListener('ended',()=>{
       if(modal!=='report'||audio.music?.current)return
       overlay.querySelector('[data-do=stop-score]')?.remove()
@@ -456,6 +514,7 @@ function close(){
   if(isBriefing(modal))rememberBriefing(modal)
   const fromGallery=!!gallery
   if(gallery)endGallery()
+  trainer?.dispose();trainer=undefined
   guide?.dispose();guide=undefined
   controls.clear()
   if(parent){show(parent);return}
@@ -553,6 +612,12 @@ async function action(id:string){
         if(renderer?.ready&&!starting&&(!modal||modal==='pause'))show(arg==='11'?'marble11':'marble',modal)
       }
       break
+    case 'computer':
+      if(!modal||modal==='pause'){
+        practiceCraft=m&&inEagle(m.s,2)?'lm':'cm'
+        show('computer',modal)
+      }
+      break
     case 'learn':
       if(modal==='learn')close()
       else if(!modal||modal==='pause')show('learn',modal)
@@ -587,8 +652,36 @@ async function action(id:string){
       if(modal==='report')audio.music?.stop(.24)
       break
     case 'quit':save();viewHome();break
+    case 'practice':
+      if(m&&practice.size&&(modal==='pause'||modal==='report'))show('practice',modal)
+      break
+    case 'repeat':{
+      if(!m||modal!=='practice')break
+      const mark=practice.replay(Number(arg))
+      if(!mark)break
+      recording.reset()
+      jumpTo(mark.point,false,mark.view)
+      m.setAutoPlay(false)
+      close()
+      break
+    }
+    case 'again':
     case 'retry':
-      if(m){audio.stop();hud.dismissRadio();modal='';close();recording.reset();m.retry();latestRadio(m)}
+      if(m){
+        if(name==='again'&&(!m.s.cabin||!m.practice.has(arg as Stage)||m.autoPlay))break
+        audio.stop();hud.dismissRadio()
+        modal=parent='';close();recording.reset()
+        control.reset();ceded='';prior=''
+        world?.windows.reset();chart.reset()
+        const point=name==='again'?m.practice.get(arg as Stage):m.checkpoint
+        const view=point&&practice.viewFor(point)
+        frozen=false
+        if(name==='again')m.repeat(arg as Stage)
+        else m.retry()
+        if(view&&world)Object.assign(world,view)
+        if(audio.ctx)void audio.ctx.resume()
+        latestRadio(m)
+      }
       break
     case 'restart':viewHome();await start();break
     case 'timeline':if(m)show('timeline',modal);break
@@ -716,8 +809,19 @@ async function action(id:string){
     case 'task-act':
       if(modal!=='task'||!m||!brief(m,stepAction(m))?.action)break
       close()
-      return action('act')
+      return action(activeCabin(m.s)?'panel:find':'act')
+    case 'panel':
+      if(!m||!world||m.autoPlay||!playing()||!activeCabin(m.s))break
+      if(arg==='find'){
+        cockpitDirector.findPanel(world)
+        exteriorMove.reset()
+      }
+      control.touched()
+      command(m,()=>cabinPanel.command(m,arg))
+      refresh()
+      break
     case 'act':
+      if(m&&activeCabin(m.s))return action('panel:act')
       if(m&&frozen&&!modal&&(!m.s.running||m.s.hold))pausePlayback(false)
       if(playing()&&m&&!m.autoPlay){
         if(control.cue.owner==='offer')return action('accept')
@@ -847,7 +951,7 @@ function finish(){
   // A presentation holds the last picture until the audience leaves.
   if(!flight||modal||presenting)return
   if(flight.s.phase==='complete'||flight.s.failure){
-    if(!flight.s.failure)saveFlight(origin?{...origin,paused:'restored'}:null)
+    if(!flight.s.failure)saveFlight(origin?{...origin,session:journal.id,paused:'restored'}:null)
     audio.stop(!flight.s.failure)
     show('report')
   }
@@ -884,6 +988,7 @@ document.addEventListener('input',e=>{
     prefs[t.id]=t.checked
     settingsChanged()
   }
+  if(t.id==='cabin-controls'){prefs.cabinControls=t.checked;settingsChanged()}
   if(t.id==='auto-play'){
     prefs.autoPlay=t.checked
     settingsChanged()
@@ -956,6 +1061,7 @@ function draw(now:number){
     // Paused, it goes: it is for a moment with nothing else going on.
     showLearnHint(dt)
     if(playing()){
+      practice.observe(m,()=>brief(m,stepAction(m))?.title||stepAction(m)[0],w)
       const cue=handover(m,dt)
       const before=m.s.age,crew=m.s.astronaut,jumps=crew.jumps,loading=crew.jumpDelay>0
       // Until the player's first input after a handover, the mission waits.
@@ -998,8 +1104,10 @@ function draw(now:number){
       hud.marker(m.s,f.cam,pilotView(w.fieldView))
       if(w.lens.active)hud.scale(f.cam,w.lens.light)
       // Holding on through a key moment: point to what the director is showing.
-      arrow.update(playing()&&leash.key&&w.holding&&!helmetView(w.mode)&&!w.lens.active?f.cam:undefined,w.subject)
-    }else arrow.update(undefined,w.subject)
+      const switchAt=cabinPanel.mark(m,w.mode===2&&playing()?f.cam:undefined)
+      if(switchAt)arrow.update(f.cam,switchAt)
+      else arrow.update(playing()&&leash.key&&w.holding&&!helmetView(w.mode)&&!w.lens.active?f.cam:undefined,w.subject)
+    }else{cabinPanel.mark(m);arrow.update(undefined,w.subject)}
   }else {w.preview(f,guide?.showcase??showcase,aspect,!!guide);w.frameCamera(f)}
   r.launchWeather(launch&&prefs.quality==='auto'&&sharpness.compactSky)
   r.resize(width,height,quality)

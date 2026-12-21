@@ -124,22 +124,47 @@ export function task(brief:Brief){
     (goal&&goal!==title?'<p>'+esc(goal)+'</p>':'')+
     (detail?'<p>'+esc(detail)+'</p>':'')+
     '<div class="menu-list">'+
-    (action?button('task-act',esc(action)+'<kbd>'+key+'</kbd>'+icon('ChevronRight',17),'primary'):'')+
+    (pressure.startsWith('F5-')?'<p>Tap the control or press Enter. Select Find to look at it. Show me lets the crew do one step.</p><p>For switches, tap a position. On the keyboard, arrows select a control. Shift and an arrow select a position. Enter confirms it. C changes view and Esc gives the job to the crew.</p>':'')+
+    (action?pressure.startsWith('F5-')?button('task-act','Find control <kbd>L</kbd>','primary'):button('task-act',esc(action)+'<kbd>'+key+'</kbd>'+icon('ChevronRight',17),'primary'):'')+
     button('close',action?'Back to controls':'Return to flight',action?'btn':'primary')+
     '</div>','task-panel')
   overlay.querySelector<HTMLButtonElement>('.task-panel .primary')?.focus({preventScroll:true})
 }
-export function pause(s:State){
-  dialog('Flight paused','<p>'+phases[s.phase]+' · '+met(s.time)+' · '+levels[s.level]+'</p><div class="menu-list">'+button('close',icon('Play',18)+'Resume flight','primary')+button('learn',icon('GraduationCap',19)+'Explore this scene')+button('marble',icon('Earth',18)+'Earth photographs')+button('bare',icon('EyeOff',18)+'Hide the controls <kbd>Tab</kbd>')+button('timeline',icon('Clock',18)+'Mission clock')+button('systems',icon('Gauge',18)+'Spacecraft systems')+button('manual',icon('BookOpen',18)+'Flight manual')+button('settings',icon('Settings',18)+'Settings')+button('retry',icon('RotateCcw',18)+'Retry checkpoint')+button('quit',icon('House',18)+'Save and exit')+'</div>')
+const more=(count:number)=>count?button('practice',icon('RotateCcw',18)+'Practise a task'):''
+const backTo=(origin?:number)=>origin===undefined?'':button('returnFlight','Return to '+met(origin))
+export function practice(steps:ReadonlyArray<{name:string,point:{s:State}}>,origin?:number){
+  dialog('Practise a task',
+    '<p>Pick any step from this flight. Pause to return to '+(origin===undefined?'where you left off.':met(origin)+'.')+'</p>'+
+    '<div class="menu-list">'+backTo(origin)+steps.map(({name,point:{s}},i)=>
+      button('repeat:'+i,'<span>'+esc(name||phases[s.phase])+'</span><kbd>'+met(s.time)+'</kbd>')).join('')+'</div>','practice')
 }
-export function report(s:State,origin?:number,playingMusic=false){
+export function pause(s:State,count=0,origin?:number){
+  dialog('Flight paused','<p>'+phases[s.phase]+' · '+met(s.time)+' · '+levels[s.level]+'</p><div class="menu-list">'+button('close',icon('Play',18)+'Resume flight','primary')+backTo(origin)+more(count)+(s.level==='hard'?button('computer',icon('GraduationCap',19)+'Computer training'):'')+button('learn',icon('GraduationCap',19)+'Explore this scene')+button('marble',icon('Earth',18)+'Earth photographs')+button('bare',icon('EyeOff',18)+'Hide the controls <kbd>Tab</kbd>')+button('timeline',icon('Clock',18)+'Mission clock')+button('systems',icon('Gauge',18)+'Spacecraft systems')+button('manual',icon('BookOpen',18)+'Flight manual')+button('settings',icon('Settings',18)+'Settings')+button('retry',icon('RotateCcw',18)+'Retry checkpoint')+button('quit',icon('House',18)+'Save and exit')+'</div>')
+}
+export function report(s:State,origin?:number,playingMusic=false,count=0){
   const st=s.stats
+  if(s.phase==='return'&&s.failure.startsWith('Liftoff missed')){
+    dialog('Missed liftoff','<p>'+esc(s.failure)+'</p><p>Start at 5. Press A, S, then Enter.</p>'+
+      '<div class="menu-list">'+button('retry','Retry countdown','primary')+more(count)+backTo(origin)+button('quit','Main menu')+'</div>','plain',false)
+    overlay.querySelector<HTMLButtonElement>('[data-do=retry]')?.focus({preventScroll:true})
+    return
+  }
+  if(s.cabin&&s.failure){
+    const missed=s.phase==='loi'&&s.time>=s.target-.01
+    dialog(missed?'Ignition missed':'Burn practice',
+      '<p class="result">'+esc(s.failure)+'</p>'+
+      (missed?'<p>The engine stayed off. Columbia is still on a flyby. Retry restores the final twelve seconds with the steering test complete.</p>':'')+
+      '<div class="menu-list">'+button('retry',missed?'Retry ignition':'Retry step','primary')+more(count)+backTo(origin)+button('quit','Main menu','btn')+'</div>',
+      'plain',false)
+    overlay.querySelector<HTMLButtonElement>('[data-do=retry]')?.focus({preventScroll:true})
+    return
+  }
   dialog(s.failure?'Flight ended':'Mission complete',
     '<p class="result">'+(s.failure?esc(s.failure):'The crew of Apollo 11 is safely back on Earth.')+'</p>'+(s.failure?'':'<p>The game ends with Columbia afloat and the helicopters beside it. The real hatch opened at 195:49 and the crew reached the recovery ship at 196:21.</p>')+
     data('Start',phases[s.start])+(s.flags.includes('auto-play')?data('Crew assistance','Auto play used'):'')+data('Mission elapsed time',met(s.time))+data('Peak acceleration',st.g.toFixed(2)+' g')+data('Touchdown speed',Math.abs(st.landingV).toFixed(2)+' m/s')+data('Lunar traverse',st.walked.toFixed(1)+' m')+data('Samples stowed',s.astronaut.sampleMass.toFixed(3)+' kg · record '+recordSampleMass+' kg')+data('Peak heat flux',(st.maxHeat/1e6).toFixed(2)+' MW/m²')+data('Splashdown',st.splash.toFixed(2)+' m/s')+
     (st.waterAt?data('Water contact',met(st.waterAt))+data('Flotation',s.sea.inverted?s.sea.stableAt>=0?'Upright in '+duration(s.sea.stableTime):'Stable II':'Stable I'):'')+
     (s.failure?'':'<p>Apollo 11 returned '+recordSampleMass+' kg of lunar samples. The route leaves out some documented samples, so the total stowed here is lower.</p>')+
-    '<div class="dialog-actions">'+(origin===undefined?'':button('returnFlight','Return to '+met(origin)))+button('quit','Main menu')+(s.failure?button('retry','Retry checkpoint','primary'):button('restart','Fly again','primary'))+'</div>','plain',false)
+    '<div class="dialog-actions">'+backTo(origin)+more(count)+button('quit','Main menu')+(s.failure?button('retry','Retry checkpoint','primary'):button('restart','Fly again','primary'))+'</div>','plain',false)
   if(playingMusic)overlay.querySelector('header')?.insertAdjacentHTML('beforeend',tool('stop-score','Fade out music','VolumeX'))
 }
 function surfaceSystems(s:State){
@@ -209,7 +234,7 @@ export function manual(){
   <h3>Sampling</h3><p>Open the first sample case and unfold the scoop. Follow the prompts to cut and pour 22 loads of soil and rock. Seal the case. Unload the instruments and deploy the science package.</p>
   <p>Steady the first drive tube, then guide the pilot’s hammer blows. Invert the tube and cap it at the table. Repeat at the second site. Take the tongs and the bag to the dark basalt. Close the wire jaws around it.</p>
   <p>During inspection, drag or use the arrow keys to turn the view. Pinch, scroll or use + and − to zoom. L switches the inspection light. Press 0 to reset the view. Press Enter to put the rock in the bag. Seal the second box and use the transfer line to hoist both boxes and the film to the cabin.</p>
-  <h3>Lunar liftoff</h3><p>In the last five seconds of the count, press A for Abort Stage, S for Engine Arm and Enter for Proceed, in that order. On touchscreens use the buttons. The engine fires at zero. If you finish late, Eagle leaves late and Columbia is farther ahead. In Easy the task is offered, and the computer launches on time if you leave it. In Easy and Medium the crew finishes a count you have taken and not completed, a few seconds late. In Hard nobody does.</p>
+  <h3>Lunar liftoff</h3><p>In the last five seconds of the count, press A for Abort Stage, S for Engine Arm and Enter for Proceed, in that order. On touchscreens use the buttons. The engine fires at zero. Once you take the count, all three controls must be ready by zero. If you miss it, retry from twelve seconds before liftoff. In Easy, the crew launches on time if you leave the offer alone.</p>
   <h3>Rendezvous</h3><p>After ascent, watch Columbia’s range and closing speed. The crew flies the thruster burns. Use the clock menu to see either course correction or the final braking maneuver. Eagle turns its docking port to face Columbia and then holds still. From 18 metres you change ships and fly Columbia in, using Columbia’s jets and propellant. Press V for the window and its sight. After capture both ships stay still for about three seconds, then Eagle swings about 15° out of line and the crews bring it back. Wait for all twelve latches, transfer the crew, then jettison Eagle.</p>
   <h3>Return</h3><p>Release Eagle, leave lunar orbit, correct course and separate the service module. Columbia is then turned 45° to the left. Turn right with D, and left with A, until the heat shield is within 5° of forward. Stop the turn and press Enter to give the computer control. The flight waits for your first input. In Easy, if the turn is not finished when the air arrives, the crew finishes it. In Medium and Hard she keeps turning when you let go, and her steam vent slowly pushes the nose to the left. Arm drogues below 10 km, then mains below 4.45 km. Easy deploys automatically. On water contact, release the mains. If wind tips Columbia over, start the air compressors to inflate three bags. Choose 1× for real-time inflation. Easy handles recovery unless you intervene. Open the flight report when you are ready.</p>
   `,'wide')

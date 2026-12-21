@@ -1,0 +1,331 @@
+// Use a fresh, offline Chrome profile. No injected inputs or clock changes.
+// CHECK_DIR=artifacts/insertion [HARD=1] [TOUCH=1] [CREW=1] [SHORT=1]
+// node --import tsx scripts/check-insertion.mjs http://127.0.0.1:4197/
+import assert from 'node:assert/strict'
+import {mkdirSync,writeFileSync} from 'node:fs'
+import {chromium} from 'playwright'
+import {directStart} from './flight-start.mjs'
+import {GET} from '../src/flight/transfer.ts'
+import {controlById,keyId,cm} from '../src/flight/cabinControls.ts'
+import {targetControl,targetAction} from '../src/flight/cabinJob.ts'
+import {readDisplay} from '../src/agc/computer.ts'
+import {lunarOrbit} from '../src/flight/handsOn.ts'
+
+const e=process.env,hard=!!e.HARD,level=hard?'hard':'medium',touch=!!e.TOUCH,crew=!!e.CREW
+const root=process.argv[2]??'http://127.0.0.1:4197/',out=e.CHECK_DIR||'artifacts/insertion/'+[level,touch?'touch':'keys',crew?'crew':'fly'].join('-')
+const viewport=e.VIEWPORT?{width:+e.VIEWPORT.split('x')[0],height:+e.VIEWPORT.split('x')[1]}:touch?{width:390,height:844}:{width:1280,height:832}
+mkdirSync(out,{recursive:true})
+const browser=await chromium.launch({channel:'chrome',headless:true})
+const ctx=await browser.newContext({viewport,hasTouch:touch,deviceScaleFactor:+e.DPR||1})
+const page=await ctx.newPage(),issues=[],checks=[]
+page.setDefaultTimeout(10000)
+page.on('console',m=>{if(['warning','error'].includes(m.type()))issues.push(m.text())})
+page.on('pageerror',ex=>issues.push(String(ex)))
+const wait=(fn,arg,timeout=30000)=>page.waitForFunction(fn,arg,{timeout})
+const delay=t=>page.waitForTimeout(t)
+const click=selector=>touch?page.locator(selector).tap():page.locator(selector).click()
+const action=(name,scope='')=>click(scope+' [data-do="'+name+'"]')
+const press=key=>page.keyboard.press(key)
+const current=()=>page.evaluate(()=>{
+  const m=flight,s=m.s,j=s.cabin
+  const marker=document.querySelector('#cab-focus')
+  return {time:s.time,phase:s.phase,stage:j?.stage,crew:j?.crew,mode:world.mode,handover:j?.handover,line:j?.line,cursor:j?.cursor,
+    done:j?.pilotSteps,assist:j?.crewSteps,errors:j?.errors,check:[j?.pitchChecked,j?.yawChecked],failure:s.failure,
+    id:!marker?.hidden&&marker?.dataset.controlId,goal:document.querySelector('#task-goal')?.textContent,
+    message:document.querySelector('#insert-state')?.innerText,notice:document.querySelector('.panel h2')?.innerText}
+})
+const dsky=()=>page.evaluate(()=>flight.s.cabin.flight.computer).then(readDisplay)
+async function snap(name){
+  const state=await current()
+  checks.push({name,state})
+  console.log(new Date().toISOString().slice(11,19),name,(state.time-GET.loi).toFixed(1),state.stage,state.id||'-',state.mode,state.failure||'')
+  if(!e.QUIET)await page.screenshot({path:out+'/'+name+'.jpg',quality:91,type:'jpeg'})
+}
+async function stage(stage,timeout=130000){
+  await wait(stage=>flight.s.failure||flight.s.cabin?.stage===stage,stage,timeout)
+  const state=await current()
+  assert.equal(state.failure,'',stage+' '+JSON.stringify(state))
+  assert.equal(state.stage,stage)
+}
+const canvasTarget=async(id)=>{
+  await wait(id=>{
+    const t=document.querySelector('#cab-focus')
+    return !t.hidden&&t.dataset.controlId===id
+  },id,5000)
+  const p=await page.evaluate(()=>{
+    const rect=document.querySelector('#cab-focus').getBoundingClientRect()
+    const x=rect.x+rect.width/2,y=rect.y+rect.height/2,el=document.elementFromPoint(x,y)
+    return {x,y,width:rect.width,tag:el?.tagName,top:el?.outerHTML.slice(0,96)}
+  })
+  assert.equal(p.tag,'CANVAS',id+' is obscured at '+JSON.stringify(p))
+  return p
+}
+async function tapControl(id){
+  const {x,y}=await canvasTarget(id)
+  if(touch)await page.touchscreen.tap(x,y)
+  else await page.mouse.click(x,y)
+}
+async function checkHelp(){
+  if(touch)await action('task','#insert-tools')
+  else await press('?')
+  await page.locator('.task-panel').waitFor()
+  const t=(await current()).time
+  await delay(410)
+  await snap('help')
+  assert.equal((await current()).time,t)
+  await action('task-act','.task-panel')
+  await wait(()=>world.mode===2&&!document.querySelector('.task-panel'))
+}
+async function start(){
+  await directStart(page,{looked:true,learnHint:true})
+  await page.goto(root+'?diagnostics&chapter=loi&level='+level)
+  await wait(()=>window.r?.ready&&document.documentElement.dataset.offline==='ready',null,120000)
+  await ctx.setOffline(true)
+  assert.equal(await page.evaluate(()=>navigator.onLine),false)
+  console.log('bundle',await page.evaluate(()=>document.documentElement.dataset.bundle),level,viewport)
+  if(hard){
+    assert.equal(await page.locator('#cabin-controls').isChecked(),false)
+    await click('#cabin-controls')
+    assert.equal(await page.locator('#cabin-controls').isChecked(),true)
+  }else assert.equal(await page.locator('#cabin-controls').count(),0)
+  if(!e.QUIET)await page.screenshot({path:out+'/home.jpg',quality:89,type:'jpeg'})
+  await action('start')
+  await wait(()=>window.flight?.s.cabin&&world.mode===2&&!document.querySelector('#insertion').hidden)
+  await delay(1250)
+  await snap('start')
+  await canvasTarget(hard?keyId('VERB'):keyId('PRO'))
+  await checkHelp()
+  if(!touch){
+    await press('c')
+    await wait(()=>world.mode!==2)
+    await delay(850)
+    await snap('outside')
+    await press('l')
+    await wait(()=>world.mode===2)
+    await delay(900)
+    await snap('locate')
+    await press('Space')
+    await delay(150)
+    const t=(await current()).time
+    await delay(390)
+    assert.equal((await current()).time,t,'Space freezes the countdown')
+    await press('Space')
+    await wait(t=>flight.s.time>t,t)
+  }
+}
+async function enter(test=false){
+  if(touch){
+    if(test)await tapControl(keyId('PRO'))
+    else await action('act','#insert-keys')
+  }else await press('Enter')
+}
+async function missAndRetry(){
+  await stage('authorise')
+  const a=await current()
+  assert(a.time-GET.loi< -9)
+  await enter()
+  await wait(()=>/Wait/.test(flight.s.cabin.message))
+  assert.equal((await current()).stage,'authorise')
+  await snap('early')
+  await wait(()=>flight.s.cabin.handover==='request')
+  await snap('prompt')
+  const d=await dsky()
+  assert.equal(d.verb+d.noun,'9940')
+  await wait(()=>flight.s.failure&&document.querySelector('.panel [data-do=retry]'))
+  await snap('missed')
+  const miss=await current()
+  assert.equal(miss.time,GET.loi)
+  assert.equal(miss.phase,'loi')
+  assert.match(miss.failure,/Ignition missed/)
+  await action('retry','.panel')
+  await wait(()=>!flight.s.failure&&flight.s.cabin.stage==='authorise')
+  const b=await current()
+  assert(b.time-GET.loi< -10)
+  assert.deepEqual(b.check,[true,true])
+  await snap('retry')
+  if(!touch){
+    await action('pause','.tools')
+    await action('quit','.panel')
+    await click('.resume')
+    await wait(()=>window.flight?.s.cabin?.stage==='authorise'&&world.mode===2)
+    const c=await current()
+    assert(c.time-GET.loi< -8)
+    assert.deepEqual(c.check,[true,true])
+    await snap('resumed')
+  }
+}
+async function authorise(){
+  await wait(()=>flight.s.cabin.handover==='request',null,100000)
+  await snap('authorise')
+  await enter()
+  await stage('ready',4000)
+  await stage('burn',9000)
+  await delay(650)
+  await snap('ignition')
+  assert.equal((await current()).phase,'capture')
+}
+async function medium(){
+  const d=await dsky()
+  assert.equal(d.verb+d.noun,'5025')
+  assert.equal(d.registers[0].trim(),'00204')
+  await enter(true)
+  await stage('stroke',4500)
+  await delay(1300)
+  await snap('steering')
+  await stage('enable')
+  await snap('crew')
+  if(!e.SHORT)await missAndRetry()
+  else await stage('authorise')
+  await authorise()
+  await wait(()=>world.mode===0,null,8000)
+  await delay(3200)
+  await snap('burn')
+  await stage('secure')
+  await delay(950)
+  await snap('secure')
+}
+async function operate(id,to,j){
+  const v=controlById.get(id)
+  if(v.key){
+    if(touch)await tapControl(id)
+    else await press('Enter')
+    return
+  }
+  if(touch){
+    await tapControl(id)
+    if(v.kind!=='wheel'){
+      const index=to==='OPEN'?0:v.positions.indexOf(to)
+      await action('panel:choose.'+index,'#insert-keys')
+      return
+    }
+  }
+  const n=to==='OPEN'?0:v.positions.indexOf(to)-v.positions.indexOf(j.control.position[id])
+  for(let k=0;k<Math.abs(n);k++){
+    if(touch)await action(n<0?'panel:up':'panel:down','#insert-keys')
+    else await press(n<0?'Shift+ArrowUp':'Shift+ArrowDown')
+  }
+  await enter()
+}
+async function hardJob(){
+  if(!e.SHORT&&!touch){
+    await press('ArrowDown')
+    await wait(()=>document.querySelector('#cab-focus').classList.contains('selected'))
+    await press('l')
+    await canvasTarget(keyId('VERB'))
+    await press('Enter')
+    await press('2')
+    await wait(()=>flight.s.cabin.wrongEntry)
+    await snap('wrong')
+    await action('retry','#insert-tools')
+    await wait(()=>flight.s.cabin.cursor===0&&!flight.s.cabin.wrongEntry)
+    await delay(800)
+  }
+  const seen=new Set()
+  let last='',since=Date.now(),count=0
+  while(Date.now()-since<235000){
+    const state=await current()
+    assert(!state.failure,JSON.stringify(state))
+    if(state.stage==='done')break
+    if(state.stage==='authorise'){
+      await authorise()
+      count++
+      continue
+    }
+    const j=await page.evaluate(()=>{
+      const j=flight.s.cabin
+      return {stage:j.stage,level:j.level,line:j.line,cursor:j.cursor,control:j.control}
+    })
+    const id=targetControl(j),to=targetAction(j)
+    const mark=[j.stage,j.line,j.cursor,id,to].join('/')
+    if(!id||mark===last){
+      if(!seen.has(j.stage)&&['count','stroke'].includes(j.stage)){
+        await delay(1100);await snap(j.stage);seen.add(j.stage)
+      }
+      await delay(190)
+      continue
+    }
+    last=mark
+    const v=controlById.get(id)
+    await delay(v.key&&j.cursor>0?240:id===cm.he1||id===cm.limit?1350:850)
+    if(!seen.has(j.stage)||[cm.trimP,cm.he1,cm.bankA,cm.bankB].includes(id)){
+      await snap(j.stage+'-'+j.line+'-'+(to==='OPEN'?'guard':'step'))
+      seen.add(j.stage)
+    }
+    await canvasTarget(id)
+    if(v.key==='PRO'&&['secure','residuals'].includes(j.stage)){
+      for(let n=0;n<20;n++){
+        const display=await dsky()
+        if(display.flash&&display.noun===(j.stage==='secure'?'40':'85'))break
+        await delay(230)
+      }
+    }
+    if(e.DEMO&&id===cm.pitch)await action('panel:show','#insert-tools')
+    else await operate(id,to,j)
+    count++
+    if(!v.key||j.cursor>0){
+      await delay(120)
+      const after=await current()
+      if(after.errors>0)throw Error(id+' '+to+' '+JSON.stringify(after))
+    }
+  }
+  assert(count>40,'single control inputs '+count)
+  console.log(count,'controls operated')
+}
+async function complete(){
+  await stage('done',180000)
+  await snap('orbit')
+  assert.equal((await current()).mode,0,'Director opens the view for the resulting orbit')
+  const s=await page.evaluate(()=>flight.s)
+  const j=s.cabin
+  assert.equal(s.phase,'orbit')
+  assert(Math.abs(j.cutoff-GET.loi-357.54)<.12,'burn '+(j.cutoff-GET.loi))
+  const {low,high}=lunarOrbit(s.orbit)
+  assert(low>100000&&low<120000&&high>290000&&high<337000)
+  if(crew)assert.equal(j.pilotSteps,0)
+  else if(hard)assert(j.pilotSteps>30)
+  else assert.equal(j.pilotSteps,2)
+  assert.equal(readDisplay(j.flight.computer).program,'00')
+  console.log(Math.round(low),Math.round(high),j.remaining,j.heights,j.pilotSteps,'player steps')
+  if(!crew){
+    await action('pause','.tools')
+    // The clock runs during the screenshot and the pointer travel to the menu.
+    const original=await page.evaluate(()=>JSON.stringify(flight.s))
+    await action('practice','.panel')
+    await snap('practice')
+    const list=page.locator('.practice .menu-list button')
+    assert.equal(await list.filter({hasText:'Test engine steering'}).count(),1)
+    if(hard)assert(await list.count()>30,'Each switch and operation can be repeated')
+    const button=page.locator('.practice .menu-list button').filter({hasText:'Authorise ignition'})
+    assert.equal(await button.count(),1)
+    if(touch)await button.tap()
+    else await button.click()
+    await wait(()=>world.mode===2&&flight.s.cabin.stage==='authorise')
+    assert((await current()).time-GET.loi< -9)
+    await snap('again')
+    await action('pause','.tools')
+    await action('returnFlight','.panel')
+    await wait(()=>flight.s.cabin?.stage==='done')
+    assert(await page.evaluate(state=>JSON.stringify(flight.s)===state,original),'restore clock, computer and flight')
+  }
+}
+try{
+  await start()
+  if(crew){
+    if(touch)await click('#hand-over')
+    else await press('Escape')
+    await wait(()=>flight.autoPlay&&flight.s.cabin.crew)
+    await snap('handed-back')
+  }else if(hard)await hardJob()
+  else await medium()
+  await complete()
+  assert.deepEqual(issues,[])
+  console.log('passed',level,viewport,crew?'handover':'player')
+}catch(error){
+  console.error('issues',issues.slice(0,6))
+  console.error('state',await current().catch(()=>null))
+  await page.screenshot({path:out+'/failure.jpg',type:'jpeg',quality:90}).catch(()=>{})
+  throw error
+}finally{
+  writeFileSync(out+'/trace.json',JSON.stringify({viewport,issues,checks},null,2))
+  await browser.close()
+}

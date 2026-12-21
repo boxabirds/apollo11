@@ -74,7 +74,40 @@ h1 img{width:100%}
 .resume{width:100%;margin-top:10px}
 /* Fly or Watch, offered side by side. Watch is Auto play. */
 .start-row{display:flex;gap:10px;align-items:stretch;margin-top:min(3.95vh,39px)}
-.start-row .launch{margin-top:0;flex:1;min-width:0}
+.start-row .launch{margin-top:0;flex:1;min-width:0;gap:9px;padding:4px 14px;font-size:clamp(16px,2.05vh,19px)}
+.start-row .launch span{min-width:0;line-height:1.12}
+.start-row .launch small{display:block;font-size:13px;font-weight:600;line-height:1.18;margin-top:2px}
+.config{container-type:inline-size}
+@container (max-width:450px){
+  .config .start-row{gap:7px}
+  .config .start-row .start-other{padding:4px 8px;min-width:19%;flex-direction:column;gap:4px;font-size:14px}
+  .config .launch span:has(small){font-size:16px}
+}
+@container (max-width:361px){
+  .config .start-row .launch{padding-inline:10px}
+  .config .launch svg:last-child{display:none}
+  .config .start-row .start-other{font-size:13px;min-width:19%;padding-inline:5px}
+  .config .cabin-opt label,.config .cabin-opt button{font-size:13px}
+}
+@container (max-width:315px){
+  .config .launch svg{display:none}
+  .config .start-row .launch{padding-inline:7px}
+  .config .launch small{font-size:12px}
+  .config .launch span{ text-align:center }
+  .config .cabin-opt{gap:4px}
+}
+@media(orientation:portrait){
+  .home:has(.cabin-opt) .scene-caption{display:none}
+  .home:has(.cabin-opt) .showcase{bottom:calc(58.5vh + var(--safeB))}
+  .home:has(.cabin-opt):has(.resume) .showcase{bottom:calc(65.5vh + var(--safeB))}
+}
+@media(orientation:landscape) and (max-height:610px){
+  .home:has(.cabin-opt) .assist,.home:has(.cabin-opt) .config>.label{display:none}
+  .home:has(.cabin-opt) .cabin-opt{margin:2px 0}
+  .home:has(.cabin-opt) h1{margin:7px 0 15px}
+  .config .start-row .start-other{font-size:13px;gap:2px;padding-block:2px}
+}
+
 .start-other{height:auto;gap:8px;padding:0 16px;font-size:clamp(15px,1.9vh,18px)}
 .home-links{display:flex;align-items:center;justify-content:space-evenly;gap:10px;margin-top:min(2.44vh,23px)}
 .home-links button{font-size:clamp(13px,1.68vh,16px);font-weight:550;gap:10px;min-height:42px;white-space:nowrap}

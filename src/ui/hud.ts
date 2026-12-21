@@ -1,3 +1,5 @@
+import {activeCabin} from '../flight/cabinFlight.ts'
+import {cabinPanel,cabinMarkup} from './cabinPanel.ts'
 import {handoverRange} from '../flight/crewWalk.ts'
 import {setupNote} from '../flight/coreSetup.ts'
 import {atWork,mobilityTask} from '../flight/mobility.ts'
@@ -74,6 +76,7 @@ export function coastJump(m:Mission){
 }
 export function stepAction(m:Mission):[string,string,boolean?]{
   const s=m.s,p=s.phase,d=s.descent,a=s.astronaut
+  if(activeCabin(s))return ['','']
   const when=duration(m.pending)
   const own=timedStep(m)
   if(own)return [own,'']
@@ -501,6 +504,7 @@ export class Hud{
           </span>
         </button>
         <div id="aim" hidden><div><i></i><b></b></div><span></span><span></span><p class="aim-read" hidden></p><p class="aim-fix" hidden></p></div>
+        ${cabinMarkup}
         <div id="steps" hidden></div>
         <div id="objective" aria-live="polite"></div>
         <button class="primary" id="act" data-do="act"></button>
@@ -578,7 +582,7 @@ export class Hud{
     line.classList.toggle('caption',c.mode==='key')
     put(line,c.line)
     // The hint waits for a quiet moment with nothing else to read.
-    $('#look-hint').hidden=looked||c.owner!=='crew'||c.mode==='key'||c.step==='returning'||!!c.line
+    $('#look-hint').hidden=app.classList.contains('inserting')||looked||c.owner!=='crew'||c.mode==='key'||c.step==='returning'||!!c.line
     // The heads-up stands in for the scene's own line, to keep the column short.
     app.classList.toggle('heads-up',!!c.line&&!c.yours&&c.mode==='quiet')
     $('#hand-over').hidden=!(c.owner==='player'&&c.mode==='task'&&(c.step==='given'||c.step==='yours'))
@@ -726,6 +730,7 @@ export class Hud{
     if(!steps.hidden)markup(steps,launchSteps.map((name,i)=>'<span class="'+(i<s.armed?'done':i===s.armed?'due':'')+'">'+(i<s.armed?icon('Check',14):'')+name+'</span>').join(''))
     const next=stepAction(m)
     const task=brief(m,next)
+    cabinPanel.update(m,mode,task)
     // A step the crew is about to do needs no button. Say only what the
     // player would want to know about.
     const own=!m.autoPlay&&(m.boarding||routine(m))
@@ -737,7 +742,7 @@ export class Hud{
     $('.specimen').hidden=!inspect
     const trim=aligning(s)
     app.classList.toggle('aligning',trim)
-    const unoccupied=m.autoPlay||p==='eva'&&(field||s.astronaut.ladder<1||firstView(s))&&!trim
+    const unoccupied=m.autoPlay||!!activeCabin(s)||p==='eva'&&(field||s.astronaut.ladder<1||firstView(s))&&!trim
     const token=p+String(s.manualInjection)+String(s.descent.manual)+String(mode)+String(isDock(p)&&!!s.docking.roll)+String(s.docking.contactAge>=0)+String(unoccupied)+Number(trim)+Number(cabinSeats(s).pilot)+Number(prefs.keys)+axes(s).length+(p==='eva'?group+interval+subject+String(tvAvailable(s))+tvStage(s.astronaut).camera:'')
     if(this.cache!==token){
       this.cache=token

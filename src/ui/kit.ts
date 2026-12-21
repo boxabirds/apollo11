@@ -1,3 +1,4 @@
+import {discardPractice} from './practiceStore.ts'
 import { User, Hand, Ruler, GraduationCap, Sun, ZoomIn, ZoomOut, Volume2, VolumeX, Settings, Maximize, Minimize, Rocket, Pause, Play, BookOpen, Layers3, Orbit, Flag, Check, ChevronDown, ChevronRight, ChevronLeft, ChevronsRight, ArrowRight, X, RotateCcw, House, Camera, Gauge, SlidersHorizontal, ListChecks, FastForward, Rewind, Menu, SkipForward, ArrowUp, ArrowDown, ArrowLeft, Search, Headphones, Radio, TriangleAlert, MousePointer2, CircleHelp, Footprints, MapPin, Moon, Earth, Clock, Signal, Crosshair, CircleCheck, AudioLines, Scan, PanelTop, BatteryCharging, Zap, Disc, Satellite, Eye, EyeOff, Projector, Keyboard, Move, ScrollText, type IconNode } from 'lucide'
 import {signedGET} from '../flight/missionTime.ts'
 import {trainingPoint} from '../flight/mission.ts'
@@ -17,7 +18,7 @@ export function tool(action:string,label:string,name:Icon,size=19,cls=''){
 }
 export const modes=['easy','medium','hard'] as Difficulty[]
 export const levels={easy:'Easy',medium:'Medium',hard:'Hard'}
-export const hints={easy:'Guided flight with automated assists.',medium:'Manual timing with crew tips and guardrails.',hard:'Manual flight. No prompts or guardrails.'}
+export const hints={easy:'Guided flight with automated assists.',medium:'Manual timing with crew tips and guardrails.',hard:'Manual flight. Ask for help with ?.'}
 export const two=(v:number)=>String(Math.floor(v)).padStart(2,'0')
 export function met(t:number,sign=true) {
   const text=signedGET(t)
@@ -48,7 +49,7 @@ const oldMusic:Record<number,number>={1:.42,2:.252,3:.1764,4:.33}
 const defaultMusic=.09,mixVersion=5
 // Cabin and suit sound starts off until the owner has listened to it.
 export const defaultAmbience=.3
-export const defaults=()=>({level:'easy' as Difficulty,flag:'us',voice:'auto',autoPlay:false,flightBriefing:true,walkBriefing:true,music:true,musicVolume:defaultMusic,volume:.77,audio:true,radio:true,authentic:true,generated:true,jumpLaugh:false,realisticSound:true,ambience:false,ambienceVolume:defaultAmbience,keys:true,tones:true,mixVersion,captions:true,presentCaptions:false,quality:'auto',shake:true,sensitivity:1,fps:false,learn:false,technical:false,
+export const defaults=()=>({level:'easy' as Difficulty,flag:'us',cabinControls:false,voice:'auto',autoPlay:false,flightBriefing:true,walkBriefing:true,music:true,musicVolume:defaultMusic,volume:.77,audio:true,radio:true,authentic:true,generated:true,jumpLaugh:false,realisticSound:true,ambience:false,ambienceVolume:defaultAmbience,keys:true,tones:true,mixVersion,captions:true,presentCaptions:false,quality:'auto',shake:true,sensitivity:1,fps:false,learn:false,technical:false,
   // The player has dragged the picture once, so "Drag to look around" has done its job.
   looked:false,
   // The pointer at the Learn button has been seen, or Learn opened (learnHint.ts).
@@ -71,6 +72,7 @@ if(storedMix<mixVersion){
 export const percent=(n:number)=>Number((100*n).toFixed(1))+'%'
 export const settingsChanged=()=>store('settings',prefs)
 const flightKey='apollo11:flight.v1'
+let durableSession:string|undefined
 let inTab:string|null|undefined
 export function saveFlight(save:Save|null){
   const serialized=save&&JSON.stringify(packSave(save))
@@ -78,6 +80,8 @@ export function saveFlight(save:Save|null){
     if(serialized===null)localStorage.removeItem(flightKey)
     else localStorage.setItem(flightKey,serialized)
     inTab=undefined
+    if(durableSession&&durableSession!==save?.session)void discardPractice(durableSession)
+    durableSession=save?.session
   }catch{
     // Preserve the last durable checkpoint and make the newer one
     // available from Resume in the current tab while the disk is full.
@@ -88,12 +92,18 @@ export function saveFlight(save:Save|null){
 export function resumeFlight():Save|null{
   try{
     const encoded=inTab===undefined?localStorage.getItem(flightKey):inTab
-    return encoded?unpackSave(JSON.parse(encoded)):null
+    const saved=encoded?unpackSave(JSON.parse(encoded)):null
+    if(inTab===undefined)durableSession=saved?.session
+    return saved
   }catch{return null}
 }
 const point=new URLSearchParams(location.search).get('eva')
 export let fieldStart=trainingPoint(point)
-const checkpoint=new URLSearchParams(location.search).get('chapter')
+const query=new URLSearchParams(location.search)
+const checkpoint=query.get('chapter')
+const level=query.get('level')
+if(level==='easy'||level==='medium'||level==='hard')prefs.level=level
+if(query.has('cabin'))prefs.cabinControls=query.get('cabin')==='1'
 const checkpoints:readonly Phase[]=[...chapters.map(c=>c[0]),'outward','inward','mains','drogue','splash']
 export let selected:Phase=fieldStart?'eva':checkpoints.find(p=>p===checkpoint)??'arm'
 export function selectChapter(p:Phase,field:typeof fieldStart=null){selected=p;fieldStart=field}
