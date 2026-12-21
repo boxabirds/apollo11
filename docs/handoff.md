@@ -4,10 +4,11 @@ Start with the first lines and latest feedback rows in [the plan](plan.md), then
 
 ## Surface work on 21 December 2026
 
-Build `58b0da80e1639ed` is installed on [4196](http://127.0.0.1:4196/) and [4197](http://127.0.0.1:4197/). All 1,521 files in the offline manifest verified on both origins. Continue testing headlessly while the owner uses the browser.
+Build `72200b990d7e1de` is installed on [4196](http://127.0.0.1:4196/) and [4197](http://127.0.0.1:4197/). All 1,521 files in the offline manifest verified on both origins. Continue testing headlessly while the owner uses the browser.
 
+- W1(f), `f810f0f`. [Bulk sample](http://127.0.0.1:4197/?eva=bulk) and [first core](http://127.0.0.1:4197/?eva=cores) now include [both cable encounters](audit/surface-record.md#two-encounters-with-the-tv-cable-on-21-december). Continue with W1(g), the collector and TV panorama.
 - `c420089` follows the Little West release. The pilot finishes moving his arms before boarding, both new articles have short names, and light from the engines leaves the stage behind it selectable. Pausing music during its first read keeps it available on resume. See [checks](audit/surface-record.md#checks-after-little-west).
-- W1(e), `3002790`. [Little West and box 1004](http://127.0.0.1:4197/?eva=crater), [film recovery after the basalt](http://127.0.0.1:4197/?eva=basalt) and [bag through the hatch](http://127.0.0.1:4197/?chapter=landed). [Evidence, estimates and checks](audit/surface-record.md#little-west-the-film-and-the-hatch-on-21-december). Continue with W1(f), the two times the TV cable caught the commander’s boot.
+- W1(e), `3002790`. [Little West and box 1004](http://127.0.0.1:4197/?eva=crater), [film recovery after the basalt](http://127.0.0.1:4197/?eva=basalt) and [bag through the hatch](http://127.0.0.1:4197/?chapter=landed). [Evidence, estimates and checks](audit/surface-record.md#little-west-the-film-and-the-hatch-on-21-december).
 - During the surface walk **Views** and **Shift+C** open the selector when the pilot is out. **C** cycles the available cameras. **V** switches to and from a helmet. The camera and the walking controls are independent.
 
 ## Surface work on 20 December 2026
