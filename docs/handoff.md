@@ -4,9 +4,10 @@ Start with the first lines and latest feedback rows in [the plan](plan.md), then
 
 ## Surface work on 21 December 2026
 
-Build `b919876657c0513` is installed on [4196](http://127.0.0.1:4196/) and [4197](http://127.0.0.1:4197/). All 1,521 files in the offline manifest verified on both origins. Continue testing headlessly while the owner uses the browser.
+Build `f49ad08142f537c` is installed on [4196](http://127.0.0.1:4196/) and [4197](http://127.0.0.1:4197/). All 1,521 files in the offline manifest verified on both origins. Continue testing headlessly while the owner uses the browser.
 
-- W5, `f624ff6`. At [Inspect Eagle](http://127.0.0.1:4197/?eva=inspection), **Tasks** offers [Walk as pilot](audit/surface-record.md#walking-handovers-on-21-december) within 6 m. **Views** stays independent. The next visual work starts with lunar shadows, then metals and foils.
+- Visual realism, `7c7a11d`. [Three levels of cast shadow](audit/asset-scan/D.md#cast-shadows-on-21-december) cover the working area during a camera change. Next are the small relief in the soil, then metals and foils.
+- W5, `f624ff6`. At [Inspect Eagle](http://127.0.0.1:4197/?eva=inspection), **Tasks** offers [Walk as pilot](audit/surface-record.md#walking-handovers-on-21-december) within 6 m. **Views** stays independent.
 - W4, `d697c5f`. **Views** offers [automatic framing](audit/surface-record.md#optional-director-on-21-december) with 20 or 30 mission seconds between changes of astronaut. It starts off pending the owner’s choice.
 - W3, `bb9134b`. [Both helmets](audit/surface-record.md#helmet-optics-on-21-december) show curved reflections. Switching views also works while paused.
 - W2, `539986a`. **Tasks** or **Shift+T** shows the [crew checklists](audit/surface-record.md#two-cuff-checklists-on-21-december), also in [Learn](http://127.0.0.1:4197/?learn=surface-checklist). `5365bc9` fixes the staff rest, `8315a15` the final scoop close-up, and `93301ac` the touch test at the basalt.

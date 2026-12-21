@@ -99,3 +99,13 @@ At the default view, centimetre pebbles and clods cover 2 or more pixels and are
 - No reference angle was matched exactly to the photogrammetric camera stations. The `ref-` shots are close approximations.
 - No helmet-view or portrait-screen shots. No touch-screen shadow size (1024²), which would double every texel in D2.
 - `.work/ml-scan-D` (the clean export, about 360 MB with the node_modules link) and `~/moonlander-scanD` on quintus are left in place. Delete them once they are no longer needed.
+
+## Cast shadows on 21 December
+
+**D2 improved, D6 partly addressed.** `7c7a11d` is installed as `f49ad08142f537c`. In a fixed survey view the old camera could see the whole shadow near Eagle. The 28 m width was across the sunbeam. Moving the focus 30 m across it lost the entire shadow. The date and camera position matter when comparing the original 15.7 m estimate above.
+
+[Three overlapping light maps](../../../src/gpu/moonShadows.ts) use one depth texture. They cover 10, 40 and 176 m across the beam. The finest spacing is 4.88 mm on desktop and 9.77 mm on a coarse pointer. Each grid follows the lens in whole texels. Soil, suits and equipment blend between the three levels. Reflections and airborne soil take a single filtered sample. The direct shadow filter estimates the blocker distance and uses the simulated angular radius of the Sun. Its radius is limited to 5.3 texels. Thin structures in the outer strip still lose detail. Little West has terrain shadows within this area. The full 2 km tile and the missing crater blocks remain open.
+
+[Projection tests](../../../tests/moon-shadows.test.ts) and the other 59 focused tests passed. [Offline checks](../../../scripts/check-moon-shadows.mjs) measured the green channel of the same two 1.6 m patches as the light maps moved in nine steps from 0 to 30 m. The shadow stayed at 20.8 out of 255 on desktop and 21.1 on touch emulation. The sunlit patch ranged from 101.8 to 103.2. The maps were present for landing, walking and return, released for liftoff and the launch pad, and available after seeking back to the surface. Both viewports also passed the five crew views.
+
+On quintus, headless Chrome at 1440 × 900, repeated groups of seven renders of the fixed 30 m survey view took about 2.6 ms per frame through GPU completion after warm-up, against 2.2 ms with the old shadow path. These are throughput samples without advancing physics. No visible pacing or physical phone measurements. Local comparison files in `.work/records20/` are `shadows2.jpg`, `atlascrew.jpg` and `atlascrewt.jpg`.
