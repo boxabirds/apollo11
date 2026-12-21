@@ -71,7 +71,7 @@ export const making:Library={
       'The broad shape of the ground comes from a spacecraft survey of the landing site. Little West crater and the larger West Crater are in the right places because the survey shows them.',
       'The survey is too coarse for small things. Near Eagle the larger rocks and twelve craters, Double Crater among them, stand where a map made from the crew’s own photographs puts them. You can find the split boulder of photograph 5932, or stand where the pilot took his panorama on the rim of Double Crater.',
       'Pebbles, most small craters and nearly all rocks far from Eagle are invented and scattered by a rule.',
-      'Earth also mixes sources. Its usual surface and clouds are modern. The land around the launch pad is an aerial photograph from December 1969, coloured from modern imagery.'
+      'On the way to the Moon, Earth turns beneath one map made from six Apollo 11 photographs. The clouds stay fixed to the globe. Modern maps fill the gaps and supply the usual view close to Earth. Around the launch pad we used a December 1969 aerial photograph coloured from modern imagery.'
     ],
     technical:[
       tex`The site model uses a grid with a point every $2\,\mathrm m$. Anything much smaller than that spacing is synthetic. Away from the surveyed area the ground changes gradually to wholly invented terrain.`,

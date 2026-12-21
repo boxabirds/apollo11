@@ -34,6 +34,9 @@ export function departureSight(s:State){
   const d=V(-p.x,-p.y,-p.z).transformDirection(basis.clone().transpose())
   return V(d.x,-d.z,d.y)
 }
+// Both sides of the glass use the same final zoom. Keep that lens while
+// following the receding Earth. Opening the photo viewer is a separate action.
+export const portZoom=(out:boolean)=>out?.658:.772
 // The side-port camera is inertially stabilised once clear of the glass.
 // Retain the orientation at release across passive thermal-control rolls.
 export function portAxes(s:State){

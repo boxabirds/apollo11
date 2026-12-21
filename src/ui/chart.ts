@@ -145,7 +145,7 @@ export class FlightChart {
       }else if(kind==='portrait'){
         app.classList.add('earth-portrait')
         this.el.className='earth-pass'
-        this.el.innerHTML='<button class="btn" data-do="marble:11" title="Explore the globe and compare the original photograph (B)">'+icon('Earth',18)+'<span>Earth from Columbia<small>17 July 1969</small></span>'+icon('ChevronRight',16)+'</button>'
+        this.el.innerHTML='<button class="btn" data-do="marble:11" title="Explore the globe and compare the original photograph (B)">'+icon('Earth',18)+'<span>Apollo 11 photograph<small>Earth from Columbia</small></span>'+icon('ChevronRight',16)+'</button>'
       }else{
         this.el.setAttribute('aria-hidden','true')
         this.el.className='flight-chart'

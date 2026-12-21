@@ -7,9 +7,9 @@ import {moonAt} from '../flight/transfer.ts'
 import type {State} from '../flight/state.ts'
 import type {Point,transit} from '../flight/journey.ts'
 import {earthPhotos} from '../data/earthPhotos.ts'
-import {arc,capturePose,logMix,partialTurn,place,type Handover,type Pose} from './cameraPath.ts'
+import {arc,capturePose,partialTurn,place,type Handover,type Pose} from './cameraPath.ts'
 import {eclipseLight,transferOrientation} from './celestial.ts'
-import {portAxes} from './coastAttitude.ts'
+import {portAxes,portZoom} from './coastAttitude.ts'
 import {lightDeparture} from './marble.ts'
 
 type Journey=ReturnType<typeof transit>
@@ -39,7 +39,10 @@ function observe(f:Frame,s:State,b:Centres){
   f.earthSize=EARTH.radius/range
   f.earth.normalize()
   if(f.mode===2){
-    if(c.eye.length()<50e3)return
+    if(c.eye.length()<50e3){
+      lightDeparture(f,s)
+      return
+    }
     // Beyond the near-field patch trace the full globe from the same
     // height field, preserving selenographic axes at the LOD boundary.
     f.params.set(worldToMoon(f).toArray(),124)
@@ -82,13 +85,11 @@ function watch(f:Frame,s:State,b:Centres,u:number):Pose{
   const eye=V(-1.002,.924,.675).applyMatrix4(port).addScaledVector(ray,.97-.356)
   const up=V(0,0,1).transformDirection(port)
   const rotation=new Quaternion().setFromRotationMatrix(M().lookAt(origin,ray,up))
-  let tangent=Math.tan(.597)*(out?.658:.772)
+  const tangent=Math.tan(.597)*portZoom(out)
   if(out&&u>0){
     const north=V().fromArray(f.basis!,6)
     const q=M().lookAt(origin,body,north).multiply(Z(earthPhotos[11].roll*DEG))
     rotation.slerp(new Quaternion().setFromRotationMatrix(q),smoother(0,1,u))
-    const final=Math.tan(Math.asin(f.earthSize))/.304
-    tangent=logMix(tangent,final,smoother(0,1,u))
   }
   const distance=body.length()
   return {rotation,aim:eye.addScaledVector(ray,distance),distance,tangent:tangent/Math.min(1,f.cam.aspect),shift:0,near:.012}

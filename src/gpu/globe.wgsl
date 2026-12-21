@@ -4,7 +4,7 @@ fn toSky(n:vec3f)->vec3f{
 // Mode 7 can also be a detached observer moving along the transfer.
 // The atmospheric table is only repurposed in high vacuum.
 fn transferEarth()->bool{
-  return (g.geo.x==1.||g.geo.x==7.)&&g.columns[10].x== -5337.;
+  return (g.geo.x==1.||g.geo.x==2.||g.geo.x==7.)&&g.columns[10].x== -5337.;
 }
 fn filmExposure()->f32{
   if(g.geo.x==9.){return 1.;}

@@ -18,6 +18,7 @@ import {porchTime} from '../src/flight/firstStep.ts'
 import {Frame,M,V} from '../src/gpu/geometry.ts'
 import {ships,serviceAttitude,serviceView} from '../src/world/vehicles.ts'
 import {lunarCamera,transferCamera,projection} from '../src/world/navigation.ts'
+import {lightDeparture,transferPacket,transferTag} from '../src/world/marble.ts'
 import {capturePose,Handover} from '../src/world/cameraPath.ts'
 import {transferView,transferOrientation,lunarView} from '../src/world/celestial.ts'
 import {World} from '../src/world/world.ts'
@@ -151,6 +152,8 @@ for(const p of ['outward','inward'] as const){
     while(s.phase===p&&!s.failure){
       f.reset()
       transferView(f,s)
+      if(p==='outward')checkCoastEarth(f)
+      else assert.equal(f.params[transferPacket+1],0)
       mesh||=f.mode===2;distant||=f.mode===1
       const d=relative(s.path!,moonAt(s.time))
       if(s.orbit.r>=200e6)close(f.moonSize,MOON.radius/Math.hypot(d.x,d.y,d.z))
@@ -177,6 +180,26 @@ for(const p of ['outward','inward'] as const){
     assert.equal(s.failure,'')
   })
 }
+
+function checkCoastEarth(f:Frame){
+  assert.equal(f.params[transferPacket],transferTag,'missing Earth on sky mode '+f.mode)
+  assert.equal(f.params[transferPacket+1],11)
+  close(f.params[transferPacket+2],6378137*f.earthSize/EARTH.radius,1e-8)
+}
+
+test('the outbound Earth material cannot carry into another phase or a near-Earth camera',()=>{
+  const f=new Frame(new Map()),s=flight('outward').s
+  transferView(f,s)
+  checkCoastEarth(f)
+  lightDeparture(f,{...s,phase:'loi'})
+  assert.deepEqual([...f.params.slice(transferPacket,transferPacket+4)],[0,0,0,0])
+  f.mode=7
+  lightDeparture(f,s)
+  checkCoastEarth(f)
+  f.earthSize=.6
+  lightDeparture(f,s)
+  assert.notEqual(f.params[transferPacket],transferTag)
+})
 
 test('map, Earthset and insertion carry the current clock rate and acceleration through all joins',()=>{
   const m=flight('outward')
@@ -513,6 +536,7 @@ test('both transfer arcs keep the departure in view, keep the ship on arrival, a
     m.fast=fast
     w.reset()
     const previous=new Map<number,Quaternion>()
+    const size=new Map<number,number>()
     let count=0
     // The map hands over to the ship at the Moon's shadow. A fast crossing goes on to the approach.
     const handover=out?fast?approachAt:shadowStart:Infinity
@@ -523,6 +547,17 @@ test('both transfer arcs keep the departure in view, keep the ship on arrival, a
         w.draw(f,s,aspect,s.age)
         const c=f.cam
         const {b}=transferCamera(f,s,q,w)
+        if(out)checkCoastEarth(f)
+        if(out&&q.full&&q.pull<1){
+          const scale=Math.tan(Math.asin(f.earthSize))/(Math.tan(c.fov*DEG/2)*Math.min(aspect,1))
+          const last=size.get(aspect)
+          if(last)assert(scale<=last+1e-7,'outbound Earth grew at '+s.time+' from '+last+' to '+scale)
+          if(q.lookBack!=null){
+            close(Math.tan(c.fov*DEG/2)*Math.min(aspect,1),Math.tan(.597)*.658)
+            if(q.portrait!=null)assert(scale>.074&&scale<.078)
+          }
+          size.set(aspect,scale)
+        }
         const view=projection(c,aspect,1)
         const subject=view(q.full&&q.pull<1?(out?b.earth:b.moon):V())
         assert(subject&&subject.x>0&&subject.x<aspect&&subject.y>0&&subject.y<1,phase+' '+s.time)

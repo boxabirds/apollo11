@@ -1,20 +1,11 @@
-// Reference film coordinates are always terrestrial. Gallery mode uses
-// g.flight and g.systems, while transfer keeps the Moon's quaternion and
-// puts the same film calibration in the unused atmospheric columns.
+// The gallery has a calibrated perspective negative. The outbound flight
+// has one continuous geographic map, including the cloud patterns on film.
 struct Film {
   lens:vec4f,
   rotation:vec4f,
   sun:vec3f,
   opacity:f32,
   slot:f32
-}
-fn currentFilm()->Film{
-  if(g.geo.x==9.){
-    return Film(g.flight,g.systems,g.sun.xyz,g.regolith.y,g.regolith.x);
-  }
-  let id=g.columns[10];
-  let control=g.columns[13];
-  return Film(g.columns[11],g.columns[12],control.xyz,id.w*control.w*filmExposure(),id.y);
 }
 fn toFilm(q:vec4f,p:vec3f)->vec3f{
   return p+2.*cross(q.xyz,cross(q.xyz,p)+q.w*p);
@@ -56,11 +47,32 @@ fn earthRay(v:vec3f)->EarthRay{
   return EarthRay(h2,toward/k-t,stretch,rayDir,mid,surface/stretch,normalize(surface*stretch));
 }
 
-// The first three components hold scene-linear radiance. The fourth
-// measures how well this surface element is covered by the observation.
-// No screen, previous-frame or flight-rate coordinates enter the lookup.
+// The live globe and the Learn picker sample the same point. The map
+// stores scene light at unit illumination with a vertical line of sight.
+// Restore the current incident sunlight and slant path only after lookup.
+fn coastGlobe(h:EarthRay,viewCos:f32,sun:vec3f,footprint:f32)->vec4f{
+  if(g.columns[10].y!=11.){return vec4f(0.);}
+  let lod=max(0.,log2(max(.01,footprint*f32(textureDimensions(padMap).x)/TAU))-.14);
+  var color=textureSampleLevel(padMap,linearS,globeUV(h.normal),lod).rgb;
+  let high=smoothstep(.36,.80,min(color.r,color.b));
+  if(high>0.&&viewCos<.94){
+    // A cloud deck 7 km up moves across the surface at oblique angles.
+    let direction=normalize((h.mid-h.rayDir*sqrt(max(0.,h.h2+.0021962)))*h.stretch);
+    let bank=textureSampleLevel(padMap,linearS,globeUV(direction),lod).rgb;
+    color=mix(color,bank,high);
+  }
+  let mu=dot(h.normal,sun);
+  let day=smoothstep(-.04,.12,mu);
+  let lit=negativeLight(color)*(.14+max(0.,mu))*day;
+  let delta=slantMass(viewCos)-slantMass(1.);
+  let tau=(gasTau*delta.x+dustTau*delta.y)*(.79-.56*high);
+  let haze=vec3f(.083,.170,.295)*smoothstep(-.06,.31,mu);
+  return vec4f(haze+(lit-haze)*exp(-tau),filmExposure());
+}
+
 fn registeredFilm(h:EarthRay,viewCos:f32,sun:vec3f,footprint:f32)->vec4f{
-  let f=currentFilm();
+  if(g.geo.x!=9.){return coastGlobe(h,viewCos,sun,footprint);}
+  let f=Film(g.flight,g.systems,g.sun.xyz,g.regolith.y,g.regolith.x);
   if(f.opacity<=0.){return vec4f(0.);}
   let p=toFilm(f.rotation,h.point);
   let normal=toFilm(f.rotation,h.normal);

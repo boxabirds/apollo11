@@ -1,7 +1,7 @@
 import type {State} from '../flight/state.ts'
 import type {Mission} from '../flight/mission.ts'
 import {transit,fromEarth,fromMoon} from '../flight/journey.ts'
-import {departureSight} from './coastAttitude.ts'
+import {departureSight,portZoom} from './coastAttitude.ts'
 import {coastCrossing,coastWindowHalf} from '../flight/pace.ts'
 import {smoother,mix} from '../flight/math.ts'
 import type {World} from './world.ts'
@@ -36,7 +36,7 @@ function look(s:State,t:number){
       // Inverse of cabinView's two look rotations. Pan with the body
       // as the changing transfer angle moves it across the aperture.
       const yaw=.218+Math.atan2(-ray.x,ray.y),pitch=.461+Math.asin(ray.z)
-      return frame(yaw,pitch,out?mix(.798,.658,t):mix(.907,.772,t))
+      return frame(yaw,pitch,mix(out?.798:.907,portZoom(out),t))
     }
   }
   if(s.phase==='park'){

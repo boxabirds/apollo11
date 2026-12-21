@@ -36,7 +36,7 @@ import {shieldLight} from '../flight/shock.ts'
 import {returnPose,returnShot,serviceRemnant,plasmaLayer} from './reentry.ts'
 import {separationDebris,liftoffDebris} from './debris.ts'
 import {pacific} from '../flight/sea.ts'
-import {earthView,lunarView,transferView,sitePosition,separationSky} from "./celestial.ts"
+import {earthView,lunarView,transferView,sitePosition,separationSky,sunlitStarLimit} from "./celestial.ts"
 import {armLevel,armPivot} from './access.ts'
 import {gantryWalk} from './gantryWalk.ts'
 import {leanFromTower} from './towerLean.ts'
@@ -77,7 +77,6 @@ import {Recovery} from './recovery.ts'
 import {dockingCamera,separationView} from './dockingCamera.ts'
 
 export const cameras=['Tracking','Chase','Onboard']
-const sunlitStarLimit=.5 // fraction of the Sun's disk visible above which the exterior view hides stars
 export class World{
   readonly windows=new WindowFlight()
   readonly boarding=new BoardingMove()

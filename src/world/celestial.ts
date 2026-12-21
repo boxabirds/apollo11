@@ -14,6 +14,8 @@ import {lightDeparture} from './marble.ts'
 import {lunarLight} from './lunarHorizon.ts'
 import {SITE,SITE_YAW} from '../flight/terrain.ts'
 
+export const sunlitStarLimit=.5 // fraction of the Sun's disk visible above which the exterior view hides stars
+
 // Lambert phase integral from a distant observer. Close to Earth,
 // weight the local cap more strongly than the hemisphere behind it.
 // A small fill floor keeps the dark side readable at finite contrast.
@@ -181,7 +183,12 @@ export function transferView(f:Frame,s:State){
   // Begin the full relief pass before the camera reaches the vehicle.
   // At 1,250 km the apparent limb is 1,413 km from the subpoint in
   // tangent projection, inside the 1,500 km radial mesh.
-  if(orbit.r<MOON.radius+(s.phase==='outward'?1.25e6:750e3)){lunarView(f,{...s,orbit},false);return}
+  if(orbit.r<MOON.radius+(s.phase==='outward'?1.25e6:750e3)){
+    lunarView(f,{...s,orbit},false)
+    if(f.light>sunlitStarLimit)f.params[138]=1
+    lightDeparture(f,s)
+    return
+  }
   earthView(f,s)
   const {local,green,lunar,up}=transferOrientation(s,f.basis!,orbit.r)
   const geocentric=fromECI(p).negate()

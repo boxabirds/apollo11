@@ -1,7 +1,7 @@
 // Exercise both real transfer windows on the offline WebGPU path.
 import {chromium} from 'playwright'
 import {directStart} from './flight-start.mjs'
-import {mkdirSync} from 'node:fs'
+import {mkdirSync,writeFileSync} from 'node:fs'
 import assert from 'node:assert/strict'
 const base=process.argv[2]??'http://127.0.0.1:'+(process.env.PORT??4197)+'/'
 const dir=process.env.CHECK_DIR??'artifacts/checks/departures'
@@ -17,7 +17,7 @@ pg.on('console',e=>{if(['warning','error'].includes(e.type()))issues.push(e.text
 const wait=(fn,arg)=>pg.waitForFunction(fn,arg,{timeout:60000})
 const click=q=>phone?pg.tap(q):pg.click(q)
 const shot=async name=>pg.screenshot({path:dir+'/'+prefix+name+'.png'})
-await directStart(pg)
+await directStart(pg,{looked:true,learnHint:true})
 async function start(phase){
   await pg.goto(new URL('?diagnostics&chapter='+phase,base).href)
   await wait(()=>window.r?.ready&&document.documentElement.dataset.offline==='ready')
@@ -25,7 +25,7 @@ async function start(phase){
   await click('.launch')
   await wait(()=>window.flight)
   assert.equal(await pg.evaluate(()=>flight.s.phase),phase)
-  await click('[data-do=act]')
+  if(!await pg.evaluate(()=>flight.s.order))await pg.keyboard.press('Enter')
   await wait(()=>flight.s.order)
 }
 try{
@@ -33,6 +33,21 @@ try{
     const earth=phase==='outward'
     await start(phase)
     await wait(()=>document.querySelector('.departure-pass')&&world.mode===2)
+    if(earth)await pg.evaluate(()=>{
+      // Measure the apparent diameter on every presented frame. Use
+      // the exterior pass while still behind the three window panes.
+      window.disc=[]
+      function sample(){
+        const f=r.frame.outside??r.frame,c=f.cam
+        if(flight.s.time>=18360&&!(window.opened&&f.mode===9)){
+          const radius=f.params[202]
+          const size=Math.tan(Math.asin(radius))/(Math.tan(c.fov*Math.PI/360)*Math.min(c.aspect,1))
+          disc.push({get:flight.s.time,size,atlas:f.params[201],angle:c.forward.angleTo(f.earth),fov:c.fov,mode:f.mode})
+        }
+        if(flight.s.phase==='outward'&&flight.s.time<91000)requestAnimationFrame(sample)
+      }
+      requestAnimationFrame(sample)
+    })
     const stats=[]
     const times=earth?[5.3,6.5,8.25,10.27]:[136.35,136.6,137,137.48]
     for(let i=0;i<times.length;i++){
@@ -61,13 +76,31 @@ try{
       await wait(()=>document.querySelector('.earth-pass')&&flight.s.time>=82970)
       const portrait=await pg.evaluate(()=>{
         const f=r.frame,c=f.cam
-        return [f.mode,f.params[201],f.params[203],c.forward.angleTo(f.earth),
+        return [f.mode,f.params[201],c.forward.angleTo(f.earth),
           Math.tan(Math.asin(f.earthSize))/(Math.tan(c.fov*Math.PI/360)*Math.min(c.aspect,1))]
       })
       assert.equal(portrait[0],7)
       assert.equal(portrait[1],11)
-      assert(portrait[2]>.98&&portrait[3]<1e-5&&Math.abs(portrait[4]-.304)<.004,JSON.stringify(portrait))
+      assert(portrait[2]<1e-5&&Math.abs(portrait[3]-.0756)<.001,JSON.stringify(portrait))
       await shot('portrait')
+      // Only the explicit gallery command may enlarge the photograph.
+      // Pausing here must leave the same world camera on return.
+      if(process.env.GALLERY){
+        await pg.evaluate(()=>{window.opened=true})
+        if(phone)await click('.earth-pass button')
+        else await pg.keyboard.press('b')
+        await wait(()=>document.querySelector('.marble')&&r.frame.mode===9)
+        const held=await pg.evaluate(()=>({time:flight.s.time,id:r.frame.params[136],opacity:r.frame.params[137]}))
+        assert.equal(held.id,11)
+        assert.equal(held.opacity,1)
+        await shot('original')
+        if(phone)await click('.marble [data-do="close"]')
+        else await pg.keyboard.press('Escape')
+        await wait(()=>!document.querySelector('.marble')&&r.frame.mode===7)
+        assert(await pg.evaluate(t=>flight.s.time-t<10,held.time))
+        await pg.evaluate(()=>{window.opened=false})
+        console.log('Opened Apollo 11 photograph and resumed at',held.time)
+      }
     }
     await wait(()=>document.querySelector('.flight-chart')&&world.mode===0)
     await pg.waitForTimeout(1350)
@@ -75,6 +108,21 @@ try{
     await wait(()=>r.frame.cam.eye.length()>3e8&&document.querySelector('.travelled')?.getAttribute('d')?.length>100)
     await pg.waitForTimeout(1550)
     await shot(phase+'-chart')
+    if(earth){
+      const disc=await pg.evaluate(()=>window.disc)
+      writeFileSync(dir+'/'+prefix+'disc.json',JSON.stringify(disc))
+      assert(disc[0].get<21000&&disc.at(-1).get>90000)
+      assert(disc[0].size>.22&&disc.at(-1).size<.05)
+      const window=disc.filter(d=>d.mode===1),outside=disc.filter(d=>d.mode===7)
+      assert(window.length&&outside.length)
+      for(const [i,r] of disc.entries()){
+        assert.equal(r.atlas,11)
+        assert(r.size>0)
+        if(i)assert(r.size<=disc[i-1].size+1e-6,'Earth enlarged at '+JSON.stringify(disc.slice(i-1,i+1)))
+        if(r.get<82975)assert(r.angle<.0003,'Earth off centre at '+r.get)
+      }
+      console.log(disc.length,'frames',disc[0].size,window.at(-1).size,disc.find(d=>d.get>=82960).size,disc.at(-1).size)
+    }
     const view=await pg.evaluate(()=>{
       const f=r.frame,c=f.cam
       return {range:c.eye.length(),disk:f.earthSize,moon:f.moonSize,

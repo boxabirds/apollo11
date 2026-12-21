@@ -17,7 +17,6 @@ import {EarthDetail} from "./earth.ts"
 import {missionMarkings} from '../data/markings.ts'
 import {Tracks} from './tracks.ts'
 import {earthPhotos,type EarthPhoto} from '../data/earthPhotos.ts'
-import {departurePhoto} from '../data/departurePhoto.ts'
 import {transferPacket,transferTag} from '../world/marble.ts'
 import marble from './marble.wgsl?raw'
 import {startSurvey} from './survey.ts'
@@ -149,13 +148,12 @@ export class Renderer {
   private portraits!:GPUBindGroup
   private departures!:GPUBindGroup
   private photoStart=new Map<number,number>()
-  // Apollo 17 is a gallery choice. During flight the same texture slots
-  // can carry both Apollo 11 scans without extending the mobile layout.
-  loadPortrait(id:EarthPhoto|37){
+  // Only the gallery samples an individual negative.
+  loadPortrait(id:EarthPhoto){
     const started=this.photoStart.get(id)
     if(started!==undefined&&(this.tex.views.has('portrait'+id)||performance.now()<started))return
     this.photoStart.set(id,Infinity)
-    const p=id===37?departurePhoto:earthPhotos[id]
+    const p=earthPhotos[id]
     const width=this.samples===1&&id!==11?p.crop[2]/2:0
     void this.tex.load('portrait'+id,p.src,true,width,p.crop).then(()=>{
       this.refresh()
@@ -167,7 +165,7 @@ export class Renderer {
   }
   skyImages(f:Frame){
     if(f.mode===9)return this.portraits
-    if((f.mode===1||f.mode===7)&&f.params[transferPacket]===transferTag)return this.departures
+    if((f.mode===1||f.mode===2||f.mode===7)&&f.params[transferPacket]===transferTag)return this.departures
     return undefined
   }
   private prepareSky(f:Frame){
@@ -178,11 +176,6 @@ export class Renderer {
       f.params[137]=Math.max(0,Math.min(1,elapsed/400))
       return
     }
-    if(!this.skyImages(f))return
-    const id=f.params[201]
-    if(id!==11&&id!==37)return
-    this.loadPortrait(id)
-    f.params[215]=Number(this.tex.views.has('portrait'+id))
   }
   private splashdown!:GPUBindGroup
   shaders!:{fg:GPUShaderModule,fx:GPUShaderModule,bg:GPUShaderModule,noise:GPUBindGroupLayout}
@@ -318,6 +311,7 @@ export class Renderer {
       this.tex.load('pad','world/pad.webp',true,this.samples===1?1536:0),
       this.tex.load('coast','world/coast.webp',true,this.samples===1?1024:0),
       this.tex.load('earth','world/earth.webp'),
+      this.tex.load('apolloEarth','world/apollo11-earth.webp',true,this.samples===1?2048:0),
       this.tex.grayscale('moon',this.samples===1?'world/moon.webp':'world/moon8.webp'),
       startSurvey('lunar maps',()=>this.tex.lunar(this.samples===1)),
       this.tex.grayscale('clouds',this.samples===1?'world/clouds.webp':'world/clouds8.webp'),
@@ -333,9 +327,10 @@ export class Renderer {
     this.refresh()
     void this.detail.patches.then(()=>this.recoveryClouds.compile({sampler:this.tex.sampler,repeat:this.repeat,
       clouds:this.tex.get('clouds'),patches:this.detail.view,noise:this.tex.get('noise')})).catch(e=>console.warn('Recovery clouds unavailable',e))
-    this.ready=true
+    // Warm the original so opening the photo from the flight never
+    // starts on the default weather map while the scan decodes.
     this.loadPortrait(11)
-    this.loadPortrait(37)
+    this.ready=true
   }
   private flagLoads=new Map<string,Promise<void>>()
   async country(code:string){
@@ -393,7 +388,8 @@ export class Renderer {
     photos[5]=t.get('portrait11')
     photos[6]=t.get('portrait17')
     this.portraits=group(this.device,this.renderLayout,[...inputs,this.probeCube.createView({dimension:'cube-array'}),...photos])
-    photos[6]=t.get('portrait37')
+    photos[5]=t.get('apolloEarth')
+    photos[6]=t.get('coast')
     this.departures=group(this.device,this.renderLayout,[...inputs,this.probeCube.createView({dimension:'cube-array'}),...photos])
     // Slots used by regolith on the Moon hold the water film at recovery.
     if(this.water)this.splashdown=group(this.device,this.renderLayout,[...inputs,this.probeCube.createView({dimension:'cube-array'}),this.water.wet.createView(),...materials.slice(1)])
