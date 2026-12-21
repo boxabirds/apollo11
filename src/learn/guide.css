@@ -5,7 +5,7 @@ body.learning{
 }
 body.learning #app,body.learning #viewport,.inspect{width:var(--view-w);height:var(--view-h)}
 body.learning #app{background:none;text-shadow:none}
-body.learning #app>:not(.flight-chart),body.learning #fps,body.learning .photo-exit{display:none!important}
+body.learning #app>:not(.flight-chart),body.learning #fps{display:none!important}
 body.learning .flight-chart .plot-caption{bottom:80px}
 body.learning :is(.epos,.mpos){visibility:hidden} /* the labels name both worlds */
 body.learning #viewport{cursor:grab}

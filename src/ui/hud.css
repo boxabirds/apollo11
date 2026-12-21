@@ -34,8 +34,6 @@ kbd{font:500 11px var(--mono);text-transform:uppercase;background:#0815241a;bord
 .countdown{top:42%;font:600 104px var(--display);left:29%}
 .target{position:absolute;aspect-ratio:1;pointer-events:none;border-radius:50%;background:radial-gradient(closest-side,#00102485,#020e2096 68%,#010e229e 86%,#01091659 87%,transparent)}
 .target svg{width:100%;height:100%;display:block}
-.hud.photo>*:not(.photo-exit):not(.stack),.hud.photo .stack>*{display:none}
-.hud.photo{background:none}
 @media(pointer:coarse){
   kbd{display:none}
   #act .ico{margin-left:auto}
@@ -187,7 +185,7 @@ kbd{font:500 11px var(--mono);text-transform:uppercase;background:#0815241a;bord
 .readouts .unsafe b,.readouts .unsafe span{color:var(--warn)}
 
 .hud.on-moon>:is(.hud-head,.hud-foot,.readouts,.route,.stack,.view-name,.fuel){transition:opacity .34s ease}
-.hud.first-print>:not(.photo-exit):not(.stack),.hud.first-print .stack>*{opacity:0;pointer-events:none}
+.hud.first-print>:not(.stack),.hud.first-print .stack>*{opacity:0;pointer-events:none}
 .hud.first-print button{pointer-events:none}
 .hud.first-print{background:transparent}
 .hud.egress .readouts{display:none}
@@ -337,8 +335,8 @@ kbd{font:500 11px var(--mono);text-transform:uppercase;background:#0815241a;bord
 
 /* Retain the source of a generated transmission in camera views that
    suppress ordinary captions. Give the fully clean frame back on expiry. */
-.hud:is(.photo,.first-print,.examine) .radio[data-origin="guidance"][data-audible="true"]:not([hidden]){display:block;opacity:1;padding:6px 10px;pointer-events:none}
-.hud:is(.photo,.first-print,.examine) .radio[data-origin="guidance"][data-audible="true"] span{display:none}
+.hud:is(.first-print,.examine) .radio[data-origin="guidance"][data-audible="true"]:not([hidden]){display:block;opacity:1;padding:6px 10px;pointer-events:none}
+.hud:is(.first-print,.examine) .radio[data-origin="guidance"][data-audible="true"] span{display:none}
 
 .time-cue[data-direction=clock] b{color:#a7efe0}
 @media(max-width:394px){

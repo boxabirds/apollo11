@@ -614,7 +614,7 @@ export class Renderer {
     }
     this.refresh()
   }
-  render(){
+  render(reframe=false){
     const f=this.frame,d=this.device,q=d.queue,t=this.target!
     if(this.tracks.update(f.tracks))this.refresh()
     // The television picture changes ten times a second. In between,
@@ -624,7 +624,7 @@ export class Renderer {
     optic.set([0,Math.tan(f.cam.fov*Math.PI/360),0,this.quality,f.macroFocus,f.cam.eye.distanceTo(f.cam.target),f.examine,0,
       f.television,Number(f.televisionInverted),tvLines,tvAspect])
     writeVisor(f,optic)
-    if(scan>=0&&scan===this.shownFrame&&t===this.shownTarget){
+    if(!reframe&&scan>=0&&scan===this.shownFrame&&t===this.shownTarget){
       q.writeBuffer(t.optics,32,optic.subarray(8))
       const enc=d.createCommandEncoder()
       const pass=enc.beginRenderPass({colorAttachments:[{view:this.context.getCurrentTexture().createView(),loadOp:'clear',storeOp:'store'}]})
@@ -632,7 +632,7 @@ export class Renderer {
       q.submit([enc.finish()])
       return
     }
-    this.shownFrame=scan;this.shownTarget=t
+    this.shownFrame=reframe?-1:scan;this.shownTarget=t
     // Strafe can move the eye after the world has submitted the scene.
     // Pack the exact same rays into the cloud prepass and the sky pass.
     const world=f.outside??f,commands=f.outside?this.exteriorCommands:this.commands

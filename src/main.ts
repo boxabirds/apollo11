@@ -11,6 +11,7 @@ import {firstView,offAt} from './flight/firstStep.ts'
 import {restoreSuits} from './flight/lifeSupport.ts'
 import {migrateInspection,migrateBulk,migrateScience,migratePocket,migrateStation,migrateUnload,migrateLadder} from './flight/eva.ts'
 import {canWalk,isBriefing,showBriefing,rememberBriefing} from './ui/briefings.ts'
+import {PhotoMode} from './ui/photo.ts'
 import {EarthGallery} from './ui/marble.ts'
 import {FlightChart} from './ui/chart.ts'
 import {insertionBrief} from './ui/insertion.ts'
@@ -73,6 +74,7 @@ const exteriorMove=new ExteriorMove()
 const initialView=new URLSearchParams(location.search).get('view')
 const startInside=initialView==='cockpit'
 let gallery:EarthGallery|undefined
+let photo:PhotoMode|undefined,cameraPause=0
 const chart=new FlightChart(),timeline=new Timeline(),playback=new Playback()
 let frozen=false,fromPause=false,offerWalk=false
 let origin:FlightPoint|undefined
@@ -235,7 +237,7 @@ function changed(){
   refresh()
 }
 function viewHome(){
-  endPresentation();bare=false
+  endPhoto();endPresentation();bare=false
   if(gallery)endGallery()
   trainer?.dispose();trainer=undefined
   guide?.dispose();guide=undefined
@@ -451,7 +453,8 @@ function jumpTo(target?:State|FlightPoint,inline=false,replay?:Perspective){
 const mixing=(panel:string)=>panel==='sound'||panel==='settings'
 function show(name:string,back=''){
   // Only an explicit pause can interrupt an unattended presentation.
-  if(presenting&&name!=='presentation-pause')return
+  if(presenting&&name!=='presentation-pause'&&name!=='photo')return
+  const wasBare=bare
   hideControls(false)
   timeline.close()
   controls.clear()
@@ -494,6 +497,10 @@ function show(name:string,back=''){
     document.body.classList.add('marble-open')
   }
   if(name==='sound'){panel.sound();syncIcons()}
+  if(name==='photo'&&flight&&renderer){
+    clearTimeout(pressing)
+    photo=new PhotoMode(renderer,flight.s,wasBare)
+  }
   if(name==='presentation-pause'&&flight){
     document.body.classList.remove('presenting')
     panel.presentationPause(flight.s)
@@ -528,6 +535,14 @@ function show(name:string,back=''){
   }
   if(name==='rate'&&flight)panel.flightTime(flight.rate,flight.views,flight.s.phase==='eva')
 }
+function endPhoto(){
+  if(!photo)return
+  cameraPause+=performance.now()-photo.opened
+  photo.dispose()
+  photo=undefined
+  lastTick=lastStat=performance.now()
+  frames=0
+}
 function endGallery(){
   gallery=undefined
   document.body.classList.remove('marble-open')
@@ -535,6 +550,8 @@ function endGallery(){
 function close(){
   if(modal==='report')return
   if(isBriefing(modal))rememberBriefing(modal)
+  const wasBare=photo?.bare
+  endPhoto()
   const fromGallery=!!gallery
   if(gallery)endGallery()
   trainer?.dispose();trainer=undefined
@@ -553,6 +570,7 @@ function close(){
       if(frozen)void audio.ctx.suspend()
       else void audio.ctx.resume()
     }
+    if(wasBare)hideControls(true)
     if(arrived)latestRadio(flight)
     if(resumed)save()
     refresh()
@@ -561,6 +579,10 @@ function close(){
 }
 async function action(id:string){
   if(!id||starting)return
+  if(id==='photo'){
+    if(flight&&renderer&&!playback.seeking&&(!modal||modal==='pause'||modal==='presentation-pause'))show('photo',modal)
+    return
+  }
   if(playback.seeking&&!['rewind','forward'].includes(id.split(':')[0])&&playback.cancel())return
   if(!modal&&!frozen)audio.enable()
   const [name,arg]=id.split(':')
@@ -865,10 +887,6 @@ async function action(id:string){
       }
       break
     case 'skip':if(m&&playing()&&allowSkip(m))advanceEvent(m);break
-    case 'photo':
-      if(app.classList.toggle('photo'))app.insertAdjacentHTML('beforeend',tool('photo','Show flight controls','Eye',19,'photo-exit'))
-      else $('.photo-exit')?.remove()
-      break
   }
   if(m&&!modal){refresh();save();finish()}
 }
@@ -912,6 +930,19 @@ let pressing:ReturnType<typeof setTimeout>|undefined
 // Come before every other listener, so that no key or drag gets through.
 window.addEventListener('keydown',e=>{
   if(e.metaKey||e.ctrlKey||e.altKey)return
+  if(photo){
+    e.stopImmediatePropagation()
+    if(e.key==='Escape'||e.key.toLowerCase()==='h'){
+      e.preventDefault()
+      if(!e.repeat)close()
+    }else photo.key(e)
+    return
+  }
+  if(e.key.toLowerCase()==='h'&&flight&&(!modal||modal==='pause'||modal==='presentation-pause')){
+    e.stopImmediatePropagation();e.preventDefault()
+    if(!e.repeat)void action('photo').catch(error)
+    return
+  }
   if(modal==='task'&&flight&&activeCabin(flight.s)&&(e.key.toLowerCase()==='l'||e.key==='?')){
     e.preventDefault();e.stopImmediatePropagation()
     if(!e.repeat)void action(e.key==='?'?'close':'task-act')
@@ -928,7 +959,7 @@ window.addEventListener('keydown',e=>{
 },true)
 for(const type of ['keyup','pointerdown','pointermove','pointerup','pointercancel','wheel','click','dblclick','contextmenu','touchstart','touchmove','touchend'] as const)
   window.addEventListener(type,e=>{
-    if(!presenting||modal==='presentation-pause'&&e.target instanceof Node&&overlay.contains(e.target))return
+    if(!presenting||(modal==='presentation-pause'||photo)&&e.target instanceof Node&&overlay.contains(e.target))return
     e.stopImmediatePropagation()
     // A hold over the canvas must not click the menu that opens under the finger.
     if(type==='wheel'||type==='touchstart'||type==='touchmove'||type==='contextmenu')e.preventDefault()
@@ -1083,6 +1114,11 @@ document.addEventListener('visibilitychange',()=>{
 window.addEventListener('pagehide',save)
 function draw(now:number){
   const r=renderer!,w=world!,f=r.frame
+  if(photo){
+    photo.draw()
+    requestAnimationFrame(draw)
+    return
+  }
   const dt=clamp((now-lastTick)*.001,0,.12)
   lastTick=now
   const launch=r.samples>1&&!gallery&&!guide&&!timeline.preview&&
@@ -1104,7 +1140,7 @@ function draw(now:number){
   const auto=panel?panelScale(sharpness.scale,width,height):sharpness.scale
   const quality=prefs.quality==='auto'?auto:prefs.quality==='low'?.54:prefs.quality==='balanced'?.76:1
   r.quality=quality
-  f.reset();f.clock=clock;f.cameraClock=now*.001
+  f.reset();f.clock=clock;f.cameraClock=(now-cameraPause)*.001
   const aspect=width/height
   w.shake=prefs.shake
   if(gallery)gallery.draw(aspect)
