@@ -1,6 +1,6 @@
 # Continuous flight and rendering checks
 
-The [offline flight check](../../scripts/check-flight.mjs) launches Chrome on this Mac, lets the service worker finish verifying the local cache, disables networking in the browser context and reloads the game. It flies Easy through normal controls with adaptive mission time, logs the mission clock next to animation frame intervals, and requires all 40 phases and the twelve lunar operations in sequence. No chapter jumps. The browser runs headless. These are page frame intervals, which include scheduling, simulation, graphics and presentation delays. They cannot measure physical display scan-out.
+The [offline flight check](../../scripts/check-flight.mjs) starts with an empty Chrome profile, waits for the service worker to verify the cache, disables networking and reloads. It uses the normal controls and adaptive mission time from boarding to recovery. It records the mission clock and animation frame intervals without jumping chapters. Page intervals include browser scheduling, simulation, rendering and presentation delays. A headless run cannot measure physical display scan-out.
 
 ## Desktop
 
@@ -48,6 +48,28 @@ CHECK_DIR=artifacts/flight-touch TOUCH=1 AUTOMATIC_RECOVERY=1 node --import tsx 
 CHECK_DIR=artifacts/flight-auto AUTO_PLAY=1 QUIET=1 node --import tsx scripts/check-flight.mjs http://127.0.0.1:4197/
 node scripts/check-visibility.mjs http://127.0.0.1:4197/
 PLASMA=1 CHECK_DIR=artifacts/flight-plasma node scripts/check-visibility.mjs http://127.0.0.1:4197/
+```
+
+## 21 December 2026
+
+Build `f77486cc63f8f0b` passed three continuous offline flights on quintus (Apple M5 Max, headless Chrome, fullscreen, Easy). Each began at the access arm and reached the report with all 40 phases in order and all 13 surface tasks complete. The 1,091 automated tests passed and all 1,521 offline files verified on both local origins. The [surface camera checks](surface-record.md#camera-motion-on-21-december) exercise the separate pilot and commander views.
+
+| Input | Physical pixels | Commands | Elapsed | Intervals | Mean fps | Over 100 ms | Longest |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Keyboard | 2560 × 1664 | 24 | 3,200.56 s | 44,916 | 14.034 | 10,814 | 200.0 ms |
+| Emulated touch | 824 × 1784 | 23 | 3,210.59 s | 45,038 | 14.028 | 10,926 | 150.1 ms |
+| Auto play | 2560 × 1664 | 0 | 3,028.10 s | 43,014 | 14.205 | 10,152 | 150.1 ms |
+
+In all three, the median frame interval was 66.7 ms, the 95th percentile 133.3 ms and the 99th 133.4 ms. This is poor pacing in the headless environment. Its cause remains open. The earlier desktop numbers above came from a different machine and build. Visible playback, a physical phone and listening checks remain unverified.
+
+Each landing reached the target within 0.02 m with a vertical velocity of −0.51 m/s. The three walks measured 579.265, 579.221 and 579.125 m. The flag, instruments, reflector and rock were all recorded. Total samples weighed 16.190 kg in each case. Docking speed was 0.031 m/s and ocean impact speed 8.68 m/s. All three righted Columbia and reached the report without losing clock order, browser warnings or a stale flight save. The unattended run recorded zero player prompts or holds.
+
+Run the commands separately against a private copy. `QUIET` avoids screenshots during timing. The touch run leaves recovery to the crew.
+
+```sh
+QUIET=1 CHECK_DIR=artifacts/keys node --import tsx scripts/check-flight.mjs
+TOUCH=1 AUTOMATIC_RECOVERY=1 QUIET=1 CHECK_DIR=artifacts/touch node --import tsx scripts/check-flight.mjs
+AUTO_PLAY=1 QUIET=1 CHECK_DIR=artifacts/auto node --import tsx scripts/check-flight.mjs
 ```
 
 ## 20 December 2026
