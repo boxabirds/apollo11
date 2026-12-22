@@ -1,4 +1,5 @@
-import {sleeveParts,palmParts} from './limbContact.ts'
+import {sleeveParts,palmParts,fingerParts} from './limbContact.ts'
+import {shareSpace} from './loose.ts'
 import type {Matrix4} from 'three'
 import {controller} from '../data/rcu.ts'
 import {M,V} from '../gpu/geometry.ts'
@@ -10,8 +11,16 @@ import {block,tubeBetween,locate,proximity,geometricContact,type ContactQuery,ty
 import type {HandLoad} from './handLoad.ts'
 
 type Span={centre:Solid['center'],reach:number,count:number}
-type Barrier={name:string,shape:Solid,prior?:Solid,hand?:number,travel:number,inverse:number,span?:Span}
+export type Barrier={owner:string,name:string,shape:Solid,prior?:Solid,hand?:number,travel:number,inverse:number,span?:Span,detail?:()=>Solid[]}
 type Group={hand?:number,name:string,base:Matrix4,parts:Fixture[],mass?:number}
+// The pressure glove narrows from the disconnect to the finger webs.
+// Section radii from models/gloves.mjs. No rigid bar across the fingers.
+const heel=[
+  tubeBetween(V(-.008,-.012,0),V(.008,-.012,0),.052),
+  tubeBetween(V(-.021,-.051,.008),V(.021,-.051,.008),.039),
+  tubeBetween(V(-.029,-.084,.014),V(.029,-.084,.014),.030),
+  tubeBetween(V(-.036,-.105,.017),V(.036,-.105,.017),.020)
+]
 const v=V(),move=V(),angular=V()
 
 /** Kinematic contact surfaces of the two suited bodies, camera and
@@ -19,6 +28,7 @@ const v=V(),move=V(),angular=V()
  * substep. A tool brushing the other astronaut must feel the relative
  * speed of that astronaut, even while its own hand is at rest. */
 export class HandSpace{
+  get fixtures():readonly Barrier[]{return this.surfaces}
   private surfaces:Barrier[]=[]
   private prior=new Map<string,Solid>()
   private last=-1
@@ -38,6 +48,7 @@ export class HandSpace{
     this.prior.clear()
     if(this.dt>=0&&this.dt<.35)for(const b of this.surfaces)this.prior.set(b.name,b.shape)
     this.surfaces=[]
+    shareSpace(this)
     this.impacts=0
     for(const [id,rig] of crew.entries()){
       if(!rig)continue
@@ -69,6 +80,12 @@ export class HandSpace{
           ...sleeveParts(elbow,wrist)
         ]})
         this.add({name:name+'palm',mass:1.2,hand:id*2+i,base:limb.glove,parts:palmParts})
+        // A loose object can be nudged by an individual finger before
+        // a grip forms. Skinning is only needed near a dynamic body.
+        this.surfaces[this.surfaces.length-2].detail=()=>[
+          ...heel.map(p=>locate(p,limb.glove)),...fingerParts(limb)
+        ]
+        this.surfaces[this.surfaces.length-1].detail=()=>[]
         this.add({name:name+'leg',mass:11,base:M(),parts:[
           tubeBetween(limb.hip,V().setFromMatrixPosition(limb.leg.lower),.104),
           tubeBetween(V().setFromMatrixPosition(limb.leg.lower),limb.ankle,.091)
@@ -85,7 +102,7 @@ export class HandSpace{
     parts.forEach((part,index)=>{
       const key=name+' '+index,prior=this.prior.get(key)
       const shape=locate(part,base),travel=prior?.center.distanceTo(shape.center)??0
-      this.surfaces.push({name:key,shape,prior,hand,travel,inverse:mass?1/mass:0})
+      this.surfaces.push({owner:name,name:key,shape,prior,hand,travel,inverse:mass?1/mass:0})
     })
     // Nearby hose chords are consecutive. Enclose short runs, including
     // the previous frame, so a distant cable node or hinge can skip a
@@ -149,7 +166,7 @@ export class HandSpace{
   }
   /** All dimensions in metres. The grip excludes just that palm from
    * its own handle. The camera, sleeves and free hand stay solid. */
-  solve(body:HandLoad,parts:Fixture[],u:number,name:string,hands:number[]=[],filter?:(name:string)=>boolean){
+  solve(body:HandLoad,parts:Fixture[],u:number,name:string,hands:number[]=[],filter?:(name:string,part:Fixture)=>boolean){
     for(const part of parts){
       let self=locate(part,body.frame())
       for(let i=0;i<this.surfaces.length;i++){
@@ -159,7 +176,7 @@ export class HandSpace{
           continue
         }
         if(barrier.hand!==undefined&&hands.includes(barrier.hand))continue
-        if(filter&&!filter(barrier.name))continue
+        if(filter&&!filter(barrier.name,part))continue
         const {shape,prior}=barrier
         const reach=self.reach+shape.reach
         if(self.center.distanceToSquared(shape.center)>(reach+barrier.travel)**2)continue

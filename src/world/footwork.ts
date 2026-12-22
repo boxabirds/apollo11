@@ -1,7 +1,7 @@
 import {type Vector3} from 'three'
 import {V,type Frame} from '../gpu/geometry.ts'
 import {ground} from '../flight/terrain.ts'
-import {advanceStep,type Stride} from '../flight/steps.ts'
+import {advanceStep,stance,type Stride} from '../flight/steps.ts'
 import {smooth} from '../flight/math.ts'
 import {bootContact} from '../flight/bootContact.ts'
 import type {Print,State} from '../flight/state.ts'
@@ -18,12 +18,16 @@ export class Footwork{
   private start=-1
   private marks:Print[]=[]
   private end=-1
-  shift(s:State,a:Actor,dt:number,correction:Vector3){
+  shift(s:State,a:Actor,dt:number,correction:Vector3,planted=false){
     const {pose,frame}=a,d=s.descent
     if(!pose.stride)return
     if(!this.stride){
       this.start=this.end=s.age
-      this.stride=structuredClone(pose.stride)
+      if(planted){
+        this.offset.copy(correction)
+        const p=origin(frame).add(this.offset)
+        this.stride=stance({x:p.x-d.x,z:p.z-d.z,yaw:Math.atan2(frame.elements[8],frame.elements[10])})
+      }else this.stride=structuredClone(pose.stride)
     }
     const feet=this.stride
     if(dt>0&&s.age>this.end){

@@ -47,7 +47,7 @@ export class Manipulator{
       if(this.aim&&request.seat&&pinch&&this.aim.pinch)
         point.add(this.aim.point.clone().sub(point).clampLength(0,0.012))
       const drive=this.motor.step(dt,point,request,space.query)
-      if(!hand)drive.curl=request.carrying?1:.09
+      if(!hand)drive.curl=request.carrying&&!request.open?1:.09
       // Closing on a thin tab needs an opposed thumb. On a miss, ask
       // the wrist solver for another physically reachable orientation.
       if(pinch&&!request.held&&drive.curl>0.56)

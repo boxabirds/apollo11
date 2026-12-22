@@ -92,6 +92,7 @@ export interface Pose{
   /** Desired palm normal (+Z) in world coordinates. */
   palmRight?:Vector3
   palmLeft?:Vector3
+  twistGrip?:number
   /** Freedom to rotate each airborne sole about the ankle. */
   freeFoot?:number[]
   rail?:boolean

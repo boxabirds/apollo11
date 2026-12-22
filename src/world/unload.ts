@@ -21,7 +21,7 @@ const lift={point:V(0,.215),axis:V(1),radius:.007,half:0,span:.035}
 const red={point:V(.026,.046),axis:V(0,1),radius:.007,half:0,span:.012}
 const lock={point:V(.052),axis:V(1),radius:.006,half:0,span:.011}
 const stroke=0.482,clearance=.115,cut=1.73,open=1.91
-const capSpec={mass:cover.mass.mass,parts:capParts,friction:.71,restitution:.13,spin:.27,ccd:true}
+const capSpec={mass:cover.mass.mass,parts:capParts,friction:.71,restitution:.13,ccd:true}
 const rim=Array.from({length:12},(_,i)=>V(Math.cos(i*Math.PI/6)*.077,0,Math.sin(i*Math.PI/6)*.077))
 const hull=[...rim,...rim.map(p=>p.clone().setY(.166)),V(-.037,.222),V(.037,.222)]
 function falling(at:Matrix4,velocity=V(),angular=V()){

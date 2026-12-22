@@ -1,5 +1,5 @@
 import {presentCamera} from './railMotor.ts'
-import {steerMagazine,attached,walkToMagazine,impactDust} from './magazine.ts'
+import {steerMagazine,attached,droppedBack,walkToMagazine,impactDust} from './magazine.ts'
 import {cameraHand,braceCamera,cameraParts} from './cameraContact.ts'
 import {surfaceFrame} from './lander.ts'
 import access from '../data/egress.json' with {type:'json'}
@@ -130,7 +130,6 @@ function wearCamera(s:State,table:Matrix4,actor?:Actor){
 export function filmTransfer(s:State,f:Frame,table:Matrix4,bulk:Matrix4,documented:Matrix4,actor?:Actor,buddy?:Actor){
   if(s.astronaut.legacyTransfer)return
   const travel=phase(s,job.board),prep=phase(s,job.seal)
-  if(actor&&travel>0)walkToMagazine(s,actor,travel)
   const holder=cameraOnTable(table)
   const away=wearCamera(s,holder,actor)
   const magazine=child(holder,0,0,-magazineBehind)
@@ -140,7 +139,13 @@ export function filmTransfer(s:State,f:Frame,table:Matrix4,bulk:Matrix4,document
   const existing=actor?.control?.bench.items.get('magazine')
   // A direct link needs one initial condition. The live workpiece
   // thereafter supplies both the draw and the Director's target.
-  const back=existing?.frame??initialBack(s,magazine,table,bulk,documented,prep,travel,actor)
+  const restore=!existing&&actor?.control&&travel>=magazineOff&&travel<recoverFilm+1.369
+  const drop=restore?droppedBack(s,travel-magazineOff,dt=>{
+    const held=child(poseAt(place(s.descent,firstStand)).multiply(Y(faceLM)),-.011,1.148,.514)
+    return transferBox(s,magazineOff+dt-pilotInside,held,true)
+  }):undefined
+  const back=existing?.frame??drop?.frame??initialBack(s,magazine,table,bulk,documented,prep,travel,actor)
+  if(actor&&travel>0)walkToMagazine(s,actor,travel,drop?.frame)
   const ready=at(prep,9.893,10.577,11.628,12.106)
   let withdrawing=false
   const hand=actor?.control?.hands[0]?.limbs[0]
@@ -238,13 +243,13 @@ export function filmTransfer(s:State,f:Frame,table:Matrix4,bulk:Matrix4,document
   }
   if(away||pilotHas)return {back,holder,hit}
   if(actor?.control&&!withdrawing&&prep>=9.535){
+    if(!existing&&travel>=magazineOff)hit=drop?.hit??filmFall(s,travel-magazineOff).hit
     const film={back,holder,hit}
-    if(!existing&&travel>=magazineOff)hit=filmFall(s,travel-magazineOff).hit
     const seed=!existing?{
       frame:back,
       stand:prep<=10.611?{key:'back',at:magazine}:prep>=11.617&&travel<magazineOff?{key:'first',at:attached(bulk)}
         :travel>=lockFilm+.642?{key:'second',at:attached(documented)}:undefined,
-      velocity:travel>=magazineOff&&hit<0?V(0,-MOON_G*(travel-magazineOff),0):undefined
+      spin:drop?.spin,velocity:drop?.velocity??(travel>=magazineOff&&hit<0?V(0,-MOON_G*(travel-magazineOff),0):undefined)
     }:undefined
     steerMagazine(actor,film,prep,travel,bulk,documented,seed)
     return film
@@ -255,7 +260,7 @@ export function filmTransfer(s:State,f:Frame,table:Matrix4,bulk:Matrix4,document
   const slip=at(travel,magazineOff-.196,magazineOff,magazineOff+.243,magazineOff+.499)
   const fasten=at(travel,lockFilm-.128,lockFilm+.235,lockFilm+.587,lockFilm+.722)
   const lock=smooth(lockFilm+.726,lockFilm+.94,travel)
-  drawMagazine(f,back,1.014*(unseat+slip+fasten),lock,travel>magazineOff+.9?.723:1)
+  drawMagazine(f,back,unseat+slip+fasten,lock,travel>magazineOff+.9?.723:1)
   return {back,holder,hit}
 }
 

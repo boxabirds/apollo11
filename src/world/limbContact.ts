@@ -1,10 +1,13 @@
 import glove from '../data/glove.json' with {type:'json'}
-import {handMatrices} from './glove.ts'
+import {handMatrices,gripSeat} from './glove.ts'
 import type {Matrix4,Vector3} from 'three'
 import {V} from '../gpu/geometry.ts'
 import {locate,tubeBetween,type ContactQuery,type Solid} from './contactGeometry.ts'
 
 export type Surroundings={shapes:Solid[],query:ContactQuery}
+// At the open end of the glove the 52 mm heel swings through this
+// envelope about the pressure point. Leave room to turn before closing.
+export const pivotClearance=V(...gripSeat()).distanceTo(V(.008,-.012,0))+.052
 export const palmParts=[
   tubeBetween(V(0,-.034,.006),V(0,-.107,.006),.044),
   tubeBetween(V(-.023,-.139,.014),V(.023,-.139,.014),.021)

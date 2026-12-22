@@ -8,6 +8,10 @@ import {LooseScene,loose,retain,release,type LooseSpec,type Scripted} from '../s
 import {LooseWorld,ready,step} from '../src/world/looseWorld.ts'
 import {M,X,Y} from '../src/gpu/geometry.ts'
 import {MOON_G} from '../src/flight/dynamics.ts'
+import {HandSpace} from '../src/world/handSpace.ts'
+import {Workpiece} from '../src/world/workpiece.ts'
+import {block as box} from '../src/world/contactGeometry.ts'
+import {boxMass} from '../src/world/handLoad.ts'
 import {bagSpec} from '../src/world/jettison.ts'
 import {ringSpec,contingency} from '../src/world/contingency.ts'
 import {lead} from '../src/world/moonwalk.ts'
@@ -290,4 +294,49 @@ test('a failed pull cannot create a ghost in the loose world, then the real rele
     scene.end([])
   }
   scene.world!.free()
+})
+
+test('a released load can land on equipment, then fall when that support moves away',async()=>{
+  const scene=new LooseScene(),area=new HandSpace(),a=structuredClone(s)
+  await scene.prepare()
+  const {x,z}=spot,y=ground(x,z)
+  const part=box(.033,.036,.03,M()),mass=boxMass(.35,.066,.072,.06)
+  const spec={name:'sample',mass,parts:[part],free:{mass:mass.mass,parts:[part],friction:.7,restitution:.08,ccd:true}}
+  const start=M(x,y+.92,z)
+  const item=new Workpiece(spec,start)
+  let parked=0
+  const step=()=>{
+    a.age+=frameTime
+    scene.begin(a)
+    area.begin(a.age,[],[],scene.contact)
+    if(parked<240)area.add({name:'tray',parts:[box(.24,.02,.21,M())],base:M(x,y+.49,z)})
+    item.advance(frameTime,{aim:start,hands:[]},area)
+    // The rendered copy is present in HandSpace. It must never act as a
+    // second collider pinning the real payload in mid-air.
+    area.add({name:spec.name,parts:spec.parts,base:item.frame})
+    scene.end([])
+    parked++
+  }
+  try{
+    while(parked<240)step()
+    assert.ok(Math.abs(item.body.center.y-y-.546)<.003,'missed the tray')
+    while(parked<252)step()
+    assert.ok(item.body.velocity.y<-.23,'suspended after losing support')
+    while(parked<420)step()
+    const p=item.body.center
+    const clearance=p.y-ground(p.x,p.z)
+    assert.ok(clearance<.067&&clearance>.021)
+  }finally{scene.world?.free()}
+})
+
+test('a released bag feels lunar gravity and keeps lateral speed in free flight',()=>{
+  const w=new LooseWorld(d)
+  const {x,z}=spot
+  const item:Scripted={key:'bag',spec:bagSpec,frame:()=>M(x,ground(x,z)+2,z),age:0,
+    initial:{center:new Vector3(),velocity:new Vector3(1.23,-.42,0),angular:new Vector3()}}
+  try{
+    for(let i=0;i<30;i++)frame(w,[item])
+    const v=w.items.get('bag')!.body.linvel()
+    assert.ok(Math.abs(v.x-1.23)<.0001&&Math.abs(v.y+.42+.5*MOON_G)<.0001)
+  }finally{w.free()}
 })

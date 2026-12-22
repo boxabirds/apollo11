@@ -213,14 +213,20 @@ export function filmBack(d){
   // The gate and its lock move independently. Attach the conveyor near
   // the upper bend, behind the magazine, clear of the exposure chart.
   d.tube('steel',[[-.016,-.016,-.034],[-.016,.009,-.051],[-.014,.011,-.053],[.014,.011,-.053],
-    [.016,.009,-.053],[.016,-.025,-.053],[.014,-.027,-.053],[-.014,-.027,-.053],[-.016,-.025,-.053]],.0019,10)
+    [.016,.009,-.053]],.0019,10)
   d.tube('steel',[[.016,.009,-.053],[.016,-.016,-.034],[-.016,-.016,-.034]],.0019,10)
   d.cyl('steel',[0,-.016,-.036],.0028,.021,12,side)
   d.box('caution',[0,-.043,-.033],[.036,.007,.001])
 }
 export function filmSnap(d){
-  d.box('cap',[0,-.0055,-.0085],[.012,.002,.020],.0006,[-33,0,0])
-  d.cyl('steel',[0,-.011,-.017],.0025,.013,12,side)
+  // Keep the open side of the wire form clear. A11MagS-1 shows
+  // one long side, the lower return, and the fabric pull. The hinge
+  // action when unlocked is reconstructed.
+  d.cyl('steel',[.014,.011,-.053],.0026,.006,12,side)
+  d.tube('steel',[[.016,.011,-.053],[.016,-.025,-.053],[.014,-.027,-.053],
+    [-.014,-.027,-.053],[-.016,-.025,-.053]],.0019,10)
+  d.box('cap',[0,-.0215,-.0445],[.012,.002,.020],.0006,[-33,0,0])
+  d.cyl('steel',[0,-.027,-.053],.0025,.013,12,side)
 }
 export function filmLock(d){
   d.cyl('aluminium',[0,0,0],.0034,.007,14,side)

@@ -202,6 +202,26 @@ export class HandLoad{
     this.velocity.addScaledVector(tangent,-impulse/this.mass)
     this.spin.addScaledVector(spin,-impulse)
   }
+  /** Normal impulse at the working end of a tool pivoting about a
+   * closed grip. The reaction at the pivot preserves its instantaneous
+   * velocity. For a single swing axis, the change in angular speed
+   * is the normal speed change divided by the moment arm. */
+  strike(point:Vector3,normal:Vector3,depth:number,seat:Vector3,relative:Vector3,restitution:number){
+    const pivot=seat.clone().applyMatrix4(this.frame())
+    const velocity=this.at(pivot)
+    const arm=point.clone().sub(pivot).cross(normal)
+    if(arm.lengthSq()<1e-6){this.impact(point,normal,depth,restitution,relative);return}
+    const speed=this.at(point).sub(relative).dot(normal)
+    const angular=arm.clone().divideScalar(arm.lengthSq())
+    if(depth>0){
+      turn(this.rotation,angular,depth)
+      this.center.add(pivot.clone().sub(seat.clone().applyMatrix4(this.frame())))
+    }
+    if(speed<0){
+      this.spin.addScaledVector(angular,-(1+restitution)*speed)
+      this.velocity.copy(velocity).add(arm.crossVectors(this.spin,this.center.clone().sub(pivot)))
+    }
+  }
   impact(point:Vector3,normal:Vector3,depth:number,restitution=0,relative=V(),inverseOther=0){
     const speed=this.at(point).sub(relative).dot(normal)
     const axis=point.clone().sub(this.center).cross(normal)

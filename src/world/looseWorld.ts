@@ -9,8 +9,12 @@ import {Frame} from '../gpu/geometry.ts'
 import {lowerStage,surfaceFrame} from './lander.ts'
 import type {State} from '../flight/state.ts'
 import type {LooseSpec,Scripted} from './loose.ts'
-import {locate,type ContactQuery,type Shape} from './contactGeometry.ts'
+import type {Barrier} from './handSpace.ts'
+import {locate,type ContactQuery,type Shape,type Solid} from './contactGeometry.ts'
 
+const sameShape=(a:Shape,b:Shape)=>a===b||a.kind===b.kind&&(a.kind==='box'||b.kind==='box'?
+  a.kind==='box'&&b.kind==='box'&&a.x===b.x&&a.y===b.y&&a.z===b.z:
+  Math.abs(a.half-b.half)<.0005&&Math.abs(a.radius-b.radius)<.0005)
 const shapes=new WeakMap<Shape,R.Shape>()
 function rigid(shape:Shape){
   let hull=shapes.get(shape)
@@ -111,7 +115,7 @@ const touch=.04
 const bootReach=.6
 
 type Pose={p:Vector3,q:Quaternion}
-type Item={key:string,spec:LooseSpec,body:R.RigidBody,colliders:R.Collider[],live:boolean,seen:boolean,
+type Item={fall?:number,reach:number,key:string,spec:LooseSpec,body:R.RigidBody,colliders:R.Collider[],live:boolean,seen:boolean,
   before:Pose,after:Pose,target:Pose,start:Pose,forced:boolean,
   /** This frame's script, while it still carries the object. */
   script?:Scripted,
@@ -173,6 +177,9 @@ export class LooseWorld{
   constructor(d:State['descent']){
     this.site={x:d.x,z:d.z,floor:d.floor}
     this.world.timestep=step
+    // The 20 mm default prediction envelope spans a whole clip. A
+    // rising handle must clear the open hook without a phantom impulse.
+    this.world.integrationParameters.normalizedPredictionDistance=.001
     this.eagle(d)
     for(let i=0;i<bootCount;i++){
       const body=this.world.createRigidBody(R.RigidBodyDesc.kinematicPositionBased().setEnabled(false))
@@ -211,6 +218,8 @@ export class LooseWorld{
   reset(){
     for(const item of this.items.values())this.world.removeRigidBody(item.body)
     this.items.clear()
+    for(const o of this.barriers.values())this.world.removeRigidBody(o.body)
+    this.barriers.clear()
     this.carry=0
     this.bootFrom.fill(undefined);this.bootTo.fill(undefined)
   }
@@ -235,6 +244,7 @@ export class LooseWorld{
     b.spin.set(w.x,w.y,w.z)
     b.velocity.set(v.x,v.y,v.z).add(offset.cross(b.spin).negate())
     if(take){
+      this.releaseContacts(body)
       this.world.removeRigidBody(body)
       this.items.delete(key)
       this.drawnPose.delete(item)
@@ -246,6 +256,16 @@ export class LooseWorld{
     const t0=performance.now()
     let item=this.items.get(s.key)
     if(item?.live){
+      const links=s.spec.links
+      if(links&&item.spec.links!==links){
+        for(let j=0;j<links.length;j++){
+          const c=item.colliders[item.colliders.length-links.length+j]
+          const z=locate(links[j])
+          c.setTranslationWrtParent(z.center)
+          c.setRotationWrtParent(z.rotation)
+        }
+        item.spec=s.spec
+      }
       item.seen=true
       const frame=this.paused&&this.drawnPose.has(item)?this.drawnPose.get(item)!.clone():this.drawn(item)
       this.drawnPose.set(item,frame.clone())
@@ -273,8 +293,8 @@ export class LooseWorld{
     const p=read(m,pose())
     const desc=R.RigidBodyDesc.kinematicPositionBased()
       .setTranslation(p.p.x,p.p.y,p.p.z).setRotation(p.q)
-      .setLinearDamping(s.spec.damping??0).setAngularDamping(s.spec.spin??0).setCcdEnabled(!!s.spec.ccd)
-      .setSoftCcdPrediction(s.spec.ccd?prediction:0)
+      .setCcdEnabled(!!s.spec.ccd)
+      .setSoftCcdPrediction(s.spec.ccd?(s.spec.links ? .001:prediction):0)
     const {spec}=s
     if(spec.inertia){
       const {mass,com,inertia}=spec.inertia
@@ -290,7 +310,11 @@ export class LooseWorld{
       :spec.mesh?hullDesc(pieces[spec.mesh],millimetres,spec.round)!:hullDesc(spec.hull??[],1,spec.round)!]
     const colliders=descs.map(desc=>this.world.createCollider(desc.setMass(spec.inertia?0:spec.mass/descs.length).setFriction(spec.friction)
       .setRestitution(spec.restitution),body))
-    const item:Item={key:s.key,spec,body,colliders,live:false,seen:true,before:copyPose(pose(),p),after:copyPose(pose(),p),
+    const reach=spec.parts?.reduce((r,f)=>{
+      const shape=locate(f)
+      return Math.max(r,shape.reach+shape.center.distanceTo(spec.inertia?.com??new Vector3()))
+    },0)??.47
+    const item:Item={reach,key:s.key,spec,body,colliders,live:false,seen:true,before:copyPose(pose(),p),after:copyPose(pose(),p),
       target:copyPose(pose(),p),start:copyPose(pose(),p),forced:false,lift:flatHeight(spec),kicked:false}
     this.items.set(s.key,item)
     // Start the ground under where the script will set it down.
@@ -397,10 +421,77 @@ export class LooseWorld{
       if(desc)this.world.createCollider(desc.setFriction(groundFriction),body)
     }
   }
+  /** The same sleeves, packs, camera and fixtures used for a held
+   * object must still be there just after the fingers open. Only put
+   * fixtures in the broad phase near dynamic loads. Never collide a
+   * loose body with the kinematic copy of its own shape. */
+  private barriers=new Map<string,{body:R.RigidBody,from:Solid,to:Solid,frame:number}>()
+  private releaseContacts(body:R.RigidBody){
+    // A removed or relocated support cannot wake its resting load in
+    // a subsequent collision. Wake only the island it is touching.
+    for(let i=0;i<body.numColliders();i++)this.world.contactPairsWith(body.collider(i),other=>{
+      const load=other.parent()
+      if(load?.isDynamic()&&load.isSleeping())load.wakeUp()
+    })
+  }
+  private workspace(parts:readonly Barrier[]){
+    const moving:{center:R.Vector,reach:number}[]=[]
+    for(const item of this.items.values())if(item.live){
+      const {body}=item
+      const center=body.worldCom()
+      const velocity=body.linvel()
+      const reach=item.reach+.083+Math.min(.4,Math.hypot(velocity.x,velocity.y,velocity.z)*this.carry)
+      moving.push({center,reach})
+    }
+    let approach=false
+    const include=(b:Barrier)=>{
+      const to=b.shape
+      const old=this.barriers.get(b.name)
+      const radius=to.reach+Math.min(.218,b.travel)+(old?.061:0)
+      if(!moving.some(({center,reach})=>to.center.distanceToSquared(center)<(radius+reach)**2))return
+      const from=b.prior&&b.travel<.2?b.prior:to
+      approach||=b.travel>1e-5||from.rotation.angleTo(to.rotation)>1e-4
+      if(old){
+        old.frame=this.frame
+        old.from=old.to
+        if(old.from.center.distanceToSquared(to.center)>.20**2){
+          this.releaseContacts(old.body)
+          old.from=to
+          old.body.setTranslation(to.center,false)
+          old.body.setRotation(to.rotation,false)
+        }
+        if(!sameShape(old.to.shape,to.shape))old.body.collider(0).setShape(rigid(to.shape))
+        old.to=to
+      }else{
+        const body=this.world.createRigidBody(R.RigidBodyDesc.kinematicPositionBased()
+          .setTranslation(from.center.x,from.center.y,from.center.z).setRotation(from.rotation))
+        this.world.createCollider(new R.ColliderDesc(rigid(to.shape)).setFriction(partFriction),body)
+        this.barriers.set(b.name,{body,from,to,frame:this.frame})
+        approach=true
+      }
+    }
+    if(moving.length)for(const b of parts){
+      if(this.items.get(b.owner)?.live)continue
+      if(!b.detail){include(b);continue}
+      if(!moving.some(({center,reach})=>b.shape.center.distanceToSquared(center)<(reach+.23)**2))continue
+      b.detail().forEach((shape,i)=>{
+        const name=b.name+' pad '+i
+        const prior=this.barriers.get(name)?.to
+        include({...b,name,prior,shape,travel:prior?.center.distanceTo(shape.center)??0})
+      })
+    }
+    for(const [key,o] of this.barriers)if(o.frame!==this.frame){
+      this.releaseContacts(o.body)
+      this.world.removeRigidBody(o.body)
+      this.barriers.delete(key)
+    }
+    return approach
+  }
   /** Step the world with the boots as drawn this frame. */
-  end(soles:readonly (Matrix4|undefined)[]){
+  end(soles:readonly (Matrix4|undefined)[],parts:readonly Barrier[]=[]){
     const t0=performance.now()
     for(const [key,item] of this.items)if(!item.seen){
+      this.releaseContacts(item.body)
       this.world.removeRigidBody(item.body)
       this.items.delete(key)
     }
@@ -432,7 +523,8 @@ export class LooseWorld{
     this.timing.solver=0
     // Nothing to solve: no body awake and no boot near any object. Keep
     // the clock and the poses, skip the solver. This is most frames.
-    if(count&&!this.busy()){
+    const moving=this.workspace(parts)
+    if(count&&!moving&&!this.busy()){
       for(let i=0;i<bootCount;i++){
         const to=this.bootTo[i]
         if(to){this.boots[i].setTranslation(to.p,false);this.boots[i].setRotation(to.q,false)}
@@ -452,6 +544,10 @@ export class LooseWorld{
     const p=new Vector3(),q=new Quaternion()
     for(let n=0;n<count;n++){
       const u=(n+1)/count
+      for(const {body,from,to} of this.barriers.values()){
+        body.setNextKinematicTranslation(p.copy(from.center).lerp(to.center,u))
+        body.setNextKinematicRotation(q.copy(from.rotation).slerp(to.rotation,u))
+      }
       for(let i=0;i<bootCount;i++){
         const from=this.bootFrom[i],to=this.bootTo[i]
         if(!from||!to)continue
@@ -462,7 +558,11 @@ export class LooseWorld{
         item.body.setNextKinematicTranslation(p.copy(item.start.p).lerp(item.target.p,u))
         item.body.setNextKinematicRotation(q.copy(item.start.q).slerp(item.target.q,u))
       }
-      for(const item of this.items.values())if(item.live)copyPose(item.before,item.after)
+      for(const item of this.items.values())if(item.live){
+        copyPose(item.before,item.after)
+        if(!item.body.isSleeping())item.fall=item.body.linvel().y
+        else item.fall=undefined
+      }
       const t2=performance.now()
       this.world.step()
       this.timing.solver+=performance.now()-t2
@@ -476,7 +576,8 @@ export class LooseWorld{
         item.kicked=met.boot>=0
       }
       for(const item of this.items.values())if(item.live&&!item.body.isSleeping()){
-        if(item.spec.soft)this.yieldTo(item.body,item.spec.soft)
+        if(item.spec.soft)this.yieldTo(item,item.spec.soft)
+        this.soilLoss(item)
         this.surface(item)
       }
       for(const item of this.items.values())if(item.live){
@@ -544,12 +645,27 @@ export class LooseWorld{
   /** A soft object gives under a blow: it takes up the boot's speed only
    * to the point where its contents stop it, and it is not thrown up.
    * Falling is left alone. */
-  private yieldTo(body:R.RigidBody,soft:number){
+  private yieldTo({body,colliders,spec,kicked}:Item,soft:number){
+    let underLoad=kicked,grounded=false
+    for(const c of colliders)this.world.contactPairsWith(c,other=>{
+      this.world.contactPair(c,other,manifold=>{
+        for(let j=0;j<manifold.numContacts();j++)if(manifold.contactDist(j)<.001){
+          underLoad=true
+          if(other.parent()?.isFixed())grounded=true
+          break
+        }
+      })
+    })
+    if(!underLoad)return
     const v=body.linvel(),w=body.angvel()
-    const across=Math.hypot(v.x,v.z),k=across>soft?soft/across:1
-    if(k<1||v.y>soft*rise)body.setLinvel({x:v.x*k,y:Math.min(v.y,soft*rise),z:v.z*k},false)
+    const across=Math.hypot(v.x,v.z),k=Math.min(1/(1+step*(spec.damping??0)),soft/across)
+    // The bag compresses against the soil. Do not convert a horizontal
+    // tumbling impulse into a rebound of the full rigid hull.
+    const y=Math.min(v.y,grounded&&!kicked?0:soft*rise)
+    if(k<1||v.y!==y)body.setLinvel({x:v.x*k,y,z:v.z*k},false)
     const turn=Math.hypot(w.x,w.y,w.z),limit=soft/softRadius
-    if(turn>limit)body.setAngvel({x:w.x*limit/turn,y:w.y*limit/turn,z:w.z*limit/turn},false)
+    const loss=Math.min(1/(1+step*(spec.spin??0)),limit/turn)
+    if(loss<1)body.setAngvel({x:w.x*loss,y:w.y*loss,z:w.z*loss},false)
   }
   /** Is there anything for the solver to do this frame? */
   private busy(){
@@ -560,8 +676,30 @@ export class LooseWorld{
     }
     return false
   }
+  /** Yield of the soft upper soil. Estimate the impulse per unit
+   * mass from the vertical velocity change during actual heightfield
+   * contact. A corner digging into dust loses both spin and translation.
+   * The loss coefficient (s/m) is an estimate. No damping in free fall.
+   * Apollo 11 Preliminary Science Report, NASA SP-214, soil mechanics. */
+  private soilLoss({body,colliders,fall}:Item){
+    if(fall==null||fall>-.072)return
+    const impact=body.linvel().y-fall
+    if(impact<.05)return
+    let touched=false
+    for(const c of colliders)this.world.contactPairsWith(c,ground=>{
+      if(ground.shapeType()!==R.ShapeType.HeightField)return
+      this.world.contactPair(c,ground,manifold=>{
+        for(let i=0;i<manifold.numContacts();i++)if(manifold.contactDist(i)<.001)touched=true
+      })
+    })
+    if(!touched)return
+    const yieldRate=1/(1+0.72*impact)
+    const v=body.linvel(),w=body.angvel()
+    body.setLinvel({x:v.x*yieldRate,y:v.y*yieldRate,z:v.z*yieldRate},false)
+    body.setAngvel({x:w.x*yieldRate,y:w.y*yieldRate,z:w.z*yieldRate},false)
+  }
   /** A boot can press a small part through the heightfield. Bring it
-   * back up to the soil rather than let it fall out of the world. */
+   * back up to the surface if the centre has been forced below it. */
   private surface(item:Item){
     const c=item.body.worldCom(),floor=ground(c.x,c.z)
     if(c.y>floor-sinkLimit)return

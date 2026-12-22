@@ -15,6 +15,7 @@ import {televisionWork} from './tvWork.ts'
 import {utilityWork} from './utilityWork.ts'
 import {stereoWork} from './stereoWork.ts'
 import {magazineWork} from './magazine.ts'
+import {coreWork} from './coreWork.ts'
 import {cameraWork} from './cameraWork.ts'
 
 type Field=ReturnType<typeof equipment>
@@ -40,5 +41,6 @@ export function surfaceWork(scene:Workspace,s:State,f:Frame,field:Field,actor:Ac
   televisionWork(bench,s,rigs,space)
   plaqueWork(bench,s,f,rigs,space)
   caseHinges(bench,s,f,rigs,space)
+  coreWork(bench,s,f,field.core,field.station,rigs,space)
   staffWork.update(s,f,field.flag,rigs,space)
 }

@@ -18,7 +18,7 @@ type Take=Handle&{
   /** In the tool frame. When omitted the wrist selects its own bearing. */
   palm?:Vector3
 }
-type Assignment={owner:Actor,hand:number,handle:Take}
+type Assignment={owner:Actor,hand:number,handle:Take,open?:boolean}
 const fist=0.093
 
 /** One shared moving goal for all the operators of a tool. The motor
@@ -72,7 +72,7 @@ export class CarryMotor{
       }
     }else this.speed.setScalar(0)
     const barriers=bench.dt?space.obstacles(n=>/hose |coupling |camera |suit |table |case |bail /.test(n)):[]
-    for(const {hand,handle,owner} of assignments){
+    for(const {hand,handle,owner,open} of assignments){
       const joint=load?.joints[hand]
       this.handles[hand]=handle
       const held=!!joint?.holding
@@ -103,7 +103,7 @@ export class CarryMotor{
       }else this.approach[hand]=0
       const pose=owner.pose,left=!!(hand&1)
       this.arms[hand].drive(control,pose,{
-        handle:held?{...handle,point:local,half:0}:aim,open:aim!==handle,
+        handle:held?{...handle,point:local,half:0}:aim,open:open||aim!==handle,
         current,goal,held,transport,barriers,carrying:true,seat:this.clearance?0.017:.016,speed:held?undefined:1.56
       })
       this.escape[hand]=undefined

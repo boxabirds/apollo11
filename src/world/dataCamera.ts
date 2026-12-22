@@ -1,6 +1,6 @@
 import {smooth} from '../flight/math.ts'
 import {Quaternion,type Matrix4} from 'three'
-import {M,V,child,type Frame} from '../gpu/geometry.ts'
+import {M,V,X,child,type Frame} from '../gpu/geometry.ts'
 import {cameraX} from '../flight/closeout.ts'
 import glove from '../data/glove.json' with {type:'json'}
 
@@ -79,8 +79,11 @@ export function drawCamera(f:Frame,body:Matrix4,magazine:boolean,exterior=false)
 // Top bend of the clip in filmBack. Its hinge and keeper move during
 // the drop and recovery but stay fixed while the magazine is on the body.
 export const cameraHook=[0,.011,-magazineBehind-.0485] as const
+// Both the moving mesh and its collision shapes pivot on the upper bend.
+export const magazineGate=(q:number)=>child(M(0,.011,-.053).multiply(X(q*Math.PI)),0,-.011,.053)
 export function drawMagazine(f:Frame,back:Matrix4,open:number,locked:number,ao=1,exterior=false){
-  f.draw('filmSnap',child(back,0,-.016,-.036,open),1,0,true,0,exterior)
-  f.draw('filmLock',child(back,.012-.009*locked,-.027,-.053,1.57*locked),1,0,true,0,exterior)
+  const gate=open?back.clone().multiply(magazineGate(open)):back
+  f.draw('filmSnap',gate,1,0,true,0,exterior)
+  f.draw('filmLock',child(gate,.012-.009*locked,-.027,-.053,1.57*locked),1,0,true,0,exterior)
   f.draw('filmBack',back,ao,0,true,0,exterior)
 }

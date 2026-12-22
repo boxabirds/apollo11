@@ -3,7 +3,8 @@ import assert from 'node:assert/strict'
 import {Mission} from '../src/flight/mission.ts'
 import {ready} from '../src/world/looseWorld.ts'
 import {LooseScene} from '../src/world/loose.ts'
-import {magazineWork} from '../src/world/magazine.ts'
+import {M} from '../src/gpu/geometry.ts'
+import {magazineWork,droppedBack} from '../src/world/magazine.ts'
 import {stationWork} from '../src/world/stationWork.ts'
 import {cameraWork} from '../src/world/cameraWork.ts'
 import {instance} from '../src/world/handling.ts'
@@ -93,4 +94,25 @@ test('one loaded film back from the MESA rail to the two cases, with a free Rapi
   assert.ok(misses>100&&dust>3&&settled&&fall>36&&lifted>200&&locked,
     JSON.stringify({misses,dust,settled,fall,lifted,locked}))
   world.world?.free()
+})
+
+test('a surface time link restores the moving case velocity and lets the film land on the local terrain',async()=>{
+  const scene=new LooseScene(),s=Mission.field('contingency','easy').s
+  await scene.prepare()
+  scene.begin(s)
+  try{
+    const {x,z}=s.descent
+    const y=ground(x+6.5,z+3.2)+1.4
+    const box=(t:number)=>M(x+6.5+t*.138,y+t*.114,z+3.2)
+    const a=droppedBack(s,.5,box)!,b=droppedBack(s,1,box)!
+    assert.ok(Math.abs(a.velocity.x-.138)<.002)
+    assert.ok(Math.abs(a.velocity.y-.114+.5*MOON_G)<.01)
+    assert.ok(Math.abs(b.velocity.y-a.velocity.y+.5*MOON_G)<.01)
+    assert.equal(a.hit,-1)
+    const landed=droppedBack(s,3,box)!,p=origin(landed.frame)
+    assert.ok(landed.hit>0)
+    assert.ok(p.y-ground(p.x,p.z)<.106)
+    assert.ok(p.x>origin(a.frame).x)
+    assert.equal(scene.world!.stats().steps,0,'replaying a fall advanced other equipment')
+  }finally{scene.end([]);scene.world?.free()}
 })

@@ -199,7 +199,10 @@ function createHud(){
       pausePlayback(true)
     },
     preview(time,done){
-      if(flight)timeline.peek(flight.s,time,done)
+      if(flight)timeline.peek(flight.s,time,s=>{
+        if(s?.phase==='eva'&&world)void world.loose.prepare().then(()=>done(s))
+        else done(s)
+      })
     },
     commit(s){
       timeline.close()
@@ -385,7 +388,7 @@ async function start(resume=false,from?:number){
       }
       restorePoint(m,snapshot)
     }
-    await renderer.country(m.s.flag)
+    await Promise.all([renderer.country(m.s.flag),m.s.phase==='eva'?world?.loose.prepare():undefined])
     audio.stop()
     origin=snapshot?.origin
     practice.reset(await journal.open(snapshot?.session))

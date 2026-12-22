@@ -42,7 +42,7 @@ export type Work={
   /** When unseating an item on a moving support, keep that support
    * current even if the operator fails to get a grip. */
   source?:Support
-  ignore?:(name:string)=>boolean
+  ignore?:(name:string,part:Fixture)=>boolean
   ground?:(x:number,z:number)=>number
   constrain?:(body:HandLoad,step:number,u:number)=>void
 }
@@ -192,7 +192,7 @@ export class Workpiece{
     const hands=this.active.filter(g=>!w.hands.some(h=>h.id===g.id&&h.shell)).map(g=>g.id!)
     this.body.advance(dt,this.active,(b,h,u)=>{
       w.constrain?.(b,h,u)
-      space?.solve(b,parts,u,name,hands,w.ignore?n=>!w.ignore!(n):undefined)
+      space?.solve(b,parts,u,name,hands,w.ignore?(n,part)=>!w.ignore!(n,part):undefined)
       const down=floor(b,parts,w.ground??ground,h)
       if(down&&this.material.rolling){
         // Rolling resistance from repeatedly flexing a soft wall.

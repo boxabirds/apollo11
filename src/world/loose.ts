@@ -2,6 +2,7 @@ import type {Matrix4,Vector3} from 'three'
 import type {HandLoad} from './handLoad.ts'
 import type {State} from '../flight/state.ts'
 import type {Fixture} from './contactGeometry.ts'
+import type {HandSpace} from './handSpace.ts'
 import type {LooseWorld} from './looseWorld.ts'
 
 /** Collision shape and material of a loose object, in the frame it is
@@ -13,6 +14,9 @@ export type LooseSpec={
   inertia?:import('./handLoad.ts').Mass
   /** Compound rigid body. Use the same open spaces as the hand solver. */
   parts?:Fixture[]
+  /** Movable end fixtures in parts, e.g. the wire gate. The shapes
+   * stay constant. Update their offsets while the body is free. */
+  links?:Fixture[]
   /** A hull taken from the drawn mesh (scripts/loose-colliders.mjs). */
   mesh?:'jettBag'
   /** Flat x,y,z corners of a convex hull, metres. */
@@ -25,6 +29,7 @@ export type LooseSpec={
   round?:number
   friction:number
   restitution:number
+  /** Dissipation in a soft load under contact only, in inverse seconds. */
   damping?:number
   spin?:number
   /** Soft: the most speed a blow gives it, m/s (looseWorld.ts). */
@@ -48,6 +53,7 @@ export type Scripted={key:string,spec:LooseSpec,age:number,frame:(age:number)=>M
  * so the title screen and every other phase never load it. */
 export class LooseScene{
   world?:LooseWorld
+  space?:HandSpace
   /** The Rapier module, or its pending import. */
   private module?:typeof import('./looseWorld.ts')
   loading?:Promise<unknown>
@@ -60,6 +66,12 @@ export class LooseScene{
   get contact(){return this.module?.rigidContact}
   get cost(){return this.world?.cost??0}
   constructor(private load=()=>import('./looseWorld.ts')){}
+  /** A time link can open during a fall. Load the solver before
+   * constructing that first frame, even with an empty browser cache. */
+  prepare(){
+    return this.loading??=this.load().then(async m=>{await m.ready();this.module=m})
+      .catch(e=>console.warn('Loose-object physics unavailable',e))
+  }
   /** Before the frame's equipment is drawn. A load or a seek replaces the
    * state object. Either, or the mission clock going back, sets every
    * object down again where its script has it at the new time. The
@@ -67,9 +79,8 @@ export class LooseScene{
    * also counts the time the reconstruction leaves out. */
   begin(s:State){
     current=this
-    // Offline without the chunk, the objects simply stay scripted.
-    if(s.phase==='eva'&&!this.loading)this.loading=this.load().then(async m=>{await m.ready();this.module=m})
-      .catch(e=>console.warn('Loose-object physics unavailable',e))
+    this.space=undefined
+    if(s.phase==='eva')void this.prepare()
     const jump=s!==this.state||s.time<this.time
     if(jump)this.releases.clear()
     if(jump||s.age<this.age||s.age-this.age>.48)this.retained.clear()
@@ -87,7 +98,15 @@ export class LooseScene{
   /** After the crew are posed: boots are the soles actually drawn. */
   end(soles:readonly (Matrix4|undefined)[]){
     current=undefined
-    this.world?.end(soles)
+    this.world?.end(soles,this.space?.fixtures)
+  }
+  replay(s:State,fn:(world:LooseWorld)=>void){
+    if(!this.module)return false
+    // Run only the dropped load. Jumping the main world ahead would
+    // also advance every other object on the surface.
+    const copy=new this.module.LooseWorld(s.descent)
+    try{fn(copy)}finally{copy.free()}
+    return true
   }
   retain(key:string){this.retained.add(key)}
   release(item:Scripted){
@@ -103,6 +122,10 @@ export class LooseScene{
   }
 }
 let current:LooseScene|undefined
+export function replayDrop(s:State,fn:(world:LooseWorld)=>void){
+  return current?.replay(s,fn)
+}
+export function shareSpace(space:HandSpace){if(current)current.space=space}
 /** Movable tools can pass between the global simulation and a glove
  * repeatedly. A boot can move the pickup point even while a hand is
  * reaching for it. Remove the free body only on measured acquisition. */

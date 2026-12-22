@@ -492,7 +492,7 @@ export function suitedArm(space:SuitSpace,pose:Pose,k:number,rest:Point,natural:
     const alignment=limit(gx.dot(orient))
     const fit=1-(!signed&&!choosing&&lock>.95?Math.abs(alignment):alignment)
     cost+=(.23+lock*gripAxisWeight)*fit
-    if(palm)cost+=(room?21:2.73)*(1-carrying)*weight*(pose.crawl?press:1)*(1-limit(gz.dot(palm)))
+    if(palm)cost+=(pose.twistGrip??(room?21:2.73))*(1-carrying)*weight*(pose.crawl?press:1)*(1-limit(gz.dot(palm)))
     if(priorY&&priorX&&priorZ){
       const delta=3-priorX.dot(gx)-priorY.dot(gy)-priorZ.dot(gz)
       cost+=speed*.381*delta+12*sq(positive(Math.sqrt(positive(delta))-10*dt))
