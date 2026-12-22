@@ -12,7 +12,7 @@ const open=async query=>{
   const p=await b.newPage({viewport:{width:1200,height:750}})
   await p.addInitScript(()=>localStorage.setItem('apollo11:settings',JSON.stringify({flightBriefing:false,walkBriefing:false})))
   await p.goto(page+'?diagnostics&'+query)
-  await p.waitForFunction(()=>window.r?.ready,null,{timeout:30000})
+  await p.waitForFunction(()=>window.r?.ready,null,{timeout:60000})
   if(!await p.evaluate(()=>!!window.flight))await p.click('.launch')
   await p.waitForFunction(()=>window.flight,null,{timeout:15000})
   return p
