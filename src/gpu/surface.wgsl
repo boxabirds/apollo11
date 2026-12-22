@@ -550,10 +550,14 @@ fn padBank(d:f32,push:f32,px:f32)->vec3f{
   let h=exp(-sqr(offset/width));
   return vec3f((.16+.73*push)*h,2.*offset/sqr(width),h);
 }
+fn outsideGear(p:vec2f)->bool{
+  let box=g.columns[22];
+  return any(p<box.xy)||any(p>box.zw);
+}
 fn padHeight(pos:vec2f)->f32{
   let gear=g.columns[23];
   if(g.geo.x!=3.||gear.w<.5||gear.z<.5){return 0.;}
-  if(any(abs(pos-g.columns[0].xy)>vec2f(10.))){return 0.;}
+  if(outsideGear(pos)){return 0.;}
   for(var k=0u;k<u32(gear.z);k++){
     let pad=g.columns[k];
     let v=pos-pad.xy;
@@ -724,7 +728,7 @@ fn impressions(pos:vec2f,pixel:f32,view:vec3f,baseNormal:vec3f,cover:ptr<functio
 // paths while they fold. Later boots and tools break up those traces.
 fn landingGear(p:vec2f,px:f32,stamp:vec4f)->vec4f{
   let gear=g.columns[23];
-  if(gear.w<.5||px>.077){return stamp;}
+  if(gear.w<.5||px>.077||outsideGear(p)){return stamp;}
   var mark=vec4f(0.,0.,0.,1.);
   for(var k=0u;k<u32(gear.z);k++){
     let pad=g.columns[k];

@@ -233,6 +233,16 @@ test('the three actual probe tips cut their own tracks and all four pads seat at
   assert(frame.params.slice(160,260).every(v=>v===0))
 })
 
+test('the ground shader skips only points clear of every shoe, tip and drag mark',()=>{
+  const params=new Float32Array(260)
+  const marks:{probes:Furrow[]}={probes:[{active:false,lines:[[14,-2,18,3]]}]}
+  contactWindow(params,marks,{pads:[[-4,-7,.41,.03]],tips:[{x:-3,y:0,z:11}]})
+  const [west,south,east,north]=params.slice(248,252)
+  // padHeight tests 230 mm past the lip. The furrow shading dies at 94 mm.
+  assert(west<=-4.64&&south<=-7.64&&east>=18.094&&north>=11.094)
+  assert(west>-5&&south>-8&&east<19&&north<12)
+})
+
 test('lifting a feeler leaves a gap in its furrow',()=>{
   const path:Furrow={active:false,lines:[]}
   for(let x=0;x<=1;x+=.05)drag(path,{x,y:0,z:.02*x*x})
@@ -242,4 +252,3 @@ test('lifting a feeler leaves a gap in its furrow',()=>{
   assert(path.lines.some(a=>a[0]>=3))
   assert(path.lines.every(a=>a[2]<1.1||a[0]>=3))
 })
-

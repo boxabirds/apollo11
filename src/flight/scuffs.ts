@@ -115,7 +115,15 @@ export function contactWindow(data:Float32Array,history:Marks,frame:Prints){
   const [u,v]=history.drift??[0,0]
   const v0=Math.hypot(u,v)
   data.set([u/Math.max(.2,v0),v/Math.max(.2,v0),frame.pads?.length??0,1],252)
-  frame.pads?.forEach((p,i)=>data.set(p,160+i*4))
+  // Most fragments are far from the LM. Enclose the support of both
+  // height and shading, including sloped banks and the whole drag path.
+  let west=Infinity,east=-Infinity,south=Infinity,north=-Infinity
+  frame.pads?.forEach((p,i)=>{
+    data.set(p,160+i*4)
+    const [x,z,r]=p,extent=r+.24
+    west=Math.min(west,x-extent);east=Math.max(east,x+extent)
+    south=Math.min(south,z-extent);north=Math.max(north,z+extent)
+  })
   for(let k=0;k<3;k++){
     const line=history.probes?.[k],tip=frame.tips?.[k]
     if(!line?.lines.length&&!tip)continue
@@ -129,5 +137,8 @@ export function contactWindow(data:Float32Array,history:Marks,frame:Prints){
       minZ=Math.min(minZ,z,t);maxZ=Math.max(maxZ,z,t)
     })
     data.set([.5*(minX+maxX),.5*(minZ+maxZ),(.5*Math.hypot(maxX-minX,maxZ-minZ)+.14)**2,path.lines.length],a)
+    west=Math.min(west,minX-.14);east=Math.max(east,maxX+.14)
+    south=Math.min(south,minZ-.14);north=Math.max(north,maxZ+.14)
   }
+  if(west<=east)data.set([west,south,east,north],248)
 }

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {Vector3} from 'three'
+import {Visibility} from '../src/gpu/visibility.ts'
 import {moonShadows} from '../src/gpu/moonShadows.ts'
 
 const v=(x=0,y=0,z=0)=>new Vector3(x,y,z)
@@ -52,6 +53,43 @@ test('a walking subject changes the raster only by whole shadow texels',()=>{
         const delta=v().applyMatrix4(t.vp).sub(v().applyMatrix4(base[id].vp))
         for(const n of [delta.x*dim*.5,delta.y*t.height*.5])assert(Math.abs(n-Math.round(n))<eps)
       }
+    }
+  }
+})
+
+test('a wider strip omits only casters fully covered by the finer light grid, clear of the whole filter',()=>{
+  const clip=new Visibility(),instances=new Float32Array(24)
+  const box={x:0,y:0,z:0,dx:.09,dy:.11,dz:.12}
+  const m=instances
+  m[0]=m[5]=m[10]=m[15]=1
+  for(const dim of [1024,2048]){
+    const tiles=moonShadows(origin,sun,zrange,dim)
+    for(const [i,tile] of tiles.entries()){
+      clip.set(tile.vp,tile.covered)
+      m.set(origin.toArray(),12)
+      assert.equal(clip.visible(box,m,0),i===0)
+      if(!i)continue
+      const near=tiles[i-1],inv=near.vp.clone().invert()
+      for(const sign of [-1,1])for(const axis of ['x','y'] as const){
+        const y=axis==='y'
+        const limit=.78-6*tile.pitch/(near.pitch*(y?near.height:dim)/2)
+        for(let k=-40;k<=20;k++){
+          const q=v(0,0,.5)
+          q[axis]=sign*(limit+k*.005)
+          m.set(q.applyMatrix4(inv).toArray(),12)
+          if(clip.visible(box,m,0))continue
+          for(const x of [-1,1])for(const y of [-1,1])for(const z of [-1,1]){
+            const p=v(m[12]+x*box.dx,m[13]+y*box.dy,m[14]+z*box.dz).applyMatrix4(near.vp)
+            assert.ok(Math.abs(p[axis])<limit,'missing caster at blend')
+          }
+        }
+      }
+      m.set(origin.toArray(),12)
+      m[17]=103
+      assert.ok(clip.visible(box,m,0),'unbounded skinned geometry')
+      m[17]=0
+      clip.set(tile.vp)
+      assert.ok(clip.visible(box,m,0),'normal camera inherited the shadow exclusion')
     }
   }
 })

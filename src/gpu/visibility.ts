@@ -24,7 +24,9 @@ export function solidBounds(bytes:Uint8Array){
  * Preserve instance indices for Learn, skinning, material and crew IDs. */
 export class Visibility{
   private planes=new Float64Array(24)
-  set(matrix:Matrix4){
+  private covered?:{matrix:Matrix4,x:number,y:number}
+  set(matrix:Matrix4,covered?:{matrix:Matrix4,x:number,y:number}){
+    this.covered=covered
     const e=matrix.elements,p=this.planes
     for(let j=0;j<6;j++){
       const sign=j%2?-1:1,r=j>>1
@@ -64,6 +66,20 @@ export class Visibility{
         +b.dy*Math.abs(u*m[i+4]+v*m[i+5]+w*m[i+6])
         +b.dz*Math.abs(u*m[i+8]+v*m[i+9]+w*m[i+10])
       if(center+radius<0)return false
+    }
+    // The sun is orthographic. A wholly enclosed caster cannot shade
+    // anything outside its projection, regardless of its distance.
+    if(this.covered){
+      const v=this.covered.matrix.elements
+      for(let j=0;j<2;j++){
+        const a=v[j],c=v[j+4],d=v[j+8]
+        const edge=Math.abs(a*x+c*y+d*z+v[j+12])
+          +b.dx*Math.abs(a*m[i]+c*m[i+1]+d*m[i+2])
+          +b.dy*Math.abs(a*m[i+4]+c*m[i+5]+d*m[i+6])
+          +b.dz*Math.abs(a*m[i+8]+c*m[i+9]+d*m[i+10])
+        if(edge>=(j?this.covered.y:this.covered.x))return true
+      }
+      return false
     }
     return true
   }
