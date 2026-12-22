@@ -10,6 +10,7 @@ import marine from './marineBank.wgsl?raw'
 import {recoveryPlace,recoveryWidth} from '../flight/recoveryAir.ts'
 import type {RecoveryClouds} from './recoveryClouds.ts'
 import type {Frame} from './geometry.ts'
+import {sameAreas,type Area} from './ports.ts'
 import {DEG} from '../flight/math.ts'
 
 const values=(label:string,data:number[])=>'const '+label+'=array<f32,4>('+data.map(x=>x.toFixed(9)).join(',')+');\n'
@@ -60,6 +61,7 @@ export class Weather{
   private lastPosition=[1e9,1e9,1e9]
   private lastType=-1
   private priorView?:Float32Array
+  private priorAreas?:Area[]
   private readonly step:number
   private readonly length:number
   private readonly height:number
@@ -140,11 +142,13 @@ export class Weather{
     this.priorView=undefined
     this.lastType=-1
   }
-  run(enc:GPUCommandEncoder,f:Frame,camera:GPUBindGroup){
+  /** `areas`: the parts of the picture that look out of a cabin. Everything, if not given. */
+  run(enc:GPUCommandEncoder,f:Frame,camera:GPUBindGroup,areas?:Area[]){
     if(f.air<=.0001||f.mode===6){this.priorView=undefined;return}
     const u=f.params,old=this.priorView
     // A stationary camera during a pause can reuse the physical solution.
-    let same=!!old
+    let same=!!old&&sameAreas(this.priorAreas,areas)
+    this.priorAreas=areas
     if(old)for(const i of [32,33,34,36,37,38,40,41,42,43,44,45,46,47,48,49,50,51,60,61,64,65,66,67,100,102,107,120,121,122]){
       if(u[i]!==old[i]){same=false;break}
     }
@@ -159,15 +163,23 @@ export class Weather{
       p[2]=recoveryWidth
       this.d.queue.writeBuffer(this.placeBuffer,0,this.place)
     }
-    const render=(pipe:GPURenderPipeline,views:GPUTextureView[])=>{
+    const render=(pipe:GPURenderPipeline,views:GPUTextureView[],parts?:Area[])=>{
       const pass=enc.beginRenderPass({label:pipe.label,colorAttachments:views.map(view=>({view,loadOp:'clear',storeOp:'store'}))})
       pass.setPipeline(pipe)
       pass.setBindGroup(0,camera)
       pass.setBindGroup(1,this.input)
-      pass.draw(3)
+      if(parts){
+        const [w,h]=this.size
+        // The middle of the map also dims the sunbeam in the cabin (cabinSun).
+        for(const [l,t,r,b] of [...parts,[.5-1/w,.5-1/h,.5+1/w,.5+1/h]]){
+          const x=Math.floor(l*w),y=Math.floor(t*h)
+          pass.setScissorRect(x,y,Math.min(w,Math.ceil(r*w))-x,Math.min(h,Math.ceil(b*h))-y)
+          pass.draw(3)
+        }
+      }else pass.draw(3)
       pass.end()
     }
-    render(this.camera,this.layers.slice(0,3))
+    render(this.camera,this.layers.slice(0,3),areas)
     const time=f.weatherTime
     const eye=f.cam.eye
     const x=eye.x+(pacific?this.place[0]:u[120]),z=eye.z+(pacific?this.place[1]:0),y=f.altitude+eye.y

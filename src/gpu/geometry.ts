@@ -3,6 +3,8 @@ import type {Bounds,Section} from './visibility.ts'
 import type {BedView} from '../flight/scour.ts'
 import type {Source} from '../flight/erosion.ts'
 import type {WaterFrame} from './water.ts'
+import {bakedMark,MOST_LIMBS,type LitPlace,type LitRoom} from './roomLight.ts'
+import {rooms} from './rooms.ts'
 import {missionMarkings} from '../data/markings.ts'
 import { Matrix4, Vector3, WebGPUCoordinateSystem } from 'three'
 import type {Print} from '../flight/state.ts'
@@ -73,6 +75,13 @@ export async function readModel(id:string){
   const [signature,count,size]=new Uint32Array(b,0,4)
   if(signature!==0x314c4353)throw Error('Mesh format: '+id)
   return {vertices:new Uint8Array(b,16,24*count),indices:new Uint32Array(b,16+24*count,size)}
+}
+/** Baked light of a room or an assembly. The game runs without it, on open lamplight. */
+export async function readLight(file:string){
+  try{
+    const response=await download('light/'+file)
+    return await new Response(response.body!.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
+  }catch{return}
 }
 export class Vertices {
   readonly bytes:Uint8Array<ArrayBuffer>
@@ -250,6 +259,37 @@ export class Frame {
   // guide may still draw that frame's exact packets for a pointer hit.
   // Keep each outgoing allocation alive until we discard those packets.
   private retired:Mesh[]=[]
+  // Rooms lit from baked light, the assemblies that have their own share of it, and the
+  // crew's limbs, which shade them.
+  rooms:LitRoom[]=[]
+  places?:ReadonlyMap<string,LitPlace[]>
+  limbs=new Float32Array(8*MOST_LIMBS)
+  limbCount=0
+  ports?:Vector3[][] // openings of a closed cabin, ports.ts
+  reflecting?:number // room shown in the reflection cube
+  /** Light all that is drawn after this from the lamps of a room. */
+  enterRoom(id:string,matrix:Matrix4,flood:number,panel=0,open=1){
+    const room=rooms.findIndex(r=>r.id===id)
+    this.rooms.push({room,matrix:matrix.clone(),flood,panel,open,from:this.count})
+    if(this.places)for(const list of this.places.values())for(const p of list)if(p.room===room)p.here.multiplyMatrices(matrix,p.matrix)
+  }
+  limb(a:Vector3,b:Vector3,radius:number){
+    if(!this.rooms.length||this.limbCount>=MOST_LIMBS)return
+    // Middle, radius of the ball round it all, half its length, own radius (crewShade in light.wgsl).
+    const x=(b.x-a.x)/2,y=(b.y-a.y)/2,z=(b.z-a.z)/2
+    this.limbs.set([a.x+x,a.y+y,a.z+z,Math.hypot(x,y,z)+radius,x,y,z,radius],8*this.limbCount++)
+  }
+  // Only a part that stands exactly where it was baked may use that light.
+  private litInPlace(id:string,m:Matrix4,p:number){
+    const list=this.places?.get(id)
+    if(!list)return
+    for(const place of list){
+      const slot=this.rooms.findIndex(r=>r.room===place.room)
+      if(slot<0||place.here.elements.some((x,i)=>Math.abs(x-m.elements[i])>.002))continue
+      this.instances[p+21]=bakedMark;this.instances[p+22]=slot;this.instances[p+23]=place.offset
+      return
+    }
+  }
   replaceMesh(name:string,next:Mesh){
     const old=this.meshes.get(name)
     if(old===next)return
@@ -286,6 +326,7 @@ export class Frame {
     b.build(a.aspect)
   }
   reset(){
+    this.rooms.length=0;this.limbCount=0;this.ports=undefined
     this.domes.length=0;this.draws.length=0;this.count=0;this.particles=0;this.late=0;this.jetCount=0;this.grainCount=0;this.texels=0;this.probes.length=0
     this.cam.vertical.set(0,1,0);this.cam.near=.045;this.cam.shift=0
     this.outside=undefined;this.cabinPose=undefined
@@ -312,9 +353,11 @@ export class Frame {
     const p=this.count*24
     this.instances.set(matrix.elements,p)
     this.instances.set([shade,variant,extra,0,0,0,0,0],p+16)
+    if(this.rooms.length&&typeof id==='string')this.litInPlace(id,matrix,p)
     const list=id==='bubble'||id==='commandPanes'||id==='lmPanes'?this.domes:this.draws
     const prev=list[list.length-1]
-    if(prev&&prev.mesh===mesh&&prev.start+prev.count===this.count&&prev.shadow===shadow&&prev.exterior===exterior)prev.count++
+    // A draw never spans the threshold of a room: each side has its own shader.
+    if(prev&&prev.mesh===mesh&&prev.start>=(this.rooms.at(-1)?.from??0)&&prev.start+prev.count===this.count&&prev.shadow===shadow&&prev.exterior===exterior)prev.count++
     else list.push({mesh,start:this.count,count:1,shadow,exterior})
     this.count++
   }

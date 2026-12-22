@@ -23,9 +23,13 @@ import cape from './cape.wgsl?raw'
 import {buildCape} from '../world/capeGround.ts'
 import capeGround from './capeGround.wgsl?raw'
 import marble from './marble.wgsl?raw'
+import {portAreas} from './ports.ts'
+import {RoomLight} from './roomLight.ts'
+import {rooms} from './rooms.ts'
+import {RoomCube,ROOM_LAYER} from './roomCube.ts'
 import {startSurvey} from './survey.ts'
 import {Land} from './land.ts'
-import { Frame,Camera,V, type Packet, Mesh, VERTEX_FORMAT, objectBytes, surfaceBytes, effectBytes, exhaustBytes, soilBytes, download, readModel } from './geometry.ts'
+import { Frame,Camera,V, type Packet, Mesh, VERTEX_FORMAT, objectBytes, surfaceBytes, effectBytes, exhaustBytes, soilBytes, download, readModel, readLight } from './geometry.ts'
 import {installSamples} from '../sampling/trace.ts'
 import {loadFlagVideo} from '../cloth/flag.ts'
 import { setTerrain } from '../flight/terrain.ts'
@@ -48,12 +52,21 @@ import {writeVisor,opticWords} from './visorOptics.ts'
 import {tvFrame,tvLines,tvAspect} from '../flight/television.ts'
 import {starBuffer} from './stars.ts'
 
-type LunarPipelines={mare:GPURenderPipeline,field:GPURenderPipeline,gear:GPURenderPipeline}
+// Rocket, tower and walkway as seen from the White Room. No lamp of the room reaches them, so they
+// keep the smaller launch shader. The crew and the hatch do need its light.
+const OUT_OF_DOORS=new Set(['first','f1','interstage','second','j2','third','ullageCase','petal','openTower','service','pad','deck','base','bay','entryBay','crane','umbilical','access','accessBay','serviceBox','padYard','assembly','capePlants','capeRoads','capeLand'])
+type LunarPipelines=Record<'mare'|'field'|'gear'|'room'|'roomGear',GPURenderPipeline> // the last two inside Eagle
 function lunarSurface(p:LunarPipelines,f:Frame,call:Packet){
-  return f.names[call.start]==='terrain'?p.mare:call.mesh.gear?p.gear:p.field
+  if(f.names[call.start]==='terrain')return p.mare
+  // What is drawn before a room is entered stands outside it.
+  const inside=f.rooms.length&&call.start>=f.rooms[0].from
+  return inside?call.mesh.gear?p.roomGear:p.room:call.mesh.gear?p.gear:p.field
 }
 const hdr:GPUTextureFormat='rgba16float'
 const zformat:GPUTextureFormat='depth24plus'
+const CONTACT_REACH=1 // share of the reach that contact shading has in each scene; 0 switches it off, passes and all
+const retinaHeight=1300 // pixels: from here a contact map a third as high is as fine as half of an ordinary screen
+const contactFormat:GPUTextureFormat='rg16float' // contact shading and the depth it belongs to
 function texture(d:GPUDevice,w:number,h:number,format:GPUTextureFormat,label:string){
   return d.createTexture({size:[w,h],format,label,usage:GPUTextureUsage.RENDER_ATTACHMENT|GPUTextureUsage.TEXTURE_BINDING})
 }
@@ -66,6 +79,7 @@ function uniform(d:GPUDevice,size:number){
 type Filter={texture:GPUTexture,group:GPUBindGroup,buffer:GPUBuffer}
 class Target {
   msaa?:GPUTexture
+  contact:Filter[]=[]
   depth:GPUTexture
   depthGroup!:GPUBindGroup
   hdr:GPUTexture
@@ -82,19 +96,26 @@ class Target {
     this.hdr=texture(d,width,height,hdr,'Flight scene')
     this.optics=uniform(d,4*opticWords)
     let view=this.hdr.createView()
+    const step=height<retinaHeight?2:3
+    for(let i=0,source=view;i<2;i++){
+      const tex=texture(d,Math.ceil(width/step),Math.ceil(height/step),contactFormat,'Contact shading'),buffer=uniform(d,16)
+      d.queue.writeBuffer(buffer,0,new Float32Array([step,0,0,0]))
+      this.contact.push({texture:tex,buffer,group:group(d,layout,[source,blank,s,{buffer},{buffer:this.optics},blank])})
+      source=tex.createView()
+    }
     const w=Math.ceil(width/4),h=Math.ceil(height/4)
     for(const [x,y] of [[0,0],[1,0],[0,1]]) {
       const buffer=uniform(d,16)
       d.queue.writeBuffer(buffer,0,new Float32Array([w,h,x,y]))
       const tex=texture(d,w,h,hdr,'Bloom')
-      this.passes.push({texture:tex,buffer,group:group(d,layout,[view,blank,s,{buffer},{buffer:this.optics}])})
+      this.passes.push({texture:tex,buffer,group:group(d,layout,[view,blank,s,{buffer},{buffer:this.optics},blank])})
       view=tex.createView()
     }
     this.final=uniform(d,16)
-    this.present=group(d,layout,[this.hdr.createView(),this.passes.at(-1)!.texture.createView(),s,{buffer:this.final},{buffer:this.optics}])
+    this.present=group(d,layout,[this.hdr.createView(),this.passes.at(-1)!.texture.createView(),s,{buffer:this.final},{buffer:this.optics},this.contact[1].texture.createView()])
   }
   destroy(){
-    for(const f of this.passes){f.texture.destroy();f.buffer.destroy()}
+    for(const f of [...this.passes,...this.contact]){f.texture.destroy();f.buffer.destroy()}
     this.msaa?.destroy();this.depth.destroy()
     this.atmosphere?.texture.destroy()
     this.shock?.texture.destroy()
@@ -213,6 +234,11 @@ export class Renderer {
   private probeMask=0
   bubble!:GPURenderPipeline
   geometry!:GPURenderPipeline
+  cabin!:GPURenderPipeline
+  whiteRoom!:GPURenderPipeline
+  eagle!:GPURenderPipeline
+  roomGear!:GPURenderPipeline
+  vehicle!:GPURenderPipeline
   launch!:GPURenderPipeline
   cast!:GPURenderPipeline
   background!:GPURenderPipeline
@@ -222,6 +248,8 @@ export class Renderer {
   particles!:GPURenderPipeline
   lateParticles!:GPURenderPipeline
   down!:GPURenderPipeline
+  occlude!:GPURenderPipeline
+  smoothing!:GPURenderPipeline
   blur!:GPURenderPipeline
   toScreen!:GPURenderPipeline
   target?:Target
@@ -238,6 +266,9 @@ export class Renderer {
   ready=false
   fault?:(message:string)=>void
   tracks:Tracks
+  readonly room:RoomLight
+  readonly roomCube:RoomCube
+  probeEagle!:GPUBindGroup
   skyStars:GPUBuffer
   scour:ScourPass
   detail:EarthDetail
@@ -258,6 +289,7 @@ export class Renderer {
     this.recoveryClouds=new RecoveryClouds(d,this.samples===1?1024:2048)
     this.cloud=new LaunchCloud(d,this.samples===1,this.samples>1)
     this.tracks=new Tracks(d)
+    this.room=new RoomLight(d)
     this.detail=new EarthDetail(d)
     this.scour=new ScourPass(d)
     this.land=new Land(d,this.frame,this.tex)
@@ -288,7 +320,8 @@ export class Renderer {
       {binding:12,visibility:frag,texture:{viewDimension:'cube-array'}},
       {binding:13,visibility:frag,texture:{}},
       {binding:16,visibility:frag,texture:{viewDimension:"2d-array"}},
-      ...[14,15,21].map(binding=>({binding,visibility:frag,buffer:{type:'read-only-storage' as const}}))
+      ...[14,15,21].map(binding=>({binding,visibility:frag,buffer:{type:'read-only-storage' as const}})),
+      {binding:23,visibility:vert|frag,buffer:{type:'read-only-storage'}}
     ]})
     // The bright stars and planets (stars.ts), empty until they load.
     this.skyStars=d.createBuffer({size:16,usage:GPUBufferUsage.STORAGE|GPUBufferUsage.COPY_DST})
@@ -297,7 +330,8 @@ export class Renderer {
       {binding:1,visibility:frag,texture:{}},
       {binding:2,visibility:frag,sampler:{}},
       {binding:3,visibility:frag,buffer:{}},
-      {binding:4,visibility:frag,buffer:{}}
+      {binding:4,visibility:frag,buffer:{}},
+      {binding:5,visibility:frag,texture:{}}
     ]})
     this.scene=d.createPipelineLayout({bindGroupLayouts:[frameLayout,this.renderLayout]})
     this.sampler=d.createSampler({compare:'less-equal',minFilter:'linear',magFilter:'linear'})
@@ -310,13 +344,14 @@ export class Renderer {
     }
     const n=this.probeSize
     this.probeDepth=texture(d,n,n,zformat,'Probe occlusion')
-    const probe=(w:number,layers:number)=>d.createTexture({size:[w,w,layers],format:hdr,usage:GPUTextureUsage.RENDER_ATTACHMENT|GPUTextureUsage.TEXTURE_BINDING})
-    this.probeCube=probe(n,12)
+    const probe=(w:number,layers:number,mipLevelCount=1)=>d.createTexture({size:[w,w,layers],mipLevelCount,format:hdr,usage:GPUTextureUsage.RENDER_ATTACHMENT|GPUTextureUsage.TEXTURE_BINDING})
+    this.probeCube=probe(n,ROOM_LAYER+6,6)
+    this.roomCube=new RoomCube(d,this.probeCube)
     this.blankProbe=probe(1,6)
-    for(let i=0;i<12;i++){
+    for(let i=0;i<ROOM_LAYER+6;i++){
       const data=uniform(d,this.frame.params.byteLength)
       this.probeViews.push({data,bind:group(d,frameLayout,[{buffer:data},{buffer:this.items},{buffer:this.fx},{buffer:this.fabric}]),
-        view:this.probeCube.createView({dimension:'2d',baseArrayLayer:i,arrayLayerCount:1})})
+        view:this.probeCube.createView({dimension:'2d',baseArrayLayer:i,arrayLayerCount:1,mipLevelCount:1})})
     }
   }
   static async open(canvas:HTMLCanvasElement,code='us'){
@@ -329,7 +364,7 @@ export class Renderer {
     return r
   }
   private async loadSpace(code:string){
-    await Promise.all([this.scour.compile(scourShader),Water.compile(this.device,this.samples,this.frameLayout).then(r=>{this.water=r}),this.models(rest),this.tex.load('panel','models/console.png',true,this.samples===1?3200:0),
+    await Promise.all([this.roomCube.compile(),this.scour.compile(scourShader),...rooms.map((r,i)=>readLight(r.id+'.grid').then(data=>this.room.grid(i,data))),Water.compile(this.device,this.samples,this.frameLayout).then(r=>{this.water=r}),this.models(rest),this.tex.load('panel','models/console.png',true,this.samples===1?3200:0),
       this.tex.load('lmPanel','models/lander-console.png',true,this.samples===1?2048:0),
       // Scrub near the pad stands where the same photograph is dark. Phones go without.
       this.tex.load('pad','world/pad.webp',true,this.samples===1?1536:0).then(photo=>buildCape(this.device,this.frame.meshes,this.samples===1?undefined:photo)),
@@ -348,6 +383,8 @@ export class Renderer {
       }).catch(e=>console.warn('Star catalogue unavailable',e)),
       download('world/samples.bin').then(res=>new Response(res.body!.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()).then(installSamples),
       download('world/tranquility.bin').then(res=>res.arrayBuffer()).then(data=>{setTerrain(data);this.erosion.centre(0,0);return startSurvey('lunar terrain',()=>this.land.build(data))})])
+    this.room.finish()
+    this.frame.places=this.room.places
     this.refresh()
     void this.detail.patches.then(()=>this.recoveryClouds.compile({sampler:this.tex.sampler,repeat:this.repeat,
       clouds:this.tex.get('clouds'),patches:this.detail.view,noise:this.tex.get('noise')})).catch(e=>console.warn('Recovery clouds unavailable',e))
@@ -388,7 +425,8 @@ export class Renderer {
     await Promise.all(Array.from({length:Math.min(12,ids.length)},async()=>{
       while(next<ids.length){
         const id=ids[next++]
-        const raw=await readModel(id)
+        const [came,light]=await Promise.all([readModel(id),RoomLight.takes(id)?readLight(id+'.light'):undefined])
+        const raw=RoomLight.takes(id)?this.room.fit(id,came,light):came
         const mesh=new Mesh(this.device,raw.vertices,raw.indices)
         mesh.bounds=solidBounds(raw.vertices)
         // Skinning bends the fingers about the wrist and the overshoe
@@ -410,7 +448,7 @@ export class Renderer {
     const t=this.tex
     this.water?.attach(this.shadow.createView(),this.sampler,t.get('noise'),this.repeat,this.weather.view,t.sampler)
     const inputs:GPUBindingResource[]=[t.sampler,this.weather.view,...['earth','clouds','moon','relief','paint','flag-'+this.flag].map(s=>t.get(s)),this.shadow.createView(),this.sampler,t.get('noise'),this.repeat]
-    const materials=[t.get('regolith'),{buffer:this.tracks.index},{buffer:this.tracks.records},this.detail.view,t.get('panel'),t.get('pad'),t.get('coast'),t.get('selenography'),{buffer:this.skyStars},this.device.createSampler()]
+    const materials=[t.get('regolith'),{buffer:this.tracks.index},{buffer:this.tracks.records},this.detail.view,t.get('panel'),t.get('pad'),t.get('coast'),t.get('selenography'),{buffer:this.skyStars},this.device.createSampler(),{buffer:this.room.buffer}]
     this.surfaces=group(this.device,this.renderLayout,[...inputs,this.probeCube.createView({dimension:'cube-array'}),...materials])
     // The pad and coast slots hold a globe and the selected original
     // exposure. The latter loads only when the player opens the gallery.
@@ -431,6 +469,7 @@ export class Renderer {
     this.surfaceMoon=group(this.device,this.renderLayout,[...inputs,this.probeCube.createView({dimension:'cube-array'}),...materials])
     this.probeMoon=group(this.device,this.renderLayout,[...inputs,this.blankProbe.createView({dimension:'cube-array'}),...materials])
     materials[4]=t.get('lmPanel')
+    this.probeEagle=group(this.device,this.renderLayout,[...inputs,this.blankProbe.createView({dimension:'cube-array'}),...materials])
     this.lmInterior=group(this.device,this.renderLayout,[...inputs,this.probeCube.createView({dimension:'cube-array'}),...materials])
   }
   private bindTurbulence(noise:GPUBindGroupLayout){
@@ -492,17 +531,19 @@ export class Renderer {
           {color:blend,alpha:{srcFactor:'zero',dstFactor:'one'}}:undefined}]}})
     // The same surfaces appear in both eyes and reflections. Probe faces
     // have no MSAA even when the main view does.
-    const moonPipelines=async(multisample:GPUMultisampleState)=>{
-      const [mare,field,gear]=await Promise.all([
-        d.createRenderPipelineAsync({label:'Lunar ground',layout:scene,multisample,vertex:{module:fg,entryPoint:'surface',buffers:[VERTEX_FORMAT]},fragment:{module:fg,entryPoint:'mare',targets},depthStencil}),
-        d.createRenderPipelineAsync({label:'Lunar hardware',layout:scene,multisample,vertex:{module:fg,entryPoint:'surface',buffers:[VERTEX_FORMAT]},fragment:{module:fg,entryPoint:'shade',constants:{localMoon:1},targets},depthStencil}),
-        d.createRenderPipelineAsync({label:'Crew equipment',layout:scene,multisample,vertex:{module:fg,entryPoint:'surface',buffers:[VERTEX_FORMAT]},fragment:{module:fg,entryPoint:'shade',constants:{localMoon:1,crewGear:1},targets},depthStencil}),
+    const moonPipelines=async(multisample:GPUMultisampleState,targets:GPUColorTargetState[])=>{
+      const [mare,field,room,gear,roomGear]=await Promise.all([
+        d.createRenderPipelineAsync({label:'Lunar ground',layout:scene,multisample,vertex:{module:fg,entryPoint:'surface',buffers:[VERTEX_FORMAT],constants:{openAir:1}},fragment:{module:fg,entryPoint:'mare',targets},depthStencil}),
+        d.createRenderPipelineAsync({label:'Lunar hardware',layout:scene,multisample,vertex:{module:fg,entryPoint:'surface',buffers:[VERTEX_FORMAT],constants:{openAir:1}},fragment:{module:fg,entryPoint:'shade',constants:{openAir:1,localMoon:1},targets},depthStencil}),
+        d.createRenderPipelineAsync({label:'Eagle cabin',layout:scene,multisample,vertex:{module:fg,entryPoint:'surface',buffers:[VERTEX_FORMAT]},fragment:{module:fg,entryPoint:'shade',constants:{localMoon:1,cabinOnly:1},targets},depthStencil}),
+        d.createRenderPipelineAsync({label:'Crew equipment',layout:scene,multisample,vertex:{module:fg,entryPoint:'surface',buffers:[VERTEX_FORMAT],constants:{openAir:1}},fragment:{module:fg,entryPoint:'shade',constants:{openAir:1,localMoon:1,crewGear:1},targets},depthStencil}),
+        d.createRenderPipelineAsync({label:'Crew equipment indoors',layout:scene,multisample,vertex:{module:fg,entryPoint:'surface',buffers:[VERTEX_FORMAT]},fragment:{module:fg,entryPoint:'shade',constants:{localMoon:1,cabinOnly:1,crewGear:1},targets},depthStencil}),
       ])
-      return {mare,field,gear}
+      return {mare,field,gear,room,roomGear}
     }
-    const moon=moonPipelines(multisample)
+    const moon=moonPipelines(multisample,targets)
     let erosion:GPURenderPipeline
-    ;[erosion,this.spray,{mare:this.mare,field:this.field,gear:this.gear},this.visorLunar,this.launch,this.geometry,this.cast,this.background,this.survey,this.combine,this.particles,this.down,this.blur,this.toScreen,this.probeShader,this.probeSky,this.bubble,this.lateParticles,this.plumes,this.shockField,this.shockResolve]=await Promise.all([
+    ;[erosion,this.spray,{mare:this.mare,field:this.field,gear:this.gear,room:this.eagle,roomGear:this.roomGear},this.visorLunar,this.launch,this.whiteRoom,this.geometry,this.vehicle,this.cabin,this.cast,this.background,this.survey,this.combine,this.particles,this.down,this.occlude,this.smoothing,this.blur,this.toScreen,this.probeShader,this.probeSky,this.bubble,this.lateParticles,this.plumes,this.shockField,this.shockResolve]=await Promise.all([
       d.createRenderPipelineAsync({label:'Descent ejecta',layout:d.createPipelineLayout({bindGroupLayouts:[this.frameLayout,soil,opaque]}),
         vertex:{module:dust,entryPoint:'fullscreen'},
         fragment:{module:dust,entryPoint:'sheet',targets:[{format:hdr,blend:{color:blend,alpha:{srcFactor:'zero',dstFactor:'one'}}}]}}),
@@ -511,19 +552,22 @@ export class Renderer {
         vertex:{module:spray,entryPoint:'parcel',buffers:[{arrayStride:32,stepMode:'instance',
           attributes:[0,1].map(shaderLocation=>({shaderLocation,offset:shaderLocation*16,format:'float32x4' as const}))}]},
         fragment:{module:spray,entryPoint:'scatter',targets:[{format:hdr,blend:{color:blend,alpha:{srcFactor:'zero',dstFactor:'one'}}}]}}),
-      moon,this.samples===1?moon:moonPipelines({count:1}),
-      d.createRenderPipelineAsync({label:'Launch',layout:scene,multisample,vertex:{module:fg,entryPoint:'surface',buffers:[VERTEX_FORMAT]},fragment:{module:fg,entryPoint:'shade',constants:{launchSite:1},targets},depthStencil}),
-      d.createRenderPipelineAsync({label:'Objects',layout:scene,multisample,vertex:{module:fg,entryPoint:'surface',buffers:[VERTEX_FORMAT]},fragment:{module:fg,entryPoint:'shade',targets},depthStencil}),
+      moon,moonPipelines({count:1},targets),
+      d.createRenderPipelineAsync({label:'Launch',layout:scene,multisample,vertex:{module:fg,entryPoint:'surface',buffers:[VERTEX_FORMAT],constants:{openAir:1}},fragment:{module:fg,entryPoint:'shade',constants:{openAir:1,launchSite:1},targets},depthStencil}),
+      d.createRenderPipelineAsync({label:'White Room',layout:scene,multisample,vertex:{module:fg,entryPoint:'surface',buffers:[VERTEX_FORMAT]},fragment:{module:fg,entryPoint:'shade',constants:{launchSite:1},targets},depthStencil}),
+      d.createRenderPipelineAsync({label:'Objects',layout:scene,multisample,vertex:{module:fg,entryPoint:'surface',buffers:[VERTEX_FORMAT],constants:{openAir:1}},fragment:{module:fg,entryPoint:'shade',constants:{openAir:1},targets},depthStencil}),
+      d.createRenderPipelineAsync({label:'Vehicle',layout:scene,multisample,vertex:{module:fg,entryPoint:'surface',buffers:[VERTEX_FORMAT],constants:{openAir:1}},fragment:{module:fg,entryPoint:'shade',constants:{openAir:1,noCanopy:1},targets},depthStencil}),
+      d.createRenderPipelineAsync({label:'Cabin',layout:scene,multisample,vertex:{module:fg,entryPoint:'surface',buffers:[VERTEX_FORMAT]},fragment:{module:fg,entryPoint:'shade',constants:{cabinOnly:1},targets},depthStencil}),
       d.createRenderPipelineAsync({label:'Shadow',layout:depthLayout,vertex:{module:fg,entryPoint:'depth',buffers:[VERTEX_FORMAT]},depthStencil:{...depthStencil,depthCompare:'less',depthBias:2,depthBiasSlopeScale:1.08}}),
       d.createRenderPipelineAsync({label:'Atmosphere',layout:scene,multisample,vertex:{module:bg,entryPoint:'fullscreen'},fragment:{module:bg,entryPoint:'sky',targets},depthStencil:{...depthStencil,depthWriteEnabled:false,depthCompare:'greater-equal'}}),
       d.createRenderPipelineAsync({label:'Local and orbital atmosphere',layout:scene,vertex:{module:bg,entryPoint:'fullscreen'},fragment:{module:bg,entryPoint:'sky',constants:{survey:1},targets}}),
       d.createRenderPipelineAsync({label:'Distant light',layout,multisample,vertex:{module:pp,entryPoint:'grid'},fragment:{module:pp,entryPoint:'atmosphere',targets},depthStencil:{...depthStencil,depthWriteEnabled:false,depthCompare:'greater-equal'}}),
       d.createRenderPipelineAsync({label:'Vapour and dust',layout:scene,multisample,vertex:{module:fx,entryPoint:'sprite'},fragment:{module:fx,entryPoint:'fx',targets:[{format:hdr,blend:{color:blend,alpha:{srcFactor:'zero',dstFactor:'one'}}}]},depthStencil:{...depthStencil,depthWriteEnabled:false}}),
-      filter('down',hdr),filter('blur',hdr),filter('present',this.format),
+      filter('down',hdr),filter('occlude',contactFormat),filter('smoothing',contactFormat),filter('blur',hdr),filter('present',this.format),
       d.createRenderPipelineAsync({label:'Probe surfaces',layout:scene,vertex:{module:fg,entryPoint:'surface',buffers:[VERTEX_FORMAT]},fragment:{module:fg,entryPoint:'shade',targets},depthStencil}),
       d.createRenderPipelineAsync({label:'Probe sky',layout:scene,vertex:{module:bg,entryPoint:'fullscreen'},fragment:{module:bg,entryPoint:'sky',targets},depthStencil:{...depthStencil,depthWriteEnabled:false,depthCompare:'greater-equal'}}),
       d.createRenderPipelineAsync({label:'Polycarbonate',layout:scene,multisample,
-        vertex:{module:fg,entryPoint:'surface',buffers:[VERTEX_FORMAT]},
+        vertex:{module:fg,entryPoint:'surface',buffers:[VERTEX_FORMAT],constants:{openAir:1}},
         fragment:{module:fg,entryPoint:'dome',targets:[{format:hdr,blend:{color:blend,alpha:{srcFactor:'zero',dstFactor:'one'}}}]},
         depthStencil:{...depthStencil,depthWriteEnabled:false}}),
       d.createRenderPipelineAsync({label:'Vapour over volumes',layout:d.createPipelineLayout({bindGroupLayouts:[...gasGroups,this.cloud.veilLayout]}),
@@ -601,6 +645,25 @@ export class Renderer {
     }
     this.probeFace=(this.probeFace+1)%6
   }
+  private captureRoom(enc:GPUCommandEncoder){
+    const f=this.frame,n=this.probeSize
+    this.roomCube.run(enc,f,(layer,cam,wanted)=>{
+      const face=this.probeViews[layer]
+      f.pack(n,n,.5,cam)
+      this.device.queue.writeBuffer(face.data,0,f.params)
+      const pass=enc.beginRenderPass({label:'Room',colorAttachments:[{view:face.view,loadOp:'clear',storeOp:'store'}],
+        depthStencilAttachment:{view:this.probeDepth.createView(),depthLoadOp:'clear',depthClearValue:0,depthStoreOp:'discard'}})
+      pass.setBindGroup(0,face.bind)
+      pass.setBindGroup(1,f.mode===3?this.probeEagle:this.probeImages)
+      this.visibility.set(cam.vp)
+      for(const call of f.draws){
+        if(!wanted(f.names[call.start]))continue
+        pass.setPipeline(f.mode===3?lunarSurface(this.visorLunar,f,call):this.probeShader)
+        this.visibility.draw(pass,f.instances,call)
+      }
+      pass.end()
+    })
+  }
   // Render the overlapping atmospheric columns separately from all
   // solid edges and nearby volumes. The scene, jets and instruments
   // keep their normal sample count and full target dimensions.
@@ -609,7 +672,7 @@ export class Renderer {
     if(!t.atmosphere){
       const d=this.device,atm=texture(d,Math.ceil(t.width*.625),Math.ceil(t.height*.625),hdr,'Atmosphere')
       const view=atm.createView(),blank=this.tex.get('blank')
-      const inputs=[view,blank,this.tex.lightSampler,{buffer:t.final},{buffer:t.optics}]
+      const inputs=[view,blank,this.tex.lightSampler,{buffer:t.final},{buffer:t.optics},blank]
       t.atmosphere={texture:atm,view,group:group(d,this.postLayout,inputs)}
     }
     const pass=enc.beginRenderPass({label:'Atmospheric column',colorAttachments:[{view:t.atmosphere.view,loadOp:'clear',storeOp:'store'}]})
@@ -696,6 +759,7 @@ export class Renderer {
     f.pack(t.width,t.height,this.quality)
     q.writeBuffer(this.globals,0,f.params)
     if(f.texels)q.writeBuffer(this.fabric,0,f.fabrics,0,f.texels*3)
+    this.room.write(q,f)
     if(f.count)q.writeBuffer(this.items,0,f.instances,0,f.count*24)
     if(world.grainCount)q.writeBuffer(this.grains,0,world.grains,0,world.grainCount*8)
     if(world.jetCount)q.writeBuffer(this.volumes,0,world.jets,0,world.jetCount*16)
@@ -707,8 +771,9 @@ export class Renderer {
     this.cloud.solve(enc)
     this.scour.draw(enc)
     if(this.recoveryClouds.advance(enc))this.weather.recover(this.recoveryClouds)
-    this.weather.run(enc,world,commands)
-    const contact=f.macroFocus>.65?.012:(f.mode===5||f.mode===6)?.41:f.mode===3?.66:3.5
+    this.weather.run(enc,world,commands,f.outside&&f.ports?portAreas(f.ports,f.cam):undefined)
+    // m. Eagle's dim cabin has its corners in the baked light.
+    const contact=CONTACT_REACH*(f.macroFocus>.65?.012:f.params[127]===2?0:f.mode===5||f.mode===6?.14:f.mode===3?.25:3.5)
     optic[2]=contact
     q.writeBuffer(t.optics,0,optic)
     if(world.mode===4&&world.altitude<42150)this.water?.initialise()
@@ -732,24 +797,26 @@ export class Renderer {
     }
     shadow.end()
     this.capture(enc)
+    this.captureRoom(enc)
     const colorAttachment=(tex:GPUTexture):GPURenderPassColorAttachment=>({view:tex.createView(),loadOp:'clear',storeOp:'store'})
     const tile=this.farField(enc,t,world,commands)
     const sceneColor=colorAttachment(t.msaa??t.hdr)
     if(t.msaa){sceneColor.resolveTarget=t.hdr.createView();sceneColor.storeOp='discard'}
     const scene=enc.beginRenderPass({label:'Flight',colorAttachments:[sceneColor],depthStencilAttachment:{view:t.depth.createView(),depthLoadOp:'clear',depthClearValue:0,depthStoreOp:world.jetCount||world.grainCount||world.erosion||smoke||f.late?'store':'discard'}})
     scene.setBindGroup(0,this.commands);scene.setBindGroup(1,this.sceneImages(f))
-    const materials=f.mode===3?this.field:f.mode===0||f.mode===5?this.launch:this.geometry
+    const materials=f.mode===3?this.field:f.mode===5?this.whiteRoom:f.mode===0?this.launch:f.mode===6?this.cabin:f.mode===1||f.mode===2?this.vehicle:this.geometry
+    const moon={mare:this.mare,field:this.field,gear:this.gear,room:this.eagle,roomGear:this.roomGear}
     let active=materials
     scene.setPipeline(active)
     clip.set(f.cam.vp)
     for(const call of f.draws){
       if(call.exterior)continue
-      const pipe=f.mode===3?lunarSurface(this,f,call):materials
+      const pipe=f.mode===3?lunarSurface(moon,f,call):f.mode===5&&OUT_OF_DOORS.has(f.names[call.start])?this.launch:materials
       if(pipe!==active){scene.setPipeline(pipe);active=pipe}
       clip.draw(scene,f.instances,call)
     }
     if(f.outside){
-      if(active!==this.geometry)scene.setPipeline(this.geometry)
+      scene.setPipeline(world.mode===4?this.geometry:this.vehicle)
       scene.setBindGroup(0,commands)
       scene.setBindGroup(1,this.sceneImages(world))
       clip.set(world.cam.vp)
@@ -819,15 +886,16 @@ export class Renderer {
       pass.draw(36,world.grainCount)
       pass.end()
     }
-    function filter(tex:GPUTexture,pipeline:GPURenderPipeline,bind:GPUBindGroup){
-      const pass=enc.beginRenderPass({colorAttachments:[colorAttachment(tex)]})
+    function filter(tex:GPUTexture,pipeline:GPURenderPipeline,bind:GPUBindGroup,label='Filter'){
+      const pass=enc.beginRenderPass({label,colorAttachments:[colorAttachment(tex)]})
       pass.setPipeline(pipeline);pass.setBindGroup(0,bind);pass.draw(3);pass.end()
     }
+    if(optic[2])t.contact.forEach((c,i)=>filter(c.texture,i?this.smoothing:this.occlude,c.group,'Contact shading'))
     for(let i=0;i<t.passes.length;i++){
       const pass=t.passes[i]
       filter(pass.texture,i?this.blur:this.down,pass.group)
     }
-    filter(this.context.getCurrentTexture(),this.toScreen,t.present)
+    filter(this.context.getCurrentTexture(),this.toScreen,t.present,'Present')
     q.submit([enc.finish()])
     // While the launch cloud is drawn, its quality follows the frame's GPU time.
     if(smoke)this.cloud.measure(q)

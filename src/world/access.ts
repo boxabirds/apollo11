@@ -18,6 +18,7 @@ export function swingArm(f:Frame,origin:Matrix4,t:number){
   const m=child(origin,armPivot,armLevel,0,0,armAngle(t))
   f.draw('access',m)
   if(f.mode!==5)return
+  f.enterRoom('whiteRoom',m,1)
   f.draw('whiteRoom',m)
   for(let j=0;j<6;j++)f.draw('accessBay',child(m,-j*2.2,0,0))
   for(let j=0;j<4;j++)f.draw('fixture',child(m,-j*4.4,2.265,j%2?.397:-.397))

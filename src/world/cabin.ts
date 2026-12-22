@@ -1,4 +1,6 @@
 import {cm,controlById,fits} from '../flight/cabinControls.ts'
+import {uncovered} from '../gpu/roomLight.ts'
+import {cabinPorts} from '../gpu/ports.ts'
 import type {CabinJob} from '../flight/cabinJob.ts'
 import {burnPitch} from '../flight/guidance.ts'
 import {readDisplay} from '../agc/computer.ts'
@@ -238,6 +240,7 @@ export function drawCabin(f:Frame,s:State,m:Matrix4,crew?:CrewMember[],boarding?
   const postSM=s.time>=GET.sm
   f.params.set([r.pitch*DEG,r.velocity,r.height,s.time,
       r.powered,Number(w.cabinLight)*r.powered,w.stacks.filter(Boolean).length,Number(postSM)],120)
+  f.enterRoom('columbia',m,f.mode===5?1:Number(w.cabinLight)*r.powered,r.powered,uncovered(s.time))
   f.draw('coverLiner',m,1,0,false)
   f.draw('cabinHull',m,1,0,false)
   f.draw('portFrames',m,1,0,false)
@@ -371,6 +374,7 @@ export function drawCabin(f:Frame,s:State,m:Matrix4,crew?:CrewMember[],boarding?
   const door=child(m,0,1.125,1.521,-28.8*DEG)
   f.draw('hatchFrame',door,1,0,false)
   const open=boarding&&s.time<hatchClose
+  f.ports=cabinPorts(s.time,!!open)
   f.draw('hatchDoor',open?child(door,-.445,0,.061,0,hatchSwing).multiply(M(.445,0,-.061)):door,1,0,false)
   boarding?.crew.inside(f,s,m,V(0,1,1.2).applyMatrix4(m))
   coastCrew.update(s,f.clock)

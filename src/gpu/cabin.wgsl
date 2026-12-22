@@ -62,16 +62,6 @@ fn litLens(p:vec2f,size:f32,spot:f32,colour:f32,px:f32,face:ptr<function,vec3f>)
   let inside=select(1.,1.-smoothstep(.46,.5,length(p)),round);
   return glow*inside*(1.-.94*word)*(1.-.35*dot(p,p));
 }
-fn workLamp(pos:vec3f,n:vec3f,v:vec3f,light:vec3f,extent:vec3f,rough:f32)->vec2f {
-  let rel=pos-light;
-  let a=clamp(dot(rel,extent)/dot(extent,extent),-1.,1.)*extent-rel;
-  let d2=dot(a,a);
-  let l=a*inverseSqrt(max(d2,.0001));
-  let nh=sat(dot(n,normalize(l+v)));
-  let lobe=pow(nh,mix(200.,8.,rough));
-  let irradiance=sat(dot(n,l))/(.19+d2);
-  return irradiance*vec2f(1.,lobe*mix(4.,1.,rough));
-}
 // Directional illumination through the actual shell apertures. Each
 // clearance is measured on the pane in metres. The penumbra grows
 // with distance from the opening and with the apparent solar radius.
@@ -118,34 +108,16 @@ fn cmSun(p:vec3f,s:vec3f)->f32{
   }
   return strength;
 }
-fn cabinLight(pos:vec3f,n:vec3f,v:vec3f,albedo:vec3f,spec:vec3f,rough:f32)->vec3f{
-  let a=workLamp(pos,n,v,vec3f(-.762,1.46,.61),vec3f(.194,.277,0.),rough);
-  let b=workLamp(pos,n,v,vec3f(.762,1.46,.61),vec3f(.194,-.277,0.),rough);
-  let c=workLamp(pos,n,v,vec3f(0.,.883,.982),vec3f(.71,0.,0.),rough);
-  let console=workLamp(pos,n,v,vec3f(-.169,1.61,.436),vec3f(.363,0.,0.),rough);
-  let white=vec3f(.96,.937,.86);
-  let amber=vec3f(1.,.651,.345);
-  let blue=vec3f(.537,.765,.965);
-  let tints=vec3f(.103,.124,.139)*(.77+.23*n.z);
-  let lights=select(g.systems.y,1.,g.geo.x==5.);
-  let lamps=white*.284*((a.x+b.x)*albedo+(a.y+b.y)*spec);
-  let ceiling=amber*.307*(c.x*albedo+c.y*spec);
-  let panel=blue*.073*(console.x*albedo+console.y*spec)*g.systems.x;
-  let indirect=mix(vec3f(.013,.017,.024),tints,lights)*(albedo+.76*spec);
-  let sheen=pow5(1.-sat(abs(dot(n,v))))*.052;
-  var local=indirect+lights*(lamps+ceiling+sheen)+panel;
-  if(g.geo.x==6.&&g.sun.w>.001){
-    let sun=g.sun.xyz;
-    let direct=cmSun(pos,sun)*sat(dot(n,sun));
-    let gloss=pow(sat(dot(reflect(-v,n),sun)),mix(280.,6.,rough*rough));
-    let onAxis=max(0.,sun.y)*.003+max(0.,dot(sun,vec3f(0.,.482,.876)))*.006;
-    let scatter=onAxis+smoothstep(197.95,198.17,g.flight.w)*abs(sun.x)*.013;
-    let lit=direct*(albedo+4.*gloss*spec)+scatter*(albedo+spec);
-    var throughCloud=1.;
-    if(g.pole.w>.0001){throughCloud=mix(1.,weatherScreen(vec2f(.5),2).g,g.pole.w);}
-    local+=vec3f(1.38,1.323,1.244)*g.sun.w*g.beam.xyz*lit*throughCloud;
-  }
-  return local;
+// Sunlight through Columbia's windows, on what it reaches directly. The rest of the
+// daylight is the sky group of the baked light.
+fn cabinSun(pos:vec3f,n:vec3f,v:vec3f,albedo:vec3f,spec:vec3f,rough:f32)->vec3f{
+  let sun=g.sun.xyz;
+  let nl=sat(dot(n,sun));
+  if(g.sun.w<=.001||nl<=0.){return vec3f(0.);}
+  let gloss=pow(sat(dot(reflect(-v,n),sun)),mix(280.,6.,rough*rough));
+  var clear=1.;
+  if(g.pole.w>.0001){clear=mix(1.,weatherScreen(vec2f(.5),2).g,g.pole.w);}
+  return vec3f(1.38,1.323,1.244)*g.sun.w*g.beam.xyz*cmSun(pos,sun)*nl*clear*(albedo+4.*gloss*spec);
 }
 
 // Moving tapes, feet and feet per second. Keep the white index triangle

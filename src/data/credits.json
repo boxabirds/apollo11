@@ -331,6 +331,15 @@
           ]
         },
         {
+          "name": "Cabin lighting",
+          "use": "Lamp light and shadow in both cabins and the White Room, worked out from those models by scripts/bake-light.mjs",
+          "licence": "not recorded",
+          "assets": [
+            "light/*.light",
+            "light/*.grid"
+          ]
+        },
+        {
           "name": "Eagle's panels, stencils and markings",
           "use": "Drawn for this game (scripts/lm-panel.mjs and scripts/markings.mjs)",
           "licence": "not recorded",

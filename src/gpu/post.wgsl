@@ -3,6 +3,7 @@
 @group(0) @binding(2) var clampS:sampler;
 @group(0) @binding(3) var<uniform> params:vec4f;
 @group(0) @binding(4) var<uniform> optic:array<vec4f,7>;
+@group(0) @binding(5) var contactMap:texture_2d<f32>;
 @vertex fn vs(@builtin(vertex_index) i:u32)->@builtin(position) vec4f{
   return vec4f(select(-1.,3.,i==1u),select(-1.,3.,i==2u),0.,1.);
 }
@@ -12,46 +13,95 @@ fn bright(c:vec3f)->vec3f{
   let v=max(max(c.r,c.g),c.b);
   return c*smoothstep(.82,2.46,v)*min(1.,5./max(v,.1));
 }
-// Paired horizons in view space. Opposite directions cancel on a flat
-// inclined panel. Bound the search in metres to reject distant silhouettes.
+// Contact shading, on every second pixel, or every third of a high picture (params.x). Paired horizons in view space: opposite directions
+// cancel on a flat inclined panel. The search is bounded in metres, so a silhouette in front
+// of a distant wall leaves no ring on it. Each pixel of a 4 x 4 tile looks along its own
+// directions, and smooth() averages the tile over pixels at the same depth.
+const contactLimit=.055;     // of the picture height, the widest search
+const contactSteps=2;
+const leastRadius=3.;         // pixels of the picture; below it the crease is lost in the smoothing
+const contactGain=.97;       // a square corner loses a little over half of its indirect light
+const depthStep=.00098;       // depth sits in a half float: one part in 1024
+const contactFloor=.5;      // light that still gets round a thing held in front of a wall
+const clearance=6.;
+const nearest=.02;           // m, blank depth and the sky are left alone
+const farthest=310.;
 fn gap(p:vec2i,q:vec2i,z:f32,pixel:f32,limit:vec2i)->f32{
-  let depth=textureLoad(image,clamp(p+q,vec2i(0),limit),0).w;
-  let dz=z-depth;
+  let signed=textureLoad(image,clamp(p+q,vec2i(0),limit),0).w;
+  let depth=abs(signed);
+  let dz=z-depth-z*depthStep;
   let u=vec2f(q)*pixel;
   let r2=dz*dz+dot(u,u);
   let radius=optic[0].z;
-  let falloff=1.-smoothstep(.016,1.,r2/(radius*radius));
+  // A thing held clear of the surface blocks much less than the horizon it draws.
+  let falloff=1.-smoothstep(.04,1.,(r2+clearance*dz*dz)/(radius*radius));
   return dz*inverseSqrt(max(r2,1.e-9))*falloff;
 }
-fn occlusion(st:vec2f)->f32{
+@fragment fn occlude(@builtin(position) pos:vec4f)->@location(0) vec4f{
   let size=vec2i(textureDimensions(image));
-  let p=vec2i(st*vec2f(size));
-  let z=textureLoad(image,p,0).a;
-  if(z>310.||z<=.02||optic[0].w<.55){return 1.;}
+  let p=min(vec2i(pos.xy)*i32(params.x),size-1);
+  let signed=textureLoad(image,p,0).a;
+  let z=abs(signed);
+  // A positive depth is lit by the Sun or a lamp of its own (light.wgsl).
+  if(signed>0.||z>farthest||z<=nearest||optic[0].w<.55){return vec4f(1.,z,0.,0.);}
   let pixel=max(1.e-6,z*2.*optic[0].y/f32(size.y));
-  let radius=min(f32(size.y)*.043,optic[0].z*.6/pixel);
-  if(radius<1.25){return 1.;}
+  let radius=min(f32(size.y)*contactLimit,optic[0].z*.8/pixel);
+  if(radius<leastRadius){return vec4f(1.,z,0.,0.);}
+  let cell=vec2u(pos.xy)%4u;
+  // Ordered 4 x 4 pattern: every tile holds 16 directions and 16 step offsets.
+  let order=array<u32,16>(0u,8u,2u,10u,12u,4u,14u,6u,3u,11u,1u,9u,15u,7u,13u,5u);
+  let turn=f32(order[cell.x+4u*cell.y])/16.;
+  let start=f32(order[cell.y+4u*(3u-cell.x)])/16.;
   var sum=0.;
-  let dirs=array<vec2f,4>(vec2f(.992,.119),vec2f(.59,.81),vec2f(-.119,.992),vec2f(-.81,.59));
-  for(var k=0;k<4;k++){
-    let dir=dirs[k];
-    var pos=-1.;
-    var neg=-1.;
-    for(var j=1;j<=3;j++){
-      let q=vec2i(round(dir*(1.+radius*f32(j*j)/9.)));
-      pos=max(pos,gap(p,q,z,pixel,size-1));
-      neg=max(neg,gap(p,-q,z,pixel,size-1));
+  for(var k=0;k<2;k++){
+    let a=1.5707963*(turn+f32(k));
+    let dir=vec2f(cos(a),sin(a));
+    var ahead=-1.;
+    var behind=-1.;
+    for(var j=0;j<contactSteps;j++){
+      let t=(f32(j)+.35+.65*start)/f32(contactSteps);
+      let q=vec2i(round(dir*(1.+radius*t*t)));
+      ahead=max(ahead,gap(p,q,z,pixel,size-1));
+      behind=max(behind,gap(p,-q,z,pixel,size-1));
     }
-    sum+=max(0.,neg+pos-.081);
+    sum+=max(0.,ahead+behind)*.5;
   }
-  return exp(-sum*.242);
+  return vec4f(mix(contactFloor,1.,exp(-sum*contactGain/(1.-contactFloor))),z,0.,0.);
+}
+// Weight of a neighbour's shading: none across a step in depth. The tolerance follows the
+// slope a surface can have over the tile.
+const contactSlope=.02;
+fn same(z:vec4f,here:f32)->vec4f{return max(vec4f(.0001),1.-abs(z-here)/(contactSlope*here+.002));}
+@fragment fn smoothing(@builtin(position) pos:vec4f)->@location(0) vec4f{
+  let texel=1./vec2f(textureDimensions(image));
+  let z=textureLoad(image,vec2i(pos.xy),0).g;
+  var sum=0.;
+  var total=0.;
+  for(var k=0u;k<4u;k++){
+    let uv=(floor(pos.xy)+vec2f(f32(k&1u),f32(k>>1u))*2.)*texel;
+    let w=same(textureGather(1,image,clampS,uv),z);
+    sum+=dot(textureGather(0,image,clampS,uv),w);
+    total+=dot(w,vec4f(1.));
+  }
+  return vec4f(sum/total,z,0.,0.);
+}
+fn contact(st:vec2f,z:f32)->f32{
+  // One filtered read is enough where the four pixels round this one lie on its own surface.
+  let near=textureSampleLevel(contactMap,clampS,st,0.).rg;
+  if(abs(near.y-z)<contactSlope*.5*z){return near.x;}
+  let size=vec2f(textureDimensions(contactMap));
+  let f=fract(st*size-.5);
+  // Gather order: lower left, lower right, upper right, upper left.
+  let bilinear=vec4f((1.-f.x)*f.y,f.x*f.y,f.x*(1.-f.y),(1.-f.x)*(1.-f.y));
+  let w=bilinear*same(textureGather(1,contactMap,clampS,st),z)+.00001;
+  return dot(textureGather(0,contactMap,clampS,st),w)/dot(w,vec4f(1.));
 }
 @fragment fn down(@builtin(position) pos:vec4f)->@location(0) vec4f{
   let st=pos.xy/params.xy;
   let e=.24/params.xy;
   let a=vec2f(e.x,-e.y);
   let b=vec2f(-e.x,e.y);
-  return vec4f((bright(img(st+a))+bright(img(st+b))+bright(img(st+e))+bright(img(st-e)))*.25,occlusion(st));
+  return vec4f((bright(img(st+a))+bright(img(st+b))+bright(img(st+e))+bright(img(st-e)))*.25,1.);
 }
 @fragment fn blur(@builtin(position) pos:vec4f)->@location(0) vec4f{
   let st=pos.xy/params.xy;
@@ -60,9 +110,7 @@ fn occlusion(st:vec2f)->f32{
      (img(st+d*1.457)+img(st-d*1.457))*.248+
      (img(st+d*3.407)+img(st-d*3.407))*.132+
      (img(st+d*5.398)+img(st-d*5.398))*.0465;
-  let ambient=textureSampleLevel(image,clampS,st,0.).a*.5+
-    (textureSampleLevel(image,clampS,st+d,0.).a+textureSampleLevel(image,clampS,st-d,0.).a)*.25;
-  return vec4f(g,ambient);
+  return vec4f(g,1.);
 }
 fn film(color:vec3f)->vec3f{
   let x=max(vec3f(0.),color);
@@ -171,7 +219,9 @@ const tvLag=.34;      // share of the trail that shows, matched to the earlier p
   // Sky points already carry the lens response. Running a directional
   // edge filter across them makes isolated stars flash during a slow pan.
   // Screen-space grain also changes their brightness as they move.
-  let sample=textureSampleLevel(image,clampS,st,0.);
+  var sample=textureSampleLevel(image,clampS,st,0.);
+  let shaded=sample.w<0.;
+  sample.w=abs(sample.w);
   let point=sample.w>60000.;
   var c=sample.rgb;
   if(tv>0.){
@@ -195,7 +245,7 @@ const tvLag=.34;      // share of the trail that shows, matched to the earlier p
   // Aperture sampling is restricted to close work. Reject samples from
   // nearer surfaces so the tool silhouette and the rock remain distinct.
   if(optic[1].x>.001){
-    let z=textureSampleLevel(image,clampS,st,0.).a;
+    let z=sample.w;
     let relative=abs(z-optic[1].y)/max(.001,optic[1].y);
     let far=smoothstep(.24,1.12,relative)*optic[1].x;
     if(far>.01){
@@ -205,7 +255,7 @@ const tvLag=.34;      // share of the trail that shows, matched to the earlier p
       var total=1.;
       for(var i=1;i<=13;i++){
         let p=textureSampleLevel(image,clampS,st+dv*radius*sqrt(f32(i)/13.),0.);
-        let allow=smoothstep(.13,.45,abs(p.a-optic[1].y)/max(.001,optic[1].y));
+        let allow=smoothstep(.13,.45,abs(abs(p.a)-optic[1].y)/max(.001,optic[1].y));
         accum+=allow*p.rgb;
         total+=allow;
         dv=mat2x2f(-.73737,.67549,-.67549,-.73737)*dv;
@@ -213,9 +263,9 @@ const tvLag=.34;      // share of the trail that shows, matched to the earlier p
       c=mix(c,accum/total,far)*(1.-.714*far*optic[1].z);
     }
   }
-  let combined=textureSampleLevel(glow,clampS,st,0.);
-  let bloom=combined.rgb;
-  c*=mix(combined.w,1.,smoothstep(.73,1.81,luma(c)));
+  let bloom=tap(st);
+  // Only the light from all round is blocked in a corner. Sunlight has its own shadow.
+  if(shaded&&optic[0].z>0.){c*=contact(st,sample.w);}
   let rad=dot(st-.5,st-.5);
   let exposure=params.w*mix(1.052,.708,smoothstep(.006,.52,rad));
   var scene=c+.254*bloom;

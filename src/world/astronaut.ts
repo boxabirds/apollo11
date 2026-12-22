@@ -32,6 +32,22 @@ export function drawPack(f:Frame,chest:Matrix4,pilot:boolean,pack?:Pack,exterior
   drawController(f,chest,pilot,pack,exterior)
 }
 
+// The body as the lamps of a room see it: capsules round the bones, with clothing (m).
+const girth={chest:.17,head:.125,upperArm:.066,forearm:.052,hand:.042,thigh:.088,shin:.066}
+function shadeRoom(f:Frame,{chest,helmet,limbs}:Skeleton){
+  const at=(m:Matrix4,x=0,y=0,z=0)=>V(x,y,z).applyMatrix4(m)
+  f.limb(at(chest,0,.12),at(chest,0,.45),girth.chest)
+  f.limb(at(helmet,0,.12,.02),at(helmet,0,.21,.02),girth.head)
+  for(const {arm,leg,wrist,glove,ankle} of limbs){
+    const elbow=at(arm.lower),hand=at(wrist),knee=at(leg.lower)
+    f.limb(at(arm.upper),elbow,girth.upperArm)
+    f.limb(elbow,hand,girth.forearm)
+    f.limb(hand,at(glove,0,-.13),girth.hand)
+    f.limb(at(leg.upper),knee,girth.thigh)
+    f.limb(knee,ankle,girth.shin)
+  }
+}
+
 // The pressure suit's neck ring is wider than the jacket collar (m, and a ratio).
 const suitCollar=-.14,suitNeck=1.3
 type Piece={shape:Garment,mesh:Mesh}
@@ -72,6 +88,7 @@ export class CrewMember{
   render(f:Frame,base:Matrix4,pose:Pose,pilot=false,soil?:Soil|null,pack?:Pack,prepared=this.prepare(f,base,pose)){
     const {elapsed,dt,skeleton}=prepared
     const {chest,helmet,limbs}=skeleton
+    if(f.rooms.length)shadeRoom(f,skeleton)
     const light=pose.clothing==='coveralls'
     const sealed=!pose.clothing||pose.clothing==='sealed'
     const flown=!pose.eva&&!pose.controls // the suit without its lunar control unit

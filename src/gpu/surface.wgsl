@@ -16,6 +16,8 @@ struct Varyings {
   @location(5) @interpolate(flat) prop:vec3f,
   @location(6) light:vec3f,
   @location(7) @interpolate(flat) instance:u32,
+  @location(8) indoor:vec4f,  // light from the room's lamps, and how far this is indoors
+  @location(9) toward:vec3f,  // where most of it comes from, as long as its share
 }
 // Each XYZ geometry-video frame occupies a rectangular slice in the same
 // lossless 32-bit buffer. Both sides of a seam resolve to the same texel.
@@ -174,7 +176,9 @@ fn settleChip(pos:vec3f,rise:f32)->f32{
   let a=m[0].xyz;let b=m[1].xyz;let c=m[2].xyz;
   let normal=normalize(mat3x3f(cross(b,c),cross(c,a),cross(a,b))*dir);
   let light=(g.lightVP*vec4f(world.xyz+normal*select(g.env.z*.00048,.55*g.sic.x,siteLight()),1.)).xyz;
-  return Varyings(g.vp*world,world.xyz,select(pos,in.pos,hand||overshoe),normal,in.base,in.uv,prop,light,in.id);
+  var room=Indoor(vec3f(0.),0.,vec3f(0.));
+  if(!openAir){room=indoors(in.id,in.vid,world.xyz,normal);}
+  return Varyings(g.vp*world,world.xyz,select(pos,in.pos,hand||overshoe),normal,in.base,in.uv,prop,light,in.id,vec4f(room.light,room.weight),room.toward);
 }
 const leeHeating=.06; // share of the windward heating that reaches the cone's lee
 fn heatSample(i:u32)->vec4f{
@@ -919,6 +923,12 @@ override crewGear:bool=false;
 // Specializing here removes the canopy discard path. The hardware can
 // settle hidden fragments before shading overlapping grilles and trusses.
 override launchSite:bool=false;
+// Columbia's cabin in flight (scene 6), where every surface is lit by the room.
+override cabinOnly:bool=false;
+// No parachute is out in space. Without its discard the GPU can drop hidden surfaces unshaded.
+override noCanopy:bool=false;
+// Scenes without a lit room leave out its light, which would make every shader larger.
+override openAir:bool=false;
 fn reflected(v:vec3f,rough:f32)->vec3f{
   let scene=select(select(g.geo.x,select(0.,5.,g.geo.x==5.),launchSite),3.,localMoon);
   let marine=scene==4.;
@@ -1086,6 +1096,8 @@ const trenchFire=26.;
 // Close-range lunar soil. A separate entry point avoids reserving the
 // entire vehicle material register set for each terrain fragment.
 @fragment fn mare(in:Varyings)->@location(0) vec4f{
+  // Contact shading leaves the open ground alone: its own relief shades it, and the search costs
+  // more there than the little it changes.
   return lunarGround(in);
 }
 fn lunarGround(in:Varyings)->vec4f{
@@ -1112,9 +1124,9 @@ fn lunarGround(in:Varyings)->vec4f{
   let hemi=lunarBounce(horizon,n.y)*(1.-.77*soil.occlusion);
   let vh=sat(dot(v,normalize(v+l)));
   let diffuse=(1.-(.016+.984*pow5(1.-vh)))*albedo;
-  radiance+=hemi*diffuse;
+  radiance+=hemi*diffuse;veil=hemi*diffuse;
   if(g.fire.w!=0.){radiance+=exhaustGlow(pos,n,diffuse,albedo);}
-  radiance*=ao;
+  radiance*=ao;veil*=ao;
   if(!launchSite&&belt>0.){radiance=mix(radiance,lunarSurface(pos,v,px),belt);}
   return vec4f(radiance,depth);
 }
@@ -1630,17 +1642,18 @@ fn plaque(p:vec3f,obj:mat4x4f,n0:vec3f,px:f32)->LmFinish{
   let filmSpan=max(length(dpdx(p)),length(dpdy(p)));
   // In the generic pipeline a centimetre fragment shares the ground
   // material. Its UV height and the soil shadow must survive that path.
-  if(!launchSite&&!localMoon&&k==19&&g.geo.x==3.){return lunarGround(in);}
+  if(!launchSite&&!localMoon&&!cabinOnly&&k==19&&g.geo.x==3.){return lit(lunarGround(in));}
   let belt=select(0.,smoothstep(562.,964.,length(pos.xz)),!localMoon&&k==19);
-  if(!localMoon&&!launchSite&&(k==43||belt>=1.)){
-    return vec4f(lunarSurface(pos,v,px),min(60000.,dot(-view,g.forward.xyz)));
+  if(!localMoon&&!launchSite&&!cabinOnly&&(k==43||belt>=1.)){
+    return lit(vec4f(lunarSurface(pos,v,px),min(60000.,dot(-view,g.forward.xyz))));
   }
   // Parachutes, canopy.wgsl.
-  if(!localMoon&&!launchSite&&(k==11||k==18)){return canopyCloth(in,k,v,dist);}
+  if(!localMoon&&!launchSite&&!cabinOnly&&!noCanopy&&(k==11||k==18)){return canopyCloth(in,k,v,dist);}
   let l=g.sun.xyz;
   let h=normalize(v+l);
-  let scene=select(select(g.geo.x,select(0.,5.,g.geo.x==5.),launchSite),3.,localMoon);
-  let air=select(earthLight(),0.,localMoon);
+  let scene=select(select(select(g.geo.x,6.,cabinOnly),select(0.,5.,g.geo.x==5.),launchSite),3.,localMoon);
+  let air=select(earthLight(),0.,localMoon||cabinOnly);
+  let indoor=select(in.indoor.w,0.,openAir);
   var metallic=0.;
   var rough=.57;
   var emit=vec3f(0.);
@@ -2117,6 +2130,14 @@ fn plaque(p:vec3f,obj:mat4x4f,n0:vec3f,px:f32)->LmFinish{
     let slant=inverseSqrt(1.-(1.-nv*nv)/(kaptonIndex*kaptonIndex));
     albedo=pow(filmTint,vec3f(slant));
   }
+  // Deep inside a room none of the light from outside is needed.
+  if(!openAir&&(cabinOnly||indoor>=1.)){
+    let f0=mix(vec3f(spec),albedo,metallic);
+    let room=roomShade(in,n,v,k,scene,(1.-metallic)*(1.-f0)*albedo,f0,rough);
+    if(k==7&&scene!=5.){emit*=g.systems.y;}
+    veil=room[0]*ao;
+    return lit(vec4f(veil+room[1]*ao+emit,min(60000.,dot(-view,g.forward.xyz))));
+  }
   let nh=sat(dot(n,h));let vh=sat(dot(v,h));
   let rr=sqr(rough*rough);
   var D=rr/max(.00001,sqr(nh*nh*(rr-1.)+1.));
@@ -2126,11 +2147,11 @@ fn plaque(p:vec3f,obj:mat4x4f,n0:vec3f,px:f32)->LmFinish{
   }
   // Film returns sunlight only near the glint. Elsewhere it needs no shadow.
   var sunlit=0.;
-  if(!film||D*nl>filmGlintFloor||k==99){
+  if(indoor<1.&&(!film||D*nl>filmGlintFloor||k==99)){
     sunlit=shadow(in.light,nl);
     if(!launchSite&&g.regolith.x+g.regolith.y>0.){sunlit*=grainTransmission(in.pos);}
   }
-  let cloudsInView=air>.0001&&g.env.w>=0.;
+  let cloudsInView=air>.0001&&g.env.w>=0.&&indoor<1.;
   if(cloudsInView){sunlit*=mix(1.,weatherScreen(in.clip.xy/g.screen.xy,2).g,earthLight());}
   let f0=mix(vec3f(spec),albedo,metallic);
   var f=f0+(1.-f0)*pow5(1.-vh);
@@ -2182,7 +2203,8 @@ fn plaque(p:vec3f,obj:mat4x4f,n0:vec3f,px:f32)->LmFinish{
     radiance+=.67*strip*f*metallic+.125*albedo*pow5(1.-nv);
   }
   let ambient=mix(hemi,skyIrradiance,air);
-  radiance+=ambient*(diffuse+select(albedo*metallic*.162,vec3f(0.),film||mirrored));
+  veil=ambient*(diffuse+select(albedo*metallic*.162,vec3f(0.),film||mirrored));
+  radiance+=veil;
   if(scene==4.&&g.geo.y<18500.){
     let grazing=max(0.,dot(n,normalize(vec3f(g.sun.x,.37,g.sun.z))));
     let twilight=mix(vec3f(.032,.033,.051),vec3f(.216,.264,.356),n.y*.5+.5);
@@ -2190,6 +2212,7 @@ fn plaque(p:vec3f,obj:mat4x4f,n0:vec3f,px:f32)->LmFinish{
     let indirectlyLit=(diffuse+albedo*metallic*.143)*sky;
     let scatter=diffuse*transmitted*vec3f(.239,.182,.16)*(.31+.69*grazing);
     radiance=mix(indirectlyLit+scatter,radiance,smoothstep(6860.,18500.,g.geo.y));
+    veil=mix(indirectlyLit,veil,smoothstep(6860.,18500.,g.geo.y));
     if(wetness>0.){radiance+=wetSheen(n,v,wetness);}
     if(g.systems.w==4.&&(k==20||k==16)){
       let uv=vec2f(fract(atan2(p.x,p.z)/TAU+1.),clamp((p.y+.321)/3.212,.0053,.9947));
@@ -2209,8 +2232,9 @@ fn plaque(p:vec3f,obj:mat4x4f,n0:vec3f,px:f32)->LmFinish{
       radiance=mix(radiance,vec3f(.364,.449,.571),sat((coat.w*line+.37*coat.y)*drip));
     }
   }
-  if(scene==5.&&pos.y>96.6&&pos.y<102.8&&abs(pos.z)<2.8){
-    radiance+=padBounce(pos,n,v,diffuse,f0,rough);
+  if(indoor<1.&&scene==5.&&pos.y>96.6&&pos.y<102.8&&abs(pos.z)<2.8){
+    let room=padBounce(pos,n,v,diffuse,f0,rough);
+    radiance+=room;veil+=room;
   }
   if(film){
     // A facet tipped far enough sees the next fold instead of the world. The
@@ -2292,7 +2316,7 @@ fn plaque(p:vec3f,obj:mat4x4f,n0:vec3f,px:f32)->LmFinish{
         glow=mix(glow,mix(seen,scatter,.14),tape*(1.-air));
         radiance=mix(radiance,min(radiance,vec3f(2.4)),tape);
       }
-      radiance+=glow*fresnel;
+      radiance+=glow*fresnel;veil+=reflectionShade*glow*fresnel;
     }
   }
   if(g.fire.w!=0.){
@@ -2305,21 +2329,11 @@ fn plaque(p:vec3f,obj:mat4x4f,n0:vec3f,px:f32)->LmFinish{
   if(!localMoon&&g.effects.x>.001&&k!=16){
     radiance+=vec3f(1.,.278,.104)*g.effects.x*(.067+sqr(1.-nv)*.437);
   }
-  if(g.systems.w==2.&&dist<2.14&&k!=19&&k!=25){
-    let panel=vec3f(.24,.237,.203)*(.41+.59*nv)*g.systems.y;
-    let glow=vec3f(.032,.063,.076)*g.systems.x;
-    let edge=pow(1.-nv,4.)*.036;
-    let ambient=vec3f(.024,.036,.046)+panel+glow;
-    radiance=ambient*(diffuse+.388*f0)+edge*f0+min(radiance,albedo)*.135;
-    if(k==7){emit*=g.systems.y;}
-  }else if(scene==6.) {
-    radiance=cabinLight(pos,n,v,diffuse,f0,rough);
-    if(k==72){emit+=vec3f(.58,.37,.064)*(.21+.58*g.systems.y+.21*g.sun.w);}
-    if(k==7){emit*=g.systems.y;}
-  }else if(scene==5.&&abs(pos.x)<1.51&&abs(pos.z)<1.45&&pos.y>98.52&&pos.y<100.71) {
-    let local=vec3f(-pos.z,pos.y-98.28,pos.x);
-    let interior=cabinLight(local,vec3f(-n.z,n.y,n.x),vec3f(-v.z,v.y,v.x),diffuse,f0,rough);
-    radiance=mix(radiance,interior,1.-smoothstep(1.05,1.56,pos.x));
+  if(!openAir&&indoor>0.){
+    let room=roomShade(in,n,v,k,scene,diffuse,f0,rough);
+    if(k==7&&scene!=5.){emit*=g.systems.y;}
+    veil=mix(veil,room[0],indoor);
+    radiance=mix(radiance,room[0]+room[1],indoor);
   }
   if(!crewGear&&(k==50&&scene==3.)){
     // Independent raking lamp for inspecting both illuminated and shadow
@@ -2330,7 +2344,7 @@ fn plaque(p:vec3f,obj:mat4x4f,n0:vec3f,px:f32)->LmFinish{
     let fill=diffuse*vec3f(1.,.972,.939)*light+sheen*(.125+spec);
     radiance=mix(radiance,radiance*.34+fill,in.prop.y);
   }
-  radiance=radiance*ao+emit;
+  radiance=radiance*ao+emit;veil*=ao;
   if(!launchSite&&belt>0.){radiance=mix(radiance,lunarSurface(pos,v,px),belt);}
   if(air>.01){
     let h=max(g.geo.y,0.);
@@ -2346,7 +2360,7 @@ fn plaque(p:vec3f,obj:mat4x4f,n0:vec3f,px:f32)->LmFinish{
     let cloud=cloudAt(in.clip.xy/g.screen.xy,dist);
     radiance=mix(radiance,withWeather(radiance,cloud),earthLight());
   }
-  return vec4f(radiance,min(60000.,dot(-view,g.forward.xyz)));
+  return lit(vec4f(radiance,min(60000.,dot(-view,g.forward.xyz))));
 }
 
 // Dielectric outer dome. Fresnel at an air to polycarbonate interface
@@ -2369,16 +2383,13 @@ fn plaque(p:vec3f,obj:mat4x4f,n0:vec3f,px:f32)->LmFinish{
     let r=r0+(1.-r0)*pow5(1.-mu);
     let f=2.*r/(1.+r);
     let tr=(1.-f)*exp(-select(.006,.014,outer)/sqrt(.551+.449*mu*mu));
-    let lamp=pow(sat(dot(rv,normalize(vec3f(.23,.82,.39)-in.pos))),220.);
-    let strip=exp(-86.*abs(rv.y-.14))*sat(-rv.z-.17);
-    let flood=vec3f(.91,.92,1.)*(.068+.082*sat(rv.y)+.266*lamp+.285*strip)*g.systems.y;
-    let panel=vec3f(.044,.087,.076)*sat(rv.y)*g.systems.x;
+    let image=roomMirror(in.pos,rv,.02,in.indoor.rgb);
     let coat=select(vec3f(.92,1.,1.07),vec3f(1.06,.83,1.16),outer);
-    return vec4f((flood+panel)*coat*f,1.-tr);
+    return vec4f(image*coat*f,1.-tr);
   }
   let fresnel=.051+.949*pow5(1.-sat(dot(v,n)));
   var reflection=reflected(rv,.093);
-  if(g.geo.x==6.){reflection=vec3f(.136,.148,.162)*g.systems.y;}
+  if(in.indoor.w>.5){reflection=roomMirror(in.pos,rv,.09,in.indoor.rgb);}
   if(in.prop.y>=201.&&g.env.w>0.){
     let idx=i32(in.prop.y)-201;
     reflection=textureSampleLevel(envMap,linearS,rv*vec3f(1.,1.,-1.),idx,0.).rgb;
