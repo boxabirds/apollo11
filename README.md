@@ -121,3 +121,9 @@ The production build stages files in `.local/publish/`, calculates SHA-256 diges
 This is an educational reconstruction with fictional crew avatars. The flight dynamics, crew poses, material response, audio cues, weather and camera views use models of differing fidelity. The simulation compresses time and selects representative samples and experiments. See [launch](docs/audit/launch.md), [orbits](docs/audit/orbits.md), [light](docs/audit/lighting.md), [power](docs/audit/power.md), [landing](docs/audit/landing.md), [entry](docs/audit/entry.md) and [water contact](docs/audit/recovery.md) for assumptions and residuals.
 
 Music was supplied by the composer. Historical audio, photographs and engineering data are credited in the guide and the reports. The [software notices](public/assets/licenses/) and [flag licence](public/assets/flags/LICENSE) accompany the local build. Synthetic voice recreations are provided for local evaluation. Public distribution rights have not been assessed.
+
+## Licence
+
+The original code, models and documentation in this repository are under the [MIT + No Claude licence, MITNC-1.0](LICENSE): MIT-style terms for everyone except Anthropic, PBC. It is source-available, not an OSI open-source licence.
+
+It does not cover the music, or anything made by others: historical recordings, photographs, imagery, data, fonts, flags and software libraries. Those keep their own terms, listed in the [credits](src/data/credits.json), the [software notices](public/assets/licenses/) and the [flag licence](public/assets/flags/LICENSE).
