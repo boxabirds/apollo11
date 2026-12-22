@@ -152,6 +152,12 @@ fn visor(st:vec2f,scene:vec3f,bloom:vec3f)->vec3f{
   let adapted=(through*scene+ghost+scatter)*vec3f(.984,1.004,1.025);
   return mix(scene,adapted,optic[3].w);
 }
+// Weights of the monitor spot at 0, 1/2, 1, 3/2 and 2 elements: a normal curve
+// of 1.1 elements, adding up to one over both sides.
+const tvSpot=array<f32,5>(.1887,.1702,.1248,.0745,.0361);
+const tvLagTaps=8;
+const tvLagSum=.2558; // one over the sum of the trail's weights
+const tvLag=.34;      // share of the trail that shows, matched to the earlier picture
 @fragment fn present(@builtin(position) pos:vec4f)->@location(0) vec4f{
   var st=pos.xy/params.xy;
   let e=1./vec2f(textureDimensions(image));
@@ -176,9 +182,15 @@ fn visor(st:vec2f,scene:vec3f,bloom:vec3f)->vec3f{
     let size=fill()/optic[2].z;
     let w=vec2f(size.x,0.);
     let h=vec2f(0.,.5*size.y);
-    c=.22*c+.16*(img(st-w)+img(st+w))+.1*(img(st-2.*w)+img(st+2.*w))+.13*(img(st-h)+img(st+h));
-    let lag=max(img(st-3.*w),img(st-5.*w));
-    c+=.25*max(vec3f(0.),lag-c);
+    // Taps a whole element apart print a narrow bright edge once for each tap,
+    // which showed as vertical stripes. Set them half an element apart and slide
+    // the comb by a different part of that at every pixel: what is left is grain.
+    let u=st+.5*w*(fract(52.982*fract(dot(pos.xy,vec2f(.06711056,.00583715))))-.5);
+    c=.13*(img(u-h)+img(u+h));
+    var trail=vec3f(0.);
+    for(var i=-4;i<=4;i++){c+=.74*tvSpot[abs(i)]*img(u+.5*f32(i)*w);}
+    for(var i=0;i<tvLagTaps;i++){trail+=img(u-(2.5+.5*f32(i))*w)*exp(-.25*f32(i));}
+    c+=tvLag*max(vec3f(0.),trail*tvLagSum-c);
   }else if(params.z>.5&&!point){c=antialias(st,e);}
   // Aperture sampling is restricted to close work. Reject samples from
   // nearer surfaces so the tool silhouette and the rock remain distinct.
