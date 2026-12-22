@@ -2167,6 +2167,7 @@ fn plaque(p:vec3f,obj:mat4x4f,n0:vec3f,px:f32)->LmFinish{
     radiance=lunarDirect(albedo,nl,nv,v,l,sunlit);
   }
   var hemi=mix(vec3f(.063,.051,.045),vec3f(.009,.013,.018),n.y*.5+.5);
+  if(scene==2.||scene==3.){hemi=lunarFill(n);}
   if(scene<=1.||scene==4.){
     hemi+=vec3f(.011,.058,.129)*sat(dot(n,g.earth.xyz))*sqr(g.earth.w)*g.daylight.w;
   }
