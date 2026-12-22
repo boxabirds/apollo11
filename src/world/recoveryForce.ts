@@ -1,6 +1,7 @@
+import {drawHead,type HeadName} from './heads.ts'
 import type {Matrix4,Vector3} from 'three'
 import {type Frame,M,V,X,Y,Z,child} from '../gpu/geometry.ts'
-import {DEG,mix,smooth,smoother,TAU} from '../flight/math.ts'
+import {clamp,DEG,mix,smooth,smoother,TAU} from '../flight/math.ts'
 import type {State} from '../flight/state.ts'
 import {GET} from '../flight/transfer.ts'
 import {lee,pacific} from '../flight/sea.ts'
@@ -211,9 +212,16 @@ export function arms(s:Swimmer,cm:Matrix4,t:number){
     return {from,held:!!held,goal:held?free.lerp(held,s.settled):free,pole}
   }).map(({from,held,goal,pole})=>({from,held,goal,...bend(from,goal,pole)}))
 }
-function drawSwimmer(f:Frame,s:Swimmer,cm:Matrix4,t:number){
+const neck=V(0,.03,.27)
+/** Radians the head is bent back from the line of the body: enough to see ahead. */
+const headBack=(tilt:number)=>clamp(-tilt+8*DEG,34*DEG,72*DEG)
+const swimmerHeads:HeadName[]=['helper','technician','leader']
+function drawSwimmer(f:Frame,s:Swimmer,name:HeadName,cm:Matrix4,t:number){
   const m=body(s)
   f.draw('frogman',m)
+  const head=m.clone().multiply(M(neck.x,neck.y,neck.z)).multiply(X(headBack(s.tilt)))
+  drawHead(f,name,head,false)
+  f.draw('frogmanHood',head)
   const up=V(0,1,0).transformDirection(m)
   for(const {from,elbow,hand,held} of arms(s,cm,t)){
     f.draw('frogmanArm',limb(from,elbow,up))
@@ -268,7 +276,7 @@ export class RecoveryForce{
     if(!sea||t<event.firstSwimmer)return
     const team=list.find(h=>h.number===64)
     const men=swimmers(t,team,wave,b.elapsed),ring=afloat(cm,wave)
-    for(const man of men)drawSwimmer(f,man,ring,t)
+    men.forEach((man,i)=>drawSwimmer(f,man,swimmerHeads[i],ring,t))
     if(f.water){f.water.men=splashing(men);const {wrapped,air}=collar(t);f.water.collar=wrapped*air}
     drawAnchor(f,cm,t,wave)
     drawCollar(f,ring,t)

@@ -89,9 +89,6 @@ export function sideStroke(d){d.box('black',[0,0,0],[1,1,.02])}
 /** A swimmer of Underwater Demolition Team 11 in a black wetsuit, lying along
  * +Z with the waterline at zero. The arms are separate. */
 export function frogman(d){
-  d.ball('rubber',[0,.1,.36],[.115,.14,.14],18,12)
-  d.ball('complexion',[0,.07,.45],[.085,.085,.07],14,10)
-  d.box('glass',[0,.12,.5],[.17,.08,.06],.02)
   // Trunk in sections from the neck to the hips: station z, height, half width, half depth.
   const trunk=[[.31,.03,.07,.065],[.24,.01,.15,.085],[.14,-.02,.215,.115],[-.02,-.045,.2,.125],[-.2,-.07,.16,.11],[-.34,-.1,.165,.115],[-.46,-.13,.17,.115],[-.56,-.16,.1,.08]]
   d.loft('wetSuit',trunk.slice().reverse().map(([z,y,w,h])=>[z,arc(19,t=>[Math.sin(t*2*Math.PI*.95)*w,-y+Math.cos(t*2*Math.PI*.95)*h])]),[0,0,0],[90,0,0])
@@ -113,6 +110,16 @@ export function frogman(d){
     d.loft('swimFin',[[-2,.46,.115,.008],[-1.86,.44,.112,.01],[-1.66,.41,.09,.016],[-1.46,.385,.056,.035]].map(([z,y,w,h])=>[z,[[at-w,y-h],[at+w,y-h],[at+w,y+h],[at-w,y+h]]]),[0,0,0],[90,0,0])
     for(const e of [-1,1])d.rod('swimFin',[at+e*.058,-.385,-1.5],[at+e*.108,-.45,-1.93],.013,6,.008)
   }
+}
+/** His hood and mask, in the frame of a head (models/heads.json). The hood is
+ * open from the brow to the chin, so the face shows in front of it. */
+export function frogmanHood(d){
+  d.ball('rubber',[0,.19,-.03],[.094,.142,.098],24,16)
+  d.ball('rubber',[0,.262,-.005],[.09,.062,.104],24,12)
+  d.cyl('rubber',[0,.03,-.014],.078,.15,20)
+  d.box('black',[0,.172,.094],[.156,.078,.03],.014)
+  d.box('glass',[0,.174,.11],[.128,.054,.006],.003)
+  d.box('black',[0,.141,.114],[.046,.046,.05],.014) // the pocket for the nose, deep enough for the largest of the men
 }
 /** Upper arm from the shoulder along +Z to the elbow, then the forearm and hand. */
 export function frogmanArm(d){
@@ -143,4 +150,4 @@ export function collarPiece(d){
   // degrees. Counted and scaled from S69-21698 and S68-49539.
   d.panel('collarCloth',[[-.19,0],[.19,0],[.03,.33],[-.03,.33]],0,.014,[0,.15,ring-.17],[-27,0,0])
 }
-export const recoveryForce={seaKing,sideStroke,frogman,frogmanArm,frogmanHand,collarPiece}
+export const recoveryForce={seaKing,sideStroke,frogman,frogmanHood,frogmanArm,frogmanHand,collarPiece}

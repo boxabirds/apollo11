@@ -53,8 +53,15 @@ export function gearMaterials(vertices:Uint8Array){
   for(let i=19;i<vertices.length;i+=VERTEX_BYTES)if(!suitCodes.has(vertices[i]))return false
   return vertices.length>0
 }
+// Skin, eyes, brows and hair of skin.wgsl: a head has a pipeline of its own.
+const headCodes=[140,143]
+export function headMaterials(vertices:Uint8Array){
+  for(let i=19;i<vertices.length;i+=VERTEX_BYTES)if(vertices[i]<headCodes[0]||vertices[i]>headCodes[1])return false
+  return vertices.length>0
+}
 export class Mesh {
   readonly gear:boolean
+  readonly head:boolean
   coarse?:Mesh
   bounds?:Bounds
   swept?:Bounds
@@ -67,6 +74,7 @@ export class Mesh {
     this.indices=dataBuffer(d,idx,GPUBufferUsage.INDEX|GPUBufferUsage.COPY_DST)
     this.length=idx.length
     this.gear=gearMaterials(v)
+    this.head=headMaterials(v)
   }
   destroy(){this.coarse?.destroy();this.vertices.destroy();this.indices.destroy()}
 }

@@ -3,7 +3,6 @@
 // 69-H-1121 (the units close up) and KSC-69PC-338 (the team in the White Room).
 import {CatmullRomCurve3,Vector3} from 'three'
 import {sides,arc,finishes} from './kit.mjs'
-import {face,hair} from './pressure.mjs'
 import {unitCase,handleRadius,sockets,hoseRadius} from '../src/data/oxygenUnit.ts'
 
 // The team wore white cloth caps. The pad leader's was pale yellow.
@@ -42,14 +41,6 @@ function airCoil(d){
 function hoseLink(d){d.cyl('rubber',[0,0,0],1,1,12)}
 function hoseJoint(d){d.ball('rubber',[0,0,0],[1.05,1.05,1.05],12,8)}
 
-function padHead(d){
-  face(d)
-  hair(d)
-  for(const k of sides){
-    d.ball('knuckle',[.077*k,.157,-.001],[.014,.036,.02],18,14,[-11,0,0])
-    d.tube('handSkin',arc(16,t=>[k*(.085+.004*Math.sin(t*3)),.158+.028*Math.cos(t*4.57),.016*Math.sin(t*4.57)]),.0045,8)
-  }
-}
 function cap(d,tint){
   const ring=(w,z)=>arc(40,t=>[w*Math.sin(2*Math.PI*t),-.004+z*Math.cos(2*Math.PI*t)]).slice(0,-1)
   d.loft(tint,[[.214,ring(.087,.121)],[.219,ring(.0895,.1235)],[.247,ring(.0895,.1225)],[.252,ring(.087,.119)]])
@@ -89,5 +80,5 @@ function padChair(d){
     d.rod('steel',[k*.199,.16,.186],[k*.199,.16,-.216],.008,8)
   }
 }
-export const closeout={airUnit,airCoil,hoseLink,hoseJoint,padHead,padCap:d=>cap(d,'cap'),leadCap:d=>cap(d,'padYellow'),
+export const closeout={airUnit,airCoil,hoseLink,hoseJoint,padCap:d=>cap(d,'cap'),leadCap:d=>cap(d,'padYellow'),
   padShoe,suitPatch,suitTag,padChair}

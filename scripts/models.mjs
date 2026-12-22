@@ -8,13 +8,15 @@ import {specimenProperties} from './rock-inertia.mjs'
 import {gloveWeights} from '../models/gloves.mjs'
 import { drawing,finishes } from '../models/kit.mjs'
 import {designs} from '../models/assemblies.mjs'
+import {headMeshes} from '../src/world/headMeshes.ts'
 
 const engine=await loadSculta()
 const out='public/assets/models', previews='artifacts/models'
 for (const dir of [out,previews])mkdirSync(dir,{recursive:true})
 const requested=process.argv.slice(2)
 for(const key of requested)if(!Object.hasOwn(designs,key))throw Error('Unknown assembly '+key)
-const manifest=requested.length&&existsSync(out+'/manifest.json')?JSON.parse(readFileSync(out+'/manifest.json','utf8')):{}
+// Heads come from scripts/heads.py. Keep their entries through a full build.
+const manifest=existsSync(out+'/manifest.json')?JSON.parse(readFileSync(out+'/manifest.json','utf8')):{}
 for(const [id,fn] of Object.entries(designs)){
   if(requested.length&&!requested.includes(id))continue
   const d=drawing()
@@ -39,7 +41,7 @@ for(const [id,fn] of Object.entries(designs)){
   console.log(id,parts.length+' solids',tris+' tris',Math.ceil(packed.length/1024)+' KiB')
   session.free()
 }
-const assembled=Object.fromEntries(Object.keys(designs).filter(name=>manifest[name]).map(name=>[name,manifest[name]]))
+const assembled=Object.fromEntries([...Object.keys(designs),...headMeshes].filter(name=>manifest[name]).map(name=>[name,manifest[name]]))
 writeFileSync(out+'/manifest.json',JSON.stringify(assembled,null,2)+'\n')
 
 // Compact Sculta's part-per-node GLB into one draw per moving assembly.

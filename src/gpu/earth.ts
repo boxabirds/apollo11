@@ -8,6 +8,8 @@ const cloudLayer=4,cloudLevels=8
 // The sixth is Eagle's crumpled blanket map (scripts/foil.mjs). It rides here
 // because a fragment stage may sample only 16 textures and all are taken.
 const foilLayer=5
+// Then the crew's skin (scripts/heads_maps.py): pores, colour and lines.
+const skinLayers=['skin-detail','skin-colour','skin-lines']
 const cloudShader=`
 @group(0) @binding(0) var image:texture_2d<f32>;
 @group(0) @binding(1) var smooth_:sampler;
@@ -40,21 +42,22 @@ export class EarthDetail{
   private retryAt=new Map<number,number>()
   private last=0
   constructor(readonly device:GPUDevice){
-    this.texture=device.createTexture({label:'Low Earth orbit',size:[this.size,this.size,foilLayer+1],mipLevelCount:cloudLevels,format:'rgba8unorm',usage:GPUTextureUsage.COPY_DST|GPUTextureUsage.TEXTURE_BINDING|GPUTextureUsage.RENDER_ATTACHMENT})
+    this.texture=device.createTexture({label:'Low Earth orbit',size:[this.size,this.size,foilLayer+1+skinLayers.length],mipLevelCount:cloudLevels,format:'rgba8unorm',usage:GPUTextureUsage.COPY_DST|GPUTextureUsage.TEXTURE_BINDING|GPUTextureUsage.RENDER_ATTACHMENT})
     this.view=this.texture.createView({dimension:'2d-array'})
     const encoder=device.createCommandEncoder()
     for(let level=0;level<cloudLevels;level++)this.cloudPass(encoder,level).end()
     device.queue.submit([encoder.finish()])
     this.patches=this.clouds().catch(e=>console.warn('Cloud detail unavailable',e))
-    void this.foil().catch(e=>console.warn('Blanket folds unavailable',e))
+    void this.still('foil',foilLayer).catch(e=>console.warn('Blanket folds unavailable',e))
+    skinLayers.forEach((name,i)=>void this.still(name,foilLayer+1+i).catch(e=>console.warn('Skin unavailable',e)))
   }
   // The browser resizes each level, which averages the normals as a mip must.
-  private async foil(){
-    const blob=await (await download('models/foil.webp')).blob()
+  private async still(name:string,layer:number){
+    const blob=await (await download('models/'+name+'.webp')).blob()
     for(let level=0;level<cloudLevels;level++){
       const n=Math.max(1,this.size>>level)
       const image=await createImageBitmap(blob,{resizeWidth:n,resizeHeight:n,resizeQuality:'high',premultiplyAlpha:'none',colorSpaceConversion:'none'})
-      this.device.queue.copyExternalImageToTexture({source:image},{texture:this.texture,mipLevel:level,origin:[0,0,foilLayer]},[n,n])
+      this.device.queue.copyExternalImageToTexture({source:image},{texture:this.texture,mipLevel:level,origin:[0,0,layer]},[n,n])
       image.close()
     }
   }

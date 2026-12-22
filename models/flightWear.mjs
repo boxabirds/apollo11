@@ -2,18 +2,9 @@
 // comprised a shirt and trousers worn over the constant-wear garment.
 // All dimensions here are an anthropometric fit to the simulated crew.
 import {sides,arc} from './kit.mjs'
-import {face,hair} from './pressure.mjs'
 import patterns from '../src/data/garments.json' with {type:'json'}
 
-function headset(d,clip=false,alt=false){
-  face(d,alt)
-  hair(d,alt)
-  for(const k of sides){
-    d.ball('knuckle',[.077*k,.157,-.001],[.014,.036,.02],18,14,[-11,0,0])
-    d.tube('handSkin',arc(16,t=>[k*(.085+.004*Math.sin(t*3)),.158+.028*Math.cos(t*4.57),.016*Math.sin(t*4.57)]),.0045,8)
-    d.ball('nostril',[k*.09,.157,.005],[.002,.01,.006],12,8)
-    d.tube('handSkin',[[k*.086,.173,.005],[k*.091,.166,-.004],[k*.09,.15,-.009]],.003,7)
-  }
+function headset(d,clip=false){
   if(!clip){
     d.tube('steel',arc(40,t=>[.095*Math.cos(t*Math.PI),.165+.143*Math.sin(t*Math.PI),-.019+.024*Math.sin(3.14*t)]),.0021,10)
     d.box('mic',[.095,.188,-.02],[.014,.034,.025],.005)
@@ -146,7 +137,7 @@ function hand(d,closed,glove=false){
   digit([-.036,-.037,.021],closed?[1.34,1.11,.728]:[.86,.573,.525],[.033,.031,.026],.0152+allowance,closed?-.177:-.359)
 }
 export const flightWear={
-  jacket,jacketTag,collarCap,headset,headsetClip:d=>headset(d,true),headsetAlt:d=>headset(d,false,true),flightSleeve,flightLeg,
+  jacket,jacketTag,collarCap,headset,headsetClip:d=>headset(d,true),flightSleeve,flightLeg,
   bootie:d=>footwear(d),cabinBoot:d=>footwear(d,true),
   hand:d=>hand(d,false),handGrip:d=>hand(d,true),ivaGlove:d=>hand(d,false,true),ivaGrip:d=>hand(d,true,true)
 }

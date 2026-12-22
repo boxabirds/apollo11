@@ -54,6 +54,7 @@ import {complex,stack,hatch,engines,padLight,showroom} from './launcher.ts'
 import {boostPose,discardPose,discarded} from './discard.ts'
 import {sunrise} from './sunrise.ts'
 import {frameLaunch} from './launchFrame.ts'
+import {Operator} from './operator.ts'
 import {launchAir} from '../flight/launchAir.ts'
 import {jet,stageVfx,vents,iceShower,flameGlow,trenchLight,deckSpray,machCollar,retroRockets,retroSmoke,baseGlow} from './plumes.ts'
 import {cloudCeiling,padCameraCeiling,flameExposure} from './launchCloud.ts'
@@ -165,6 +166,11 @@ export class World{
   private trail=new DustTrail()
   private playback=1
   private shots=new ShotCamera()
+  /** Carries out the Director's shots with a camera that has weight. */
+  readonly operator=new Operator()
+  /** The mission on screen, and the craft that the shot travels with. */
+  private flying?:State
+  private readonly ride=V()
   private hardDockAt=-1e4
   private dockingGuard=0
   private approachOrigin?:{yaw:number,pitch:number,zoom:number,panX:number,panY:number,settled:number}
@@ -180,10 +186,11 @@ export class World{
   livePhysics=true
   constructor(readonly device:GPUDevice){
     this.recovery=new Recovery(device)
-    this.crew=[emblem.commander,emblem.aldrin,emblem.collins].map(name=>new CrewMember(device,name))
+    this.crew=([[emblem.commander,'commander'],[emblem.aldrin,'lander'],[emblem.collins,'pilot']] as const).map(([name,head])=>new CrewMember(device,name,head))
     this.padCrew=new WhiteRoomCrew(device)
   }
   reset(full=true){
+    this.operator?.reset()
     this.lens.reset();this.lens.work.reset();this.lens.active=false
     this.yaw=this.pitch=0;this.zoom=1;this.riseView=false
     this.dockingGuard=0;this.approachOrigin=undefined;this.hardDockAt=-1e4
@@ -273,6 +280,10 @@ export class World{
   look(f:Frame,at:Vector3,from:Vector3,fov:number,automatic=true){
     const cam=f.cam
     this.subject?.copy(at) // absent on the bare worlds some tests build
+    if(automatic&&this.operator&&this.flying&&!f.menu){
+      const view=this.flying.phase==='eva'?this.fieldView:this.mode
+      fov=this.operator.follow(at,from,fov,this.ride,this.flying,view,f.clock)
+    }
     cam.target.copy(at)
     cam.eye.copy(from)
     if(automatic){
@@ -329,6 +340,7 @@ export class World{
     this.pendingNylon=undefined
     if(s.phase!=='eva')this.thread?.close()
     f.menu=false;this.playback=playback;this.body=undefined
+    this.flying=s;this.ride?.set(0,0,0)
     this.aspect=aspect;this.elapsed=elapsed
     // The television picture exists only while the camera is working.
     if(this.mode===3&&!tvAvailable(s))this.mode=0
@@ -376,6 +388,7 @@ export class World{
     const seat=sight(f.cam)
     if(progress>=throughHatch){
       this.boarding.place(f.cam,seat,progress,this.aspect)
+      f.syncOutside()
       return
     }
     f.reset()
@@ -516,8 +529,11 @@ export class World{
     }
     if(!onboard)frameLaunch(target,eye,base,t,fov,this.aspect)
     const shake=this.shake?clamp(e.thrust/3e7)*.13:0
-    target.add(V(Math.sin(f.clock*90),Math.sin(f.clock*71),Math.cos(f.clock*86)).multiplyScalar(shake))
     this.look(f,target,eye,fov,!onboard)
+    if(shake){
+      cam.target.add(V(Math.sin(f.clock*90),Math.sin(f.clock*71),Math.cos(f.clock*86)).multiplyScalar(shake))
+      cam.build(this.aspect)
+    }
     f.shadowAt.set(0,0,0);f.shadowWidth=171-68*t1-32*t2
     if(h<2700)complex(f,site,t)
     stack(f,base,t)
@@ -646,6 +662,7 @@ export class World{
       if(s.phase==='final'||onFloor||ascent)f.scour=bedView(s,this.elapsed)
     }
     f.shadowAt.set(x,y+3,z)
+    this.ride?.set(x,y,z)
     if(ascent&&local)lowerStage(f,surfaceFrame(d.x,d.floor,d.z),2,0,true,d.impact)
     if(ascent&&local)liftoffDebris(f,surfaceFrame(d.x,d.floor,d.z),s.time-GET.liftoff)
     const mode=s.phase==='eva'?this.fieldView:this.mode
@@ -814,6 +831,8 @@ export class World{
       siteEarth(view,f,s,this.aspect,V(x,y,z))
       lens=view.fov
     }
+    // Go round Eagle on purpose. The same rule below still holds for the player's turn.
+    if(eva&&!helmet&&(!mode||followsOne(mode))&&a.ladder>=1)clearEagle(eye,at,d,1-this.lens.work.amount)
     if(interior)lmView(f,s,craft,this.crew,this.aspect,this.yaw,this.pitch,this.zoom,this.shake)
     else this.look(f,at,eye,eva?helmet?mix(79*clamp(this.zoom,...lensRange),lens,f.examine):lens:departure?lens:47,!helmet&&mode!==2)
     if((s.phase==='final'||s.phase==='landed'||departure&&h<36)&&!interior){

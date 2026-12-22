@@ -13,6 +13,7 @@ import {solvePose,type Pose,type Skeleton} from './body.ts'
 import {pressSleeves} from './cameraContact.ts'
 import {cameraFrame,drawCamera} from './dataCamera.ts'
 export type {Pose} from './body.ts'
+import {drawHead,type HeadName} from './heads.ts'
 import {MOON_G} from '../flight/dynamics.ts'
 import {Garment,type Part} from '../cloth/garment.ts'
 import {grid} from '../cloth/grid.ts'
@@ -60,7 +61,7 @@ export class CrewMember{
   motion=0
   skeleton?:Skeleton
   patches?:SuitPatches
-  constructor(readonly device:GPUDevice,readonly name=emblem.commander){}
+  constructor(readonly device:GPUDevice,readonly name=emblem.commander,readonly head:HeadName='commander'){}
   panel(type:Part,side:number){
     const key=type+side
     let fabric=this.pieces.get(key)
@@ -130,17 +131,19 @@ export class CrewMember{
         f.draw('helmet',helmet,1,reflect)
         drawPack(f,chest,pilot,pack)
       }else if(pose.team){
-        f.draw('padHead',helmet)
+        drawHead(f,this.head,helmet,true,pose.gaze)
         f.draw(pose.team==='leader'?'leadCap':'padCap',helmet)
         drawTeamBadge(f,chest)
       }else if(light){
-        f.draw(pose.clipMic?'headsetClip':(pose.variant??0)>.27?'headsetAlt':'headset',helmet,1,pose.variant??0)
+        drawHead(f,this.head,helmet,true,pose.gaze)
+        f.draw(pose.clipMic?'headsetClip':'headset',helmet)
       }else{
         const ring=child(chest,0,.624,0)
         const coat=sealed&&range<3.8&&f.cam.forward.dot(origin.clone().sub(f.cam.eye))>.16
         const reflection=coat?f.probe(V(0,.15,.019).applyMatrix4(ring)):0
         if(sealed)f.draw('pressureHelmet',ring)
-        f.draw('carrier',helmet,1,pose.variant??0)
+        drawHead(f,this.head,helmet,false,pose.gaze)
+        f.draw('carrier',helmet)
         if(sealed)f.draw('bubble',ring,1,reflection,false)
       }
       if(light){

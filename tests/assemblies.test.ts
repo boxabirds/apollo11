@@ -3,11 +3,13 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {gunzipSync} from 'node:zlib'
 import {padModels,rest} from '../src/gpu/assemblies.ts'
+import {headMeshes} from '../src/world/headMeshes.ts'
 
 test('every Sculta design has a single runtime loader and a current asset',async()=>{
   const {designs}=await import(new URL('../models/assemblies.mjs',import.meta.url).href)
   const catalogue=JSON.parse(readFileSync('public/assets/models/manifest.json','utf8'))
-  const keys=Object.keys(designs).sort()
+  // The heads come from scripts/heads.py, everything else from a Sculta design.
+  const keys=[...Object.keys(designs),...headMeshes].sort()
   assert.deepEqual([...padModels,...rest].sort(),keys)
   assert.deepEqual(Object.keys(catalogue).sort(),keys)
   for(const key of keys){

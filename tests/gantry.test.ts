@@ -107,9 +107,9 @@ test('only the commander and the command module pilot cross, with a suit technic
   assert(last[1]>4&&last[1]<5&&last[2]>6)
 })
 
-test('the helmet clears the CSM placard as the crew member bows, and the carrier stays inside the bubble',()=>{
+test('the helmet clears the CSM placard as the crew member bows, and each head with its cap stays inside the bubble',()=>{
   const shell=mesh('bubble').concat(mesh('pressureHelmet'))
-  const cap=mesh('carrier').filter(v=>v.y>.069)
+  const cap=['carrier','headCommander','headLander','headPilot'].flatMap(mesh).filter(v=>v.y>.069)
   let min=1,max=0
   const point=V()
   for(let j=0;j<=128;j++){

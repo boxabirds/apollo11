@@ -165,6 +165,7 @@ function command(m:Mission,run:()=>void){
   try{run()}finally{m.onRadio=emit}
   if(Math.abs(m.s.time-t)>6){
     exteriorMove.reset()
+    world?.operator.reset()
     if(world)world.riseView=false
     audio.clearRadio()
     hud.dismissRadio()

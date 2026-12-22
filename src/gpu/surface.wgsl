@@ -124,6 +124,8 @@ fn settleChip(pos:vec3f,rise:f32)->f32{
     let a=vec4i(obj.more);
     pos=textile(a,i32(in.vid)%(a.y+a.w),i32(in.vid)/(a.y+a.w));
   }
+  let kind=i32(round(in.base.w*255.));
+  if((kind==headSkin||kind==headFine)&&obj.props.z>0.){pos=headSkinning(pos,in.nor,in.base,kind,obj.props.z)[0];} // or an open lid would shade the shut one
   if(in.base.w*255.>18.5&&in.base.w*255.<19.5){pos.y+=compressSoil(pos.xz)-settleChip(pos,in.uv.x);}
   return g.lightVP*(obj.world*vec4f(pos,1.));
 }
@@ -175,13 +177,15 @@ fn settleChip(pos:vec3f,rise:f32)->f32{
     if(kind==19){pos.y+=compressSoil(pos.xz)-settleChip(pos,in.uv.x);}
     pos=lunarVertex(pos,kind==19);
   }
+  let head=isHead(kind);
+  if(head){let face=headSkinning(pos,vec4f(dir,in.nor.w),in.base,kind,obj.props.z);pos=face[0];dir=face[1];}
   let world=m*vec4f(pos,1.);
   let a=m[0].xyz;let b=m[1].xyz;let c=m[2].xyz;
   let normal=normalize(mat3x3f(cross(b,c),cross(c,a),cross(a,b))*dir);
   let light=(g.lightVP*vec4f(world.xyz+normal*select(g.env.z*.00048,.55*g.sic.x,siteLight()),1.)).xyz;
   var room=Indoor(vec3f(0.),0.,vec3f(0.));
   if(!openAir){room=indoors(in.id,in.vid,world.xyz,normal);}
-  return Varyings(g.vp*world,world.xyz,select(pos,in.pos,hand||overshoe),normal,in.base,in.uv,prop,light,in.id,vec4f(room.light,room.weight),room.toward);
+  return Varyings(g.vp*world,world.xyz,select(pos,in.pos,hand||overshoe||head),normal,in.base,in.uv,prop,light,in.id,vec4f(room.light,room.weight),room.toward);
 }
 const leeHeating=.06; // share of the windward heating that reaches the cone's lee
 fn heatSample(i:u32)->vec4f{
@@ -928,6 +932,9 @@ override localMoon:bool=false;
 // See gearMaterials. Keep the exact suit and equipment BRDF, stripping
 // the lander's multilayer foil, cockpit, ground and instrument branches.
 override crewGear:bool=false;
+// See headMaterials. The men's heads have a pipeline of their own, so that no
+// other surface pays for skin, eyes and hair.
+override faces:bool=false;
 // The gantry and boost vehicle never carry the deployed recovery system.
 // Specializing here removes the canopy discard path. The hardware can
 // settle hidden fragments before shading overlapping grilles and trusses.
@@ -1666,6 +1673,7 @@ fn plaque(p:vec3f,obj:mat4x4f,n0:vec3f,px:f32)->LmFinish{
   var spec=.034;
   var transmitted=0.;
   var tape=0.;
+  var head:HeadFinish;
   var wetness=0.;
   if(!localMoon&&!launchSite&&k>=160&&k<=164){
     let gear=recoveryGear(k,color,n,p,in.uv,px);
@@ -1979,58 +1987,16 @@ fn plaque(p:vec3f,obj:mat4x4f,n0:vec3f,px:f32)->LmFinish{
   }else if(!crewGear&&(k==52)){
     let pores=grain(p.xy*560.+p.z*443.);
     rough=.68+.07*pores.y;
-    color*=vec3f(.992,.942,.915)*(.97+.063*pores.y);
+    color*=vec3f(.86,.87,.93)*(.97+.063*pores.y); // to the skin of the faces (models/heads.json)
     color*=mix(vec3f(1.),vec3f(.74,.65,.596),in.prop.y);
     n=normalize(n+.035*(pores.xyz-.5));
-  }else if(!crewGear&&(k==53)){
-    // Short combed fibres follow the scalp and taper into the temples.
-    let tangent=atan2(p.x,p.z);
-    let uv=vec2f(tangent+1.76*(p.y-.162)-.097*sin(8.*p.z+12.*p.y),p.y);
-    let strand=grain(vec2f(uv.x*183.,uv.y*137.));
-    let clump=grain(vec2f(uv.x*57.,uv.y*48.));
-    let grey=smoothstep(.28,.6,in.prop.y);
-    let side=1.-smoothstep(.17,.276,p.y);
-    rough=.645+.137*strand.z;
-    n=normalize(n+.123*(strand.xyz-.5)+.042*(clump.xyz-.5));
-    color*=mix(vec3f(.407,.53,.68),vec3f(1.115,1.331,1.692),grey);
-    color*=.353+.66*strand.y+.61*clump.x;
-    color+=mix(.004,.032,grey)*strand.x*side;
   }else if(!crewGear&&(k==42)){
+    // Skin too far off for a head of its own: the swimmers' hands.
     let fine=grain(p.xy*638.);
-    rough=.68+fine.x*.081;
-    let frontal=smoothstep(.004,.079,p.z);
-    let socket=length(vec2f((abs(p.x)-.032)*42.,(p.y-.179)*78.));
-    color*=vec3f(1.,.953,.918)*(.962+.076*fine.y-.331*exp(-socket*socket)*frontal);
-    ao*=.86+.14*smoothstep(.07,.1,p.y);
-    color*=mix(vec3f(1.),vec3f(.74,.65,.596),in.prop.y);
-    n=normalize(n+.035*(fine.xyz-.5));
-    if(in.base.r>.804){
-      let beard=(1.-smoothstep(.101,.135,p.y))*smoothstep(-.021,.088,p.z)*.716;
-      color=mix(color,color*vec3f(.74,.77,.82),beard*(.63+.37*fine.x));
-    }
-    if(in.base.r>.804&&p.z>.061){
-      let ax=abs(p.x);
-      let q=vec2f(ax-.031,p.y-.177+(ax-.031)*.037);
-      let blink=smoothstep(.966,1.,cos(g.eye.w*1.566+in.prop.y*7.));
-      let width=sat(1.-sqr(q.x/.014));
-      let upper=.00445*(1.-blink)*width;
-      let lower=-.00254*width;
-      let aa=clamp(px,.00027,.0015);
-      let edge=max(max(q.y-upper,lower-q.y),abs(q.x)-.014);
-      let iris=length(q-vec2f(.0008,.0004));
-      let white=vec3f(.802,.777,.728)*(.97-.36*sat(abs(q.x)/.014));
-      let eye=mix(vec3f(.207,.139,.088),white,smoothstep(.0053-aa,.0053+aa,iris));
-      let pupil=eye*(.25+.75*smoothstep(.0023-aa,.0026+aa,iris));
-      let specular=1.-smoothstep(.0003,.00114+aa,length(q-vec2f(-.0019,.0018)));
-      let lashes=abs(q.y-upper);
-      color=mix(color,vec3f(.22,.141,.095),(1.-smoothstep(.00057,.00136+aa,lashes))*width);
-      color=mix(color,pupil+specular*.736,(1.-smoothstep(-aa,aa,edge))*(1.-blink));
-      let under=abs(q.y+.0067*width);
-      color*=1.-.17*(1.-smoothstep(.0007,.0016+aa,under))*width;
-      color*=1.-.076*(1.-smoothstep(.0012,.0026,abs(q.y-.011*width)))*width;
-      let flush=.055*exp(-sqr((ax-.042)*37.)-sqr((p.y-.151)*49.));
-      color*=vec3f(1.+flush,1.-flush,1.-.84*flush);
-    }
+    rough=.6+fine.x*.081;
+  }else if(faces&&isHead(k)){
+    head=headFinish(p,n,pos,in.uv,objects[in.instance].world,v,in.base,k,in.prop.z,px);
+    n=head.normal;rough=head.rough;spec=head.spec;
   }else if(!crewGear&&(k>=30&&k<=33)){
     let uv=vec2f(pos.x+.761*pos.z,pos.y+.54*pos.z);
     let patina=grain(uv*16.).xyz-.5;
@@ -2138,6 +2104,7 @@ fn plaque(p:vec3f,obj:mat4x4f,n0:vec3f,px:f32)->LmFinish{
   let mirrored=k==8&&in.prop.y>=201.&&g.env.w>0.;
   if(film||k==98||tape>0.){rough=pow(sqr(sqr(rough))+sqr(min(turn,.5)*mix(1.,.72,tape)),.25);}
   var albedo=toLinear(color);
+  if(faces&&isHead(k)){albedo=head.albedo;}
   let nl=sat(dot(n,l));let nv=max(.01,abs(dot(n,v)));
   if(film){
     // The light crosses the Kapton twice, by a longer way at a slant.
@@ -2159,6 +2126,10 @@ fn plaque(p:vec3f,obj:mat4x4f,n0:vec3f,px:f32)->LmFinish{
     let hr=sqr(sqr(filmHazeWidth));
     D=mix(D,hr/max(.00001,sqr(nh*nh*(hr-1.)+1.)),select(.13*tape,filmHaze,film));
   }
+  if(faces&&isHead(k)){
+    let hr=sqr(sqr(head.gloss));
+    D=mix(D,hr/max(.00001,sqr(nh*nh*(hr-1.)+1.)),head.sheen);
+  }
   // Film returns sunlight only near the glint. Elsewhere it needs no shadow.
   var sunlit=0.;
   if(indoor<1.&&(!film||D*nl>filmGlintFloor||k==99)){
@@ -2179,6 +2150,8 @@ fn plaque(p:vec3f,obj:mat4x4f,n0:vec3f,px:f32)->LmFinish{
   if(!crewGear&&(k==19||k==25)){
     radiance=lunarDirect(albedo,nl,nv,v,l,sunlit);
   }
+  if(faces&&isHead(k)){radiance+=sunColor*headScatter(head,k,l,v,nl,sunlit);}
+  let direct=radiance.g;
   var hemi=mix(vec3f(.063,.051,.045),vec3f(.009,.013,.018),n.y*.5+.5);
   if(scene==2.||scene==3.){hemi=lunarFill(n);}
   if(scene<=1.||scene==4.){
@@ -2360,6 +2333,7 @@ fn plaque(p:vec3f,obj:mat4x4f,n0:vec3f,px:f32)->LmFinish{
     let fill=diffuse*vec3f(1.,.972,.939)*light+sheen*(.125+spec);
     radiance=mix(radiance,radiance*.34+fill,in.prop.y);
   }
+  if(faces&&isHead(k)){radiance*=mix(skinShade(head.ao,albedo),vec3f(1.),.7*sat(direct/max(radiance.g,.0001)));}
   radiance=radiance*ao+emit;veil*=ao;
   if(!launchSite&&belt>0.){radiance=mix(radiance,lunarSurface(pos,v,px),belt);}
   if(air>.01){

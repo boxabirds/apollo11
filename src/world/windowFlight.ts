@@ -8,6 +8,7 @@ import layout from '../../models/lm-layout.json' with {type:'json'}
 import geometry from '../data/spacecraft.json'
 import type {World} from './world.ts'
 import {cabinView,inCabin} from './cabin.ts'
+import {drawHead} from './heads.ts'
 import {inEagle,lmView} from './lmCabin.ts'
 
 type Lens=Pick<World,'mode'|'yaw'|'pitch'|'zoom'|'panX'|'panY'>
@@ -244,7 +245,8 @@ export class WindowFlight{
             if(!lm)f.draw('pressureHelmet',ring)
             f.draw('bubble',ring,1,0,false)
           }
-          f.draw(suit==='coveralls'?(role?'headsetClip':'headsetAlt'):'carrier',helmet,1,lm?.12:role?.61:.453)
+          drawHead(f,w.crew[role].head,helmet,suit==='coveralls')
+          f.draw(suit==='coveralls'?(role?'headsetClip':'headset'):'carrier',helmet)
         }
       }
       this.rendered=f

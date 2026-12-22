@@ -44,6 +44,8 @@ import materials from './materials.wgsl?raw'
 import surface from './surface.wgsl?raw'
 import eagle from './eagle.wgsl?raw'
 import rock from './rock.wgsl?raw'
+import headTable from './heads.wgsl?raw'
+import skin from './skin.wgsl?raw'
 import sky from './sky.wgsl?raw'
 import identifySky from './identifySky.wgsl?raw'
 import globe from "./globe.wgsl?raw"
@@ -225,6 +227,8 @@ export class Renderer {
   shaders!:{fg:GPUShaderModule,fx:GPUShaderModule,bg:GPUShaderModule,noise:GPUBindGroupLayout}
   probeImages!:GPUBindGroup
   probeShader!:GPURenderPipeline
+  heads!:GPURenderPipeline
+  probeHeads!:GPURenderPipeline
   private visorLunar!:LunarPipelines
   probeSky!:GPURenderPipeline
   readonly probeCube:GPUTexture
@@ -507,7 +511,7 @@ export class Renderer {
     const ejecta=this.samples>1?sheet:sheet.replace('texture_depth_multisampled_2d','texture_depth_2d')
     const cloud=this.cloud.compile(common,gasGroups)
     const sceneCode=common+twilight+lunar+film+(this.samples>1?cape:cape.replace('const compact=false','const compact=true'))
-    const [dust,spray,fg,bg,fx,pp,gas]=await Promise.all([moduleFor(d,'Lunar erosion',common+ejecta),moduleFor(d,'Airborne soil',common+granular),moduleFor(d,'Surfaces',sceneCode+light+cabin+glove+canopy+recoveryGear+materials+surface+capeGround+eagle+rock),moduleFor(d,'Sky',sceneCode+globe+marble+sky+identifySky),moduleFor(d,'Particles',common+(this.samples>1?effects:effects.replace('texture_depth_multisampled_2d','texture_depth_2d'))),moduleFor(d,'Post',post),moduleFor(d,'Exhaust',common+fuel)])
+    const [dust,spray,fg,bg,fx,pp,gas]=await Promise.all([moduleFor(d,'Lunar erosion',common+ejecta),moduleFor(d,'Airborne soil',common+granular),moduleFor(d,'Surfaces',sceneCode+light+cabin+glove+canopy+recoveryGear+materials+headTable+skin+surface+capeGround+eagle+rock),moduleFor(d,'Sky',sceneCode+globe+marble+sky+identifySky),moduleFor(d,'Particles',common+(this.samples>1?effects:effects.replace('texture_depth_multisampled_2d','texture_depth_2d'))),moduleFor(d,'Post',post),moduleFor(d,'Exhaust',common+fuel)])
     this.shaders={fg,fx,bg,noise}
     const depthStencil:GPUDepthStencilState={format:zformat,depthWriteEnabled:true,depthCompare:'greater'}
     const multisample={count:this.samples}
@@ -545,8 +549,11 @@ export class Renderer {
       return {mare,field,gear,room,roomGear}
     }
     const moon=moonPipelines(multisample,targets)
+    // Heads carry no other material, so everything else is stripped from theirs.
+    const headPipeline=(multisample:GPUMultisampleState)=>d.createRenderPipelineAsync({label:'Heads',layout:scene,multisample,vertex:{module:fg,entryPoint:'surface',buffers:[VERTEX_FORMAT]},fragment:{module:fg,entryPoint:'shade',constants:{crewGear:1,faces:1},targets},depthStencil})
+    const heads=headPipeline(multisample)
     let erosion:GPURenderPipeline
-    ;[erosion,this.spray,{mare:this.mare,field:this.field,gear:this.gear,room:this.eagle,roomGear:this.roomGear},this.visorLunar,this.launch,this.whiteRoom,this.geometry,this.vehicle,this.cabin,this.cast,this.background,this.survey,this.combine,this.particles,this.down,this.occlude,this.smoothing,this.blur,this.toScreen,this.probeShader,this.probeSky,this.bubble,this.lateParticles,this.plumes,this.shockField,this.shockResolve]=await Promise.all([
+    ;[erosion,this.spray,{mare:this.mare,field:this.field,gear:this.gear,room:this.eagle,roomGear:this.roomGear},this.visorLunar,this.heads,this.probeHeads,this.launch,this.whiteRoom,this.geometry,this.vehicle,this.cabin,this.cast,this.background,this.survey,this.combine,this.particles,this.down,this.occlude,this.smoothing,this.blur,this.toScreen,this.probeShader,this.probeSky,this.bubble,this.lateParticles,this.plumes,this.shockField,this.shockResolve]=await Promise.all([
       d.createRenderPipelineAsync({label:'Descent ejecta',layout:d.createPipelineLayout({bindGroupLayouts:[this.frameLayout,soil,opaque]}),
         vertex:{module:dust,entryPoint:'fullscreen'},
         fragment:{module:dust,entryPoint:'sheet',targets:[{format:hdr,blend:{color:blend,alpha:{srcFactor:'zero',dstFactor:'one'}}}]}}),
@@ -556,6 +563,7 @@ export class Renderer {
           attributes:[0,1].map(shaderLocation=>({shaderLocation,offset:shaderLocation*16,format:'float32x4' as const}))}]},
         fragment:{module:spray,entryPoint:'scatter',targets:[{format:hdr,blend:{color:blend,alpha:{srcFactor:'zero',dstFactor:'one'}}}]}}),
       moon,moonPipelines({count:1},targets,1),
+      heads,this.samples===1?heads:headPipeline({count:1}),
       d.createRenderPipelineAsync({label:'Launch',layout:scene,multisample,vertex:{module:fg,entryPoint:'surface',buffers:[VERTEX_FORMAT],constants:{openAir:1}},fragment:{module:fg,entryPoint:'shade',constants:{openAir:1,launchSite:1},targets},depthStencil}),
       d.createRenderPipelineAsync({label:'White Room',layout:scene,multisample,vertex:{module:fg,entryPoint:'surface',buffers:[VERTEX_FORMAT]},fragment:{module:fg,entryPoint:'shade',constants:{launchSite:1},targets},depthStencil}),
       d.createRenderPipelineAsync({label:'Objects',layout:scene,multisample,vertex:{module:fg,entryPoint:'surface',buffers:[VERTEX_FORMAT],constants:{openAir:1}},fragment:{module:fg,entryPoint:'shade',constants:{openAir:1},targets},depthStencil}),
@@ -636,7 +644,7 @@ export class Renderer {
         pass.setBindGroup(1,f.mode===2||f.mode===3?this.probeMoon:this.probeImages)
         this.visibility.set(cam.vp)
         for(const call of f.draws){
-          const pipe=f.mode===3?lunarSurface(this.visorLunar,f,call):this.probeShader
+          const pipe=call.mesh.head?this.probeHeads:f.mode===3?lunarSurface(this.visorLunar,f,call):this.probeShader
           if(pipe!==active){pass.setPipeline(pipe);active=pipe}
           const glove=f.names[call.start]==='glove'?f.meshes.get('gripGlove'):undefined
           this.visibility.draw(pass,f.instances,call,glove??call.mesh.coarse??call.mesh)
@@ -814,16 +822,21 @@ export class Renderer {
     clip.set(f.cam.vp)
     for(const call of f.draws){
       if(call.exterior)continue
-      const pipe=f.mode===3?lunarSurface(moon,f,call):f.mode===5&&OUT_OF_DOORS.has(f.names[call.start])?this.launch:materials
+      const pipe=call.mesh.head?this.heads:f.mode===3?lunarSurface(moon,f,call):f.mode===5&&OUT_OF_DOORS.has(f.names[call.start])?this.launch:materials
       if(pipe!==active){scene.setPipeline(pipe);active=pipe}
       clip.draw(scene,f.instances,call)
     }
     if(f.outside){
-      scene.setPipeline(world.mode===4?this.geometry:this.vehicle)
+      const outside=world.mode===4?this.geometry:this.vehicle
+      if(active!==outside)scene.setPipeline(active=outside)
       scene.setBindGroup(0,commands)
       scene.setBindGroup(1,this.sceneImages(world))
       clip.set(world.cam.vp)
-      for(const call of world.draws)clip.draw(scene,world.instances,call)
+      for(const call of world.draws){
+        const pipe=call.mesh.head?this.heads:outside
+        if(pipe!==active){scene.setPipeline(pipe);active=pipe}
+        clip.draw(scene,world.instances,call)
+      }
     }
     if(world.water){
       this.water.draw(scene)

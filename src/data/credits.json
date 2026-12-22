@@ -294,6 +294,17 @@
           ]
         },
         {
+          "name": "MakeHuman base mesh, shape targets and skins, the MakeHuman team",
+          "use": "The starting shape and skin of the men's heads",
+          "licence": "CC0-1.0",
+          "url": "https://github.com/makehumancommunity/makehuman",
+          "assets": [
+            "models/skin-detail.webp",
+            "models/skin-colour.webp",
+            "models/skin-lines.webp"
+          ]
+        },
+        {
           "name": "Natural Earth 1:50m coastlines",
           "use": "Fitting the orientation of the Earth photographs",
           "licence": "public domain",

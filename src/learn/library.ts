@@ -1,3 +1,4 @@
+import {headMeshes} from '../world/headMeshes.ts'
 import {suitHit} from './suitHits.ts'
 import {through} from './ejecta.ts'
 import {opticalDepth} from './grains.ts'
@@ -32,9 +33,9 @@ const areas:Record<string,string>={
   'lunar-hatch':'lunarHatch lunarLatch', 'lm-console':'lunarPanels', 'landing-gear':'strut piston truss strutPair',
   footpad:'shoe', ladder:'stair', 'lunar-contact':'probes feeler', 'plaque-call':'plaqueCover',
   'cm-console':'selector toggle guard cmToggle cmCentre cmCover cmStripedCover cmKnob',annunciator:'warningLight lens',meters:'meterNeedle cmNeedle cmPointer', 'access-arm':'placard',
-  helmet:'helmet pressureHelmet bubble', suit:'arm torso padTorso suitPatch suitTag leg cabinBoot','white-room':'airUnit airCoil hoseLink hoseJoint padHead padCap leadCap padShoe padChair', plss:'lifeSupport', rcu:'rcu','oxygen-dial':'rcuNeedle',
+  helmet:'helmet pressureHelmet bubble', suit:'arm torso padTorso suitPatch suitTag leg cabinBoot','white-room':'airUnit airCoil hoseLink hoseJoint padCap leadCap padShoe padChair', plss:'lifeSupport', rcu:'rcu','oxygen-dial':'rcuNeedle',
   'grip-test':'gripGauge', glove:'glove gripGlove ivaGlove ivaGrip', overshoe:'boot', 'cabin-clothes':'jacket jacketTag collarCap flightSleeve flightLeg bootie hand handGrip',
-  intercom:'carrier headset headsetAlt headsetClip',
+  intercom:'carrier headset headsetClip '+headMeshes.join(' '),
   flag:'flag', 'flag-staff':'flagpole flagTop flagHinge flagSlide',
   'flag-carrier':'flagWrap flagBracket flagSpring flagPin flagStrip flagLiner',
   mesa:'mesa mesaCase mesaPull mesaApron mesaRack mesaBar mesaBlanket mesaRoll mesaTape mesaTab mesaLoop sampleTable',
@@ -52,7 +53,7 @@ const areas:Record<string,string>={
   retroreflector:'reflector laserPanel laserCover laserRing laserCrank laserTrigger',level:'laserBubble seismoBall','corner-cube':'laserCube',
   seismometer:'seismic seismoStrap seismoLink seismoCatch','antenna-pse':'seismoAntenna',
   'apex-cover':'apexCover', 'recovery-deck':'recoveryDeck','main-chute':'mainPack canopy',riser:'cable',bag:'bagTie',
-  beacon:'beacon',vhf:'whip','recovery-force':'seaKing sideStroke frogman frogmanArm frogmanHand collarPiece'
+  beacon:'beacon',vhf:'whip','recovery-force':'seaKing sideStroke frogman frogmanArm frogmanHand collarPiece frogmanHood'
 }
 export const part=new Map(Object.entries(areas).flatMap(([slug,names])=>names.split(' ').map(id=>[id,slug] as const)))
 const material:Record<number,string>={

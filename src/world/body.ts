@@ -117,6 +117,8 @@ export interface Pose{
   /** Pad crew: white coveralls, black shoes and a cloth cap. */
   team?:'member'|'leader'
   clipMic?:boolean
+  /** What the eyes attend to, in world coordinates. */
+  gaze?:Vector3
   variant?:number
   centerSeat?:boolean
   /** Unbelted and floating off the couch. */

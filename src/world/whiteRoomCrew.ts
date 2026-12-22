@@ -12,8 +12,8 @@ import {helping} from './ingressOrder.ts'
 
 // The people around the hatch on launch morning. Their clothes follow the
 // White Room photograph KSC-69PC-338 of 3 July 1969: white coveralls, black
-// shoes, white cloth caps and a pale yellow cap for the pad leader. The faces
-// are the game's generic ones. Places and gestures are invented.
+// shoes, white cloth caps and a pale yellow cap for the pad leader. Their faces
+// are of nobody in particular. Places and gestures are invented.
 const roomFloor=.1345 // top of the White Room floor beside the steps, m above the arm
 const leaderAt={x:2.95,z:-1,heading:.5},helperAt={x:3.76,z:-.75,heading:.42}
 // Aldrin's chair beside the lift door (Flight Journal T−2:40).
@@ -30,7 +30,7 @@ const feet=(base:Matrix4,wide=.115)=>[-1,1].map(k=>child(base,k*wide,0,k*.035,0,
 export function attend(base:Matrix4,target:Vector3,eyes=1.66){
   const p=target.clone().applyMatrix4(base.clone().invert())
   const yaw=angle(Math.atan2(p.x,p.z)),turn=clamp(yaw,-1.5,1.5)
-  return {trunkYaw:.3*turn,look:clamp(.62*turn,-1,1),neckPitch:clamp(Math.atan2(eyes-p.y,Math.hypot(p.x,p.z))+.08,-.4,.42)}
+  return {gaze:target,trunkYaw:.3*turn,look:clamp(.62*turn,-1,1),neckPitch:clamp(Math.atan2(eyes-p.y,Math.hypot(p.x,p.z))+.08,-.4,.42)}
 }
 const local=(base:Matrix4,x:number,y:number,z:number)=>V(x,y,z).applyMatrix4(base)
 const still=(base:Matrix4,team:'member'|'leader',phase:number):Pose=>
@@ -91,7 +91,7 @@ export class WhiteRoomCrew{
   private suitTech:CrewMember
   private backup:CrewMember
   constructor(device:GPUDevice){
-    [this.leader,this.helper,this.suitTech,this.backup]=Array.from({length:4},()=>new CrewMember(device)) as [CrewMember,CrewMember,CrewMember,CrewMember]
+    [this.leader,this.helper,this.suitTech,this.backup]=(['leader','helper','technician','technician'] as const).map(head=>new CrewMember(device,undefined,head)) as [CrewMember,CrewMember,CrewMember,CrewMember]
   }
   /** The commander's arms for this point of the walk, with the unit in his left hand. */
   static commander(position:number,base:Matrix4,pose:Pose):Pose{
