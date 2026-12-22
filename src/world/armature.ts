@@ -383,7 +383,7 @@ export function suitedArm(space:SuitSpace,pose:Pose,k:number,rest:Point,natural:
   if(translation)contact.add(translation)
   const measure=space.constraints(j)
   const pinch=k<0?pose.pinchRight:pose.pinchLeft
-  const room=(pinch||(k<0?pose.obstaclesRight:pose.obstaclesLeft))&&palmRoom(k<0?pose.facesRight:pose.facesLeft,chest,contact,k,(k<0?pose.gripRight:pose.gripLeft)??0)
+  const room=(pinch||(k<0?pose.obstaclesRight||pose.fitGripRight:pose.obstaclesLeft))&&palmRoom(k<0?pose.facesRight:pose.facesLeft,chest,contact,k,(k<0?pose.gripRight:pose.gripLeft)??0)
   const cuff=cuffFit(k<0?pose.rightPanels:pose.panels,chest)
   const root=girdle(k,contact,L)
   const tuck=pose.crawl?.cabin?(pose.crawl.tuck*smooth(1.1,1.8,point(chest).applyMatrix4(pose.crawl.cabin.clone().invert()).z)):0

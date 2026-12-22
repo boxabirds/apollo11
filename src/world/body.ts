@@ -60,6 +60,7 @@ export interface Pose{
   pocketFrame?:Matrix4
   guards?:Guard[]
   partnerChest?:Matrix4
+  fitGripRight?:boolean
   obstaclesRight?:Surroundings
   obstaclesLeft?:Surroundings
   panels?:Panel[]

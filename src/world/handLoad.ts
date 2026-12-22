@@ -2,16 +2,17 @@ import {Matrix4,Quaternion,type Vector3} from 'three'
 import {V,M} from '../gpu/geometry.ts'
 import {MOON_G} from '../flight/dynamics.ts'
 import {clamp,smooth} from '../flight/math.ts'
+import {locate,proximity,type Fixture} from './contactGeometry.ts'
 import {gripSeat,handMatrices} from './glove.ts'
 import glove from '../data/glove.json' with {type:'json'}
 
 type Hand=Parameters<typeof handMatrices>[0]
-export type Handle={point:Vector3,axis:Vector3,radius:number,half?:number,span?:number}
+export type Handle={point:Vector3,axis:Vector3,radius:number,half?:number,span?:number,shell?:Fixture[]}
 export type Hold={
   /** Material point in the body and its seat in the moving glove. */
   local:Vector3,target:Vector3,weight:number
   /** A free swivel supplies no torque. A firm wrist can also turn the load. */
-  rotation?:Quaternion,angular?:Vector3,lever?:boolean,torque?:number,id?:number
+  rotation?:Quaternion,angular?:Vector3,lever?:boolean,torque?:number,id?:number,force?:number
 }
 export type Mass={mass:number,com:Vector3,inertia:Vector3}
 export function rodMass(mass:number,length:number,com:Vector3,radius=.012):Mass{
@@ -51,6 +52,8 @@ function padSeparation(from:Vector3,end:Vector3,axis:Vector3,span:number,delta:V
  * the glove. Keep the thumb separate. A pinch needs both sides to touch. */
 export function padContacts(hand:Hand,frame:Matrix4,handle:Handle,retained=false){
   const bones=handMatrices(hand)
+  const solids=handle.shell?.map(p=>locate(p,frame))
+  const sample=V(),away=V()
   const seat=handle.point.clone().applyMatrix4(frame)
   const axis=handle.axis.clone().transformDirection(frame)
   const span=handle.span??Infinity
@@ -66,8 +69,19 @@ export function padContacts(hand:Hand,frame:Matrix4,handle:Handle,retained=false
       point.x*=-hand.k
       point.applyMatrix4(hand.glove).sub(seat)
       if(j>0){
-        const distance=padSeparation(start,point,axis,span,d,normal)
-        const gap=distance-size-radius
+        let distance=1,gap=1
+        if(solids){
+          // A handle on a housing is a region the fingers can take,
+          // not a round rod. Test the actual surfaces of the housing.
+          for(const b of solids)for(let step=0;step<=4;step++){
+            sample.copy(start).lerp(point,step/4).add(seat)
+            const g=proximity(sample,b,away)-radius
+            if(g<gap){gap=g;normal.copy(away)}
+          }
+        }else{
+          distance=padSeparation(start,point,axis,span,d,normal)
+          gap=distance-size-radius
+        }
         if(gap<contact)touch=true
         if(i===4?gap<thumbGap:gap<padGap){
           if(i===4)thumbGap=gap
@@ -112,6 +126,7 @@ export function gripOn(hand:Hand,frame:Matrix4,handle:Handle,retained=false):Hol
   if(gap>Math.min(.041,.014+size)+(retained?.014:0))return
   const {fingers,thumb,opposed}=padContacts(hand,frame,handle,retained)
   if(hand.pinch&&!opposed)return
+  if(handle.shell&&(!thumb||fingers<2))return
   if(!fingers||!thumb&&(hand.pinch||fingers<(retained?2:3)))return
   return {local,target,weight:smooth(.38,.88,hand.curl)}
 }
@@ -167,6 +182,11 @@ export class HandLoad{
   stop(){
     this.spin.setScalar(0)
     this.velocity.setScalar(0)
+    this.release()
+  }
+  // On a handoff to a free rigid body keep momentum, but discard
+  // all interpolation anchors from the previous grasp.
+  release(){
     this.support=0
     this.previous.clear()
   }
@@ -232,7 +252,15 @@ export class HandLoad{
           const separation=delta.copy(this.center).add(point).sub(g.target).dot(dir)
           axis.crossVectors(point,dir)
           const rot=this.inv(axis)
-          const dl=-(separation+alpha*g.lambda.dot(dir))/(1/this.mass+axis.dot(rot)+alpha)
+          let dl=-(separation+alpha*g.lambda.dot(dir))/(1/this.mass+axis.dot(rot)+alpha)
+          if(g.force){
+            // A blocked wrist yields before the position servo can
+            // inject the energy of a deeply interpenetrating target.
+            const along=g.lambda.dot(dir)
+            const cap=g.force*g.weight*dt*dt
+            const limit=Math.sqrt(Math.max(0,cap*cap-g.lambda.lengthSq()+along*along))
+            dl=clamp(dl+along,-limit,limit)-along
+          }
           g.lambda.addScaledVector(dir,dl)
           this.center.addScaledVector(dir,dl/this.mass)
           turn(this.rotation,rot,dl)

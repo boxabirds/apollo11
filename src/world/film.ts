@@ -1,3 +1,5 @@
+import {presentCamera} from './railMotor.ts'
+import {steerMagazine,attached,walkToMagazine,impactDust} from './magazine.ts'
 import {cameraHand,braceCamera,cameraParts} from './cameraContact.ts'
 import {surfaceFrame} from './lander.ts'
 import access from '../data/egress.json' with {type:'json'}
@@ -22,7 +24,6 @@ import {transferBox} from './boarding.ts'
 // Magazine S rode up beside the bulk sample. The technical debrief
 // records an unlocked hook and a drop from midway up the LEC. The exact
 // clip, fall rate, bounce and recovery location are estimates.
-const attached=(box:Matrix4)=>child(box,-.091,.119,-.201,0,0,.116)
 const at=(t:number,a:number,b:number,c:number,d:number)=>smooth(a,b,t)*(1-smooth(c,d,t))
 export function filmFall(s:State,time:number){
   const stance=poseAt(place(s.descent,firstStand)).multiply(Y(faceLM))
@@ -48,7 +49,10 @@ export function filmFall(s:State,time:number){
 // both come up to it for each picture, as it was used on the bracket.
 function wearCamera(s:State,table:Matrix4,actor?:Actor){
   const plan=dataCamera(s)
-  if(plan.to==='table'&&plan.u>=1)return false
+  if(plan.to==='table'&&plan.u>=1){
+    const item=actor?.control?.bench.items.get('camera')
+    if(!item||item.stand||!item.joints[0].holding)return false
+  }
   if(!actor||plan.to==='pilot'||plan.to==='cabin'||plan.to==='line')return true
   const {x,z,floor}=s.descent
   // From the pilot he takes it with his left glove on its other side.
@@ -58,6 +62,9 @@ function wearCamera(s:State,table:Matrix4,actor?:Actor){
   const {pose}=actor
   if(plan.to==='table'){
     const packing=s.astronaut.work===job.seal
+    const item=actor.control?.bench.items.get('camera')
+    if(packing&&q<.26&&item?.stand?.key==='rail')return false
+    const moving=!!(packing&&item?.joints[0].holding&&!item.stand)
     const reach=at(q,0,.2,packing?.8:.84,1)
     const turn=clamp((q-(packing?.2:.21))/(packing?.59:.55))
     // Follow the trigger handle down with the trunk. While the camera
@@ -76,9 +83,16 @@ function wearCamera(s:State,table:Matrix4,actor?:Actor){
     pose.reach+=(packing?.103:.409)*carry
     pose.shift=(pose.shift??0)+(packing?-.052:.021)*carry
     pose.trunkYaw=(pose.trunkYaw??0)+(packing?-.208:.206)*carry
-    const path=railPath(table,chestMount(chestOf(actor)),turn,packing)
-    cameraHand(actor,path,reach)
-    if(packing&&q>.02&&q<.26)pose.gripRight=.09+.91*smooth(.183,.233,q)
+    const route=railPath(table,chestMount(chestOf(actor)),turn,packing)
+    const path=moving?presentCamera(actor.control!.bench,route,table,turn):route
+    // Keep a measured grip until the shoe is in the rail. The hand
+    // can lag its path, particularly on entry part-way through a lift.
+    const grip=item?.joints[0].holding
+    const seating=packing&&q<.26&&grip
+    cameraHand(actor,path,seating?1:reach)
+    if(moving)pose.fitGripRight=true
+    if(seating)pose.gripRight=1
+    else if(packing&&q>.02&&q<.26)pose.gripRight=.09+.91*smooth(.183,.233,q)
     if(packing&&q>.78&&q<.918)pose.gripRight=.071+.929*(1-smooth(.78,.845,q))
     if(carry>0)pose.palmRight=V(1,0,.203-(packing?.586:.706)*carry).normalize().transformDirection(actor.frame)
     pose.camera={mount:packing?smooth(.79,.8,q):smooth(.76,.8,q),held:packing?smooth(.185,.2,q):smooth(.2,.21,q),turn:0,hand:-1,other:path,magazine:true}
@@ -116,21 +130,33 @@ function wearCamera(s:State,table:Matrix4,actor?:Actor){
 export function filmTransfer(s:State,f:Frame,table:Matrix4,bulk:Matrix4,documented:Matrix4,actor?:Actor,buddy?:Actor){
   if(s.astronaut.legacyTransfer)return
   const travel=phase(s,job.board),prep=phase(s,job.seal)
+  if(actor&&travel>0)walkToMagazine(s,actor,travel)
   const holder=cameraOnTable(table)
   const away=wearCamera(s,holder,actor)
   const magazine=child(holder,0,0,-magazineBehind)
   // One camera: on the table, or with whichever of them has it.
   const pilotHas=pilotCamera(s,holder,buddy)
   if(!away&&!pilotHas)f.draw('filmBody',holder)
-  const transfer=smooth(10.611,11.617,prep)
-  let back=between(magazine,attached(bulk),transfer,.184)
-  // The exposed back must first clear the catch and front rim.
-  const pull=.118*4*transfer*(1-transfer)
-  back.setPosition(origin(back).addScaledVector(V(0,0,-1).transformDirection(table),pull))
+  const existing=actor?.control?.bench.items.get('magazine')
+  // A direct link needs one initial condition. The live workpiece
+  // thereafter supplies both the draw and the Director's target.
+  const back=existing?.frame??initialBack(s,magazine,table,bulk,documented,prep,travel,actor)
   const ready=at(prep,9.893,10.577,11.628,12.106)
-  if(actor&&prep>=9.535&&prep<10.577){
-    // Once the shoe seats, peel the glove away from the trigger.
-    // Come back up behind the back rather than dropping to the thigh.
+  let withdrawing=false
+  const hand=actor?.control?.hands[0]?.limbs[0]
+  if(!away&&actor?.control&&!existing&&prep>=9.535&&hand&&'shaft' in hand&&hand.shaft&&hand.curl>0.09){
+    withdrawing=true
+    // Open the trigger hand along its measured withdrawal line.
+    const u=actor.control.bench.dt
+    cameraHand(actor,holder,1)
+    actor.pose.gripRight=Math.max(.09,hand.curl-7.1*u)
+    actor.pose.fitGripRight=true
+    const a=origin(hand.glove).sub(actor.pose.right!).normalize()
+    actor.pose.right!.addScaledVector(a,0.054*(1-hand.curl))
+  }
+  const seated=!actor?.pose.camera?.held
+  if(actor&&!actor.control&&seated&&prep>=9.535&&prep<10.577){
+    // Static previews have no preceding hand state.
     const pose=actor.pose
     const clear=smooth(9.575,9.98,prep)
     const seat=smooth(9.98,10.577,prep)
@@ -156,54 +182,72 @@ export function filmTransfer(s:State,f:Frame,table:Matrix4,bulk:Matrix4,document
     actor.pose.reach=.483*ready-.173*cross
     actor.pose.neckPitch=.216*ready
     actor.pose.shift=-.098*ready+.192*cross
-    grasp(actor,true,back,[0,.007,-.043],V(1,0,0),ready,.042)
+    if(!actor.control)grasp(actor,true,back,[0,.007,-.043],V(1,0,0),ready,.042)
+  }
+  // The shoe can catch earlier or later on different approaches.
+  // Bound the change of posture at release, including the free arm.
+  if(actor?.control&&prep>=8.45&&prep<13.8){
+    const {bench}=actor.control,{pose}=actor
+    const upright=bench.keep('bench posture',()=>({
+      reach:pose.reach??0,shift:pose.shift??0,trunkYaw:pose.trunkYaw??0,neckPitch:pose.neckPitch??0
+    }))
+    for(const key of ['reach','shift','trunkYaw','neckPitch'] as const){
+      const target=pose[key]??0
+      if(!away){
+        const limit=bench.dt*(key==='shift'?0.4:1.43)
+        const delta=target-upright[key]
+        upright[key]+=clamp(delta,-limit,limit)
+        pose[key]=upright[key]
+      }else upright[key]=target
+    }
   }
   let hit=-1
   if(travel>=magazineOff){
-    const fall=filmFall(s,travel-magazineOff)
-    const u=travel-recoverFilm,v=travel-lockFilm
-    hit=fall.hit
-    back=fall.turn
-    if(hit>0&&hit<.765){
-      const where=origin(back),x=where.x,z=where.z
-      const y=ground(x,z)
-      for(let j=0;j<63;j++){
-        const t=hit-.029*(j%3)
-        const az=j*2.447,range=.26+.186*Math.cos(4.22*j)
-        const h=(.312+.161*Math.sin(3.83*j))*t-.5*MOON_G*t*t
-        if(t<=0||h<0)continue
-        const width=.003+.004*Math.sin(az)**2
-        f.draw('scoria',M(x+Math.sin(az)*range*t,y+h,z+Math.cos(az)*range*t).scale(V(width,width,width)),.848)
-      }
+    if(!actor?.control){
+      hit=filmFall(s,travel-magazineOff).hit
+      impactDust(f,origin(back),hit)
     }
+    const u=travel-recoverFilm,v=travel-lockFilm
+    if(actor?.control&&u>=0&&v<1.3)actor.pose.rail=false
     const kneel=at(u,.02,1.291,1.813,3.235)
     const grip=at(travel,recoverFilm+.178,recoverFilm+1.318,lockFilm+.671,lockFilm+1.134)
-    const lift=smooth(1.369,3.279,u)
     const fasten=smooth(-.594,.642,v)
     if(actor&&(grip>0||kneel>0)){
-      const {frame,pose}=actor
-      const hand=child(frame,-.348,1.036,.357,.11,-.116,-.078)
-      back=between(back,hand,lift,.06)
-      // Lead the magazine outboard as the torso straightens. Keeping
-      // it tight against the suit would force the elbow past its stop.
-      back.setPosition(origin(back).addScaledVector(V(-.073,-.067,.096).applyMatrix4(frame).sub(origin(frame)),4*lift*(1-lift)))
-      back=between(back,attached(documented),fasten,.081)
+      const {pose}=actor
       pose.reach=2.093*kneel+.383*fasten*grip
       pose.shift=.035*kneel
       pose.crouch=.97*kneel
       pose.neckPitch=.473*kneel+.158*grip
       pose.trunkYaw=-.164*kneel
       pose.look=-.286*kneel
-      grasp(actor,true,back,[0,.016,-.045],V(1,0,0),grip,.043)
-      pose.gripRight=.198+.802*smooth(1.26,1.459,u)
+      if(!actor.control){
+        grasp(actor,true,back,[0,.016,-.045],V(1,0,0),grip,.043)
+        pose.gripRight=.198+.802*smooth(1.26,1.459,u)
+      }
       if(kneel>0){
-        pose.rail=true
         const {x,z,floor}=s.descent
         const brace=child(surfaceFrame(x,floor,z),-access.railHalfWidth,.891,access.railBaseZ-(.891-access.railBase)*access.railSlope)
-        grasp(actor,false,brace,[0,0,0],V(0,1,-access.railSlope),kneel,.0143)
-        pose.gripLeft=.94
+        const axis=V(0,1,-access.railSlope)
+        const tip=(y:number)=>pos(brace,0,y,-y*access.railSlope)
+        pose.axisWeightLeft=85
+        pose.shaftLeft={a:tip(access.railBase-.891),b:tip(access.porchY-access.railEndGap-.891),r:.022}
+        grasp(actor,false,brace,[0,0,0],axis,kneel,.022)
+        pose.gripLeft=.14+.8*smooth(.79,1,kneel)
       }
-    }else if(v>.65)back=attached(documented)
+    }
+  }
+  if(away||pilotHas)return {back,holder,hit}
+  if(actor?.control&&!withdrawing&&prep>=9.535){
+    const film={back,holder,hit}
+    if(!existing&&travel>=magazineOff)hit=filmFall(s,travel-magazineOff).hit
+    const seed=!existing?{
+      frame:back,
+      stand:prep<=10.611?{key:'back',at:magazine}:prep>=11.617&&travel<magazineOff?{key:'first',at:attached(bulk)}
+        :travel>=lockFilm+.642?{key:'second',at:attached(documented)}:undefined,
+      velocity:travel>=magazineOff&&hit<0?V(0,-MOON_G*(travel-magazineOff),0):undefined
+    }:undefined
+    steerMagazine(actor,film,prep,travel,bulk,documented,seed)
+    return film
   }
   // The hook is captive to the film back (ALSJ 111:27:05). Its ring
   // remains on the case when the unlocked gate opens during the haul.
@@ -211,7 +255,34 @@ export function filmTransfer(s:State,f:Frame,table:Matrix4,bulk:Matrix4,document
   const slip=at(travel,magazineOff-.196,magazineOff,magazineOff+.243,magazineOff+.499)
   const fasten=at(travel,lockFilm-.128,lockFilm+.235,lockFilm+.587,lockFilm+.722)
   const lock=smooth(lockFilm+.726,lockFilm+.94,travel)
-  if(away||pilotHas)return {back,holder,hit}
   drawMagazine(f,back,1.014*(unseat+slip+fasten),lock,travel>magazineOff+.9?.723:1)
   return {back,holder,hit}
+}
+
+// For still previews and direct entry with no previous physics state.
+// A live lift or fall never samples this interpolation.
+function initialBack(s:State,magazine:Matrix4,table:Matrix4,bulk:Matrix4,documented:Matrix4,prep:number,travel:number,actor?:Actor){
+  if(travel>=magazineOff){
+    const fall=filmFall(s,travel-magazineOff)
+    const u=travel-recoverFilm,v=travel-lockFilm
+    const lift=smooth(1.369,3.279,u)
+    const fasten=smooth(-.594,.642,v)
+    if(v>.65)return attached(documented)
+    if(!actor||!lift)return fall.turn
+    const frame=actor.frame
+    let back=fall.turn
+    const hand=child(frame,-.348,1.036,.357,.11,-.116,-.078)
+    back=between(back,hand,lift,.06)
+    // Lead the magazine outboard as the torso straightens. Keeping
+    // it tight against the suit would force the elbow past its stop.
+    back.setPosition(origin(back).addScaledVector(V(-.073,-.067,.096).applyMatrix4(frame).sub(origin(frame)),4*lift*(1-lift)))
+    back=between(back,attached(documented),fasten,.081)
+    return back
+  }
+  const transfer=smooth(10.611,11.617,prep)
+  let back=between(magazine,attached(bulk),transfer,.184)
+  // The exposed back must first clear the catch and front rim.
+  const pull=.118*4*transfer*(1-transfer)
+  back.setPosition(origin(back).addScaledVector(V(0,0,-1).transformDirection(table),pull))
+  return back
 }

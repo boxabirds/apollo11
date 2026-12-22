@@ -26,14 +26,15 @@ export class Manipulator{
   private pinch?:boolean
   get busy(){return !!this.aim}
   constructor(readonly id:number){}
-  drive(control:Control,pose:Pose,request?:Request){
+  drive(control:Control,pose:Pose,request?:Request,withdraw?:Vector3){
     const {bench:{dt},hands,space}=control
     const hand=glove(hands,this.id)
     const left=!!(this.id&1)
+    const clear=withdraw?.length()?.17:0
     let reach=1
     if(control.bench.paused){
       // Repeated draws of one instant leave the motor untouched.
-      if(this.release)reach=1-smooth(0,.72,this.release)
+      if(this.release)reach=1-smooth(clear,clear?.52:.72,this.release)
     }else if(request){
       if(this.pinch!==request.pinch||!this.aim)this.motor.reset(hand?.curl)
       this.release=0
@@ -57,8 +58,10 @@ export class Manipulator{
       // Lift the fingers clear before the arm returns to the side.
       this.aim.curl=Math.max(.09,this.aim.curl-7.1*dt)
       if(this.aim.curl<.43){
+        const before=this.release
         this.release+=dt
-        reach=1-smooth(0,.72,this.release)
+        if(clear)this.aim.point.addScaledVector(withdraw!,smooth(0,clear,this.release)-smooth(0,clear,before))
+        reach=1-smooth(clear,clear?.52:.72,this.release)
         if(reach<=0)this.aim=undefined
       }
     }

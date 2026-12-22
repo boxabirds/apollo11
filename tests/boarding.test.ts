@@ -187,7 +187,7 @@ test('the film magazine falls under lunar gravity, is recovered from the regolit
   for(let t=lockFilm+.96;t<boardTime;t+=.103){
     sample(t)
     const second=draws.get('rockBox')![0]
-    near(point(draws.get('filmBack')![0]).distanceTo(point(second,-.091,.119,-.201)),0)
+    near(point(draws.get('filmBack')![0],0,-.0105,-.046).distanceTo(point(second,-.0985,.207,-.197)),0)
   }
 })
 

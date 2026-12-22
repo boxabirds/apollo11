@@ -538,10 +538,12 @@ export function boardingCamera(f:Frame,s:State,view:Tracking,aspect:number,actor
       const lock=smooth(-1.443,-.154,t-lockFilm)*(1-smooth(.868,2.459,t-lockFilm))
       const focus=point(magazine).lerp(point(actor.frame,0,.825,.287),.146*pick)
       const approach=smooth(1.606,3.164,falling)*(1-smooth(-.728,.649,t-recoverFilm))
-      const spill=offset(-.196,.429,1.042).lerp(offset(.126,.364,.963),pick)
+      // Look across the fingers, low and clear of the ladder upright.
+      // A view along the forearm hides the magazine under the glove.
+      const spill=offset(-.196,.429,1.042).lerp(offset(.594,.244,.372),pick)
       spill.multiplyScalar(1+1.527*approach)
       composeView(view,focus,spill,38+5*approach,drop)
-      composeView(view,focus,offset(.558,.329,.695),34,lock)
+      composeView(view,focus,offset(.314,.202,.571),34,lock)
       action=Math.max(drop,pick,lock)
     }
     const home=point(actor.frame,0,.914,0)

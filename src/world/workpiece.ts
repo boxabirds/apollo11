@@ -3,11 +3,12 @@ import {V} from '../gpu/geometry.ts'
 import {clamp} from '../flight/math.ts'
 import {ground} from '../flight/terrain.ts'
 import {type Fixture,locate} from './contactGeometry.ts'
+import {drift,readFree,type LooseSpec} from './loose.ts'
 import {GripJoint,attitude,palmPoint,pressurePoint,type Palm} from './gripJoint.ts'
 import {HandLoad,type Hold,type Mass,type Handle} from './handLoad.ts'
 import type {HandSpace} from './handSpace.ts'
 
-export type Material={name:string,mass:Mass,parts:Fixture[],rolling?:number}
+export type Material={name:string,mass:Mass,parts:Fixture[],rolling?:number,free?:LooseSpec}
 export type Pickup=Handle&{
   /** Commander right, left, pilot right, left. */
   id:number,hand?:Palm
@@ -16,6 +17,7 @@ export type Pickup=Handle&{
   /** A clevis or the moving end of a length of webbing, in body space. */
   attachment?:Matrix4
   /** Torque limit in N m. Zero leaves a swivel free. */
+  force?:number
   torque?:number
   /** Angular play in an opposed grip. A keyed T does not roll. */
   play?:number
@@ -27,6 +29,9 @@ export type Support={
   range?:number,angle?:number
 }
 export type Work={
+  /** State on a direct time link or first appearance. Never a target
+   * for an item already in the world. */
+  seed?:{frame:Matrix4,stand?:Support,velocity?:Vector3,spin?:Vector3}
   transfer?:GripJoint
   /** Target for the wrist. Never a source of translation. */
   aim:Matrix4,hands:Pickup[]
@@ -135,6 +140,7 @@ export class Workpiece{
       const contact=pressurePoint(hand)
       if(h.half===0||h.lever)g.target.copy(contact)
       else g.target.add(contact.sub(palmPoint(hand)))
+      g.force=h.force
       g.lever=h.lever
       g.torque=h.torque??6
       if(g.torque>0){
@@ -154,20 +160,36 @@ export class Workpiece{
       grips.push(g)
     }
   }
+  unhook(velocity:Vector3,spin:Vector3){
+    this.stand=undefined
+    this.detached=true
+    this.body.velocity.copy(velocity)
+    this.body.spin.copy(spin)
+  }
   advance(dt:number,w:Work,space?:HandSpace){
     if(dt<=0){this.hands(0,w);return}
     if(this.stand){
       const support=[w.support,w.source].find(s=>s&&s.key===this.stand!.key)
       if(support)this.place(support)
     }
+    const free=this.material.free
+    const key=this.material.name
+    const flying=free&&!this.stand&&readFree(key,this.body)
     this.hands(dt,w)
+    if(flying&&this.active.length)readFree(key,this.body,true)
     if(this.stand){
       if(w.support?.key===this.stand.key||this.active.length<(w.minimum??1))return
       this.stand=undefined
       this.detached=true
     }
+    if(free&&!this.active.length&&drift(key,this.body,free)){
+      this.body.release()
+      return
+    }
     const {parts,name}=this.material
-    const hands=this.active.map(g=>g.id!)
+    // The small handle of a rod is inside the fist. A housing grip
+    // has a known shell and still collides with the loaded palm.
+    const hands=this.active.filter(g=>!w.hands.some(h=>h.id===g.id&&h.shell)).map(g=>g.id!)
     this.body.advance(dt,this.active,(b,h,u)=>{
       w.constrain?.(b,h,u)
       space?.solve(b,parts,u,name,hands,w.ignore?n=>!w.ignore!(n):undefined)

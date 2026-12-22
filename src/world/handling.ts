@@ -83,7 +83,10 @@ export class Bench{
     this.seen.add(key)
     let load=this.items.get(key)
     if(!load){
-      load=new Workpiece(part,w.aim,w.support)
+      const seed=w.seed
+      load=seed?new Workpiece(part,seed.frame,seed.stand):new Workpiece(part,w.aim,w.support)
+      if(seed?.velocity)load.body.velocity.copy(seed.velocity)
+      if(seed?.spin)load.body.spin.copy(seed.spin)
       if(w.transfer)load.joints[w.transfer.id]=w.transfer
       this.items.set(key,load)
       load.advance(0,w)

@@ -115,11 +115,14 @@ export function handMatrices({glove,wrist,k,curl,radius,shaft,faces,pinch}:Hand)
   const cuff=axis.lengthSq()<1e-12?M():M().makeRotationAxis(axis.normalize(),Math.acos(clamp(up.y,-1,1)))
   const matrices=[cuff,M()]
   const handle=clamp(radius,.004,.021),effort=smooth(.89,.995,curl)
+  const lifts:number[]=[],swings:number[]=[]
+  const broad=stopAt&&radius>.021&&!splay
   shape.fingers.forEach(({base,segments,radius:r},i)=>{
     const thumb=i===4,flex=curl+(1-curl)*curl*.042*(i-1.5)
     let u=base[1]-seat[1],v=seat[2]-base[2],previous=0
     const joint=V(...base),bind=joint.clone()
     let last=0
+    if(broad)lifts.length=swings.length=0
     matrices.push(M())
     for(let j=0;j<3;j++){
       // Absolute segment angles. The thumb opposes the fingers by rotating
@@ -136,7 +139,10 @@ export function handMatrices({glove,wrist,k,curl,radius,shaft,faces,pinch}:Hand)
           if(adjacent)stop=mix(stop,Math.max(stop,contactLimit(adjacent,joint,swing,r,elevation,last,effort,true)),shaft!.parallel!.weight)
           elevation=clamp(stop,Math.max(last-17*DEG,elevation-12*DEG),Math.min((thumbMax+j*11)*DEG,last+(j?30:thumbMax)*DEG))
         }
-        if(stopAt)elevation=stopAt(joint,segments[j],r+.001,swing,elevation,Math.min(119*DEG,j?last+31*DEG:107*DEG),true)
+        if(stopAt)elevation=stopAt.stop(joint,segments[j],r+.001,swing,elevation,Math.min(119*DEG,j?last+31*DEG:107*DEG),true)
+        if(broad){
+          lifts.push(elevation);swings.push(swing)
+        }
         last=elevation
         m=Y(swing).multiply(X(-elevation))
       }else{
@@ -150,7 +156,8 @@ export function handMatrices({glove,wrist,k,curl,radius,shaft,faces,pinch}:Hand)
           if(adjacent)stop=mix(stop,Math.min(stop,contactLimit(adjacent,joint,spread,r,lift,last,effort)),shaft!.parallel!.weight)
           lift=clamp(stop,last,last+[94,83,63][j]*DEG)
         }
-        if(stopAt)lift=stopAt(joint,segments[j],r+.0017,spread,lift,last)
+        if(stopAt)lift=stopAt.stop(joint,segments[j],r+.0017,spread,lift,last)
+        if(broad){lifts.push(lift);swings.push(spread)}
         last=lift
         m=Z(spread).multiply(X(-lift))
         if(splay)m.premultiply(Y(i<2?-splay:splay))
@@ -162,6 +169,16 @@ export function handMatrices({glove,wrist,k,curl,radius,shaft,faces,pinch}:Hand)
       matrices.push(m)
       bind.y-=segments[j]
       joint.copy(bind).applyMatrix4(m)
+    }
+    if(broad&&stopAt&&(thumb?stopAt.thumb(V(...base),segments,r,lifts,swings):stopAt.finger(V(...base),segments,r,lifts,swings[0]))){
+      joint.set(...base as [number,number,number])
+      bind.copy(joint)
+      for(let j=0;j<3;j++){
+        const m=(thumb?Y(swings[j]):Z(swings[j])).multiply(X(-lifts[j])).setPosition(joint).multiply(M(-bind.x,-bind.y,-bind.z))
+        matrices[matrices.length-3+j]=m
+        bind.y-=segments[j]
+        joint.copy(bind).applyMatrix4(m)
+      }
     }
   })
   return matrices

@@ -14,6 +14,7 @@ import {plaqueWork} from './plaque.ts'
 import {televisionWork} from './tvWork.ts'
 import {utilityWork} from './utilityWork.ts'
 import {stereoWork} from './stereoWork.ts'
+import {magazineWork} from './magazine.ts'
 import {cameraWork} from './cameraWork.ts'
 
 type Field=ReturnType<typeof equipment>
@@ -33,6 +34,7 @@ export function surfaceWork(scene:Workspace,s:State,f:Frame,field:Field,actor:Ac
     if(field.early)actor.pose.pocketFrame=field.early.pocket
   }
   cameraWork(bench,s,f,crew,rigs,space)
+  magazineWork(bench,f,field.station,rigs,space)
   stereoWork(bench,s,f,rigs,space)
   utilityWork(bench,s,f,crew,rigs,space)
   televisionWork(bench,s,rigs,space)

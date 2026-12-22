@@ -1,7 +1,7 @@
 import {Quaternion,type Matrix4,type Vector3} from 'three'
 import {V} from '../gpu/geometry.ts'
 import {smooth} from '../flight/math.ts'
-import {gripOn,type Hold,type Handle} from './handLoad.ts'
+import {gripOn,padContacts,type Hold,type Handle} from './handLoad.ts'
 import {gripSeat} from './glove.ts'
 
 export type Palm=Parameters<typeof gripOn>[0]&{holding:boolean,contactOffset?:Vector3}
@@ -25,6 +25,7 @@ export class GripJoint{
   private last?:Vector3
   private frame?:Quaternion
   private tool?:Quaternion
+  private unloaded=0
   get holding(){return !!this.local}
   release(){
     this.local=undefined
@@ -32,6 +33,7 @@ export class GripJoint{
     this.anchor=undefined
     this.frame=undefined
     this.tool=undefined
+    this.unloaded=0
   }
   constructor(readonly id:number){}
   drive(hand:Palm|undefined,at:Matrix4,handle:Handle,dt:number,slide=false):Hold|undefined{
@@ -47,6 +49,13 @@ export class GripJoint{
       if(this.last.distanceTo(reach)>.049||target.distanceTo(this.last)>.039+dt*2.95){
         this.release()
       }
+    }
+    if(this.local&&handle.shell){
+      // A glove can roll slightly across a housing. One instant of
+      // unloading is elastic. Persistent loss of opposition releases it.
+      const pads=padContacts(hand,at,handle,true)
+      this.unloaded=pads.thumb&&pads.fingers>=2?0:this.unloaded+dt
+      if(this.unloaded>.05){this.release();return}
     }
     if(!this.local){
       // At a time link the fingers may already be feeding stock. A

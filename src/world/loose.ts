@@ -1,4 +1,5 @@
 import type {Matrix4,Vector3} from 'three'
+import type {HandLoad} from './handLoad.ts'
 import type {State} from '../flight/state.ts'
 import type {Fixture} from './contactGeometry.ts'
 import type {LooseWorld} from './looseWorld.ts'
@@ -8,6 +9,8 @@ import type {LooseWorld} from './looseWorld.ts'
  * otherwise. Damping makes soft things slump instead of bounce. */
 export type LooseSpec={
   mass:number
+  /** Keep the principal moments of a carried compound when it drops. */
+  inertia?:import('./handLoad.ts').Mass
   /** Compound rigid body. Use the same open spaces as the hand solver. */
   parts?:Fixture[]
   /** A hull taken from the drawn mesh (scripts/loose-colliders.mjs). */
@@ -100,6 +103,19 @@ export class LooseScene{
   }
 }
 let current:LooseScene|undefined
+/** Movable tools can pass between the global simulation and a glove
+ * repeatedly. A boot can move the pickup point even while a hand is
+ * reaching for it. Remove the free body only on measured acquisition. */
+export function readFree(key:string,b:HandLoad,take=false){
+  return current?.world?.readFree(key,b,take)??false
+}
+export function drift(key:string,b:HandLoad,spec:LooseSpec){
+  const world=current?.world
+  if(!world)return false
+  world.place({key,spec:{...spec,inertia:b.spec},age:0,frame:()=>b.frame(),
+    initial:{center:b.spec.com,velocity:b.velocity,angular:b.spin}})
+  return true
+}
 /** Hold a pin, fastener or grip until the physical release. Before
  * that point a rehearsal pose must not create a second falling body. */
 export function retain(key:string){current?.retain(key)}

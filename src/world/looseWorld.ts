@@ -100,8 +100,6 @@ const prediction=.03
 // A boot nearer than this to an object, metres, wakes the solver. More
 // than a stride plus the largest object's reach.
 const nearBoot=1.5
-// A body slower than these for this long is at rest (m/s, rad/s, s).
-const restSpeed=.01,restTurn=.05,restTime=.25
 // Steps of the scratch world that exercises every contact once.
 const warmSteps=80
 // A boot slower than this along the ground nudges rather than kicks, m/s.
@@ -118,7 +116,7 @@ type Item={key:string,spec:LooseSpec,body:R.RigidBody,colliders:R.Collider[],liv
   /** This frame's script, while it still carries the object. */
   script?:Scripted,
   /** Height of its centre of mass above the soil when it lies flat. */
-  lift:number,still:number,
+  lift:number,
   /** A boot touched it in the last step. */
   kicked:boolean}
 type Patch={x:number,z:number,heights:Float32Array,filled:number,body?:R.RigidBody,used:number}
@@ -223,6 +221,26 @@ export class LooseWorld{
     this.carry=Math.min(this.carry+Math.max(0,dt),maxSteps*step)
     for(const item of this.items.values())item.seen=false
   }
+  /** Match the pose visible to the fingers. The solver tracks the
+   * velocity of the compound COM, which can differ from the reference
+   * used by the hand constraint. */
+  readFree(key:string,b:import('./handLoad.ts').HandLoad,take=false){
+    const item=this.items.get(key)
+    if(!item?.live)return false
+    const at=this.drawn(item),body=item.body
+    b.rotation.setFromRotationMatrix(at).normalize()
+    b.center.copy(b.spec.com).applyMatrix4(at)
+    const w=body.angvel(),v=body.linvel(),c=body.localCom()
+    const offset=b.spec.com.clone().sub(new Vector3(c.x,c.y,c.z)).applyQuaternion(b.rotation)
+    b.spin.set(w.x,w.y,w.z)
+    b.velocity.set(v.x,v.y,v.z).add(offset.cross(b.spin).negate())
+    if(take){
+      this.world.removeRigidBody(body)
+      this.items.delete(key)
+      this.drawnPose.delete(item)
+    }
+    return true
+  }
   /** Where to draw an object this frame. */
   place(s:Scripted):Matrix4{
     const t0=performance.now()
@@ -253,11 +271,16 @@ export class LooseWorld{
   }
   private add(s:Scripted,m:Matrix4){
     const p=read(m,pose())
-    const body=this.world.createRigidBody(R.RigidBodyDesc.kinematicPositionBased()
+    const desc=R.RigidBodyDesc.kinematicPositionBased()
       .setTranslation(p.p.x,p.p.y,p.p.z).setRotation(p.q)
       .setLinearDamping(s.spec.damping??0).setAngularDamping(s.spec.spin??0).setCcdEnabled(!!s.spec.ccd)
-      .setSoftCcdPrediction(s.spec.ccd?prediction:0))
+      .setSoftCcdPrediction(s.spec.ccd?prediction:0)
     const {spec}=s
+    if(spec.inertia){
+      const {mass,com,inertia}=spec.inertia
+      desc.setAdditionalMassProperties(mass,com,inertia,new Quaternion())
+    }
+    const body=this.world.createRigidBody(desc)
     const descs=spec.parts?spec.parts.map(part=>{
       const {shape,center,rotation}=locate(part)
       return new R.ColliderDesc(rigid(shape)).setTranslation(center.x,center.y,center.z).setRotation(rotation)
@@ -265,10 +288,10 @@ export class LooseWorld{
         .setRotation(new Quaternion().setFromAxisAngle(new Vector3(1,0,0),Math.PI/2))]
       :[spec.capsule?R.ColliderDesc.capsule(spec.capsule[0],spec.capsule[1]).setTranslation(spec.capsule[2],spec.capsule[3],spec.capsule[4])
       :spec.mesh?hullDesc(pieces[spec.mesh],millimetres,spec.round)!:hullDesc(spec.hull??[],1,spec.round)!]
-    const colliders=descs.map(desc=>this.world.createCollider(desc.setMass(spec.mass/descs.length).setFriction(spec.friction)
+    const colliders=descs.map(desc=>this.world.createCollider(desc.setMass(spec.inertia?0:spec.mass/descs.length).setFriction(spec.friction)
       .setRestitution(spec.restitution),body))
     const item:Item={key:s.key,spec,body,colliders,live:false,seen:true,before:copyPose(pose(),p),after:copyPose(pose(),p),
-      target:copyPose(pose(),p),start:copyPose(pose(),p),forced:false,lift:flatHeight(spec),still:0,kicked:false}
+      target:copyPose(pose(),p),start:copyPose(pose(),p),forced:false,lift:flatHeight(spec),kicked:false}
     this.items.set(s.key,item)
     // Start the ground under where the script will set it down.
     this.need(new Vector3().setFromMatrixPosition(s.frame(s.age+settleAhead)))
@@ -455,7 +478,6 @@ export class LooseWorld{
       for(const item of this.items.values())if(item.live&&!item.body.isSleeping()){
         if(item.spec.soft)this.yieldTo(item.body,item.spec.soft)
         this.surface(item)
-        this.settle(item)
       }
       for(const item of this.items.values())if(item.live){
         const t=item.body.translation(),r=item.body.rotation()
@@ -537,15 +559,6 @@ export class LooseWorld{
       for(const to of this.bootTo)if(to&&(to.p.x-p.x)**2+(to.p.y-p.y)**2+(to.p.z-p.z)**2<nearBoot*nearBoot)return true
     }
     return false
-  }
-  /** Put a body to sleep once it has been still a short while, sooner
-   * than the solver would: an awake body on a heightfield is most of the
-   * cost of a frame. */
-  private settle(item:Item){
-    const v=item.body.linvel(),w=item.body.angvel()
-    const still=Math.hypot(v.x,v.y,v.z)<restSpeed&&Math.hypot(w.x,w.y,w.z)<restTurn
-    item.still=still?item.still+step:0
-    if(item.still>=restTime){item.body.sleep();item.still=0}
   }
   /** A boot can press a small part through the heightfield. Bring it
    * back up to the soil rather than let it fall out of the world. */
