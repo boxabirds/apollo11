@@ -8,6 +8,7 @@ import {ladderTime} from './ladder.ts'
 import {collectFoilTime} from './operations.ts'
 import {onTrip,posing} from './crater.ts'
 import {pilotOutside} from './crewViews.ts'
+import {onTrueClock,pilotFree} from './trueClock.ts'
 
 type Crew=State['astronaut']
 export type Walker='commander'|'pilot'
@@ -25,19 +26,20 @@ export function canChangeWalker(s:State){
   const a=s.astronaut
   return pilotOutside(s)&&!s.failure&&a.ladder>=1&&s.age>=a.pilotAt+ladderTime&&
     !a.h&&!a.dy&&!a.jumpDelay&&!a.partnerJump&&a.work<job.seal&&a.done<job.seal&&
-    Math.hypot(a.x-a.partnerX,a.z-a.partnerZ)<=handoverRange
+    (onTrueClock(a)||Math.hypot(a.x-a.partnerX,a.z-a.partnerZ)<=handoverRange)
 }
 // The instruments go all the way to the deployment site. The pilot
 // also has work of his own during Little West and the foil recovery.
 export function pilotAvailable(s:State){
   const a=s.astronaut
+  if(pilotFree(a))return !a.partnerJump
   return !a.work&&!a.staging&&!posing(s)&&!a.partnerJump&&!a.h&&!a.dy&&!a.jumpDelay&&
     a.done!==job.fetch&&!(a.done===job.reflector&&(a.boxPrep!=null||onTrip(s)))&&
     !(a.done>=job.coreB&&a.foilTime<collectFoilTime)&&a.done<job.seal
 }
 export function freePilot(s:State){
   const a=s.astronaut,p=a.pilotWalk
-  if(!p||p.active||p.after>a.done||!pilotAvailable(s))return
+  if(!p||p.active||!pilotFree(a)&&p.after>a.done||!pilotAvailable(s))return
   // Interrupt only a spare-time excursion. Scheduled photography and
   // handovers complete in the normal work programme before this point.
   a.errand=undefined

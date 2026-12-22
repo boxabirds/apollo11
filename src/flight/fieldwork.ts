@@ -1,6 +1,7 @@
 import {snagGuide} from './cableSnags.ts'
 import {exchangingFilm,filmGuide} from './goldFilm.ts'
 import {mobilityGuide} from './mobility.ts'
+import {clockGuide} from './trueClock.ts'
 import {surveyActive,surveyGuide as documentation} from './scienceSurvey.ts'
 import {elapsedOutside,firstMinutes,outsideGuide} from './firstMinutes.ts'
 import records from '../data/collection.json' with {type:'json'}
@@ -136,7 +137,7 @@ export function fieldGuide(s:State):[string,string,boolean?]{
   if(work===job.reflector&&s.astronaut.gold)return ['','Returning for the close-up camera while the pilot walks back to Eagle.']
   if(work===job.inspection)return surveyGuide(t,s.hold)
   if(work===job.bulk){
-    const note=mobilityGuide(s.astronaut)
+    const note=clockGuide(s)??mobilityGuide(s.astronaut)
     return note?['',note]:bulkGuide(s)
   }
   if(!s.hold&&surveyActive(s.astronaut)){

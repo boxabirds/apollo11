@@ -45,6 +45,46 @@ export const shed=(n:number)=>loads[n].disturbed-loadMass(n)
 export const swath={length:1.22,bend:.131,velocity:1.06,lift:1.254,gross:1.115}
 export const meanDepth=(n:number)=>(bite[n]*swath.gross)/(grainDensity*bladeWidth*sweepLength)
 export const depthAt=(n:number,u:number)=>6*meanDepth(n)*u*(1-u)
+// NASA counted 22 or 23 scoops emptied on nine trips from the film and the
+// television (Preliminary Science Report, SP-214, p. 55). Two or three cuts
+// are made side by side before he walks back. The last cut of each trip:
+const tripEnds=[2,5,7,10,12,15,17,19,21]
+export const tripCount=tripEnds.length
+export const tripOf=(n:number)=>tripEnds.findIndex(end=>n<=end)
+export const lastOfTrip=(n:number)=>tripEnds[tripOf(n)]
+export const firstOfTrip=(n:number)=>{const k=tripOf(n);return k?tripEnds[k-1]+1:0}
+/** Within a stroke: standing at the soil before the cut, with the scoop
+ * lifted clear after it, and the start of the walk back. */
+export const cutFrom=5.95,cutTo=9.8
+/** A stroke's own time when several share a trip: soil from the earlier
+ * cuts rides in the scoop until the last one is tipped out. */
+export function strokeTime(t:number,i:number,trips:boolean){
+  const n=bulkStroke(t),own=lapTime(t,i)
+  if(!trips||i>=n||lastOfTrip(i)<n)return own
+  return n===lastOfTrip(i)?Math.max(cutTo,lapTime(t,n)):cutTo
+}
+/** As weighed, for whole trips. */
+export function weighedTrips(t:number){
+  let kg=0
+  for(let i=0;i<=bulkStroke(t);i++){
+    const local=strokeTime(t,i,true),load=loads[i]
+    if(local>=load.last)kg+=load.received
+    else kg+=load.arrivals.reduce((m,[end,mass])=>local>=end?mass:m,0)
+  }
+  return kg
+}
+/** Where the commander stands. q: how far he has stepped to the next cut. */
+export function tripCrew(t:number,q:number){
+  const n=bulkStroke(t),local=lapTime(t,n)
+  if(t>=returnAt||t<startBulk)return bulkCrew(t)
+  const at=(i:number)=>({...scoops[i].feet,heading:scoops[i].heading})
+  if(n!==lastOfTrip(n)&&local>=cutTo-.4){
+    const a=at(n),b=at(n+1),u=q*q*(3-2*q)
+    return {x:mix(a.x,b.x,u),z:mix(a.z,b.z,u),heading:a.heading+angle(b.heading-a.heading)*u}
+  }
+  return n!==firstOfTrip(n)&&local<cutTo-.4?at(n):bulkCrew(t)
+}
+export const stepBetween=(n:number)=>Math.hypot(scoops[n].feet.x-scoops[n+1].feet.x,scoops[n].feet.z-scoops[n+1].feet.z)
 export function delivered(t:number){
   const i=bulkStroke(t)
   return i+Number(lapTime(t,i)>=loads[i].last)
@@ -97,6 +137,11 @@ const smoothWalk=(q:number,distance:number,duration:number)=>{
 }
 const into=(from:number,to:number,q:number)=>from+angle(to-from)*q
 export function bulkStops(s:State,t:number){
+  if(s.astronaut.trueClock){
+    // The first trip and the last are the player's: one cut, one tip each.
+    const last=firstOfTrip(bulkCount-1)
+    return [openAt,firstCut,firstTip+lastOfTrip(0)*cycle,firstCut+last*cycle,finalTip,sealBulk].find(stop=>t<stop)??Infinity
+  }
   const hard=s.level==='hard',medium=s.level==='medium'
   if(t<openAt)return openAt
   const n=bulkStroke(t)

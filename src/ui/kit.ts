@@ -1,3 +1,4 @@
+import {trial} from '../flight/trueClock.ts'
 import type {CabinHelp} from './cabinGuide.ts'
 import {discardPractice} from './practiceStore.ts'
 import { User, Hand, Ruler, GraduationCap, Sun, ZoomIn, ZoomOut, Volume2, VolumeX, Settings, Maximize, Minimize, Rocket, Pause, Play, BookOpen, Layers3, Orbit, Flag, Check, ChevronDown, ChevronRight, ChevronLeft, ChevronsRight, ArrowRight, X, RotateCcw, House, Camera, Gauge, SlidersHorizontal, ListChecks, FastForward, Rewind, Menu, SkipForward, ArrowUp, ArrowDown, ArrowLeft, Search, Headphones, Radio, TriangleAlert, MousePointer2, CircleHelp, Footprints, MapPin, Moon, Earth, Clock, Signal, Crosshair, CircleCheck, AudioLines, Scan, PanelTop, BatteryCharging, Zap, Disc, Satellite, Eye, EyeOff, Projector, Keyboard, Move, ScrollText, Link, Grid3X3, RotateCw, Download, Plus, Minus, type IconNode } from 'lucide'
@@ -104,6 +105,8 @@ const query=new URLSearchParams(location.search)
 const checkpoint=query.get('chapter')
 const level=query.get('level')
 if(level==='easy'||level==='medium'||level==='hard')prefs.level=level
+// The bulk sample on one clock, for comparison (docs/decisions.md, 13).
+trial.on=query.get('clock')==='1'
 if(query.has('cabin'))prefs.cabinControls=query.get('cabin')==='1'
 const checkpoints:readonly Phase[]=[...chapters.map(c=>c[0]),'outward','inward','mains','drogue','splash']
 export let selected:Phase=fieldStart?'eva':checkpoints.find(p=>p===checkpoint)??'arm'

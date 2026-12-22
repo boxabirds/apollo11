@@ -82,7 +82,7 @@ export function surfaceCrew(){
     flagX:0,flagZ:0,flagT:0,flagYaw:0,partnerX:1.7,partnerZ:4.7,partnerStep:0,partnerAngle:0,partnerSpeed:0,partnerTurn:0,move:false,
     jumpHeld:false,jumpDelay:0,landedAgo:100,jumps:0,firstPrint:false,exitTime:0,pilotAt:-1,printAt:-1,prints:[] as Print[],soil:null as Soil|null,
     done:0,sweepSpeed:0,ladderVersion:2,pocketVersion:1,stationVersion:2,inspectionVersion:1,flagVersion:1,unloadVersion:2,knockedAt:-1,foilTime:0,work:0,workAt:0,boxClosedAt:-1,sample:false,core:false,laser:false,sampleMass:0,bulkMass:0,legacyTransfer:false,seismic:false,seismicAge:0,
-    pilotRest:0,leadRest:0,pilotIdle:0,outings:0,sampled:false,
+    trueClock:false,lag:0,sideStep:0,pilotRest:0,leadRest:0,pilotIdle:0,outings:0,sampled:false,
     errand:undefined as Errand|undefined,partnerJump:undefined as {h:number,dy:number,delay:number,ago:number,speed:number}|undefined,staging:false,stanceX:0,stanceZ:0,stanceAngle:0,reflectorYaw:0,laserSlope:0,carryTime:0,
     // Seconds the pilot has been held up by the commander, and the point
     // on the instrument route, if any, being walked to around them.

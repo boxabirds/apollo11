@@ -1,3 +1,4 @@
+import {onTrueClock} from '../flight/trueClock.ts'
 import {canChangeWalker,handoverRange,pilotAvailable} from '../flight/crewWalk.ts'
 import {pilotOutside} from '../flight/crewViews.ts'
 import {job} from '../flight/jobs.ts'
@@ -70,7 +71,7 @@ export class SurfaceChecklist{
     b.disabled=!canChangeWalker(s)
     b.dataset.do='walker:'+other
     const title='Walk as '+other
-    const note=b.disabled?Math.hypot(a.x-a.partnerX,a.z-a.partnerZ)>handoverRange?
+    const note=b.disabled?!onTrueClock(a)&&Math.hypot(a.x-a.partnerX,a.z-a.partnerZ)>handoverRange?
       'Come within '+handoverRange+' m to switch.':'Both walkers need to be on the ground.':
       !pilotAvailable(s)?'The crew will finish their work first.':p?'You control the pilot.':'You control the commander.'
     if(b.textContent!==title)b.textContent=title

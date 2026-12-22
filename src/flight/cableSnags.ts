@@ -19,10 +19,10 @@ export const pullAside=20.2,turnRight=14.6
 export const wireSeconds=pullAside+turnRight
 export const onScoop=(a:Crew)=>a.work===job.bulk&&!a.staging&&a.wire!=null&&a.workAt===beforeCut
 export const onHandle=(a:Crew)=>a.work===job.coreA&&!a.staging&&a.wire!=null&&a.workAt===afterPull
-export function cableStop(a:Crew,dt:number){
+export function cableStop(a:Crew,dt:number,step=(at:number)=>at+dt){
   const w=a.wire
   if(w&&a.work===job.bulk&&w.scoop<pullAside){
-    if(a.workAt===beforeCut)w.scoop=Math.min(pullAside,w.scoop+dt)
+    if(a.workAt===beforeCut)w.scoop=Math.min(pullAside,step(w.scoop))
     return beforeCut
   }
   if(w&&a.work===job.coreA&&w.core<turnRight){

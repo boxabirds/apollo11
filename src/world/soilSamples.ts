@@ -3,7 +3,7 @@ import {M,V,Y,child,type Frame} from '../gpu/geometry.ts'
 import {clamp,smooth} from '../flight/math.ts'
 import {ground,terrainRevision} from '../flight/terrain.ts'
 import {samplerPath,samplerSeconds,sweepCenters,scoopTime,earlyMass} from '../flight/fieldwork.ts'
-import {cycle,startBulk,scoops,sweepProgress,sweepLength,sealBulk} from '../flight/bulk.ts'
+import {strokeTime,cycle,startBulk,scoops,sweepProgress,sweepLength,sealBulk} from '../flight/bulk.ts'
 import type {State} from '../flight/state.ts'
 import {cache,finished,massAt,pose,poured,readKey,started,ticks,type Track,type Clips} from '../sampling/trace.ts'
 import {separateFraction} from '../sampling/loads.ts'
@@ -103,13 +103,13 @@ export function earlySoil(s:State,f:Frame,rocks:TraceCut[],elapsed:number,frame:
   return {fill:5*clamp(mass/earlyMass),support:count?pouchWalls.subarray(0,count):undefined}
 }
 
-export function bulkSoil(f:Frame,origin:Origin,at:number,current:number,pan:Matrix4,rim:Matrix4,base:Matrix4,height:number){
+export function bulkSoil(f:Frame,origin:Origin,at:number,current:number,pan:Matrix4,rim:Matrix4,base:Matrix4,height:number,trips=false){
   const c=cache
   const selected=M()
   if(!c)return selected
   const fill=child(base,0,depth,0)
   for(const kind of [0,3,1,2])for(const site of scoops){
-    const i=site.n,t=at-startBulk-i*cycle,k=ticks(c,false,t)
+    const i=site.n,t=strokeTime(at,i,trips),k=ticks(c,false,t)
     // The continuous bed represents uncut fines. Resolve its clods as
     // the moving lip cuts each cell from the surface. Grains detached
     // by a pour are sub-pixel and obscured inside the previous load.

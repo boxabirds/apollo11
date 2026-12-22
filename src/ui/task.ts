@@ -1,3 +1,4 @@
+import {clockGuide,pilotFree} from '../flight/trueClock.ts'
 import {activeCabin} from '../flight/cabinFlight.ts'
 import {insertionBrief} from './insertion.ts'
 import {isDock,type Phase} from '../flight/state.ts'
@@ -119,7 +120,7 @@ export function brief(m:Mission,[button,hint,off]:[string,string,boolean?]):Brie
       goal='Follow the marker. '+hint+'.'
       if(s.astronaut.pilotWalk?.active){
         title='Walk the pilot'
-        goal='Rejoin to continue. Switch walkers in Tasks when close.'
+        goal=clockGuide(s)??(pilotFree(s.astronaut)?'The commander is collecting. Go where you like.':'Rejoin to continue. Switch walkers in Tasks when close.')
       }
       detail='W walks in the direction you face. S backs up. With the keyboard alone, A and D turn, and Q and E or Shift+A and Shift+D sidestep. With the mouse, drag to steer, and A and D sidestep. Shift+W starts a lope. Space jumps. On a touchscreen use the stick and side arrows. Enter handles equipment.'
       if(s.astronaut.pilotWalk?.active)

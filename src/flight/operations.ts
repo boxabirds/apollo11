@@ -1,3 +1,4 @@
+import {onTrueClock} from './trueClock.ts'
 import {takingWind,kickAt} from './windTimes.ts'
 import {afterPull,beforeCut,snagClock,turnRight} from './cableSnags.ts'
 import {filmEvents,filmStart} from './goldFilm.ts'
@@ -171,6 +172,7 @@ function stationClock(p:number){
 }
 export function fieldClock(s:State){
   const a=s.astronaut,id=a.work
+  if(onTrueClock(a))return s.time
   // ALSJ 110:57:53 to 110:59:03, from choosing the rise to first
   // identifying the reflector location. Tie the clock to arrival, even
   // when the commander walks faster or stops to observe the pilot.

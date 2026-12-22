@@ -1,3 +1,5 @@
+import {ShotCamera} from './shotCamera.ts'
+import {onTrueClock} from '../flight/trueClock.ts'
 import {CrewDirector} from '../flight/crewDirector.ts'
 import {pictureEnd} from '../flight/ceremonyTimes.ts'
 import {takingWind} from '../flight/windTimes.ts'
@@ -147,6 +149,7 @@ export class World{
   elapsed=0
   private trail=new DustTrail()
   private playback=1
+  private shots=new ShotCamera()
   private hardDockAt=-1e4
   private dockingGuard=0
   private approachOrigin?:{yaw:number,pitch:number,zoom:number,panX:number,panY:number,settled:number}
@@ -761,6 +764,7 @@ export class World{
           if(a.ladder<1)bayView(shot,craft,a.exitTime,this.aspect)
         }
         if(field)fieldCamera(f,s,shot,this.aspect,actor,field,this.lens,mode!==0,this.playback)
+        if(!mode&&onTrueClock(a))this.shots.apply(f,s,shot,this.aspect,actor,field?.buddy)
         if(!mode&&field)boardingCamera(f,s,shot,this.aspect,actor,field.buddy,field.station.activeBox,field.station.film?.back)
         lens=shot.fov
       }

@@ -11,7 +11,7 @@ import {bailLift,drawBails} from './srcBail.ts'
 import {pilotInside} from '../flight/closeout.ts'
 import {job} from '../flight/fieldwork.ts'
 import {bagClamp,bagStretch,bulkStroke,scoops,lapTime,sweepProgress,sweepLength,cycle,
-  startBulk,bulkSeconds,returnAt,openDelay,packDelay,sealBulk,loads,weighed,depthAt,meanDepth,swath} from '../flight/bulk.ts'
+  firstOfTrip,lastOfTrip,weighedTrips,startBulk,bulkSeconds,returnAt,openDelay,packDelay,sealBulk,loads,weighed,depthAt,meanDepth,swath} from '../flight/bulk.ts'
 import {depth,type SampleBag} from '../cloth/sampleBag.ts'
 import type {State} from '../flight/state.ts'
 import {lockBox,between,grasp,origin,phase,place,poseAt,pos,type Actor} from './fieldKit.ts'
@@ -60,7 +60,8 @@ export function sampling(s:State,at:number,table:Matrix4,extension:Matrix4,actor
   const lower=around(local,6.017,7.075,upAt,upAt+swath.lift)
   const tip=around(local,15.957,17.286,18.591,19.592)
   const roll=tipRoll(local)
-  const fill=around(local,7.363,7.76,17.793,18.017)
+  const carried=!!s.astronaut.trueClock&&id!==firstOfTrip(id)&&local<8
+  const fill=carried?1:around(local,7.363,7.76,17.793,18.017)
   let pan=rack
   const handling=at>0&&at<bulkSeconds&&actor
   const braceWeight=around(local,16.999,17.324,18.579,18.919)
@@ -396,9 +397,10 @@ export function bulkCollection(s:State,f:Frame,table:Matrix4,extension:Matrix4,b
     }
   }
   const {rim,lid,packed}=packing
-  const kg=weighed(at),load=loads[n]
+  const trips=!!s.astronaut.trueClock,before=trips?firstOfTrip(n):n
+  const kg=trips?weighedTrips(at):weighed(at),load=loads[n]
   const impact=q.local-load.hit
-  const height=mix(n?loads[n-1].height:0,load.height,smooth(0,.44,impact))
+  const height=mix(before?loads[before-1].height:0,load.height,trips&&n!==lastOfTrip(n)?0:smooth(0,.44,impact))
   const compression=bagStretch(at)
   bag?.advance(rim,s.age,kg>0,deploy?.fold??0,impact,{height,packed,compression})
   const foot=bag?.base??V(0,-depth-compression+(depth-.107)*(deploy?.fold??0),0)
@@ -408,7 +410,7 @@ export function bulkCollection(s:State,f:Frame,table:Matrix4,extension:Matrix4,b
     if(cut>0&&f.tracks)(f.tracks.cuts??=[]).push({x:s.descent.x+site.x,z:s.descent.z+site.z,yaw:site.heading,progress:-cut,
       meanDepth:meanDepth(i),time:s.astronaut.soil?.scars?.blade?.[i]})
   }
-  const selected=bulkSoil(f,s.descent,at,n,pan,rim,base,height)
+  const selected=bulkSoil(f,s.descent,at,n,pan,rim,base,height,trips)
   if(active&&at>0&&at<bulkSeconds)f.draw('extension',tool)
   f.draw('bulkPan',pan)
   f.draw('bulkClamp',receiving)

@@ -141,7 +141,7 @@ export function loosen(stake:Matrix4,age:number){
 }
 export function kick(s:State,pilot:Actor){
   const a=s.astronaut
-  if(atWork(a)?.stage==='scuff'&&a.errand){
+  if(atWork(a)?.stage==='scuff'&&a.errand&&scuffStop(a.errand.leg)){
     const e=a.errand,span=scuffStop(e.leg).stay
     pilot.pose.watchGround=smooth(0,1.08,e.t)*(1-smooth(span-.91,span,e.t))
   }

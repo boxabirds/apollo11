@@ -45,6 +45,7 @@ import {Leash} from './world/leash.ts'
 import {SubjectArrow} from './ui/subjectArrow.ts'
 import {trainingPoint} from './flight/mission.ts'
 import {longPress,pictureKey,presentOnLoad,presentationStart} from './ui/present.ts'
+import {SoundPrompt} from './ui/soundPrompt.ts'
 import {app,overlay,canvas,prefs,percent,settingsChanged,selected,fieldStart,selectChapter,saveFlight,resumeFlight,type FlightPoint,$,icon,tool,put,esc} from './ui/kit.ts'
 import {home} from './ui/home.ts'
 import {brief} from './ui/task.ts'
@@ -908,6 +909,7 @@ function hideControls(on=!bare){
 // Present follows the director and shows the route on the wide maps.
 // Start at the chosen chapter without saving or opening briefings or panels.
 let presenting=false
+const soundPrompt=new SoundPrompt(audio,()=>prefs.audio&&prefs.volume>0)
 async function present(from?:number){
   if(starting||presenting)return
   if(flight)viewHome()
@@ -917,9 +919,11 @@ async function present(from?:number){
   if(!flight){endPresentation();return}
   app.classList.add('presentation')
   app.classList.toggle('subtitles',prefs.presentCaptions)
+  void soundPrompt.start()
 }
 function endPresentation(){
   if(!presenting)return
+  soundPrompt.end()
   presenting=false
   clearTimeout(pressing)
   app.classList.remove('presentation','subtitles');document.body.classList.remove('presenting')
@@ -934,6 +938,8 @@ let pressing:ReturnType<typeof setTimeout>|undefined
 // Come before every other listener, so that no key or drag gets through.
 window.addEventListener('keydown',e=>{
   if(e.metaKey||e.ctrlKey||e.altKey)return
+  // Escape does not count as a user's consent to sound in the browser.
+  if(e.key!=='Escape')soundPrompt.gesture()
   if(photo){
     e.stopImmediatePropagation()
     if(e.key==='Escape'||e.key.toLowerCase()==='h'){
@@ -963,6 +969,7 @@ window.addEventListener('keydown',e=>{
 },true)
 for(const type of ['keyup','pointerdown','pointermove','pointerup','pointercancel','wheel','click','dblclick','contextmenu','touchstart','touchmove','touchend'] as const)
   window.addEventListener(type,e=>{
+    if(presenting&&(type==='pointerup'||type==='click'))soundPrompt.gesture()
     if(!presenting||(modal==='presentation-pause'||photo)&&e.target instanceof Node&&overlay.contains(e.target))return
     e.stopImmediatePropagation()
     // A hold over the canvas must not click the menu that opens under the finger.

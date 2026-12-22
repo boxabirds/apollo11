@@ -34,7 +34,9 @@ export interface Spot{
 export type CameraTask='take'|'shoot'|'print'|'boot'
 /** Seconds of the job: not before, and not worth setting off after. */
 interface Leg extends Spot{from?:number,until:number}
-export interface Errand{leg:number,t:number,stuck:number,spot?:Spot}
+export interface Errand{leg:number,t:number,stuck:number,spot?:Spot
+  /** Place in the pilot's list on the true clock (trueClock.ts). */
+  index?:number}
 
 const walk=.82,run=1.35,hopping=.9
 const west=Math.PI/2,south=Math.PI

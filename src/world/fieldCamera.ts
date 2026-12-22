@@ -10,7 +10,7 @@ import {closest,farthest,nearest,widest} from './lensLimits.ts'
 import {staff} from '../data/flagKit.ts'
 import {windStance} from '../flight/operations.ts'
 import {stationDelay} from '../flight/mesa.ts'
-import {returnAt,sealBulk,surveys,packDelay,cycle,bulkSeconds} from '../flight/bulk.ts'
+import {scoops,returnAt,sealBulk,surveys,packDelay,cycle,bulkSeconds} from '../flight/bulk.ts'
 import {type Matrix4,type Vector3} from 'three'
 import {V,X,Y,type Frame} from '../gpu/geometry.ts'
 import {type State} from '../flight/state.ts'
@@ -72,6 +72,8 @@ class WorkLens{
   }
 }
 
+// How much farther back than the close view of a single cut.
+const roomToCut=1.7
 export class SurveyLens{
   readonly work=new WorkLens()
   wide=0
@@ -315,7 +317,11 @@ export function fieldCamera(f:Frame,s:State,view:Tracking,aspect:number,actor:Ac
     // Keep the T, both hands, the socket and the parked pan in the
     // same frame while the bayonet is seated.
     stage(pos(b.tool,0,.218,0),frame,-.859,.216,.096,62,begin*focus)
-    composeView(view,pos(b.pan,0,.086,.041),V(.302,.287,.423).multiplyScalar(widen),37,cut)
+    // On one clock he cuts from every side, so keep the view on the open
+    // side of the scoop, off his boots, and take in the ground he works.
+    const blade=V(.302,.287,.423).multiplyScalar(widen)
+    if(s.astronaut.trueClock)blade.applyAxisAngle(V(0,1,0),scoops[b.id].heading-scoops[0].heading).multiplyScalar(roomToCut)
+    composeView(view,pos(b.pan,0,.086,.041),blade,37,cut)
     const lip=smooth(16.879,17.96,pour)*(1-smooth(18.855,20.12,pour))
     stage(pos(b.rim,0,.121-.038*lip,0),frame,.629-.111*lip,.471-.352*lip,-.362+.448*lip,38,pouring)
     const packing=t-packDelay

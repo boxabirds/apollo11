@@ -5,12 +5,13 @@
 // the rack while the commander puts down the camera and walks to the flag.
 import {touchdown} from './bootSoil.ts'
 import {ceremonyEnd,presidentAt,honorAt,thanksAt,pictureEnd} from './ceremonyTimes.ts'
-import {gaitTrial,firstScuff,northScuff,lastScuff} from './errands.ts'
+import {gaitTrial,firstScuff,northScuff,lastScuff,scuffStop} from './errands.ts'
 import {job} from './jobs.ts'
 import {clamp,mix,smooth} from './math.ts'
 import {bulkStation,tableYaw} from './mesa.ts'
 import {mark,surfaceRoute,type Mark} from './surfaceRoute.ts'
 import type {State} from './state.ts'
+import {outing,callStep,cue,onTrueClock} from './trueClock.ts'
 
 type Crew=State['astronaut']
 export type Mobility={stage:'trial'|'call'|'scuff'|'collect',time:number,route?:{
@@ -29,13 +30,14 @@ const trialEnd=86
 // Full trial plus a walk out to meet the pilot and the soil test.
 // The original allowance already included the length of the call itself.
 export const mobilityAllowance=trialEnd+18+54
-export function advanceMobility(a:Crew,dt:number,places:()=>{commander:Mark,pilot:Mark}){
+export function advanceMobility(a:Crew,dt:number,places:()=>{commander:Mark,pilot:Mark},now=0){
   const m=atWork(a)
   if(!m)return
-  m.time+=dt
+  const real=onTrueClock(a)
+  m.time=real&&m.stage==='call'?callStep(m.time,m.route!.walk,now,dt):m.time+dt
   if(m.stage==='trial'){
     const e=a.errand
-    if(m.time<trialEnd||a.partnerJump||!e||e.leg!==gaitTrial-1||e.t<.8)return
+    if((real?now<cue.toFlag:m.time<trialEnd)||a.partnerJump||!e||e.leg!==gaitTrial-1||e.t<.8)return
     const {commander,pilot}=places()
     const origin=mark(a.partnerX,a.partnerZ,a.partnerAngle)
     const walk=4.26+1.25*Math.max(gap(bench,commander),gap(origin,pilot))
@@ -44,7 +46,7 @@ export function advanceMobility(a:Crew,dt:number,places:()=>{commander:Mark,pilo
     a.errand=undefined
   }else if(m.stage==='call'&&m.time>=m.route!.walk+callSeconds){
     m.stage='scuff';m.time=0
-    a.errand={leg:firstScuff,t:0,stuck:0}
+    a.errand=real?outing('scuff',0):{leg:firstScuff,t:0,stuck:0}
   }
 }
 export function saluteTime(a:Crew){
@@ -122,11 +124,15 @@ const single=[1.38]
 // north of the flag. Two here, an estimate from the 1 fps film.
 // https://apollojournals.org/alsj/a11/a11f.1101839.mov
 const further=[1.54,3.87]
-const kicks=(leg:number)=>leg===northScuff?sprays:leg===lastScuff?further:single
+// On one clock: landings of the dust on the restored television, less its
+// flight. Eight beside the flag, the last with the left foot, then five.
+const timedSprays=[2.6,6.6,12.1,16.6,20.6,26.1,30.6,34.6],timedFurther=[2.6,5.6,20.6,30.1,51.6]
+const kicks=(a:Crew,leg:number)=>leg===northScuff?a.trueClock?timedSprays:sprays:leg===lastScuff?a.trueClock?timedFurther:further:single
+const leftFooted=(time:number)=>time===sprays.at(-1)||time===timedSprays.at(-1)
 export function scuffPose(a:Crew){
   const e=a.errand
-  if(atWork(a)?.stage!=='scuff'||!e)return
-  for(const time of kicks(e.leg)){
+  if(atWork(a)?.stage!=='scuff'||!e||!scuffStop(e.leg))return
+  for(const time of kicks(a,e.leg)){
     const dt=e.t-time
     if(dt<-.56||dt>.68)continue
     const wind=smooth(-.56,-.23,dt),release=smooth(.24,.68,dt)
@@ -135,15 +141,15 @@ export function scuffPose(a:Crew){
     const rise=smooth(.02,.21,dt)
     const lift=(.082*wind*(1-smooth(-.19,-.03,dt))+.19*rise)*(1-release)
     const reach=(-.144*wind+.431*swing)*(1-release)
-    return {foot:time===sprays.at(-1)?1:-1,load,lift,reach}
+    return {foot:leftFooted(time)?1:-1,load,lift,reach}
   }
 }
 export function disturbSoil(s:State,dt:number){
   const a=s.astronaut,e=a.errand
   if(atWork(a)?.stage!=='scuff'||!e||!a.partnerFeet)return
-  for(const at of kicks(e.leg)){
+  for(const at of kicks(a,e.leg)){
     if(e.t<at||e.t-dt>=at)continue
-    const foot=at===sprays.at(-1)?1:-1
+    const foot=leftFooted(at)?1:-1
     const sole=a.partnerFeet.pads[foot>0?1:0].sole
     const yaw=a.partnerAngle,dx=Math.sin(yaw),dz=Math.cos(yaw)
     // The toe is already moving forward at the bottom of the arc.

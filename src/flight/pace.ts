@@ -2,6 +2,7 @@ import {job} from './fieldwork.ts'
 import {overview,firstCut,cycle} from './bulk.ts'
 import type {State} from './state.ts'
 import {GET} from './transfer.ts'
+import {directedRate,onTrueClock,recordTime} from './trueClock.ts'
 import {angle,DEG} from './math.ts'
 import {horizon,lunarDirection,lunarTrack,skyPositions} from './lunar.ts'
 import {attitude,events,releaseTime,turning,turnRate} from './rendezvous.ts'
@@ -83,6 +84,7 @@ export function adaptive(s:State,fast=false,autoPlay=false){
 }
 function baseRate(s:State,fast:boolean,autoPlay:boolean){
   const p=s.phase,age=s.age,left=s.target-s.time,t=s.time,leg=s.leg
+  if(p==='eva'&&onTrueClock(s.astronaut)&&(s.level!=='hard'||autoPlay))return s.astronaut.pilotWalk?1:directedRate(recordTime(s))*(fast?2:1)
   const easy=s.level==='easy'
   const scale=easy?1:.68
   const speed=(rate:number)=>rate*(fast?2.8:scale)

@@ -668,3 +668,13 @@ body:has(.hud[data-mode=quiet]) #viewport:active{cursor:grabbing}
   #crew-views button{min-height:40px}
   #crew-views small{display:none}
 }
+
+/* Asked for once when the browser holds back the sound of a presentation. */
+.sound-prompt{position:fixed;z-index:60;left:50%;bottom:max(32px,env(safe-area-inset-bottom));transform:translateX(-50%);min-height:44px;padding:0 22px;border-radius:22px;border:1px solid rgba(255,255,255,.45);background:rgba(10,20,32,.78);color:#fff;font-family:inherit;font-size:16px;font-weight:600;cursor:pointer;animation:sound-prompt .5s ease}
+/* The pointer is hidden while presenting. Bring it back to press this. */
+.presenting:has(.sound-prompt),.presenting:has(.sound-prompt) *{cursor:default!important}
+.presenting .sound-prompt{cursor:pointer!important}
+.sound-prompt:hover{background:rgba(24,42,62,.92)}
+.sound-prompt:focus-visible{outline:2px solid #fff;outline-offset:3px}
+@keyframes sound-prompt{from{opacity:0}}
+@media(prefers-reduced-motion:reduce){.sound-prompt{animation:none}}

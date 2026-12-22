@@ -51,6 +51,8 @@ export class AudioSystem{
   onRadioCleared?:()=>void
   /** Picks the wording of calls said in several ways. Replace it to inject the random source. */
   variety=new Variety()
+  /** The browser lets the page be heard. */
+  get running(){return this.ctx?.state==='running'}
   enable(){
     if(!window.AudioContext)return
     if(this.ctx){
