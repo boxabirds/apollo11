@@ -1,6 +1,7 @@
 const captions:Record<string,string>={
   installing:'Saving for offline play…',checking:'Checking files…',ready:'Ready',
-  incomplete:'Incomplete · reconnect to retry',unavailable:'Unavailable',updating:'Update in progress',refresh:'Update ready · reload to play'
+  incomplete:'Incomplete · reconnect to retry',unavailable:'Unavailable',updating:'Update in progress',refresh:'Update ready · reload to play',
+  off:'Off · saves about 260 MB'
 }
 export const offlineLabel=()=>captions[document.documentElement.dataset.offline??'']??'Unavailable'
 function mark(value:string){
@@ -38,15 +39,39 @@ function status(worker:ServiceWorker){
   })
 }
 
-export async function offline(){
-  if(!import.meta.env.PROD||!('serviceWorker' in navigator))return
+// The whole game is about 260 MB, so saving it for offline play is the
+// player's choice and starts off. A browser that already holds a saved copy
+// from an earlier version keeps it, and keeps it up to date.
+const choiceKey='apollo11:offline'
+function choice(){
+  try{return localStorage.getItem(choiceKey)}catch{return null}
+}
+export const wantsOffline=(chosen:string|null,saved:boolean)=>chosen===null?saved:chosen==='true'
+export const offlineSupported=()=>import.meta.env.PROD&&'serviceWorker' in navigator
+export const offlineOn=()=>offlineSupported()&&wantsOffline(choice(),!!navigator.serviceWorker.controller)
+
+/** Turns offline play on or off. Off also frees the space the copy took. */
+export async function setOffline(on:boolean){
+  try{localStorage.setItem(choiceKey,String(on))}catch{/* Holds for this visit only. */}
+  if(on)return offline(true)
+  const scope=new URL(import.meta.env.BASE_URL,location.href).href
+  starting=undefined
+  mark('off')
+  const registration=await navigator.serviceWorker.getRegistration(scope)
+  await registration?.unregister()
+  for(const name of await caches.keys())if(name.startsWith('apollo-11-'+scope+'#'))await caches.delete(name)
+}
+
+export async function offline(asked=false){
+  if(!offlineSupported())return
+  if(!asked&&!offlineOn()){mark('off');return}
   const workers=navigator.serviceWorker,html=document.documentElement
   const build=html.dataset.bundle
   if(!build)return
   const scope=new URL(import.meta.env.BASE_URL,location.href)
   const verify=async()=>{
     const worker=workers.controller
-    if(!worker)return
+    if(!worker||choice()==='false')return
     const check=await status(worker)
     if(worker!==workers.controller||!check)return
     if(check.ready&&check.bundle===build)starting=undefined
@@ -64,6 +89,7 @@ export async function offline(){
   // A partly filled store survives a dropout. Resume on reconnect
   // without reloading the page or interrupting a running mission.
   window.addEventListener('online',()=>{
+    if(choice()==='false')return
     void register().then(async reg=>{
       await verify()
       if(!reg.installing&&!reg.waiting)await reg.update()

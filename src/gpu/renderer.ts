@@ -40,7 +40,10 @@ import light from './light.wgsl?raw'
 import glove from './glove.wgsl?raw'
 import canopy from './canopy.wgsl?raw'
 import recoveryGear from './recoveryGear.wgsl?raw'
+import materials from './materials.wgsl?raw'
 import surface from './surface.wgsl?raw'
+import eagle from './eagle.wgsl?raw'
+import rock from './rock.wgsl?raw'
 import sky from './sky.wgsl?raw'
 import identifySky from './identifySky.wgsl?raw'
 import globe from "./globe.wgsl?raw"
@@ -504,7 +507,7 @@ export class Renderer {
     const ejecta=this.samples>1?sheet:sheet.replace('texture_depth_multisampled_2d','texture_depth_2d')
     const cloud=this.cloud.compile(common,gasGroups)
     const sceneCode=common+twilight+lunar+film+(this.samples>1?cape:cape.replace('const compact=false','const compact=true'))
-    const [dust,spray,fg,bg,fx,pp,gas]=await Promise.all([moduleFor(d,'Lunar erosion',common+ejecta),moduleFor(d,'Airborne soil',common+granular),moduleFor(d,'Surfaces',sceneCode+light+cabin+glove+canopy+recoveryGear+surface+capeGround),moduleFor(d,'Sky',sceneCode+globe+marble+sky+identifySky),moduleFor(d,'Particles',common+(this.samples>1?effects:effects.replace('texture_depth_multisampled_2d','texture_depth_2d'))),moduleFor(d,'Post',post),moduleFor(d,'Exhaust',common+fuel)])
+    const [dust,spray,fg,bg,fx,pp,gas]=await Promise.all([moduleFor(d,'Lunar erosion',common+ejecta),moduleFor(d,'Airborne soil',common+granular),moduleFor(d,'Surfaces',sceneCode+light+cabin+glove+canopy+recoveryGear+materials+surface+capeGround+eagle+rock),moduleFor(d,'Sky',sceneCode+globe+marble+sky+identifySky),moduleFor(d,'Particles',common+(this.samples>1?effects:effects.replace('texture_depth_multisampled_2d','texture_depth_2d'))),moduleFor(d,'Post',post),moduleFor(d,'Exhaust',common+fuel)])
     this.shaders={fg,fx,bg,noise}
     const depthStencil:GPUDepthStencilState={format:zformat,depthWriteEnabled:true,depthCompare:'greater'}
     const multisample={count:this.samples}
@@ -531,13 +534,13 @@ export class Renderer {
           {color:blend,alpha:{srcFactor:'zero',dstFactor:'one'}}:undefined}]}})
     // The same surfaces appear in both eyes and reflections. Probe faces
     // have no MSAA even when the main view does.
-    const moonPipelines=async(multisample:GPUMultisampleState,targets:GPUColorTargetState[])=>{
+    const moonPipelines=async(multisample:GPUMultisampleState,targets:GPUColorTargetState[],plainFinish=0)=>{
       const [mare,field,room,gear,roomGear]=await Promise.all([
         d.createRenderPipelineAsync({label:'Lunar ground',layout:scene,multisample,vertex:{module:fg,entryPoint:'surface',buffers:[VERTEX_FORMAT],constants:{openAir:1}},fragment:{module:fg,entryPoint:'mare',targets},depthStencil}),
-        d.createRenderPipelineAsync({label:'Lunar hardware',layout:scene,multisample,vertex:{module:fg,entryPoint:'surface',buffers:[VERTEX_FORMAT],constants:{openAir:1}},fragment:{module:fg,entryPoint:'shade',constants:{openAir:1,localMoon:1},targets},depthStencil}),
-        d.createRenderPipelineAsync({label:'Eagle cabin',layout:scene,multisample,vertex:{module:fg,entryPoint:'surface',buffers:[VERTEX_FORMAT]},fragment:{module:fg,entryPoint:'shade',constants:{localMoon:1,cabinOnly:1},targets},depthStencil}),
-        d.createRenderPipelineAsync({label:'Crew equipment',layout:scene,multisample,vertex:{module:fg,entryPoint:'surface',buffers:[VERTEX_FORMAT],constants:{openAir:1}},fragment:{module:fg,entryPoint:'shade',constants:{openAir:1,localMoon:1,crewGear:1},targets},depthStencil}),
-        d.createRenderPipelineAsync({label:'Crew equipment indoors',layout:scene,multisample,vertex:{module:fg,entryPoint:'surface',buffers:[VERTEX_FORMAT]},fragment:{module:fg,entryPoint:'shade',constants:{localMoon:1,cabinOnly:1,crewGear:1},targets},depthStencil}),
+        d.createRenderPipelineAsync({label:'Lunar hardware',layout:scene,multisample,vertex:{module:fg,entryPoint:'surface',buffers:[VERTEX_FORMAT],constants:{openAir:1}},fragment:{module:fg,entryPoint:'shade',constants:{openAir:1,localMoon:1,plainFinish},targets},depthStencil}),
+        d.createRenderPipelineAsync({label:'Eagle cabin',layout:scene,multisample,vertex:{module:fg,entryPoint:'surface',buffers:[VERTEX_FORMAT]},fragment:{module:fg,entryPoint:'shade',constants:{localMoon:1,cabinOnly:1,plainFinish},targets},depthStencil}),
+        d.createRenderPipelineAsync({label:'Crew equipment',layout:scene,multisample,vertex:{module:fg,entryPoint:'surface',buffers:[VERTEX_FORMAT],constants:{openAir:1}},fragment:{module:fg,entryPoint:'shade',constants:{openAir:1,localMoon:1,crewGear:1,plainFinish},targets},depthStencil}),
+        d.createRenderPipelineAsync({label:'Crew equipment indoors',layout:scene,multisample,vertex:{module:fg,entryPoint:'surface',buffers:[VERTEX_FORMAT]},fragment:{module:fg,entryPoint:'shade',constants:{localMoon:1,cabinOnly:1,crewGear:1,plainFinish},targets},depthStencil}),
       ])
       return {mare,field,gear,room,roomGear}
     }
@@ -552,7 +555,7 @@ export class Renderer {
         vertex:{module:spray,entryPoint:'parcel',buffers:[{arrayStride:32,stepMode:'instance',
           attributes:[0,1].map(shaderLocation=>({shaderLocation,offset:shaderLocation*16,format:'float32x4' as const}))}]},
         fragment:{module:spray,entryPoint:'scatter',targets:[{format:hdr,blend:{color:blend,alpha:{srcFactor:'zero',dstFactor:'one'}}}]}}),
-      moon,moonPipelines({count:1},targets),
+      moon,moonPipelines({count:1},targets,1),
       d.createRenderPipelineAsync({label:'Launch',layout:scene,multisample,vertex:{module:fg,entryPoint:'surface',buffers:[VERTEX_FORMAT],constants:{openAir:1}},fragment:{module:fg,entryPoint:'shade',constants:{openAir:1,launchSite:1},targets},depthStencil}),
       d.createRenderPipelineAsync({label:'White Room',layout:scene,multisample,vertex:{module:fg,entryPoint:'surface',buffers:[VERTEX_FORMAT]},fragment:{module:fg,entryPoint:'shade',constants:{launchSite:1},targets},depthStencil}),
       d.createRenderPipelineAsync({label:'Objects',layout:scene,multisample,vertex:{module:fg,entryPoint:'surface',buffers:[VERTEX_FORMAT],constants:{openAir:1}},fragment:{module:fg,entryPoint:'shade',constants:{openAir:1},targets},depthStencil}),
@@ -564,7 +567,7 @@ export class Renderer {
       d.createRenderPipelineAsync({label:'Distant light',layout,multisample,vertex:{module:pp,entryPoint:'grid'},fragment:{module:pp,entryPoint:'atmosphere',targets},depthStencil:{...depthStencil,depthWriteEnabled:false,depthCompare:'greater-equal'}}),
       d.createRenderPipelineAsync({label:'Vapour and dust',layout:scene,multisample,vertex:{module:fx,entryPoint:'sprite'},fragment:{module:fx,entryPoint:'fx',targets:[{format:hdr,blend:{color:blend,alpha:{srcFactor:'zero',dstFactor:'one'}}}]},depthStencil:{...depthStencil,depthWriteEnabled:false}}),
       filter('down',hdr),filter('occlude',contactFormat),filter('smoothing',contactFormat),filter('blur',hdr),filter('present',this.format),
-      d.createRenderPipelineAsync({label:'Probe surfaces',layout:scene,vertex:{module:fg,entryPoint:'surface',buffers:[VERTEX_FORMAT]},fragment:{module:fg,entryPoint:'shade',targets},depthStencil}),
+      d.createRenderPipelineAsync({label:'Probe surfaces',layout:scene,vertex:{module:fg,entryPoint:'surface',buffers:[VERTEX_FORMAT]},fragment:{module:fg,entryPoint:'shade',constants:{plainFinish:1},targets},depthStencil}),
       d.createRenderPipelineAsync({label:'Probe sky',layout:scene,vertex:{module:bg,entryPoint:'fullscreen'},fragment:{module:bg,entryPoint:'sky',targets},depthStencil:{...depthStencil,depthWriteEnabled:false,depthCompare:'greater-equal'}}),
       d.createRenderPipelineAsync({label:'Polycarbonate',layout:scene,multisample,
         vertex:{module:fg,entryPoint:'surface',buffers:[VERTEX_FORMAT],constants:{openAir:1}},

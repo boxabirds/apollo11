@@ -13,14 +13,14 @@ export function polar(a,r,y=0){return [Math.sin(rad(a))*r,y,Math.cos(rad(a))*r]}
 export function arc(n,fn){return Array.from({length:n+1},(_,i)=>fn(i/n,i))}
 export const finishes={
   rcuFace:['e5e2d6',73],rcuTalk:['f3f1ea',74],rcuSelector:['d2cdbf',75],
-  rcuBottom:['e5e2d6',76],packBadge:['e6e4dc',77],roleTape:['e4e1d4',78],slate:['303345',0],
-  oxBlue:['24529b',1],oxRed:['c02318',1],pinScreen:['752a13',0],
+  rcuBottom:['e5e2d6',76],packBadge:['e6e4dc',77],roleTape:['e4e1d4',78],slate:['303345',110],
+  oxBlue:['24529b',1],oxRed:['c02318',1],pinScreen:['752a13',110],
   insulationEdge:['a5a296',68],canvas:['d8d6c8',67],clothLight:['e9e5dc',67],
   turnMetal:['a79d81',1],alloy:['d6c6a6',1],warmStitch:['afa58a',69],
   pullLoop:['92633a',68],beta:['f4f2ea',67],betaTape:['e9e6dc',68],stitch:['dad7ce',69],
   handSkin:['d19a7b',52],knuckle:['cb8d73',52],nail:['e4aa91',52],hair:['473528',53],strand:['553e2c',53],
   ilmenite:['989691',50],silica:['5b708d',61],
-  silicone:['69778a',4],toeRubber:['798799',4],soleEdge:['677487',4],
+  silicone:['69778a',122],toeRubber:['798799',122],soleEdge:['677487',122],
   chromel:['777979',104],bootBinding:['747678',68],bootThread:['bcbcb3',69],
   bootLining:['53555a',12],bootTape:['d9d3bd',67],bootWeb:['969181',68],
   lmFace:["535b5d",45],tape:["272a28",46],etch:["f3d398",47],etchRear:["bdac82",48],lmLamp:["90edfe",49],
@@ -37,16 +37,32 @@ export const finishes={
   hungGold:['e99c33',94],hungCopper:['c15f33',94],hungBlack:['2c2e37',97],
   navRed:['ff3529',95],navGreen:['83fdb9',95],navWhite:['fff7de',95],plaque:['c8c4c0',96],
   lmPlate:['e7e1cd',92],lmFlag:['dddddc',93],silverFoil:['c4c7cc',3],
-  gauge:['efe7d4',44],webbing:['756f61',12],cap:['e2ddd4',12],collar:['232525',12],complexion:['d29676',42],eyelid:['af7158',42],
+  gauge:['efe7d4',44],webbing:['756f61',120],cap:['e2ddd4',12],collar:['232525',12],complexion:['d29676',42],eyelid:['af7158',42],
   sclera:['b6aea2',0],iris:['503f2e',2],brow:['523927',12],nostril:['522d20',4],lip:['a46456',42],
   face:["839194",35],lens:["2b2421",79],scaleBall:["d9d7c9",36],greenDigits:["7dffb9",37],dialGlass:["a2d7ce",38],
-  consoleRim:["838d8f",0],interior:["bbbfb8",0],cabinCloth:["687272",12],response:["99ffb2",39],
-  annunciator:["b3bbca",40],mic:["30363d",4],helmetShell:["5b686d",41],
-  armPaint:["dd4824",30],armWeb:["a22711",30],armRed:["b3391a",30],meshRed:["982d10",30],
-  porcelain:["efefe7",30],grating:["9e432c",30],console:["656d70",30],sign:["eee9dd",29],
-  warmGlass:["ffedbf",7],nonskid:["3a3633",31],warning:["e1a819",32],duct:["ebe7d8",33],
-  chalk:['efeeea',0],cream:['efe7d4',0], pearl:['ffffff',0],gray:['969ea4',0], dark:['353943',0],
-  black:['15171a',0], rubber:['25272a',4], gap:['090b0e',4],red:['c82213',0], blue:['10488f',0],
+  consoleRim:["868a87",110],interior:["bbbfb8",110],cabinCloth:["74776f",118],response:["99ffb2",39],
+  annunciator:["b3bbca",40],mic:["303234",124],helmetShell:["5b686d",41],
+  armPaint:["dd4824",111],armWeb:["a22711",111],armRed:["b3391a",111],meshRed:["982d10",111],
+  porcelain:["efefe7",110],grating:["9e432c",111],console:["656d70",110],sign:["eee9dd",29],
+  warmGlass:["ffedbf",7],nonskid:["3a3633",130],warning:["e1a819",32],duct:["ebe7d8",128],
+  // Finishes 110 to 139 are drawn by src/gpu/materials.wgsl, which names them.
+  // Colours are albedos. Bare metals carry their reflectance instead: oxidised
+  // aluminium about .75, stainless steel .55, titanium .4 (estimates).
+  millAlu:['dcdcda',114],millSteel:['c3c1bc',114],wroughtAlu:['c6c5c0',113],blackAnodise:['3b3b3d',113],
+  spunAlu:['e0e0dd',115],blastTitanium:['a39c93',116],castGrey:['8d8d8a',116],plated:['dfdfdc',117],yellowMetal:['c9a45c',114],
+  // The White Room in NASA photographs S69-25884 and S69-35316: cream walls, a
+  // grey-blue instrument case, white cloth ducts in plain metal clamps, grey plate floor.
+  roomWhite:['e4dfd1',110],roomGrey:['72736f',110],instrumentBlue:['a9b3b9',110],floorPlate:['7a7972',130],dial:['ece7d9',129],
+  // Columbia's grey-green paint is matched to S75-22747, Eagle's drilled
+  // off-white liner to AS11-36-5390. The couch cloth's tan is an estimate.
+  // The equipment bay's frames are silver-grey and white in AS11-40-5931
+  // (docs/moonwalk-record/4-equipment.md). The value and the coating are estimates.
+  shelfPaint:['c9c9c5',110],
+  cabinPaint:['b3b7ac',110],cabinGrey:['85887f',110],armalon:['cbc1aa',119],upholstery:['5d5f5c',123],velcro:['d8d4c4',131],
+  cabinPanel:['b3b7ac',132],linerPanel:['cfcdc0',132],greyPanel:['85887f',132],roomPanel:['e4dfd1',133],
+  linerCloth:['d2cfc0',125],drilledLiner:['d2cfc0',126],fibreglass:['cfccbd',127],
+  chalk:['efeeea',110],cream:['efe7d4',110], pearl:['ffffff',110],gray:['969ea4',110], dark:['343536',110],
+  black:['17181a',124], rubber:['262626',121], gap:['090b0e',4],red:['c82213',110], blue:['10488f',110],
   oxide:['b73f21',5], gantry:['bc4626',5], rust:['91331d',5], rust2:['682318',5], primer:['df633a',5],
   concrete:['9c958c',9], gravel:['817972',9], asphalt:['434752',9],grass:['5b6639',9],
   // Ground at the Cape, drawn by src/gpu/capeGround.wgsl.
@@ -59,17 +75,25 @@ export const finishes={
   pressureGlass:['c9dce6',70],outerGlass:['bbcce3',71],sightGold:['ffcf4b',72],
   visor:['f5a737',8],glass:['2f414f',8], window:['1c2732',2],mirror:['bdced7',2],
   amber:['ff8636',6],lamp:['fff7de',7], green:['83fdb9',7], redLamp:['ff3529',6],
-  caution:['edaa20',0],orange:['ef5126',0],lcd:['152821',8],
+  caution:['edaa20',110],orange:['ef5126',110],lcd:['152821',8],
   stage1:['f7f6f1',13],stage2:['f7f6f1',14],stage3:['f6f4ee',15],
   heat:['633c28',16],dust:['91908c',9], suit:['ffffff',12], cm:['ced0d3',20], sm:['d7d7d6',21],
   fin:['f5f5ed',22],mark:['dddddc',23],ridge:['eeeae3',24],
   solar:['141e3c',2],solarBlue:['192445',2],
   collarStripe:['1f7a5c',160],collarCloth:['ec7048',160],wetSuit:['1b1f24',161],swimFin:['20252a',161],portGlass:['10161c',162],navyWhite:['ecebe5',163],navyGray:['8d959b',164],
-  lunarRock:['948f87',25],badge:['f3f3ed',26], patch:['ebedec',27],tank:['f8f8f8',28],
+  lunarRock:['969490',25],badge:['f3f3ed',26], patch:['ebedec',27],tank:['f8f8f8',28],
 }
+// Bare metal as it looks close to, indoors and in the hand. The older steel,
+// aluminium and iron are blue-grey stand-ins that only hold up at a distance.
+export const bareMetal={steel:'millSteel',aluminium:'millAlu',iron:'castGrey',titanium:'blastTitanium',
+  chrome:'plated',darkMetal:'blackAnodise',brass:'yellowMetal'}
+// Etched and anodised, as flight hardware for the lunar surface was finished.
+export const fieldMetal={...bareMetal,aluminium:'wroughtAlu'}
+/** The same drawings with their finishes changed by a map. */
+export const dressed=(map,parts)=>Object.fromEntries(Object.entries(parts).map(([id,fn])=>[id,d=>d.dress(map,()=>fn(d))]))
 const material=(id)=>{
   const [hex,k]=finishes[id]
-  return ' | mat("'+id+'",color='+vec(hex.match(/../g).map(x=>parseInt(x,16)/255))+',metallic='+([1,2,3,20,21].includes(k)?.8:0)+',roughness='+([2,8].includes(k)?.18:.63)+')'
+  return ' | mat("'+id+'",color='+vec(hex.match(/../g).map(x=>parseInt(x,16)/255))+',metallic='+([1,2,3,20,21,113,114,115,116,117].includes(k)?.8:0)+',roughness='+([2,8].includes(k)?.18:.63)+')'
 }
 export function drawing(){
   const lines=['units("m")','smooth(45)']
@@ -77,8 +101,12 @@ export function drawing(){
     if(lines.length!==2||!['m','mm'].includes(unit))throw Error('Set drawing units before adding parts')
     lines[0]='units("'+unit+'")'
   }
-  const frames=[]
+  const frames=[],outfits=[]
+  // Parts drawn inside fn take the finishes named in the map, so that one
+  // shared drawing can be made of different stuff in different places.
+  function dress(map,fn){outfits.push(map);fn();outfits.pop()}
   function add(id,shape,at=[0,0,0],rot=[0,0,0]){
+    for(let i=outfits.length-1;i>=0;i--)id=outfits[i][id]??id
     if (!finishes[id])throw new Error('Unknown finish '+id)
     let code=shape
     const apply=(point,rotation)=>{
@@ -141,5 +169,5 @@ export function drawing(){
     // Cladding a thin ring on the tank avoids internals spanning the bore.
     pipe(id,[0,y,0],r,r-Math.min(.045,r*.025),h,segments)
   }
-  return {units,add,frame,circle,box,ball,cyl,cone,pipe,lathe,ring,tube,rod,panel,loft,sheet,band,code:()=>lines.join('\n')}
+  return {units,add,frame,dress,circle,box,ball,cyl,cone,pipe,lathe,ring,tube,rod,panel,loft,sheet,band,code:()=>lines.join('\n')}
 }

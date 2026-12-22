@@ -34,7 +34,8 @@ export function launchTopic(hit:Hit,frame:Frame):string|undefined{
   if(id==='first'&&y<10.65&&Math.hypot(x,z)>5.6)return 'fins'
   if(id==='second'&&y>=66.83)return 's-ii-interstage'
   if(id==='third'&&y>=84.66)return y>85.61?'adapter':'instrument-unit'
-  if(id==='dialFace')return hit.variant===53?'countdown':'ground-pressure'
+  if(id==='dialFace')return 'countdown'
+  if(id==='gaugeFace')return 'ground-pressure'
   if(id==='whiteRoom'){
     // Both panels and their toggles, coloured lenses and ports are
     // modelled inside the room mesh. The printed dial faces are separate.

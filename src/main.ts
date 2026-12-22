@@ -26,7 +26,7 @@ import './ui/style.css'
 import './ui/hud.css'
 import './ui/playback.css'
 import './ui/dialogs.css'
-import {assetResponse,offline} from './offline.ts'
+import {assetResponse,offline,offlineOn,setOffline} from './offline.ts'
 import {Renderer} from './gpu/renderer.ts'
 import {World} from './world/world.ts'
 import {CockpitDirector} from './world/cockpit.ts'
@@ -688,6 +688,12 @@ async function action(id:string){
       prefs.learnHint=false;prefs.looked=false;settingsChanged();learnHint.again()
       const again=$<HTMLButtonElement>('[data-do=hints]')
       if(again){again.textContent='They will show again';again.disabled=true}
+      break
+    }
+    case 'offline':{
+      const on=!offlineOn(),control=$<HTMLButtonElement>('[data-do=offline]')
+      if(control){control.textContent=on?'On':'Off';control.classList.toggle('enabled',on)}
+      void setOffline(on)
       break
     }
     case 'hand-over':

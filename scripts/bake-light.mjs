@@ -26,7 +26,7 @@ const MOST=12000             // vertices added to one assembly
 // Eagle's cabin is dark, and drawn on top of the whole Moon: fewer and longer edges there.
 const DIM={eagle:{shortest:.04,most:5000}}
 const PANEL_CODES=[35,45],PANEL_ALBEDO=.05 // the legend picture is much darker than its base colour
-const GLASS=[70,71],METAL=[1,2,3,8]
+const GLASS=[70,71],METAL=[1,2,3,8,113,114,115,116,117] // the last five bare metal of materials.wgsl
 mkdirSync(out,{recursive:true})
 
 const linear=x=>x*(x*(x*.305306+.682171)+.012523)

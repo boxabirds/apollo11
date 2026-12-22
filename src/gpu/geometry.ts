@@ -46,7 +46,9 @@ export function dataBuffer(d:GPUDevice,bytes:ArrayBufferView<ArrayBuffer>,usage:
 }
 // Specialise the lunar pass only if EVERY material is supported by
 // the crew shader. A mixed mesh keeps the full material path.
-const suitCodes=new Set([0,1,2,4,5,6,7,8,10,12,17,26,27,63,64,65,66,67,68,69,73,74,75,76,77,78,104])
+const suitCodes=new Set([0,1,2,4,5,6,7,8,10,12,17,26,27,63,64,65,66,67,68,69,73,74,75,76,77,78,104,
+  // materials.wgsl, without its laminates, ducts, dials and panelled walls
+  110,111,112,113,114,115,116,117,118,119,120,121,122,123,124,131])
 export function gearMaterials(vertices:Uint8Array){
   for(let i=19;i<vertices.length;i+=VERTEX_BYTES)if(!suitCodes.has(vertices[i]))return false
   return vertices.length>0

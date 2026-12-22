@@ -40,7 +40,6 @@ function jacket(d){
     d.box('blanket',[.08*k,.544,.113],[.123,.107,.018],.008,[23,12*k,31*k])
   }
   d.box('badge',[-.094,.355,.165],[.069,.067,.004],.001,[0,-8,0])
-  d.box('chalk',[.095,.454,.146],[.115,.031,.011],.005)
   d.tube('blanket',[[0,.103,.15],[0,.239,.158],[0,.321,.157],[0,.452,.156],[0,.51,.149],[0,.543,.122]],.012,9)
   d.box('aluminium',[0,.459,.168],[.013,.022,.004],.001)
   d.ball('collar',[0,.557,0],[.078,.038,.078],26,15)
@@ -48,6 +47,8 @@ function jacket(d){
   d.ring('blanket',[0,.598,-.003],.084,.011,34,7)
   d.rod('mic',[.091,.583,.06],[.113,.534,.122],.003,7)
 }
+// The crew's name tag. The team wore the NASA emblem there instead.
+function jacketTag(d){d.box('chalk',[.095,.454,.146],[.115,.031,.011],.005)}
 // First person only: closes the collar under the wearer's own chin.
 function collarCap(d){d.ball('cloth',[0,.552,-.004],[.137,.077,.13],32,16)}
 function flightSleeve(d){
@@ -70,17 +71,30 @@ function flightLeg(d){
   }
   d.ring('blanket',[0,-.787,0],.056,.007,26,6)
 }
+// Outline of a foot at one height, metres. The ankle stands over z=0 and the
+// toe points along +Z. `toe` and `heel` are the ends, `wide` the ball of the foot.
+const footRow=(y,toe,heel,wide,narrow)=>[y,arc(32,t=>{
+  const a=t*2*Math.PI,c=Math.cos(a),s=Math.sin(a),mid=(toe+heel)/2,half=(toe-heel)/2
+  const z=mid+half*c,forward=(c+1)/2
+  // Fullest about a third of the way back from the toe, waisted at the arch.
+  const width=narrow+(wide-narrow)*Math.sin(Math.PI*Math.min(1,.12+forward*.62))**1.5
+  return [Math.sign(s)*Math.abs(s)**.72*width,z]
+}).slice(0,-1)]
 function footwear(d,suit=false){
-  const tint=suit?'rubber':'blanket'
-  d.box(tint,[0,.018,.064],[.111,.031,.282],.015)
-  d.box(suit?'boot':'cap',[0,.051,.068],[.117,.077,.272],.034,undefined,4)
-  d.ball('cloth',[0,.088,.029],[.059,.073,.112],20,12,[25,0,0])
-  d.ball('suit',[0,.067,.142],[.061,.041,.066],16,10)
-  d.cyl('suit',[0,.121,0],.061,.097,20)
-  d.ring(tint,[0,.127,0],.063,.006,24,7)
-  for(const y of [.076,.104]){
-    d.box('blanket',[0,y,.092-(y-.076)],[.115,.018,.022],.008)
-    d.box(suit?'iron':'cap',[.049,y,.084-(y-.076)],[.021,.021,.036],.005)
+  const tint=suit?'rubber':'blanket',upper=suit?'boot':'cap'
+  // Moulded sole with a welt round its top edge, then the soft upper drawn in
+  // over the instep to the ankle.
+  // The core bears on the floor from heel to toe; the shaped sole stands round it.
+  d.box(tint,[0,.018,.064],[.056,.031,.282],.015)
+  d.loft(tint,[footRow(.0045,.186,-.064,.05,.034),footRow(.009,.199,-.073,.055,.038),footRow(.014,.206,-.077,.057,.039),footRow(.021,.207,-.078,.058,.040),footRow(.026,.204,-.075,.056,.038)])
+  d.loft(upper,[footRow(.024,.199,-.071,.054,.037),footRow(.046,.202,-.075,.057,.041),footRow(.064,.192,-.075,.055,.042),
+    footRow(.078,.168,-.073,.052,.043),footRow(.092,.134,-.070,.05,.045),footRow(.108,.103,-.067,.05,.049),footRow(.122,.082,-.065,.052,.052)])
+  d.loft('suit',[footRow(.112,.09,-.064,.052,.051),footRow(.126,.076,-.064,.056,.054),footRow(.146,.066,-.063,.058,.057),footRow(.17,.063,-.062,.06,.059)])
+  d.ring(tint,[0,.156,.002],.0615,.005,28,7)
+  // Two straps across the instep, each with its buckle on the outer side.
+  for(const [low,high,back,front] of [[.062,.112,.083,.102],[.086,.128,.046,.079]]){
+    d.tube('blanket',arc(16,t=>{const a=Math.PI*(t-.5),c=Math.max(0,Math.cos(a))**.7;return [.0555*Math.sin(a),low+(high-low)*c,back+(front-back)*c]}),.006,8)
+    d.box(suit?'iron':'cap',[.0545,low+.014,back+.004],[.009,.021,.024],.003,[0,0,14])
   }
   for(const x of [-.027,.027])d.box(tint,[x,.004,.062],[.026,.006,.219],.002)
 }
@@ -132,7 +146,7 @@ function hand(d,closed,glove=false){
   digit([-.036,-.037,.021],closed?[1.34,1.11,.728]:[.86,.573,.525],[.033,.031,.026],.0152+allowance,closed?-.177:-.359)
 }
 export const flightWear={
-  jacket,collarCap,headset,headsetClip:d=>headset(d,true),headsetAlt:d=>headset(d,false,true),flightSleeve,flightLeg,
+  jacket,jacketTag,collarCap,headset,headsetClip:d=>headset(d,true),headsetAlt:d=>headset(d,false,true),flightSleeve,flightLeg,
   bootie:d=>footwear(d),cabinBoot:d=>footwear(d,true),
   hand:d=>hand(d,false),handGrip:d=>hand(d,true),ivaGlove:d=>hand(d,false,true),ivaGrip:d=>hand(d,true,true)
 }

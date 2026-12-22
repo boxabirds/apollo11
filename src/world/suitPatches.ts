@@ -49,7 +49,8 @@ export class SuitPatches{
   }
 }
 // The team's coveralls had the NASA emblem on the left breast (KSC-69PC-412).
-const teamBadge=V(.098,.472,.15),teamSize=.085
+// Its lower edge clears the pocket flap of models/flightWear.mjs, which ends at .431 m.
+export const teamBadge=V(.098,.48,.15),teamSize=.085
 export function drawTeamBadge(f:Frame,chest:Matrix4){
   const n=V(.2,.16,1).normalize(),u=V(0,1,0).cross(n).normalize(),v=n.clone().cross(u)
   f.draw('suitPatch',chest.clone().multiply(M().makeBasis(n,v,u.negate()).setPosition(teamBadge)).scale(V(teamSize,teamSize,teamSize)),1,emblem.nasa,false)

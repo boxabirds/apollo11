@@ -24,12 +24,12 @@ export function swingArm(f:Frame,origin:Matrix4,t:number){
   for(let j=0;j<4;j++)f.draw('fixture',child(m,-j*4.4,2.265,j%2?.397:-.397))
   f.draw('serviceBox',child(m,-2.18,1.492,.926,0,Math.PI*.5))
   f.draw('serviceBox',child(m,-11,1.53,-.928,0,-Math.PI*.5))
-  // Pressure instruments and the White Room clock. The gauge faces are plain:
-  // KSC-69PC-338 shows the instruments but no legible scale.
+  // Pressure instruments and the White Room clock. KSC-69PC-338 shows
+  // the instruments but no legible scale, so the gauges carry strokes and no figures.
   f.draw('dialFace',child(m,-16.3712,2.165,-1.578).scale(V(1,.454,.454)),1,53,false)
   for(const k of [-1,1]){
-    f.draw('dialFace',child(m,-15.577+.195*k,1.95,1.4182,0,Math.PI*.5).scale(V(1,.27,.27)),1,52,false)
-    f.draw('dialFace',child(m,-14.28+.195*k,1.947,-1.4452,0,-Math.PI*.5).scale(V(1,.27,.27)),1,52,false)
+    f.draw('gaugeFace',child(m,-15.577+.195*k,1.95,1.4182,0,Math.PI*.5).scale(V(1,.27,.27)))
+    f.draw('gaugeFace',child(m,-14.28+.195*k,1.947,-1.4452,0,-Math.PI*.5).scale(V(1,.27,.27)))
   }
   // No placards: none of the arm or White Room signs once drawn here appears in a
   // photograph (KSC-69PC-338, KSC-69PC-399, 69-HC-717).

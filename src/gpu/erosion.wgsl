@@ -28,19 +28,39 @@ fn primitive(u:vec2f)->vec2f{
   let t=clamp(u,vec2f(-1.),vec2f(1.));
   return .5+t*(.75-.25*t*t);
 }
-fn streaks(dir:vec2f,age:f32)->f32{
-  let origin=jet.centre.xz;
-  let phase=(jet.clock.x+jet.clock.y-age)*7.4;
-  // The angular structure is anchored in the source bed. Variations in
-  // release rate arrive later at larger radii, transported by the dust.
-  let pulse=noise(vec3f(dir*24.8+origin,phase));
-  let broad=grain(dir*9.23+origin*.77);
-  let small=grain(dir*75.36+origin*2.11+17.);
-  let fine=grain(dir*219.8+origin*5.7+93.);
-  let contrast=.93*(broad.r-.5)+1.17*(small.g-.5)+.73*(fine.b-.5);
-  let angled=1.+dot(dir,jet.slope.zw)*.83;
-  return max(.07,1.+contrast+(pulse-.5)*1.71)*angled;
+// Uneven, short-lived streaks. Material passing a radius now left the bed
+// 'age' ago, so what changed at the source then streams outward with the
+// grains. Two families of filaments, few near the engine and many far out:
+// new ones begin between the old as the sheet spreads, and none can be
+// followed back to the centre like a drawn ray. Amounts are estimates.
+const streakTurns=vec3f(9.,31.,120.);  // filaments per radian over two pi: near, far, and fine ones between them
+const streakRate=vec3f(8.,14.,20.);    // changes at the source per second
+const streakSpread=vec2f(2.,14.);      // m, over which the far ones take over
+const streakGain=vec3f(2.6,2.,1.4);    // broad, fine, and whole sectors that come and go
+const fineNear=.25;                    // share of the fine ones at the engine
+const streakLevel=.21;                 // half the variance of the sum: keeps the mean optical depth
+const streakWidth=vec2f(.5,.15);       // m, broad and fine
+fn strand(at:vec2f,i:i32,born:f32)->f32{
+  return noise(vec3f(at*streakTurns[i]+17.3*f32(i)+jet.centre.xz*.31,born*streakRate[i]))-.5;
 }
+const streakSector=vec2f(1.6,4.3);     // whole sectors: turns, and changes per second
+// across: metres of the line of sight that run across the streaks. A low view
+// looks through many at once, and what it sees is their mean.
+fn streaks(at:vec2f,r:f32,age:f32,across:f32)->f32{
+  let seen=vec3f(1./(1.+.4*across/streakWidth),1.);
+  let born=jet.clock.x+jet.clock.y-age;
+  let m=smoothstep(streakSpread.x,streakSpread.y,r);
+  // Only where one family hands over to the other are both looked up.
+  var broad=0.;
+  if(m<1.){broad=strand(at,0,born)*(1.-m);}
+  if(m>0.){broad+=strand(at,1,born)*m;}
+  let fine=strand(at,2,born);
+  let sector=noise(vec3f(at*streakSector.x+31.,born*streakSector.y))-.5;
+  let angled=1.+dot(at,jet.slope.zw)*.83;
+  // Close in, the fine ones would crowd into a fan of thin, even rays.
+  return exp(dot(vec3f(broad,fine*mix(fineNear,1.,m),sector),streakGain*seen)-streakLevel*dot(seen*seen,vec3f(1./3.)))*angled;
+}
+const thinnest=.0002;                  // optical depth: twenty such intervals change a white pixel by one level in 255
 fn visibleSun(position:vec3f)->f32{
   let p=(g.lightVP*vec4f(position,1.)).xyz;
   if(any(abs(p.xy)>=vec2f(.999))||p.z<0.||p.z>1.){return 1.;}
@@ -73,8 +93,10 @@ fn interval(v:vec3f,gradient:f32,start:f32,end:f32,mid:f32)->vec3f{
     distance=.75*max(vec2f(0.),1.-h*h)*(end-start)/height;
   }
   let path=mix(distance.x,distance.y,weight);
-  if(path<.00001){return vec3f(0.);}
-  let tau=c.x*streaks(offset/max(.01,r),c.w);
+  if(c.x*path<thinnest){return vec3f(0.);}
+  let at=offset/max(.01,r);
+  let within=min(end-start,2.*upper/max(.0001,abs(gradient)));
+  let tau=c.x*streaks(at,r,c.w,within*abs(v.x*at.y-v.z*at.x));
   let clear=visibleSun(vec3f(p.x,base+c.y,p.z));
   return vec3f(tau*path,tau*path*clear,tau*path*c.x);
 }

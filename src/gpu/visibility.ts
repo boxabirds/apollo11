@@ -1,7 +1,9 @@
 import type {Matrix4} from 'three'
 import type {Mesh,Packet} from './geometry.ts'
 
-export type Section=Bounds&{end:number}
+/** chips: nothing but pebbles, sunk out of sight unless near (land.ts).
+ * cobbles: nothing but stones and banks up to this size, m. */
+export type Section=Bounds&{end:number,chips?:boolean,sunk?:boolean,cobbles?:number}
 export type Bounds={x:number;y:number;z:number;dx:number;dy:number;dz:number}
 
 /** Use the actual packed Sculta vertices. Generated fabric, lunar terrain
@@ -24,8 +26,8 @@ export function solidBounds(bytes:Uint8Array){
  * Preserve instance indices for Learn, skinning, material and crew IDs. */
 export class Visibility{
   private planes=new Float64Array(24)
-  private covered?:{matrix:Matrix4,x:number,y:number}
-  set(matrix:Matrix4,covered?:{matrix:Matrix4,x:number,y:number}){
+  private covered?:{matrix:Matrix4,x:number,y:number,pitch?:number}
+  set(matrix:Matrix4,covered?:{matrix:Matrix4,x:number,y:number,pitch?:number}){
     this.covered=covered
     const e=matrix.elements,p=this.planes
     for(let j=0;j<6;j++){
@@ -121,7 +123,10 @@ export class Visibility{
     let begin=-1,pos=0
     for(const part of mesh.sections){
       if(pos>=mesh.length)break
-      if(this.visible(part,instances,first)){
+      // The outer strips of the Sun's map have texels wider than a pebble, and
+      // the last one wider than a cobble.
+      const lost=this.covered&&(part.chips||(this.covered.pitch??0)>(part.cobbles??Infinity))
+      if(!part.sunk&&!lost&&this.visible(part,instances,first)){
         if(begin<0)begin=pos
       }else if(begin>=0){
         pass.drawIndexed(pos-begin,last-first,begin,0,first)

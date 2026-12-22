@@ -38,7 +38,7 @@ test('the hatch cover lies outside the cabin lining and clear of the window',()=
     return [Math.min(...values),Math.max(...values)]
   }
   assert(bound(12)[0]>.05)
-  assert(bound(30)[1]<0)
+  assert(bound(110)[1]<0) // the painted lining, madeEnamel in materials.wgsl
   assert(bound(8)[1]>bound(12)[1])
 })
 

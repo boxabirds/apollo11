@@ -1,4 +1,4 @@
-import {sides,around,arc} from './kit.mjs'
+import {sides,around,arc,bareMetal,dressed} from './kit.mjs'
 const axial=[0,0,90],lateral=[90,0,0]
 function fasteners(d,x0,y0,z0,w,h){
   for(const s of sides){
@@ -14,10 +14,9 @@ function gauge(d,x,y,z,r,angle,dial=false){
     d.cyl('aluminium',[.035,0,0],r*.93,.019,36,axial)
     d.cyl('cream',[.047,0,0],r*.878,.006,38,axial)
     d.ring('rubber',[.051,0,0],r*.862,r*.046,36,6,axial)
-    around(dial?60:32,(a,i)=>{
-      if(!dial&&a>128&&a<231)return
+    if(dial)around(60,(a,i)=>{
       d.frame([0,0,0],[a,0,0],()=>{
-        d.box('black',[.051,r*.727,0],[.002,r*(i%(dial?5:4)?.09:.162),r*(i%5?.018:.052)])
+        d.box('black',[.051,r*.727,0],[.002,r*(i%5?.09:.162),r*(i%5?.018:.052)])
       })
     })
     d.frame([0,0,0],[angle,0,0],()=>d.box(dial?'dark':'red',[.055,r*.274,0],[.006,r*.861,r*.066]))
@@ -27,9 +26,9 @@ function gauge(d,x,y,z,r,angle,dial=false){
   })
 }
 function panel(d){
-  d.box('porcelain',[0,0,0],[.342,1.016,.928],.014)
-  d.box('dark',[.169,.012,0],[.013,.938,.866])
-  d.box('console',[.179,.012,0],[.019,.925,.854],.004)
+  d.box('instrumentBlue',[0,0,0],[.342,1.016,.928],.014)
+  d.box('instrumentBlue',[.169,.012,0],[.013,.938,.866])
+  d.box('instrumentBlue',[.179,.012,0],[.019,.925,.854],.004)
   fasteners(d,.19,.012,0,.819,.89)
   for(const s of sides){
     gauge(d,.215,.226,s*.195,.135,s*61)
@@ -144,4 +143,8 @@ function whiteRoom(d){
   for(let j=0;j<9;j++)d.box('gray',[-16.032,2.795-j*.024,-.012*(j%3)],[.002,.006,.17-.04*(j%3)])
   d.box('red',[-16.031,2.845,0],[.004,.03,.05])
 }
-export const white={whiteRoom}
+// Colours from NASA photographs S69-25884 and S69-35316 (Apollo 9 and 10, the
+// same room). They show plain metal clamps round the ducts, not orange bands.
+const roomFinishes={...bareMetal,iron:'roomGrey',porcelain:'roomWhite',cream:'roomWhite',gray:'roomGrey',
+  nonskid:'floorPlate',orange:'millSteel'}
+export const white=dressed(roomFinishes,{whiteRoom})

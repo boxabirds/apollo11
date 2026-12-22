@@ -154,3 +154,35 @@ export function lunarSurface(){
   if(terrainRevision!==revision)rockField()
   return surface
 }
+
+/** What the terrain mesh needs to bank soil against the rocks near a point:
+ * x, z, height over the soil, then the radius where each meets it at even
+ * angles from +x. Rocks narrower than least are left without. */
+export function rockOutlines(x:number,z:number,reach:number,least:number,angles:number){
+  const out:number[]=[],v=new Vector3()
+  for(const s of rockField()){
+    if(s.radius*2<least||Math.hypot(s.x-x,s.z-z)>reach)continue
+    const {vertices,index}=templates[kinds.indexOf(s.kind)]
+    const p=vertices.map(q=>{v.copy(q).applyMatrix4(s.matrix);return [v.x-s.x,v.y-s.bed,v.z-s.z]})
+    const radii=new Array<number>(angles).fill(0)
+    for(let t=0;t<index.length;t+=3){
+      const cut:number[][]=[]
+      for(let e=0;e<3;e++){
+        const a=p[index[t+e]],b=p[index[t+(e+1)%3]]
+        if(a[1]>0!==b[1]>0){const k=a[1]/(a[1]-b[1]);cut.push([a[0]+k*(b[0]-a[0]),a[2]+k*(b[2]-a[2])])}
+      }
+      if(cut.length<2)continue
+      const [[ax,az],[bx,bz]]=cut
+      for(let j=0;j<angles;j++){
+        const c=Math.cos(j*TAU/angles),k=Math.sin(j*TAU/angles)
+        // Where the ray from the middle crosses this piece of the outline.
+        const d=c*(bz-az)-k*(bx-ax),r=(ax*bz-az*bx)/d,u=Math.abs(bx-ax)>Math.abs(bz-az)?(r*c-ax)/(bx-ax):(r*k-az)/(bz-az)
+        if(d&&r>0&&u>=-1e-6&&u<=1+1e-6)radii[j]=Math.max(radii[j],r)
+      }
+    }
+    if(radii.every(r=>r>0))out.push(s.x,s.z,s.top-s.bed,...radii)
+  }
+  return new Float32Array(out)
+}
+/** Ground the crew chose clear: x, z and radius. */
+export const clearGround=()=>new Float32Array(benches().flatMap(b=>[b.x,b.z,b.r]))

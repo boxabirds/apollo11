@@ -60,6 +60,8 @@ import {cloudCeiling,padCameraCeiling,flameExposure} from './launchCloud.ts'
 import {keepAbove} from './padFloor.ts'
 import {bedView} from '../flight/scour.ts'
 import {stonesFrom} from '../flight/rocks.ts'
+import {SunwardLens,facingSun,opened} from './sunward.ts'
+import {filmSurroundings} from './filmSurroundings.ts'
 import {ground,SITE,footprint} from '../flight/terrain.ts'
 import {EARTH_WALK} from '../flight/locomotion.ts'
 import {bayView} from './mesaRelease.ts'
@@ -85,19 +87,31 @@ import {Recovery} from './recovery.ts'
 import {dockingCamera,separationView} from './dockingCamera.ts'
 
 export const cameras=['Tracking','Chase','Onboard']
-// Batch nearby stones by bearing within each of the three shapes. The
-// physical rock field, original IDs and poses stay in survey order.
+// Batch nearby stones by bearing within each shape. The physical rock field,
+// original IDs and poses stay in survey order. Close to, a stone is drawn in
+// one of three worn looks carved just inside the shape boots meet. Farther
+// off, that plain shape does for a few pixels.
+const closeRock=30,looks=3 // m, and per kind (models/surface.mjs)
+// Past this many metres of distance to a metre of rock its shadow is lost.
+const shadowReach=170,shadowSure=16
+// One rock in six stands on edge (flight/rocks.ts) and looked set upright by
+// hand. Those are drawn deeper in the soil: by this share of their radius, and
+// never by so much that a sole on the solid shape seems to float.
+const settled=.4,settledMost=.05 // m
 let batch:ReturnType<typeof stonesFrom>|undefined
-let grouped:ReturnType<typeof stonesFrom>=[]
+let grouped:{r:ReturnType<typeof stonesFrom>[number],look:string,cast:boolean,matrix:Matrix4}[]=[]
 function rockBatches(x:number,z:number){
   const field=stonesFrom(x,z)
   if(field!==batch){
     batch=field
     grouped=field.map(r=>{
       const dx=r.x-x,dz=r.z-z
-      const wedge=Math.floor(Math.atan2(dx,dz)*4)
-      return {r,wedge,d:dx*dx+dz*dz}
-    }).sort((a,b)=>a.r.kind===b.r.kind?a.wedge-b.wedge||a.d-b.d:a.r.kind<b.r.kind?-1:1).map(q=>q.r)
+      const wedge=Math.floor(Math.atan2(dx,dz)*4),d=dx*dx+dz*dz
+      const e=r.matrix.elements,onEdge=Math.abs(e[9])>Math.abs(e[5])
+      const matrix=onEdge?r.matrix.clone():r.matrix
+      if(onEdge)matrix.elements[13]-=Math.min(settledMost,settled*r.radius)
+      return {r,matrix,wedge,d,cast:Math.sqrt(d)<shadowSure+shadowReach*r.radius,look:d<closeRock*closeRock?r.kind+(1+Math.floor(r.id/looks)%looks):r.kind}
+    }).sort((a,b)=>a.look!==b.look?a.look<b.look?-1:1:a.cast!==b.cast?+b.cast-+a.cast:a.wedge-b.wedge||a.d-b.d)
   }
   return grouped
 }
@@ -132,6 +146,7 @@ export class World{
   private own=Infinity
   readonly chase=new Chase()
   private readonly helmetAim=new HelmetAim()
+  private readonly sunward=new SunwardLens()
   visorHeading?:number
   shake=true
   flag?:Mesh
@@ -174,7 +189,7 @@ export class World{
     this.dockingGuard=0;this.approachOrigin=undefined;this.hardDockAt=-1e4
     this.panX=this.panY=0
     this.visorHeading=undefined
-    this.helmetAim?.reset()
+    this.helmetAim?.reset();this.sunward?.reset()
     if(full){this.mode=0;this.views?.reset();this.moonMove?.reset();this.crewDirector?.reset()}
     this.followSuit?.reset()
   }
@@ -539,7 +554,7 @@ export class World{
   }
   terrain(f:Frame,x=0,z=0){
     f.draw('terrain',M())
-    for(const r of rockBatches(x,z))f.draw(r.kind,r.matrix,r.shade)
+    for(const {r,look,cast,matrix} of rockBatches(x,z))f.draw(look,matrix,r.shade,0,cast)
   }
   private intermediate?:Frame
   /** A display hitch must not skip the instant a hand closes or releases.
@@ -828,6 +843,12 @@ export class World{
       this.moonMove.update(f.cam,s,f.cameraClock??f.clock)
       f.television*=this.moonMove.progress
     }
+    if(f.mode===3&&!interior){
+      // Fades in below 240 m, where the flight's own exposure hands over.
+      // The television camera set its own gain, which its picture has already.
+      const facing=this.sunward.follow(f.clock,facingSun(f.cam.eye,f.cam.target,f.sun))
+      f.exposure=opened(f.exposure,facing*(1-smooth(60,240,h))*(1-f.television))
+    }
     if(h<240){
       if(!interior)television(f,s,ascent?undefined:craft)
       if(field){
@@ -882,6 +903,7 @@ export class World{
       this.trail.draw(f,s,craft,this.elapsed)
     }
     f.fieldLight=local&&onFloor&&!f.erosion
+    if(local)filmSurroundings(f,ascent?surfaceFrame(d.x,d.floor,d.z):craft,ground(x,z),!ascent,[actor?.frame,field?.buddy?.frame])
     if(eva){
       // Follow the moving lens through a handover. Looking at the
       // horizon must still keep the nearest ground in the fine map.

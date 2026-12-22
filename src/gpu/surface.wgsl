@@ -103,8 +103,11 @@ fn pocketSkin(r:vec3f,n:vec3f,slack:f32)->mat2x3f{
 }
 // The terrain worker gives a centimetre fragment its height in UV.x.
 // Ease it into its bed before the patch is replaced, also in the light pass.
+const cobbleRise=.0092; // m, taller than any pebble (world/pebbles.ts, cobbles.ts)
+const cobbleRange=3.6;
 fn settleChip(pos:vec3f,rise:f32)->f32{
-  return 1.28*rise*smoothstep(6.5,10.6,distance(pos,g.eye.xyz));
+  let far=select(1.,cobbleRange,rise>cobbleRise);
+  return 1.28*rise*smoothstep(6.5*far,10.6*far,distance(pos,g.eye.xyz));
 }
 @vertex fn depth(in:Point)->@builtin(position) vec4f{
   let obj=objects[in.id];
@@ -481,6 +484,8 @@ fn clodShadow(p:vec2f,height:f32,span:f32,angle:f32,footprint:f32,grade:f32,gain
   let lod=log2(max(.01,px));
   var excess=-1.;
   var distance=1.;
+  // No early exit: a loop that may stop cannot be unrolled, and on an M2 that
+  // cost 3 ms of a touchdown frame.
   for(var k=0;k<7;k++){
     let h=textureSampleLevel(regolithMap,repeatS,coord+distance*sun,lod).z-.5;
     excess=max(excess,(h-height)*(12.*gain)-distance*grade);
@@ -488,7 +493,7 @@ fn clodShadow(p:vec2f,height:f32,span:f32,angle:f32,footprint:f32,grade:f32,gain
   }
   return (1.-smoothstep(1.,3.8,px))*smoothstep(.018,.089+px*.118,excess);
 }
-struct Soil{surface:vec4f,occlusion:f32}
+struct Soil{surface:vec4f,occlusion:f32,mottle:f32}
 // Medium Apollo overboot. The two semicircles, tread pitch and width
 // match the geometry in models/suit.mjs. Heights are in metres, including
 // the small displaced rim and a denser floor under the silicone ribs.
@@ -813,7 +818,7 @@ fn sweptBed(p:vec2f,px:f32,v:vec3f,rock:bool,cut:f32)->vec4f{
   let dir=bed.zw/max(.001,shear);
   // The photographs show bundles of grooves and quiet patches. Let
   // a slowly varying disturbance envelope set their local run-out.
-  let sector=noise(vec3f(dir*4.2,r*.12));
+  let sector=noise(vec3f(dir*5.4,r*.14));
   let brushed=1.-exp(-bed.x*mix(.102,1.09,sector*sector));
   let strength=fresh*brushed;
   var slope=dir*clamp((shear-1.)*.125,-.045,.045)*fresh;
@@ -824,13 +829,12 @@ fn sweptBed(p:vec2f,px:f32,v:vec3f,rock:bool,cut:f32)->vec4f{
     // Angular coordinates avoid a spoke seam. Suppress frequencies below
     // the ray footprint as the camera climbs or approaches the horizon.
     let u=vec2f(-dir.y,dir.x);
-    let broad=noise(vec3f(dir*8.5,r*.19))-.5;
+    let broad=sector-.5;
     let flank=noise(vec3f(dir*34.+broad*.37,r*.32))-.5;
     let aa=px/max(.56,r);
-    let groove=(noise(vec3f(dir*104.+broad*1.21,r*.82))-.5)*(1.-smoothstep(.002,.012,aa));
-    let sand=(noise(vec3f(dir*234.+flank*1.1,r*1.35))-.5)*(1.-smoothstep(.00051,.004,aa));
-    let striae=(.82*flank+.88*groove+.49*sand)*(1.-smoothstep(.01,.047,aa));
-    let patches=noise(vec3f(p*1.71,11.3))-.5;
+    let groove=(noise(vec3f(dir*147.+broad*1.21,r))-.5)*(1.-smoothstep(.001,.009,aa));
+    let striae=(.82*flank+1.01*groove)*(1.-smoothstep(.01,.047,aa));
+    let patches=grain(p*1.71+11.3).b-.5;
     let rays=strength*smoothstep(.27,1.11,r)*(.61+.72*sector);
     let wake=broad*.21+striae*.36+patches*.20;
     contrast+=rays*clamp(wake,-.25,.21);
@@ -839,7 +843,10 @@ fn sweptBed(p:vec2f,px:f32,v:vec3f,rock:bool,cut:f32)->vec4f{
   }
   return vec4f(slope,1.-clamp(polish,0.,.63),contrast);
 }
-fn lunarSoil(point:vec3f,px:f32,view:vec3f,rock:bool,base:vec3f)->Soil{
+// arriving: the sunlight that cast shadows leave here. Clods throw no shadow
+// of their own inside Eagle's, and most of the first walk is spent in it.
+const clodEdge=.25;                     // of full sunlight, over which theirs fade in
+fn lunarSoil(point:vec3f,px:f32,view:vec3f,rock:bool,base:vec3f,arriving:f32)->Soil{
   let p=point.xz;
   let footprint=px*inverseSqrt(max(.056,abs(view.y)));
   let broad=stones(p+vec2f(.216,.419),54.,1.16,footprint);
@@ -860,7 +867,8 @@ fn lunarSoil(point:vec3f,px:f32,view:vec3f,rock:bool,base:vec3f)->Soil{
     gritSlope=(quartz.xy+fines.xy*.82+chips.xy*.49-1.155)*.53*close;
     albedo=1.+close*(.4*(fines.w-.5)+.34*(quartz.z-.5)+.36*(chips.z-.5));
   }
-  let mat=albedo*(1.+.86*detail.a+.62*detail.z+.22*(noise(point*.14)-.5));
+  let mottle=grain(point.xz*.22+.13*point.y).rb;
+  let mat=albedo*(1.+.86*detail.a+.62*detail.z+.22*(mottle.x-.5));
   var stamp=vec4f(0.,0.,0.,1.);
   var cover=0.;
   if(!rock){
@@ -870,15 +878,16 @@ fn lunarSoil(point:vec3f,px:f32,view:vec3f,rock:bool,base:vec3f)->Soil{
   let bed=sweptBed(p,footprint,view,rock,stamp.y);
   let slope=(detail.xy+gritSlope)*(.76-.32*stamp.y)*bed.z+stamp.xz+bed.xy;
   var occlusion=0.;
-  if(g.geo.x==3.&&!rock&&g.env.w>=0.&&footprint<.034&&base.y>.15){
+  if(arriving>0.&&g.geo.x==3.&&!rock&&g.env.w>=0.&&footprint<.034&&base.y>.15){
     let grade=max(.016,dot(base,g.sun.xyz)/max(.05,base.y*length(g.sun.xz)));
     let gain=(1.-.85*stamp.y)*bed.z;
     let middle=clodShadow(p,medium.z,9.51,-.36,footprint,grade,gain*.79);
     let small=clodShadow(p,fine.z,2.713,2.04,footprint,grade,gain*.96);
     let dust=clodShadow(p,grit.z,.279,-1.41,footprint,grade,gain*.87);
-    occlusion=1.-(1.-middle)*(1.-small)*(1.-dust);
+    let open=(1.-middle)*(1.-small)*(1.-dust);
+    occlusion=(1.-open)*smoothstep(0.,clodEdge,arriving);
   }
-  return Soil(vec4f(slope.x,0.,slope.y,mix(1.,mat,.63+bed.z*.37)*stamp.w*bed.w),1.-(1.-occlusion)*(1.-cover));
+  return Soil(vec4f(slope.x,0.,slope.y,mix(1.,mat,.63+bed.z*.37)*stamp.w*bed.w),1.-(1.-occlusion)*(1.-cover),mottle.y);
 }
 // Project concrete in pad coordinates. Use height on vertical walls,
 // and put the grain slope back in the same plane as its texture.
@@ -929,6 +938,15 @@ override cabinOnly:bool=false;
 override noCanopy:bool=false;
 // Scenes without a lit room leave out its light, which would make every shader larger.
 override openAir:bool=false;
+// Reflections are too small and too curved to show how a surface is finished.
+override plainFinish:bool=false;
+// On the Moon outside Eagle, and in Columbia: neither has the other's lining, nor the White Room's.
+override onMoon=localMoon&&openAir;
+override inColumbia=cabinOnly&&!localMoon;
+// Moonwalks and crew equipment: one lookup of handling marks, no weave, wear or tool marks.
+override leanFinish=onMoon||crewGear;
+// Eagle's cabin keeps its panelled walls and drilled liner; the rest there is lean too.
+override inEagle=localMoon&&cabinOnly&&!crewGear;
 fn reflected(v:vec3f,rough:f32)->vec3f{
   let scene=select(select(g.geo.x,select(0.,5.,g.geo.x==5.),launchSite),3.,localMoon);
   let marine=scene==4.;
@@ -1110,14 +1128,15 @@ fn lunarGround(in:Varyings)->vec4f{
   let belt=smoothstep(562.,964.,length(pos.xz));
   if(belt>=1.){return vec4f(lunarSurface(pos,v,px),depth);}
   let chip=in.uv.x>0.;
-  let soil=lunarSoil(pos,px,v,chip,normalize(in.nor));
+  let arriving=shadow(in.light,sat(dot(normalize(in.nor),g.sun.xyz)));
+  let soil=lunarSoil(pos,px,v,chip,normalize(in.nor),arriving);
   let detail=soil.surface;
   let n=normalize(normalize(in.nor)+detail.xyz*select(.89,.54,chip));
-  let ao=in.prop.x*detail.w*(.93+.14*noise(pos*.446));
+  let ao=in.prop.x*detail.w*(.93+.14*soil.mottle);
   let l=g.sun.xyz;
   let albedo=toLinear(in.base.rgb);
   let nl=sat(dot(n,l));let nv=max(.01,abs(dot(n,v)));
-  var sunlit=shadow(in.light,nl)*(1.-soil.occlusion);
+  var sunlit=arriving*(1.-soil.occlusion);
   if(!launchSite&&g.regolith.x+g.regolith.y>0.){sunlit*=grainTransmission(in.pos);}
   var radiance=lunarDirect(albedo,nl,nv,v,l,sunlit);
   let horizon=sat(dot(n,normalize(vec3f(.72,.19,.667))));
@@ -1148,16 +1167,22 @@ const lmRivetPitch=.038;                // m
 const lmTile=1.8;                       // m, as in models/crumple.mjs
 const lmWrapTile=.62;                   // m: film wound round a strut creases smaller
 const lmWrapStretch=vec2f(1.15,.8);
+const lmStretched=.62;                  // taut film round a frame or strut is flatter than a hung sheet
 const lmFineTile=.37;                   // m, secondary folds
 const lmCrimpTile=.103;                 // m, a third scale on the bright film
 const lmCrimpLimit=.00126;              // m across a pixel
 const lmFineGain=.11;              // on film; the blanket takes more
 const lmFineBlack=.8;
+const lmBlackGloss=.42;                // the black sheet is coated film too and shines along its folds (AS11-40-5872, 5922), estimate
+const lmBlackSpec=.055;
+const lmBlackSpan=48.;                  // pixels: the black deck is seen almost edge on from across the site
+const lmBlackFold=.5;                   // a heavier sheet folds less sharply
+const lmBlack=vec3f(.125,.12,.116);     // neutral, as in the photographs above
 const filmGlintFloor=.006;
 const lmGlint=1.8;                      // cap on a glint of the Sun: the eye sees white long before
 const lmFineLimit=.0024;                // m per pixel, beyond which they are not drawn
 const lmFoilTexels=1024.;
-const lmFoilBias=2.;                    // mip levels early: a mirror turns twice as fast as its facet, and at .35 a slow pan at 40 m shimmered (11.3 against 7.8)
+const lmFoilBias=.9;                    // mip levels early: a mirror turns twice as fast as its facet. The mirrored scene is itself blurred to the pixel (eagle.wgsl)
 const lmFoilLayer=5;                    // of detailMap, see earth.ts
 // Mean square tilt lost at each mip level of the bake, from scripts/foil.mjs.
 const lmFoilLost=array<f32,9>(0.,.0007,.0029,.0088,.0207,.0362,.05,.0588,.0619);
@@ -1185,27 +1210,12 @@ const plaqueRows=.80859375;             // part of the tile's height the engravi
 // orbit the day and night sides of the Moon. The wide lobe (filmHaze) looks
 // the same way, so it shares the one ground point and shadow tap.
 struct FilmView{sharp:vec3f,wide:vec3f}
-fn filmScene(pos:vec3f,r:vec3f,w:f32)->FilmView{
+// solids: whether legs, hull and men are worth tracing. Every call is a whole
+// copy of that code in the shader, so only the film's first ray asks.
+fn filmScene(pos:vec3f,r:vec3f,w:f32,solids:bool)->FilmView{
   let scene=select(select(g.geo.x,select(0.,5.,g.geo.x==5.),launchSite),3.,localMoon);
   let space=vec3f(.0025,.0027,.0033);
-  if(scene==3.){
-    let wide=smoothstep(-filmHazeWidth,filmHazeWidth,-r.y);
-    if(wide<=0.){return FilmView(space,space);}
-    let cover=smoothstep(-w,w,-r.y);
-    let fall=max(-r.y,.012+.5*w);
-    let reach=max(pos.y,.04)/fall;
-    let hit=vec3f(pos.x+r.x*reach,0.,pos.z+r.z*reach);
-    // Step up the sunbeam so that bumps in the ground do not shade it.
-    let lifted=hit+g.sun.xyz*(.32/max(g.sun.y,.05));
-    let p=(g.lightVP*vec4f(lifted,1.)).xyz;
-    // One filtered tap, to keep the closest views within their frame budget.
-    let lit=shade1(p,vec2f(0.));
-    let patches=grain(hit.xz*2.7).x-.5;
-    let tone=1.+.8*patches*(1.-smoothstep(.06,.5,w*reach+.004*reach));
-    let mu=max(.02,-r.y);
-    let ground=lunarDirect(soilAlbedo,sat(g.sun.y),mu,-r,g.sun.xyz,lit)+soilAlbedo*lunarBounce(.3,1.);
-    return FilmView(mix(space,ground*tone,cover),mix(space,ground,wide));
-  }
+  if(scene==3.){return eagleSurroundings(pos,r,w,solids);}
   if(scene==2.){
     let q=g.moon.w*g.moon.w;
     let d=dot(r,g.moon.xyz);
@@ -1220,12 +1230,6 @@ fn filmScene(pos:vec3f,r:vec3f,w:f32)->FilmView{
     return FilmView(mix(space,ground,smoothstep(edge-w,edge+w,d)),mix(space,ground,wide));
   }
   return FilmView(reflected(r,sqrt(w))*.8,reflected(r,sqrt(filmHazeWidth))*.8);
-}
-fn shade1(p:vec3f,offset:vec2f)->f32{
-  if(siteLight()){return siteTap(p);}
-  let q=p.xy+offset;
-  if(any(abs(q)>vec2f(.999))||p.z>1.||p.z<0.){return 1.;}
-  return textureSampleCompareLevel(sunMap,depthS,q*vec2f(.5,-.5)+.5,p.z);
 }
 // Aluminium under Kapton: the plastic's own face returns a little white
 // light, the rest crosses it to the metal and back (tinted holds that path).
@@ -1317,7 +1321,7 @@ fn eagleFinish(k:i32,p:vec3f,obj:mat4x4f,n0:vec3f,tint:vec3f,px:f32,span:f32)->L
   // Work in metres on both the hanging blankets and the wound film.
   // A grazing ray covers a wider patch along the cylinder than straight on.
   let metres=uv*select(1.,lmTile,sheet);
-  let foot=max(px,min(4.*px,.81*span));
+  let foot=max(px,min(select(4.,lmBlackSpan,k==90||k==97)*px,.81*span));
   let level=log2(max(foot*texels/scale,.001))+lmFoilBias;
   let a=textureSampleLevel(detailMap,repeatS,uv/size,lmFoilLayer,level);
   let loaded=step(.004,a.g); // the layer is empty until the file arrives
@@ -1377,11 +1381,12 @@ fn eagleFinish(k:i32,p:vec3f,obj:mat4x4f,n0:vec3f,tint:vec3f,px:f32,span:f32)->L
     o.ao=1.-.3*seam;
   }else{
     let black=k==90||k==97;
-    let soft=select(select(1.,1.29,k==99),.3,black);
+    let soft=select(select(select(1.,1.29,k==99),lmStretched,k==3),lmBlackFold,black);
     tilt=fold*soft;
     spread=lost*sqr(soft);
-    o.rough=select(.1,.62,black);
-    o.spec=.035;
+    o.rough=select(.1,lmBlackGloss,black);
+    o.spec=select(.035,lmBlackSpec,black);
+    if(black){o.color=lmBlack;}
     if(!black){
       let warm=tint.r>1.3*tint.b;
       o.color=select(lmSilver,mix(lmCopper,lmGold,smoothstep(.52,.64,tint.g/tint.r)),warm);
@@ -1867,7 +1872,8 @@ fn plaque(p:vec3f,obj:mat4x4f,n0:vec3f,px:f32)->LmFinish{
       let concrete=groundTex(p,transpose(basis)*n,px);
       detail=vec4f(basis*concrete.xyz,concrete.w);
     }
-    else{detail=lunarSoil(pos,px,v,k==25,n).surface;}
+    else if(k==25){detail=rockFace(pos,n,px);}
+    else{detail=lunarSoil(pos,px,v,false,n,0.).surface;}
     ao*=detail.w;
     n=normalize(n+detail.xyz*select(.54,.89,k==25||k==19));
     if(k==19||k==25){
@@ -2046,6 +2052,14 @@ fn plaque(p:vec3f,obj:mat4x4f,n0:vec3f,px:f32)->LmFinish{
       ao*=.895+.115*rib;
     }
   }
+  if(k>=madeFirst&&k<=madeLast){
+    // Curvature of the drawn surface, positive on an outside edge. The four pixels
+    // of a quad come from one triangle, so all of them take this branch or none.
+    var bend=0.;
+    if(!plainFinish&&!leanFinish&&!inEagle&&madeWears(k)){bend=(dot(dpdx(n),dpdx(pos))+dot(dpdy(n),dpdy(pos)))/max(1.e-10,dot(dpdx(pos),dpdx(pos))+dot(dpdy(pos),dpdy(pos)));}
+    let made=madeFinish(k,p,in.instance,n,color,filmSpan,bend,h);
+    n=made.n;color=made.color;rough=made.rough;metallic=made.metallic;spec=made.spec;ao*=made.ao;
+  }
   var film=false;var filmBase=n;var filmTint=vec3f(0.);
   if(!crewGear&&(k==95)){
     // Docking and tracking lamps: clear lenses, dark once Eagle is down.
@@ -2071,7 +2085,7 @@ fn plaque(p:vec3f,obj:mat4x4f,n0:vec3f,px:f32)->LmFinish{
   }
   // The outside of the closed door and frame carries its own runs of
   // tape. Keep the lining, glass, handles, hinges, seals and caps intact.
-  let door=in.prop.y==81.&&p.z>.025&&(k==12||k==30||k==0||k==5);
+  let door=in.prop.y==81.&&p.z>.025&&(k==12||k==madeEnamel||k==0||k==5);
   if(!localMoon&&(k==20||door)){
     let foot=px/max(.22,abs(dot(n,v)));
     let obj=objects[in.instance];
@@ -2246,13 +2260,13 @@ fn plaque(p:vec3f,obj:mat4x4f,n0:vec3f,px:f32)->LmFinish{
     // face. Blend their light over the unresolved angular width.
     let opposite=reflect(r,normalize(2.*filmBase-n));
     let width=.006+1.2*rough*rough;
-    let halfSpan=clamp(width,.018,.18);
+    let halfSpan=clamp(width,.018,.6);
     let across=1.-smoothstep(-halfSpan,halfSpan,facing);
     tone*=mix(vec3f(1.),filmTint,1.-smoothstep(-.05,.2,facing));
-    let seen=filmScene(pos,select(r,opposite,across>=1.),width);
+    let seen=filmScene(pos,select(r,opposite,across>=1.),width,true);
     var light=mix(seen.sharp,seen.wide,filmHaze);
     if(across>0.&&across<1.){
-      let other=filmScene(pos,opposite,width);
+      let other=filmScene(pos,opposite,width,false);
       light=mix(light,mix(other.sharp,other.wide,filmHaze),across);
     }
     radiance=min(radiance,vec3f(lmGlint))+light*tone;
@@ -2267,9 +2281,11 @@ fn plaque(p:vec3f,obj:mat4x4f,n0:vec3f,px:f32)->LmFinish{
         radiance=mix(radiance,powder,padSoil);
       }
     }
+  }else if(!crewGear&&(k==90||k==97)&&scene==3.){
+    radiance+=blackSheet(pos,v,n,nv,rough,spec);
   }else if(!crewGear&&(k==102)){
     let ray=reflect(-v,n);
-    let lens=filmScene(pos,ray,.015+.9*filmSpan/.026);
+    let lens=filmScene(pos,ray,.015+.9*filmSpan/.026,false);
     let returnLight=mix(lens.sharp,lens.wide,.129);
     radiance+=returnLight*mix(vec3f(.069,.107,.134),vec3f(1.),pow5(1.-nv));
   }else if(!crewGear&&(k==100||k==101||k==103)){
@@ -2284,7 +2300,7 @@ fn plaque(p:vec3f,obj:mat4x4f,n0:vec3f,px:f32)->LmFinish{
     }
   }else if(!crewGear&&(k==98&&metallic>.01)){
     let ray=reflect(-v,n);
-    let seen=filmScene(pos,ray,.008+1.44*rough*rough);
+    let seen=filmScene(pos,ray,.008+1.44*rough*rough,false);
     let fresnel=f0+(1.-f0)*pow5(1.-nv);
     // The wider lobe sees a swath of soil, including the lit mare
     // either side of the shadow that lies in the sharp reflection.

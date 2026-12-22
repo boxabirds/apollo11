@@ -112,7 +112,7 @@
 
 .logged-call time{display:block;letter-spacing:.04em;font:11px var(--mono);color:var(--muted,#b4c4d2);margin-bottom:3px}
 
-#offline-status{font-size:14px;text-align:right;color:#c4d3e3;max-width:62%}
+#offline-status{display:block;font-size:13px;color:#c4d3e3}
 html[data-offline=ready] #offline-status{color:#92ebdc}
 html[data-offline=incomplete] #offline-status{color:var(--warn)}
 

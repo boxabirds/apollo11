@@ -151,7 +151,12 @@ fn lunarAperture(v:vec3f,pixel:f32)->f32{
 fn sunGlow(v:vec3f)->vec3f{
   let m=max(dot(v,g.sun.xyz),0.);
   let h=1./max(.000062,1.00004-m);
-  let solar=vec3f(1.,.866,.65)*(.0016*h+.08*pow(m,25.));
+  var solar=vec3f(1.,.866,.65)*(.0016*h+.08*pow(m,25.));
+  // No air at the Moon, so no warm aureole: only the lens scatters, a tight
+  // white core in a faint blue veil (AS11-40-5872, 5873). Amounts estimated.
+  if(g.geo.x==2.||g.geo.x==3.){
+    solar=vec3f(1.,.96,.9)*.0007*h+vec3f(.62,.74,1.)*.02*pow(m,14.);
+  }
   let radius=g.beam.w;
   let pixel=g.forward.w/g.screen.y;
   let separation=length(v-g.sun.xyz);

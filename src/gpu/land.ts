@@ -1,5 +1,7 @@
 import {treadPose} from './tracks.ts'
 import {pebbleLimit,type Bed} from '../world/pebbles.ts'
+import {clearGround,rockOutlines} from '../flight/rocks.ts'
+import {bankReach,bankedRock,outline} from '../world/cobbles.ts'
 import {workerFailure} from './survey.ts'
 import {Mesh,Frame} from './geometry.ts'
 import {Textures} from './textures.ts'
@@ -39,7 +41,8 @@ export class Land{
         resolve()
       }
       this.worker.onerror=e=>{this.worker?.terminate();this.worker=undefined;this.pending=false;reject(workerFailure(e))}
-      this.worker.postMessage({dtm,mobile:this.mobile,x,z,micro,pads})
+      this.worker.postMessage({dtm,mobile:this.mobile,x,z,micro,pads,
+        rocks:rockOutlines(x,z,bankReach,bankedRock,outline),benches:clearGround()})
     })
   }
   visible(f:Frame){
@@ -50,6 +53,12 @@ export class Land{
     const far=10.8
     const radius=f.fieldLight&&eye.y<high+far?far+Math.hypot(eye.x-this.x,eye.z-this.z):0
     mesh.length=pebbleLimit(rings,radius)
+    // The rings are about the patch, and the walk goes well off its centre.
+    // Leave out every wedge that has sunk from where the eye is.
+    if(radius)for(const part of mesh.sections??[])if(part.chips){
+      const dx=Math.max(0,Math.abs(part.x-eye.x)-part.dx),dz=Math.max(0,Math.abs(part.z-eye.z)-part.dz)
+      part.sunk=dx*dx+dz*dz>far*far
+    }
   }
   follow(x:number,z:number){
     const tracks=this.frame.tracks

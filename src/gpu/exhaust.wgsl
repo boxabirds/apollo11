@@ -295,6 +295,9 @@ fn booster(p:vec3f)->vec4f{
 
 // In the nozzle frame the radial distribution expands with falling
 // ambient pressure. Advect turbulence down the stream.
+const mainHypergol=40;                 // kind 4 on a bell wider than mainBell
+const mainBell=.36;                    // m, as in plumes.ts
+const vacuumTrace=.035;
 fn medium(p:vec3f,kind:i32,dist:f32,flow:vec4f)->vec4f{
   let z=max(0.,p.z);
   let radius=1.+z*flow.w;
@@ -337,13 +340,20 @@ fn medium(p:vec3f,kind:i32,dist:f32,flow:vec4f)->vec4f{
     let glow=exp(-.048*z)*vec3f(3.51,2.13,.94);
     return vec4f(dust*(glow+vec3f(.31,.283,.255)),dust*.53);
   }
-  // Optically thin, expanding hypergol plume. The visible footprint is
-  // deliberately enhanced for the exterior flight camera.
+  // Optically thin, expanding hypergol plume. The attitude jets are enhanced
+  // so that their pulses can be seen from the exterior flight camera.
   let core=exp(-r2*(2.5+4.8*(1.-near)));
   let annulus=exp(-58.*sqr(r-.44));
   let jet=(core+.223*annulus)*envelope*turb*sqrt(flowRate);
   let column=jet/(sqr(1.+z*.252)*(1.+z*.079));
   let color=mix(vec3f(.362,.385,.543),vec3f(.996,.725,.446),.16+.84*near);
+  if(kind==mainHypergol){
+    // The big engines burn clear and nothing holds the gas together in a
+    // vacuum: a faint light in the throat, and next to nothing past a bell's
+    // width. Estimated amounts.
+    let throat=exp(-2.6*z)*core*envelope*sqrt(flowRate);
+    return vec4f(throat*vec3f(.62,.6,.74)*.2+column*vec3f(.4,.43,.6)*vacuumTrace,column*.084*vacuumTrace);
+  }
   return vec4f(column*color*.63,column*.084);
 }
 
@@ -391,7 +401,7 @@ fn integrateJet(v:Volume,view:vec3f,extra:i32)->vec4f{
     var density:vec4f;
     if(cluster){density=booster(pos);}
     else if(kind==5){density=shockLayer(pos,v.gas,step);}
-    else{density=medium(pos/r,kind,pos.z/len,v.gas);}
+    else{density=medium(pos/r,select(kind,mainHypergol,kind==4&&r>mainBell),pos.z/len,v.gas);}
     let path=step*density.w;
     let absorb=1.-exp(-path);
     light+=transmission*density.rgb*select(step,absorb/max(1.e-6,density.w),path>.002);

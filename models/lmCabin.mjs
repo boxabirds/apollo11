@@ -3,7 +3,7 @@
 // A single set of rays cuts the same angular scale into both pressure panes.
 import {lmGloves} from './lmGloves.mjs'
 import {Euler,Matrix4,Vector3} from 'three'
-import {arc,sides} from './kit.mjs'
+import {arc,sides,bareMetal,dressed} from './kit.mjs'
 import layout from './lm-layout.json' with {type:'json'}
 const v=(...a)=>new Vector3(...a)
 const nm=v(...layout.normal).normalize()
@@ -180,7 +180,12 @@ export function windowBlankets(d){
 function lmFront(d){
   viewport(d,-1);viewport(d,1)
 }
-export const lmCabin={lmFront,lmPanes,lpd,consoleLM,lmStick,lmLever,lmThrottle,lmTape,lmContact,lmPointer,cabinLM,lmGimbal,...lmGloves}
+// Eagle's window surrounds are plain grey paint, and the liner above and behind
+// the crew is off-white sheet drilled in rows (AS11-36-5390).
+const eagle={...bareMetal,iron:'cabinGrey',cabinCloth:'cabinGrey',interior:'linerCloth'}
+const eagleWalls={...eagle,interior:'linerPanel'}
+export const lmCabin={lmPanes,lpd,lmTape,lmContact,lmPointer,...dressed(eagle,{lmFront}),...dressed(eagleWalls,{cabinLM}),
+  ...dressed(bareMetal,{consoleLM,lmStick,lmLever,lmThrottle,lmGimbal}),...lmGloves}
 function capScrew(d,x,y,z,finish='aluminium',r=.0037){
   d.cyl(finish,[x,y,z],r,.0034,8,flat)
   d.box('gap',[x,y,z+.0019],[r*1.46,.00082,.00055],0,[0,0,(x*1.8+y)*1251])
@@ -354,7 +359,7 @@ function lmPointer(d){
 }
 function cabinLM(d){
   // Honeycomb shell, crash bars, breaker panels, map cases and wiring.
-  d.box('cabinCloth',[0,.406,0],[2.123,.041,2.146])
+  d.box('drilledLiner',[0,.406,0],[2.123,.041,2.146])
   d.box('iron',[0,.311,-.509],[1.927,.246,.489],.018)
   d.box('black',[0,.243,-.592],[.764,.144,.237],.018)
   d.box('cabinCloth',[0,-1.147,-.248],[2.04,1.133,.028])
@@ -378,7 +383,7 @@ function cabinLM(d){
       d.cyl('black',[u,-.714,-.217],.014,.019,8,flat)
       d.cyl('cream',[u,-.714,-.204],.007,.016,8,flat)
     }
-    d.box('consoleRim',[k*.975,-.627,.413],[.068,2.237,.993])
+    d.box('drilledLiner',[k*.975,-.627,.413],[.068,2.237,.993])
     d.box('consoleRim',[k*.975,-1.134,-.139],[.054,1.161,.259])
     d.box('iron',[k*.945,.302,-.208],[.17,.166,.307],.009)
     d.box('iron',[k*.874,.238,.211],[.175,.237,.905],.018)

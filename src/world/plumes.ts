@@ -36,6 +36,7 @@ export function light(f:Frame,p:Vector3,width:number,color:number[],alpha:number
 // World-space volumes. Each invocation describes a finite exhaust stream.
 // There is deliberately no observer or projection in this representation.
 export const kerosene=2,hydrogen=3,hypergolic=4,plasma=5,solid=7
+const clearBurn=.3 // glow of a hypergolic engine on what is near it: the flame itself is clear, estimate
 export function jet(f:Frame,exit:Vector3,direction:Vector3,radius:number,length:number,kind:number,throttle:number,seed:number,thin=0){
   if(throttle<.002||f.jetCount*16>=f.jets.length)return
   const axis=direction.clone().normalize()
@@ -48,7 +49,7 @@ export function jet(f:Frame,exit:Vector3,direction:Vector3,radius:number,length:
   f.jets.set([exit.x,exit.y,exit.z,radius,axis.x,axis.y,axis.z,size,
     side.x,side.y,side.z,kind,power,seed,thin,spread],16*f.jetCount++)
   if(kind===hydrogen||kind===hypergolic&&radius>.36){
-    const energy=radius*radius*Math.sqrt(power)*(kind===hydrogen?2.08:1.64)
+    const energy=radius*radius*Math.sqrt(power)*(kind===hydrogen?2.08:clearBurn)
     if(energy>Math.abs(f.fire)){
       f.fire=kind===hydrogen?-energy:energy
       f.source.copy(exit).addScaledVector(axis,radius*.92)

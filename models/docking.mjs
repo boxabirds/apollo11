@@ -2,7 +2,7 @@
 // Collar faces are the hard-dock planes. Pressurisation and latches are
 // independent of the sliding inner cylinder (10 inches of travel).
 import g from '../src/data/spacecraft.json' with {type:'json'}
-import {sides} from './kit.mjs'
+import {sides,bareMetal,dressed} from './kit.mjs'
 const c=g.commandRing,l=g.landerRing,t=c+g.probeLength
 function collar(d,y,r,lm){
   d.pipe('darkMetal',[0,y-.175,0],r-.013,r-.073,.235,96)
@@ -109,7 +109,8 @@ function stowed(d){
 function drogue(d){
   collar(d,l,.563,true)
   const throat=l-g.probeLength+g.extension
-  d.lathe('titanium',[[.061,throat],[.116,throat+.087],[.468,l-.013],[.485,l-.036],[.126,throat+.067],[.073,throat-.028],[.061,throat]],56)
+  // Bare spun aluminium, streaked round the axis (NASA S68-50869).
+  d.lathe('spunAlu',[[.061,throat],[.116,throat+.087],[.468,l-.013],[.485,l-.036],[.126,throat+.067],[.073,throat-.028],[.061,throat]],56)
   d.ring('aluminium',[0,throat+.088,0],.118,.012,24,5)
   d.pipe('black',[0,throat,0],.11,.064,.088,24)
   d.cyl('iron',[0,throat-.092,0],.26,.024,24)
@@ -143,4 +144,4 @@ function coasReticle(d){
     for(const a of [1.5,2.5,3.5])d.box('amber',[0,0,a*degree],[degree*.55,line,line])
   })
 }
-export const docking={coas,coasReticle,ringAssembly,probe,pitchArms,drogue,stowed,forwardHatch,releaseRing}
+export const docking={coasReticle,...dressed(bareMetal,{coas,ringAssembly,probe,pitchArms,drogue,stowed,forwardHatch,releaseRing})}

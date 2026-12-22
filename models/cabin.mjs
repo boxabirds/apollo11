@@ -3,7 +3,7 @@ import {lmCabin} from './lmCabin.mjs'
 // Apollo CSM, Spacecraft News Reference, vol. H, pp. 71–73, 83–96.
 // The main console is almost 7 ft wide x 3 ft high. Its plane is separate
 // from the couches and cabin, and has its own millimetre layout in console.mjs.
-import {sides,around,arc} from './kit.mjs'
+import {sides,around,arc,bareMetal,dressed} from './kit.mjs'
 import {place,scale,outlines,bolts,dials,tapes,wheels,readouts,lamps,dsky,dskyKeys} from './console.mjs'
 const normal=[90,0,0],lateral=normal,across=[0,0,90]
 function fastener(d,x,y,z,r=.0045){
@@ -148,6 +148,34 @@ function warningLight(d){d.box('annunciator',[0,0,.003],[.052,.006,.004])}
 // Heat-shield datum. +Y is the launch axis, +Z the unified-hatch side.
 // Armalon pans span steel tubing. The restraint and side supports follow
 // the three folding couches illustrated on p.72.
+// A cloth sling between the couch's side tubes: hemmed round each tube, slack in
+// the middle and drawn into shallow puckers at the hem. `rows` are [y, z] along
+// the couch, metres; `back` faces the sling forward instead of up. Estimates.
+const slingHalf=.232,slingSag=.007,slingPucker=.0025,slingCloth=.004
+const slingAcross=[-1.13,-1.12,-1.06,-.97,-.82,-.55,-.2,.2,.55,.82,.97,1.06,1.12,1.13]
+function sling(d,rows,back){
+  const [uy,uz]=back?[-.12,.99]:[1,.08]
+  d.sheet('cabinCloth',rows.map(([y,z],i)=>slingAcross.map(t=>{
+    const a=Math.abs(t),over=Math.max(0,a-1)/.13
+    // Past the tube's crown the hem turns down its outer side.
+    const rise=.012-slingSag*Math.max(0,1-a*a)-.034*over**2+slingPucker*(i%2?1:-1)*a**6*(1-over)
+    return [slingHalf*t,y+uy*rise,z+uz*rise]
+  })),slingCloth)
+}
+// A stuffed pad: round at the corners in plan, and fuller in the middle than at
+// its seams, which run round it at half its height.
+const padPuff=[[-1,.62],[-.93,.36],[-.7,.13],[-.33,.015],[0,0],[.33,.015],[.7,.13],[.93,.36],[1,.62]] // height, inset, as shares of half the height
+const padCorner=7 // points to a corner
+function cushion(d,id,p,[w,h,l],corner,rot){
+  const half=h*.5
+  d.loft(id,padPuff.map(([y,inset])=>{
+    const e=inset*half,reach=Math.min(w,l)*.5-e,r=Math.min(corner,reach*.96),x=w*.5-e-r,z=l*.5-e-r
+    return [y*half,[0,1,2,3].flatMap(q=>Array.from({length:padCorner},(_,i)=>{
+      const a=(q+i/(padCorner-1))*Math.PI/2
+      return [(q===0||q===3?x:-x)+r*Math.cos(a),(q<2?z:-z)+r*Math.sin(a)]
+    }))]
+  }),p,rot)
+}
 function couch(d){
   for(const k of sides){
     const x=k*.247
@@ -158,12 +186,13 @@ function couch(d){
       d.cyl('aluminium',[x,.517,z],.026,.079,12,across)
     }
   }
-  d.box('cabinCloth',[0,.528,.331],[.465,.046,.871],.018,[5.2,0,0])
-  for(const s of sides)d.box('rubber',[s*.185,.569,.378],[.057,.069,.592],.026,[5.2,0,0])
-  d.box('rubber',[0,.492,.844],[.348,.086,.312],.038)
-  d.box('cabinCloth',[0,.533,.868],[.32,.065,.286],.029,[6,0,0])
-  d.box('cabinCloth',[0,.748,-.188],[.459,.416,.064],.023,[-7,0,0])
-  d.box('cabinCloth',[0,.928,-.393],[.45,.058,.376],.017)
+  // The seat and back are cloth slings laced round the side tubes, not slabs.
+  sling(d,[[.873,.475],[.733,.493],[.54,.512],[.341,.532],[.141,.548],[-.04,.563]].map(([z,y])=>[y,z]),false)
+  for(const s of sides)cushion(d,'rubber',[s*.185,.569,.378],[.057,.069,.592],.028,[5.2,0,0])
+  cushion(d,'rubber',[0,.492,.844],[.348,.086,.312],.05)
+  cushion(d,'cabinCloth',[0,.533,.868],[.32,.065,.286],.055,[6,0,0])
+  sling(d,[[.592,-.142],[.668,-.153],[.746,-.165],[.824,-.176],[.888,-.186]],true)
+  cushion(d,'cabinCloth',[0,.928,-.393],[.45,.058,.376],.05)
   d.box('interior',[0,.967,-.676],[.479,.226,.063],.023)
   for(const z of [.745,.04,-.13,-.624])d.cyl('titanium',[0,z<-.3?.901:.471,z],.019,.534,12,across)
 }
@@ -209,7 +238,7 @@ function cabinHull(d){
       const z=-.641+.293*j
       d.box('consoleRim',[k*1.055,.823,z],[.037,.979,.279],.009)
       for(let l=0;l<3;l++){
-        d.box('interior',[k*1.024,.518+.298*l,z],[.049,.278,.245],.017)
+        d.box('cabinPaint',[k*1.024,.518+.298*l,z],[.049,.278,.245],.017)
         d.box('dark',[k*.999,.58+.298*l,z],[.025,.039,.127],.011)
         d.cyl('aluminium',[k*.976,.581+.298*l,z],.008,.124,9,lateral)
         d.box('steel',[k*.995,.521+.298*l,z],[.018,.019,.071])
@@ -233,10 +262,10 @@ function cabinHull(d){
     for(let j=0;j<10;j++){
       d.box('dark',[k*.779,.567+j*.033,1.014],[.287,.012,.044])
     }
-    d.rod('consoleRim',[k*.854,1.274,.979],[k*.857,1.24,.594],.027,12)
+    d.rod('cabinGrey',[k*.854,1.274,.979],[k*.857,1.24,.594],.027,12)
     d.rod('lamp',[k*.838,1.201,.928],[k*.839,1.201,.653],.009,12)
     d.rod('steel',[k*1.079,1.243,.01],[k*1.091,1.893,.013],.022,10)
-    d.box('interior',[k*.901,1.213,.654],[.184,.13,.467],.031)
+    d.box('cabinPaint',[k*.901,1.213,.654],[.184,.13,.467],.031)
   }
   for(let j=-2;j<=2;j++)d.cyl('aluminium',[j*.401,.368,.137],.015,1.835,8,lateral)
   d.box('interior',[0,1.394,-.67],[1.764,.403,.388],.062)
@@ -276,10 +305,18 @@ function coverLiner(d) {
   // the opposite window, or vignette the 35° index on the near pane.
   const trim=' | intersect(cone(1.809,.667,2.276,segs=56))'
   for(const k of sides){
-    d.add('consoleRim','box(.552,.774,1.174) | cut(box(.485,.701,1.201)) | move('+(k*.635)+',-.914,.435)'+trim,[0,1.4,0])
-    d.add('consoleRim','box(1.141,.612,.652) | cut(box(1.171,.54,.593)) | move('+(k*1.563)+',-.673,-.487)'+trim,[0,1.4,0])
+    d.add('cabinGrey','box(.552,.774,1.174) | cut(box(.485,.701,1.201)) | move('+(k*.635)+',-.914,.435)'+trim,[0,1.4,0])
+    d.add('cabinGrey','box(1.141,.612,.652) | cut(box(1.171,.54,.593)) | move('+(k*1.563)+',-.673,-.487)'+trim,[0,1.4,0])
   }
-  d.add('interior','box(1.12,.359,1.055) | cut(box(.852,.51,.758))',[0,1.05,1.412],[-28.8,0,0])
+  // The hatch frame is one member, with no seams in it.
+  d.add('cabinPaint','box(1.12,.359,1.055) | cut(box(.852,.51,.758))',[0,1.05,1.412],[-28.8,0,0])
   d.pipe('interior',[0,.282,0],1.832,1.661,.055,64)
 }
-export const cabin={...lmCabin,portFrames,commandPanes,hatchDoor,boostMasks,toggle,guard,selector,flightBall,meterNeedle,instrumentPanel,cmToggle,cmCentre,cmCover,cmStripedCover,cmKnob,cmNeedle,cmPointer,lens,dskyDigit,warningLight,couch,armrests,harness,cabinHull,cabinHatch,coverLiner}
+// Columbia's painted structure is the grey-green of S75-22747 (a trainer).
+const columbia={...bareMetal,interior:'cabinPaint',consoleRim:'cabinGrey',porcelain:'cabinPaint'}
+// Armalon is Teflon-impregnated glass cloth.
+const seat={...columbia,cabinCloth:'armalon',interior:'upholstery',consoleRim:'upholstery'}
+// Its large faces are sheets screwed to the frame behind them.
+const walls={...columbia,interior:'cabinPanel',consoleRim:'greyPanel'}
+export const cabin={...lmCabin,...dressed(columbia,{portFrames,hatchDoor,cabinHatch}),...dressed(walls,{cabinHull,coverLiner}),
+  ...dressed(seat,{couch,armrests,harness}),commandPanes,boostMasks,toggle,guard,selector,flightBall,meterNeedle,instrumentPanel,cmToggle,cmCentre,cmCover,cmStripedCover,cmKnob,cmNeedle,cmPointer,lens,dskyDigit,warningLight}

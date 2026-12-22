@@ -2,7 +2,7 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {gearMaterials,Camera,M,V,X,Y,Z,Frame,Vertices,type Mesh} from '../src/gpu/geometry.ts'
 import {solidBounds,Visibility} from '../src/gpu/visibility.ts'
-import {Vector4} from 'three'
+import {Matrix4,Vector4} from 'three'
 
 test('rigid clipping uses the packed vertex coordinates',()=>{
   const stream=new Vertices(4)
@@ -110,4 +110,23 @@ test('sparse rows of rocks retain the original IDs on both sides of every clippe
     }} as unknown as GPURenderPassEncoder
   v.draw(pass,m,{mesh:{bounds:b,length:3} as Mesh,count:126,start:4,shadow:true,exterior:false})
   assert.deepEqual(drawn,visible)
+})
+test('pebbles shade the ground by the boots, and are left out of the coarse outer strips of the Sun\'s map',()=>{
+  const m=new Float32Array(24);m[0]=m[5]=m[10]=m[15]=1
+  const box={x:0,y:0,z:.5,dx:.2,dy:.2,dz:.2}
+  const mesh={length:12,sections:[{...box,end:6},{...box,end:12,chips:true}]}
+  const stones={length:12,sections:[{...box,end:6},{...box,end:12,cobbles:.07}]}
+  const drawn=(covered?:{matrix:Matrix4,x:number,y:number,pitch?:number},m0=mesh)=>{
+    let n=0
+    const clip=new Visibility();clip.set(new Matrix4(),covered)
+    const pass={setVertexBuffer(){},setIndexBuffer(){},drawIndexed(count:number){n+=count}}
+    clip.draw(pass as never,m,{mesh:m0,start:0,count:1} as never)
+    return n
+  }
+  assert.equal(drawn(),12)
+  assert.equal(drawn({matrix:new Matrix4(),x:.01,y:.01}),6)
+  // A cobble still shades the ground where the map can show it.
+  const strip={matrix:new Matrix4(),x:.01,y:.01}
+  assert.equal(drawn({...strip,pitch:.02},stones as never),12)
+  assert.equal(drawn({...strip,pitch:.086},stones as never),6)
 })

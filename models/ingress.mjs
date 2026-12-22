@@ -2,7 +2,7 @@ import {white} from "./whiteRoom.mjs"
 // Service arm 9. Dimensioned from the launcher datum in TM X-62812.
 // Members and equipment follow the KSC access arm and closeout photos.
 // Each bay is instanced. Small fasteners, cables and guards use a near LOD.
-import {sides,around,arc} from './kit.mjs'
+import {sides,around,arc,bareMetal,dressed} from './kit.mjs'
 const along=[0,0,90],across=[90,0,0]
 const spacing=2.2
 const zPost=1.06
@@ -46,7 +46,7 @@ function access(d){
     if(i<6)d.rod('armPaint',[x,2.489,i%2?1:-1],[x-spacing,2.489,i%2?-1:1],.024,6)
   }
   // Large insulated ventilation connection outside the walking envelope.
-  d.tube('porcelain',[[.48,3.99,-1.31],[-1.47,3.99,-1.31],[-1.8,3.85,-1.31],[-3.27,1.49,-1.31],[-3.51,1.35,-1.31],[-3.78,1.32,-1.31],[-12.8,1.32,-1.31],[-13.38,1.32,-1.31]],.178,24)
+  d.tube('roomWhite',[[.48,3.99,-1.31],[-1.47,3.99,-1.31],[-1.8,3.85,-1.31],[-3.27,1.49,-1.31],[-3.51,1.35,-1.31],[-3.78,1.32,-1.31],[-12.8,1.32,-1.31],[-13.38,1.32,-1.31]],.178,24)
   for(let i=0;i<8;i++){
     const x=-3.95-1.28*i
     d.cyl('aluminium',[x,1.32,-1.31],.19,.047,20,along)
@@ -136,6 +136,8 @@ function fixture(d){
   d.circle(6,()=>d.tube('iron',[[0,-.033,.098],[0,-.13,.088],[0,-.154,.058],[0,-.161,0]],.003,5))
 }
 function dialFace(d){d.cyl('gauge',[0,0,0],.408,.00063,52,along)}
+// A gauge with a printed scale. Drawn at the size of its instrument.
+function gaugeFace(d){d.cyl('dial',[0,0,0],.408,.00063,52,along)}
 function placard(d){d.box('sign',[0,0,0],[.008,1,1],.0035)}
 function serviceBox(d){
   d.box('porcelain',[0,0,0],[.124,.525,.336],.016)
@@ -150,4 +152,5 @@ function serviceBox(d){
   d.tube('rubber',[[-.011,-.228,0],[-.011,-.47,0],[-.064,-.53,0],[-.084,-.683,0]],.018,10)
   d.cyl('aluminium',[-.011,-.29,0],.027,.053,12)
 }
-export const ingress={access,accessBay,fixture,dialFace,placard,serviceBox,...white}
+// The room's outer walls are also the ones seen from inside.
+export const ingress={...dressed({porcelain:'roomPanel'},{access}),accessBay,...dressed({...bareMetal,porcelain:'roomWhite'},{fixture}),dialFace,gaugeFace,placard,...dressed({...bareMetal,porcelain:'instrumentBlue',iron:'roomGrey',console:'instrumentBlue'},{serviceBox}),...white}

@@ -27,6 +27,9 @@ fn cuffPrint(p:vec3f,px:f32,start:u32)->f32{
   let bit=23u-(index.y*4u+index.x);
   return f32((glyph>>bit)&1u)*(1.-smoothstep(.00031,.00086,px));
 }
+// Dry lunar soil rubbed thin over the fingertips, an estimate: soil near .12
+// reflectance, with the silicone showing between the grains.
+const gloveSoil=vec3f(.31,.295,.275);
 struct GloveMaterial {
   normal:vec3f, color:vec3f, roughness:f32, metal:f32
 }
@@ -46,6 +49,12 @@ fn gloveFinish(kind:i32,p:vec3f,px:f32,n:vec3f,base:vec3f,prop:vec3f,shade:f32)-
     let bump=(fine+.29*vec3f(weave,weave.x*weave.y))*grainSize;
     normal=normalize(n+(bump+.41*blot)*select(.21,.059,rubber));
     color*=1.+select(.101,.032,rubber)*(.54*blot.r+bump.g);
+    if(rubber){
+      // Soil works into blue silicone in patches, and handling dulls it there.
+      let soiled=smoothstep(-.18,.3,blot.g+.6*(grain(warp*71.).r-.5));
+      color=mix(color,gloveSoil,.5*soiled);
+      roughness+=.16*soiled;
+    }
     if(chromel){
       // Silicone dispersion covers the gripping face, with more exposed
       // metallic weave on the back and thumb web.

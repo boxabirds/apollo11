@@ -1,10 +1,11 @@
+import {largest} from './cobbles.ts'
 import type {Section} from '../gpu/visibility.ts'
 import type {Bed} from './pebbles.ts'
 
 // The bed is already in radial order. A linear bucket pass groups
 // neighbouring wedges, keeping the index limit for each metre of chips.
 // No resampling. The light and every camera can clip independently.
-export function terrainPatches({vertices,indices,rings}:Bed,x:number,z:number){
+export function terrainPatches({vertices,indices,rings,bands=[]}:Bed,x:number,z:number){
   const p=new Float32Array(vertices.buffer,vertices.byteOffset,vertices.byteLength/4)
   const sections:Section[]=[]
   const sorted=new Uint32Array(indices.length)
@@ -12,7 +13,7 @@ export function terrainPatches({vertices,indices,rings}:Bed,x:number,z:number){
   const key=new Uint8Array(indices.length/3)
   const ends=new Uint32Array(slices)
   let first=0
-  for(const stop of rings){
+  for(const stop of [...bands,...rings]){
     ends.fill(0)
     for(let i=first;i<stop;i+=3){
       const k=indices[i]*6
@@ -44,7 +45,7 @@ export function terrainPatches({vertices,indices,rings}:Bed,x:number,z:number){
       // also moves vertices horizontally along the lunar radius.
       const hx=Math.max(-ax,bx),hz=Math.max(-az,bz)
       const far=hx*hx+hz*hz>700*700
-      sections.push({end,x:(ax+bx)*.5,y:(ay+by)*.5,z:(az+bz)*.5,
+      sections.push({end,chips:first>=rings[0],...(bands.length&&first>=bands[0]&&first<rings[0]?{cobbles:largest}:{}),x:(ax+bx)*.5,y:(ay+by)*.5,z:(az+bz)*.5,
         dx:(bx-ax)*.5+(far?hx*.02:0),dy:(by-ay)*.5+(far?43000:.34),
         dz:(bz-az)*.5+(far?hz*.02:0)})
       first=end

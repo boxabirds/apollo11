@@ -25,7 +25,7 @@ export function moonShadows(at:Vector3,sun:Vector3,depth:number,dim:number){
     // Preserve seven outer texels for the 5.3-texel solar disk, bilinear
     // footprint and rasterisation. The inset uses the snapped grid above.
     const pad=nearer?14*pitch/widths[i-1]:0
-    const covered=nearer?{matrix:nearer,x:.78-pad,y:.78-pad*(i===1?1:2)}:undefined
+    const covered=nearer?{matrix:nearer,x:.78-pad,y:.78-pad*(i===1?1:2),pitch}:undefined
     nearer=vp
     const tile={vp,transform,y,height,pitch,covered}
     y+=height

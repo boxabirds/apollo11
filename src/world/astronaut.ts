@@ -117,6 +117,7 @@ export class CrewMember{
       f.draw('pressureHelmet',child(chest,0,.624,0))
     }else if(!pose.direct||pose.seated){
       f.draw(light?'jacket':flown?'padTorso':'torso',chest)
+      if(light&&!pose.team)f.draw('jacketTag',chest)
       const origin=V(0,.162,.021).applyMatrix4(helmet)
       const range=origin.distanceTo(f.cam.eye)
       if(pose.direct){

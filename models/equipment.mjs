@@ -10,7 +10,7 @@ export function mesa(d){
     d.box('steel',[k*.543,-.042,.113],[.044,.092,.102],.009)
     d.rod('steel',[k*.501,-.054,.101],[k*.585,-.054,.101],.024,16)
   }
-  d.box('dark',[0,.313,.632],[1.44,1.262,.11],.024)
+  d.box('shelfPaint',[0,.313,.632],[1.44,1.262,.11],.024)
   d.box('foil',[0,.392,.547],[1.408,1.041,.073],.018)
   for(let i=0;i<4;i++){
     const a=i*.351-.5265
@@ -19,7 +19,7 @@ export function mesa(d){
     d.box('webbing',[a,.77,.012],[.315,.034,.009])
     d.box('titanium',[a+.04,.77,.004],[.063,.053,.017],.004)
     d.rod('aluminium',[a-.167,.625,.126],[a-.167,.921,.126],.008)
-    d.box('aluminium',[a,.632,.231],[.346,.014,.556],.005)
+    d.box('shelfPaint',[a,.632,.231],[.346,.014,.556],.005)
     if(i>=2){
       d.cyl('iron',[a,.719,.084],.092,.228,20,[90,0,0])
       d.cyl('titanium',[a,.719,-.034],.086,.01,20,[90,0,0])
@@ -83,7 +83,7 @@ export function swcRack(d){
   // Solar Wind Composition Experiment. Two separate keeper tapes and
   // a shallow saddle support the intact instrument above the SRC.
   for(const y of [.439,.59]){
-    d.box('aluminium',[-.443,y,.002],[.308,.038,.252],.004)
+    d.box('shelfPaint',[-.443,y,.002],[.308,.038,.252],.004)
     d.box('darkMetal',[-.443,y,-.128],[.298,.035,.008])
     d.box('webbing',[-.369,y,-.138],[.128,.03,.012])
     d.box('aluminium',[-.556,y,-.149],[.023,.051,.049],.003)
@@ -94,7 +94,7 @@ export function swcRack(d){
 }
 export function sampleTable(d){
   // Hinge lies on local X through the origin.
-  d.box('aluminium',[0,0,-.168],[1.046,.022,.336],.005)
+  d.box('shelfPaint',[0,0,-.168],[1.046,.022,.336],.005)
   for(const [x,w] of [[-.429,.187],[.249,.475]]){
     d.box('aluminium',[x,0,-.421],[w,.022,.17],.004)
     d.box('titanium',[x,-.011,-.506],[w,.038,.013],.002)

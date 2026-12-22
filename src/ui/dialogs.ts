@@ -2,7 +2,7 @@ import {type CabinJob,targetControl} from '../flight/cabinJob.ts'
 import {controlById} from '../flight/cabinControls.ts'
 import {assistance,helpOptions,neighbours} from './cabinGuide.ts'
 import type {Brief} from './task.ts'
-import {offlineLabel} from '../offline.ts'
+import {offlineLabel,offlineOn,offlineSupported} from '../offline.ts'
 import {availableOxygen,reserve,type Pack} from '../flight/lifeSupport.ts'
 import {GET} from '../flight/transfer.ts'
 import {presentationLink} from './present.ts'
@@ -117,7 +117,7 @@ export function settings(flag=prefs.flag,auto=prefs.autoPlay){
     '<label class="setting"><span>Show moonwalk controls on arrival</span><input type="checkbox" id="walkBriefing" '+(prefs.walkBriefing?'checked':'')+'></label>'+
     // The one-time hints: "Drag to look around" and the pointer at Learn (learnHint.ts).
     '<div class="setting"><span>One-time hints</span>'+button('hints','Show hints again','toggle hints')+'</div>'+
-    (document.documentElement.dataset.bundle?'<div class="setting"><span>Offline play</span><output id="offline-status" aria-live="polite">'+offlineLabel()+'</output></div>':'')+
+    (document.documentElement.dataset.bundle&&offlineSupported()?'<div class="setting"><span>Offline play<output id="offline-status" aria-live="polite">'+offlineLabel()+'</output></span>'+button('offline',offlineOn()?'On':'Off','toggle '+(offlineOn()?'enabled':''))+'</div>':'')+
     '<div class="dialog-actions">'+(document.fullscreenEnabled?button('fullscreen',icon(document.fullscreenElement?'Minimize':'Maximize',18)+(document.fullscreenElement?'Exit full screen':'Full screen')):'')+button('close','Done','primary')+'</div>','preferences')
 
 }
