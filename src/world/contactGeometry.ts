@@ -29,6 +29,26 @@ export function locate(f:Fixture,base?:Matrix4):Solid{
     reach:d.kind==='box'?Math.hypot(d.x,d.y,d.z):d.half+d.radius}
 }
 
+const upBefore=V(),upAfter=V(),swing=new Quaternion()
+
+/** A limb capsule has two measured endpoints and no roll measurement.
+ * setFromUnitVectors(+Y,direction) alone can spin the whole surface
+ * at the south pole. Transport the previous section by just the swing
+ * between the two axes. Keep the full rotation of keyed fixtures.
+ * Only call on a newly located solid, never on a stored fixture. */
+export function transportAxis(now:Solid,prior?:Solid){
+  if(!prior||now.shape.kind!==prior.shape.kind)return now
+  const q=now.rotation,from=prior.rotation
+  if(now.shape.kind==='capsule'){
+    upBefore.set(0,1,0).applyQuaternion(from)
+    upAfter.set(0,1,0).applyQuaternion(q)
+    if(upBefore.dot(upAfter)<0)upAfter.negate()
+    swing.setFromUnitVectors(upBefore,upAfter)
+    q.multiplyQuaternions(swing,from).normalize()
+  }else if(q.dot(from)<0)q.set(-q.x,-q.y,-q.z,-q.w)
+  return now
+}
+
 const p=V(),scratch=new Quaternion()
 /** Signed point distance and outward normal, also used by the cloth
  * contact pass. Rounded corners are Euclidean, including at the ends. */

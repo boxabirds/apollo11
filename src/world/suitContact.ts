@@ -1,7 +1,16 @@
 import {ports,suitHoses} from '../data/umbilicals.ts'
 import {M,V,X} from '../gpu/geometry.ts'
-import {drum,tubeBetween,type Fixture} from './contactGeometry.ts'
+import {controller} from '../data/rcu.ts'
+import {block,drum,tubeBetween,type Fixture} from './contactGeometry.ts'
 import type {Matrix4,Vector3} from 'three'
+
+export const suitShell=[
+  block(.184,.237,.127,M(0,.316,.015)),
+  block(.225,.316,.133,M(0,.344,-.256)),
+  block(controller.width/2,controller.height/2,controller.depth/2,M(0,controller.y,controller.z)),
+  block(.019,.049,.005,M(-.005,.444,.288)),
+  block(.106,.021,.031,M(0,.461,.251))
+]
 
 // One geometry for the arm search, Rapier and the hose jacket. Resolve
 // tight bends to 0.7 mm and let a long straight section use a single

@@ -77,6 +77,7 @@ export class LooseScene{
    * object down again where its script has it at the new time. The
    * physics runs on the crew's clock, s.age: on the Moon the mission clock
    * also counts the time the reconstruction leaves out. */
+  resume(s:State){this.state=s}
   begin(s:State){
     current=this
     this.space=undefined
@@ -125,6 +126,7 @@ let current:LooseScene|undefined
 export function replayDrop(s:State,fn:(world:LooseWorld)=>void){
   return current?.replay(s,fn)
 }
+export function hardware(){return current?.world}
 export function shareSpace(space:HandSpace){if(current)current.space=space}
 /** Movable tools can pass between the global simulation and a glove
  * repeatedly. A boot can move the pickup point even while a hand is

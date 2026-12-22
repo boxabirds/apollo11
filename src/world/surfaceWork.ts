@@ -7,6 +7,7 @@ import type {Bench,Hands} from './handling.ts'
 import type {FlagWork} from './flagWork.ts'
 import type {ContactQuery} from './contactGeometry.ts'
 import type {HandSpace} from './handSpace.ts'
+import {instrumentWork} from './instruments.ts'
 import {sampleWork} from './sampleWork.ts'
 import {caseHinges} from './caseHinges.ts'
 import {stationWork} from './stationWork.ts'
@@ -41,6 +42,7 @@ export function surfaceWork(scene:Workspace,s:State,f:Frame,field:Field,actor:Ac
   televisionWork(bench,s,rigs,space)
   plaqueWork(bench,s,f,rigs,space)
   caseHinges(bench,s,f,rigs,space)
+  instrumentWork(bench,f,field.science,rigs,space)
   coreWork(bench,s,f,field.core,field.station,rigs,space)
   staffWork.update(s,f,field.flag,rigs,space)
 }

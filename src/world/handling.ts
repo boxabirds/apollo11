@@ -67,9 +67,13 @@ export class Bench{
   dt=0
   seeking=true
   get paused(){return !this.seeking&&this.dt===0}
+  needsStart(s:State){
+    return this.state!==s||s.age<this.age||s.age-this.age>.48
+  }
+  resume(s:State){this.state=s}
   begin(s:State){
     const dt=s.age-this.age
-    const seek=this.state!==s||dt<0||dt>.48||s.phase!=='eva'
+    const seek=this.needsStart(s)||s.phase!=='eva'
     this.seeking=seek
     this.state=s
     this.age=s.age

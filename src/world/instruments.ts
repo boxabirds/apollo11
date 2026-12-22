@@ -1,4 +1,12 @@
 import {Quaternion,type Matrix4,type Vector3} from 'three'
+import {Alignment,triggerAt} from './alignment.ts'
+import {AimingHandle} from './aimingHandle.ts'
+import {Retainers} from './retainers.ts'
+import {SetDown,telescope,socketAt,lowAngle} from './setDown.ts'
+import {Carrier} from './carrier.ts'
+import {DustCover} from './reflector.ts'
+import {setPart,type Hands,type Bench} from './handling.ts'
+import type {HandSpace} from './handSpace.ts'
 import {toolGrip} from './toolGrip.ts'
 import {withBody} from './carried.ts'
 const swingShare=.76,carryHeight=.888
@@ -13,7 +21,7 @@ import type {State} from '../flight/state.ts'
 import {ground,hasTerrain} from '../flight/terrain.ts'
 import {V,M,X,Y,Z,child,type Frame} from '../gpu/geometry.ts'
 import {surfaceFrame} from './lander.ts'
-import {loose,type LooseSpec} from './loose.ts'
+import {hardware,loose,type LooseSpec} from './loose.ts'
 import {panel,rodPanel,ringPanel} from './gloveContact.ts'
 import {scienceBay,seqDoors,bayMotion,palletMotion} from './seq.ts'
 import {between,grasp,origin,phase,place,pos,poseAt,type Actor} from './fieldKit.ts'
@@ -408,10 +416,10 @@ function unpack(pse:boolean,bay:Matrix4,time:number,pilot?:Actor){
 }
 // The red index line of each Sun compass, turned onto the Sun and Earth.
 const facing=(pse:boolean)=>(pse?Math.PI:half)+deployTurn
-function groundPallet(s:State,pse:boolean,t:number){
+function groundPallet(s:State,pse:boolean,t:number,actual?:number){
   const q=place(s.descent,pse?seismicSite:reflectorSite)
   const r=fore(pse),turn=facing(pse)
-  const tip=pse?smooth(18.68,20.774,t):smooth(reflectorTip.from,reflectorTip.to,t)
+  const tip=actual??(pse?smooth(18.68,20.774,t):smooth(reflectorTip.from,reflectorTip.to,t))
   const aligned=poseAt(q).multiply(Y(turn))
   const {yaw,slope}=pse?{yaw:0,slope:0}:aimError(s,t)
   // A positive error turns it clockwise seen from above, as D suggests.
@@ -464,10 +472,14 @@ function delivery(s:State,pse:boolean,t:number,pilot?:Actor){
   heldLoad(pilot,pallet,!pse,0,1-smooth(1.674,2.215,u))
   return pallet
 }
-function rig(s:State,f:Frame,pse:boolean,bay:Matrix4,t:number,u:number,pilot?:Actor){
-  const pallet=t<unloadSeconds?unpack(pse,bay,t,pilot):delivery(s,pse,u,pilot)
+function rig(s:State,f:Frame,pse:boolean,bay:Matrix4,t:number,u:number,pilot?:Actor,actor?:Actor){
+  const c=(pse?pilot:actor)?.control
+  const down=c&&hardware()&&u>=15?
+    c.bench.keep(pse?'tip seismic':'tip laser',()=>new SetDown(pse,u>=(pse?20.95:18.271),!pse&&u>21.94)):undefined
+  const pallet=down?down.attach(facing(pse),q=>groundPallet(s,pse,u,q)).clone():
+    t<unloadSeconds?unpack(pse,bay,t,pilot):delivery(s,pse,u,pilot)
   f.draw('seqCarrier',child(pallet,...lug))
-  return pallet
+  return {pallet,down}
 }
 // Bearing points include the steel base skids, end frame and lower
 // edges of the folded arrays. The deployment footprints lie on unresolved
@@ -603,46 +615,23 @@ function thrown(released:Matrix4,t:number,dx:number,dz:number,raise:number,kind:
   p.y+=.5*MOON_G*flight*flight*u*(1-u)
   return between(released,rest,u).multiply(X(spin*2*Math.PI*u)).setPosition(p)
 }
-// The glove lets go of the alignment handle by 20.14 s and is clear of it by 20.46 s.
-// The fall time in lunar gravity and the resting angle are estimates.
-const handleFree=20.46,handleFall=1.1,restElevation=12*Math.PI/180
-function lever(f:Frame,pallet:Matrix4,pse:boolean,t:number){
-  const start=pse?17.463:6.378
-  const tip=pse?18.68:reflectorTip.from
-  const laid=pse?20.774:reflectorTip.to
+// A geometry-only preview can evaluate the assembly without an EVA
+// skeleton. In flight, both strokes come from loads at the T handle.
+function lever(f:Frame|undefined,pallet:Matrix4,pse:boolean,t:number,extension?:number,turn?:number){
+  const start=pse?17.463:6.378,tip=pse?18.68:reflectorTip.from,laid=pse?20.774:reflectorTip.to
+  const first=extension??smooth(start,start+.911,t)
   const full=smooth(tip-.45,laid-.04,t)
-  const first=smooth(start,start+.911,t)
-  const socket=child(pallet,pse?-.18:.283,pse?.148:.091,.122)
-  // The hand tube nests over the barrel. Its reconstructed stowed
-  // length leaves the T behind the neighbouring thermal blanket.
-  const originLength=pse?.283:Math.hypot(.255,.034)
-  // The retroreflector extends six inches to its first detent and
-  // another 27 inches to its stop. For the seismic handle 30 inches
-  // denotes working height. Measure that above a flat, seated pallet.
-  const detent=pse?.44:originLength+6*.0254
-  const rise=30*.0254-.148-.005
-  const run=.571
-  const extended=pse?Math.hypot(rise,run):detent+27*.0254
-  const length=mix(mix(originLength,detent,first),extended,full)
-  const local=V(0,pse?.196:.034,.255+.1524*first).transformDirection(pallet)
-  // Once let go, the reflector's long handle settles about its socket
-  // until it lies low, its tip about level with the array (AS11-40-5952).
-  // It leads to the Earth side (+z), where the commander pulled it down.
-  const settled=pse?0:smooth(handleFree,handleFree+handleFall,t)
-  const guide=V(0,mix(mix(.985,pse?rise:.837,full),Math.sin(restElevation),settled),
-    (pse?-1:1)*mix(mix(.348,pse?run:.641,full),Math.cos(restElevation),settled))
-    .transformDirection(Y(facing(pse)))
-  // Slide on the axis and turn at the socket. Mixing hand positions
-  // directly would collapse the telescope during the turn.
-  const up=local.lerp(guide,smooth(tip-.49,tip+.238,t)).normalize()
-  const a=origin(socket),b=a.clone().addScaledVector(up,length)
-  const grip=M()
-  const cross=V(1,0,0).transformDirection(pallet)
-  const back=V().crossVectors(cross,up).normalize()
-  grip.makeBasis(V().crossVectors(up,back),up,back).setPosition(b)
-  // Turn the seismic handle through the documented quarter turn.
-  if(pse)grip.multiply(Y(half*(1-smooth(18.08,19.38,t))))
-  else grip.multiply(Y(1.12*(1-smooth(5.74,6.438,t))))
+  const tilt=turn===undefined?smooth(tip-.49,tip+.238,t):0
+  const twist=pse?half*(1-smooth(18.08,19.38,t)):1.12*(1-(turn??smooth(5.74,6.438,t)))
+  const fall=pse||turn!==undefined?0:smooth(20.46,21.56,t)*(Math.atan2(.837,.641)-lowAngle)
+  const grip=telescope(pallet,pse,facing(pse),first,turn===undefined?full:0,tilt,twist,fall)
+  if(f)drawPost(f,pallet,pse,grip)
+  return grip
+}
+function drawPost(f:Frame,pallet:Matrix4,pse:boolean,grip:Matrix4){
+  const socket=socketAt(pallet,pse)
+  const a=origin(socket),up=origin(grip).sub(a),length=up.length()
+  up.normalize()
   f.draw('sciencePivot',socket)
   // The broad barrel stops below the narrower hand grip. Expose
   // only the length beyond the ferrule of each preceding section.
@@ -652,7 +641,6 @@ function lever(f:Frame,pallet:Matrix4,pse:boolean,t:number){
     span(f,'scienceTube',p,p.clone().addScaledVector(up,runout),.943+.124*(n-i-1))
   }
   f.draw('scienceLever',grip)
-  return grip
 }
 
 
@@ -668,6 +656,27 @@ function flightSince(s:State,t:number,release:number){
 }
 function releaseBoom(s:State,f:Frame,pallet:Matrix4,pse:boolean,t:number,actor?:Actor){
   const start=pse?16.643:4.557,u=t-start
+  const c=actor?.control
+  if(c&&hardware()){
+    if(u<-.98){
+      f.draw('scienceBoom',pse?child(pallet,.025,.406,.401,0,Math.PI):child(pallet,-.061,.312,.317,0,Math.PI))
+      f.draw('sciencePin',pse?child(pallet,.247,.097,.397,1.54):child(pallet,.072,.087,.378,1.23))
+      return
+    }
+    const carrier=c.bench.keep(pse?'seismic carrier':'laser carrier',()=>{
+      if(u<(pse?1.83:.94))return new Carrier(pse,pallet)
+      const at=groundPallet(s,pse,start)
+      const seat=(kind:'boom'|'pin',x:number,y:number)=>{
+        const p=pos(at,x,y,0)
+        return restPose(kind,p.x,p.z,pse?-1.35:1.35)
+      }
+      return new Carrier(pse,pallet,[seat('boom',-1.64,1.37),seat('pin',1.57,.62)])
+    })
+    carrier.reach(c,actor,pallet,u)
+    f.draw('scienceBoom',carrier.boom.tool.frame)
+    f.draw('sciencePin',carrier.pin.tool.frame)
+    return
+  }
   const root=t<start?pallet:groundPallet(s,pse,start)
   const base=pse?child(root,.025,.406,.401,0,Math.PI):child(root,-.061,.312,.317,0,Math.PI)
   const finger=pse?child(pallet,.247,.097,.397,1.54):child(pallet,.072,.087,.378,1.23)
@@ -725,52 +734,83 @@ function releaseBoom(s:State,f:Frame,pallet:Matrix4,pse:boolean,t:number,actor?:
     if(pse&&u>-.327)actor.pose.shaftLeft={a:pos(point,-.026,.032,0),b:pos(point,.026,.032,0),r:.004}
   }
 }
-function deployLaser(s:State,f:Frame,pallet:Matrix4,t:number,actor?:Actor){
+function deployLaser(s:State,f:Frame,pallet:Matrix4,t:number,actor?:Actor,down?:SetDown){
   const {slope}=aimError(s,t)
-  const spin=smooth(11.024,11.475,t)*(1-smooth(12.881,13.305,t))
-  const crankOut=smooth(11.511,12.053,t)*(1-smooth(12.94,13.482,t))
-  const tilt=smooth(12.018,12.933,t)
-  const optics=child(pallet,0,.136,.213,laserElevation*tilt)
+  const c=actor?.control
+  const world=c&&hardware()
+  const aim=world&&c&&t>=5.7?c.bench.keep('aiming',()=>new AimingHandle(t>=13.36)):undefined
+  aim?.attach(pallet)
+  const optics=aim?.panel()??child(pallet,0,.136,.213,laserElevation*smooth(12.018,12.933,t))
   const cap=child(optics,0,.061,-.216)
-  const grip=lever(f,pallet,false,t)
+  const post=world&&c&&t>=5.56?c.bench.keep('alignment',()=>new Alignment(t>=7.55)):undefined
+  if(post)post.attach((first,turn)=>lever(undefined,pallet,false,t,first,turn))
+  const grip=down&&post?.extended?down.grip():post?post.frame():lever(f,pallet,false,t)
+  if(post&&!down)drawPost(f,pallet,false,grip)
   // Keep the outboard trigger depressed through the second stroke
   // of the alignment handle. The tilt handle is independent.
-  const press=hold(t,16.15,16.4,reflectorTip.to,reflectorTip.to+.35)
+  const press=down?down.trigger:post?post.trigger:hold(t,16.15,16.4,reflectorTip.to,reflectorTip.to+.35)
   const trigger=child(grip,.083,-.031+.008*press,0)
   f.draw('laserTrigger',trigger)
-  const crank=child(optics,-.206,.051,.144+.2413*crankOut-.027*spin,0,0,spin*Math.PI/4)
-  span(f,'scienceTube',pos(optics,-.206,.051,.004),origin(crank),.66)
-  // An underarm toss to his side, the glove a little below and in front of
-  // the shoulder: thrown from out at shoulder height, the elbow rose behind.
-  const release=releasePoint(s,false,9.634,-.4,.86,.64).multiply(X(-1.472))
-  const lift=releasePoint(s,false,9.013,-.291,.928,.401)
-  const tip=between(cap,lift,smooth(7.925,9.013,t),.061)
-  const cast=9.634
-  const cover=t<cast?between(tip,release,smooth(9.013,cast,t),.03):
-    fling(release,flightSince(s,t,cast),.448,3.058,.731,'cover',-.847,0)
+  const crank=aim?.crank()??child(optics,-.206,.051,.144+.2413*smooth(11.511,12.053,t)-.027*smooth(11.024,11.475,t),0,0,smooth(11.024,11.475,t)*Math.PI/4)
+  if(!aim)span(f,'scienceTube',pos(optics,-.206,.051,.004),origin(crank),.66)
+  const cast=9.634,loopRadius=.038
+  let cover=cap,ring:Matrix4,casting:Matrix4|undefined,dust:DustCover|undefined
+  if(world&&c){
+    // The web lies flat in the bay. The loose end stands proud of the
+    // face at the work site. At a late checkpoint initialise discarded
+    // parts on the soil. An ongoing run always keeps its actual bodies.
+    const raised=.25*smooth(2,3,t)
+    ring=child(child(cap,-.088,.026,.21,-half*(1-raised)),0,.099,0)
+    if(t>=6.6){
+      dust=c.bench.keep('dust',()=>{
+        if(t<9.91)return new DustCover(cap,ring)
+        const at=pos(groundPallet(s,false,4),-1.51,1.11,.18)
+        const rest=restPose('cover',at.x,at.z,-.847+deployTurn)
+        return new DustCover(rest,child(child(rest,-.088,.026,.21,-half),0,.099,0),true)
+      })
+      dust.read(world)
+      cover=dust.frame.clone()
+    }
+  }else{
+    // A still or geometry-only preview has no crew rig or solver.
+    const release=releasePoint(s,false,cast,-.4,.86,.64).multiply(X(-1.472))
+    const lift=releasePoint(s,false,9.013,-.291,.928,.401)
+    const tip=between(cap,lift,smooth(7.925,9.013,t),.061)
+    cover=t<cast?between(tip,release,smooth(9.013,cast,t),.03):
+      fling(release,flightSince(s,t,cast),.448,3.058,.731,'cover',-.847,0)
+    const raise=smooth(6.693,7.673,t)*(1-smooth(9.823,10.847,t))
+    const hinge=child(cover,-.088,.026,.21,-half*(1-raise))
+    ring=child(hinge,0,.099,0,0,-.624*hold(t,6.95,7.711,8.131,8.641))
+    casting=child(release,-.088,.125,.21)
+  }
   f.draw('reflector',pallet)
   f.draw('laserPanel',optics)
   f.draw('laserBubble',child(pallet,-.305,.197,.073+clamp(slope*-.09,-.021,.021)))
-  f.draw('laserCover',cover)
-  // A short webbing connects the red pull ring to the protective
-  // cover. It folds flat in the bay, stands proud once freed and
-  // folds onto the upper face during the toss.
-  const loopOffset=.099,loopRadius=.038
-  const raised=smooth(6.693,7.673,t)*(1-smooth(9.823,10.847,t))
-  const hinge=child(cover,-.088,.026,.21,-half*(1-raised))
-  const ring=child(hinge,0,loopOffset,0,0,-.624*hold(t,6.95,7.711,8.131,8.641))
-  const casting=child(release,-.088,.026+loopOffset,.21)
-  f.draw('laserRing',ring)
-  span(f,'seqTape',origin(hinge),pos(ring,0,-loopRadius,0),.63)
+  if(!dust){
+    f.draw('laserCover',cover)
+    f.draw('laserRing',ring)
+    span(f,'seqTape',pos(cover,-.088,.026,.21),pos(ring,0,-loopRadius,0),.63)
+  }
   f.draw('laserCrank',crank)
   // With the cover attached all 100 optical inserts are occluded.
-  if(t>7.923){
+  if(!world&&t>7.923){
     for(let i=0;i<10;i++)for(let j=0;j<10;j++){
       f.draw('laserCube',child(optics,(i-4.5)*.0453,.042,-.216+(j-4.5)*.0453),1,0,false)
     }
   }
-  releaseBoom(s,f,pallet,false,t,actor)
-  if(actor&&t>2.746&&t<20.461){
+  if(down&&actor&&c){
+    down.direct(c,actor,t,!!post?.extended&&!!aim?.ready&&!!dust?.lid.free)
+    down.after=()=>{
+      pallet.copy(down.pallet())
+      aim?.attach(pallet)
+      grip.copy(post?.extended?down.grip():post!.frame())
+      setPart(f,'seqCarrier',child(pallet,...lug))
+      setPart(f,'reflector',pallet)
+      setPart(f,'laserBubble',child(pallet,-.305,.197,.073+clamp(slope*-.09,-.021,.021)))
+      setPart(f,'laserTrigger',triggerAt(grip,down.trigger))
+      drawPost(f,pallet,false,grip)
+    }
+  }else if(actor&&t>2.746&&t<20.461){
     const {pose}=actor
     // On the Sun side (east) the left glove steadies the package by its
     // handle while the right takes the cover off and sets the tilt. On the
@@ -795,7 +835,7 @@ function deployLaser(s:State,f:Frame,pallet:Matrix4,t:number,actor?:Actor){
     pose.shift=.074*step
     pose.axisWeight=10+160*step
     if(t<5.61||t>7.08&&t<10.12)pose.handArc={x:.011,y:.164,z:.024}
-    if(steady){
+    if(!post&&steady){
       pose.shaftLeft={a:pos(grip,-.112,-.0084,0),b:pos(grip,.112,-.0084,0),r:.0264}
     }
     if(held){
@@ -803,13 +843,13 @@ function deployLaser(s:State,f:Frame,pallet:Matrix4,t:number,actor?:Actor){
       const bias=-.0084+.0043*press
       pose.shaftRight={a:pos(grip,-.112,bias,0),b:pos(grip,.112,bias,0),r:.018-bias}
     }
-    if(t>10.08&&t<13.518)pose.shaftRight={a:pos(crank,-.072,0,0),b:pos(crank,.072,0,0),r:.017}
+    if(!aim&&t>10.08&&t<13.518)pose.shaftRight={a:pos(crank,-.072,0,0),b:pos(crank,.072,0,0),r:.017}
     if(t>6&&t<6.494)pose.gripLeft=.09+.91*smooth(6.268,6.461,t)
     if(t>walk-.3&&t<walk+.4)pose.gripLeft=1-.929*smooth(walk-.3,walk-.1,t)+.522*smooth(walk+.1,walk+.4,t)
     if(t>arrive-.1&&t<16.3)pose.gripRight=.09+.91*smooth(15.95,16.15,t)
     if(t>19.024&&t<19.907)pose.gripRight=1-.929*smooth(19.024,19.286,t)+.522*smooth(19.602,19.907,t)
-    if(t>10.244&&t<10.916)pose.gripRight=.069+.931*smooth(10.64,10.88,t)
-    if(t>12.55&&t<13.6)pose.gripRight=1-.94*smooth(12.891,13.024,t)+.533*smooth(13.289,13.6,t)
+    if(!aim&&t>10.244&&t<10.916)pose.gripRight=.069+.931*smooth(10.64,10.88,t)
+    if(!aim&&t>12.55&&t<13.6)pose.gripRight=1-.94*smooth(12.891,13.024,t)+.533*smooth(13.289,13.6,t)
     if((t>19.286&&t<20.136)||(t>10.154&&t<10.688)||(t>12.957&&t<13.562))
       pose.handArc={x:.103,y:.112,z:-.132}
     if(t>walk-.2&&t<walk+.35)pose.handArc={x:.103,y:.112,z:-.132}
@@ -823,18 +863,18 @@ function deployLaser(s:State,f:Frame,pallet:Matrix4,t:number,actor?:Actor){
       const w=smooth(5.528,5.772,t)
       pose.handArc={x:.011+.092*w,y:.164-.052*w,z:.024-.156*w}
     }
-    if(t>7.514&&t<7.938){
+    if(!world&&t>7.514&&t<7.938){
       pose.handArc={x:.028,y:.096,z:-.051}
       pose.gripRight=.589-.49*smooth(7.514,7.787,t)+.901*smooth(7.897,7.938,t)
     }
-    if(t>9.2&&t<10.12){
+    if(!world&&t>9.2&&t<10.12){
       // After the toss the free glove drops straight back to the side.
       // Lifting it on a high backward arc swung the elbow up behind the
       // shoulder, 19 cm above it.
       pose.handArc=undefined
       pose.gripRight=1-.94*smooth(9.373,9.574,t)+.533*smooth(9.877,10.113,t)
     }
-    const onHandle=t>5.23&&t<walk+.5?(pose.panels??=[]):t>arrive-.6&&t<20.42?(pose.rightPanels??=[]):undefined
+    const onHandle=!post&&t>5.23&&t<walk+.5?(pose.panels??=[]):t>arrive-.6&&t<20.42?(pose.rightPanels??=[]):undefined
     if(onHandle){
       const T=rodPanel(child(grip,0,0,0,0,0,half),.016,.112)
       const wrap=rodPanel(child(grip,0,0,0,0,0,half),.018,.089)
@@ -843,7 +883,7 @@ function deployLaser(s:State,f:Frame,pallet:Matrix4,t:number,actor?:Actor){
       const release=rodPanel(child(trigger,0,0,0,0,0,half),.0038,.021)
       onHandle.push(T,wrap,shank,collar,release)
     }
-    if(t>7.192&&t<13.526){
+    if(!aim&&t>7.192&&t<13.526){
       const T=rodPanel(child(crank,0,0,0,0,0,half),.017,.072)
       const stem=rodPanel(child(crank,0,0,-.0455,half),.011,.0455)
       const slider=panel(child(crank,0,0,-.035),.0105,.0145,.0115)
@@ -851,19 +891,62 @@ function deployLaser(s:State,f:Frame,pallet:Matrix4,t:number,actor?:Actor){
       ;(pose.rightPanels??=[]).push(T,stem,slider,edge)
       // Once thrown, the cover and its ring fly on without the glove: it
       // opens about the ring as it was at the release, not the tumbling one.
-      if(t<cast){
+      if(!world&&t<cast){
         const pull=ringPanel(child(ring,0,0,0,half,0,half),loopRadius,.005,.051)
         pose.rightPanels.push(pull,panel(cover,.2415,.0095,.239))
       }
       const inHand=t<cast?ring:casting
-      if(t<10.019)pose.shaftRight={a:pos(inHand,-.051,loopRadius,0),b:pos(inHand,.051,loopRadius,0),r:.005}
+      if(inHand&&!world&&t<10.019)pose.shaftRight={a:pos(inHand,-.051,loopRadius,0),b:pos(inHand,.051,loopRadius,0),r:.005}
     }
-    grasp(actor,false,grip,[.083,0,0],handle(),steady,.018)
+    if(post&&c)post.reach(c,actor,pallet,t,!!c.bench.get<Carrier>('laser carrier')?.boom.tool.free)
+    else grasp(actor,false,grip,[.083,0,0],handle(),steady,.018)
     grasp(actor,true,grip,[.083,0,0],handle(),held,.018)
-    grasp(actor,true,t<cast?ring:casting,[0,loopRadius,0],handle(),hold(t,7.521,7.934,9.54,10.092),.005)
-    grasp(actor,true,crank,[-.072,0,0],handle(),hold(t,10.154,10.688,12.957,13.562),.017)
+    if(dust&&c)dust.reach(c,actor,optics,t,!!post?.extended)
+    else if(casting)grasp(actor,true,t<cast?ring:casting,[0,loopRadius,0],handle(),hold(t,7.521,7.934,9.54,10.092),.005)
+    if(aim&&c)aim.direct(c,actor,t,!!dust?.lid.free)
+    else grasp(actor,true,crank,[-.072,0,0],handle(),hold(t,10.154,10.688,12.957,13.562),.017)
   }
-  return {panel:optics,grip,cover,crank}
+  releaseBoom(s,f,pallet,false,t,actor)
+  return {panel:optics,grip,cover,crank,dust,ring,t,aim,post}
+}
+type Science=ReturnType<typeof instruments>
+export function instrumentWork(bench:Bench,f:Frame,science:Science,hands:Hands,space:HandSpace){
+  if(!science||!hardware())return
+  const control={bench,space,hands}
+  bench.get<SetDown>('tip laser')?.solve(control)
+  bench.get<SetDown>('tip seismic')?.solve(control)
+  bench.get<Retainers>('retainers')?.solve(control,f)
+  bench.get<Carrier>('laser carrier')?.solve(control,f)
+  bench.get<Carrier>('seismic carrier')?.solve(control,f)
+  const {aim,dust,panel,cover,ring,t,crank,grip,post}=science
+  if(post&&!science.down){
+    post.solve(control)
+    grip.copy(post.frame())
+    setPart(f,'scienceLever',grip)
+    if(t<15)setPart(f,'laserTrigger',triggerAt(grip,post.trigger))
+  }
+  if(aim){
+    aim.solve(control,t)
+    panel.copy(aim.panel())
+    crank.copy(aim.crank())
+    setPart(f,'laserPanel',panel)
+    setPart(f,'laserCrank',crank)
+    span(f,'scienceTube',pos(panel,-.206,.051,.004),origin(crank),.66)
+  }
+  if(!dust)return
+  dust.solve(control,panel,ring,t)
+  hardware()!.afterStep(world=>{
+    dust.read(world)
+    cover.copy(dust.frame)
+    f.draw('laserCover',cover)
+    f.draw('laserRing',dust.ring.frame)
+    span(f,'seqTape',dust.seat,dust.end,.63)
+    if(origin(cover).distanceToSquared(pos(panel,0,.061,-.216))>.000001){
+      for(let i=0;i<10;i++)for(let j=0;j<10;j++){
+        f.draw('laserCube',child(panel,(i-4.5)*.0453,.042,-.216+(j-4.5)*.0453),1,0,false)
+      }
+    }
+  })
 }
 function restraint(s:State,f:Frame,pallet:Matrix4,k:number,t:number,pilot?:Actor){
   const u=t-(k<0?14.212:15.473)
@@ -923,7 +1006,7 @@ function restraint(s:State,f:Frame,pallet:Matrix4,k:number,t:number,pilot?:Actor
   }
 }
 const segments=[-1,1]
-function seismicPanels(f:Frame,pallet:Matrix4,k:number,q:number,age:number){
+function seismicPanels(f:Frame,pallet:Matrix4,k:number,q:number,age:number,leaves?:Matrix4[]){
   // Two hinge axes allow the outer panels to stack on opposite sides of
   // the centre section. Give the linkage room to extend before they swing.
   const spanOut=smooth(0,.61,q)
@@ -938,11 +1021,13 @@ function seismicPanels(f:Frame,pallet:Matrix4,k:number,q:number,age:number){
   const h=.347-.14*settle+.41*kick
   const x=mix(.258,.814,spanOut)
   const centre=child(pallet,k*x,h,0,0,0,k*angle).multiply(Y(k>0?0:Math.PI))
+  leaves?.push(centre)
   f.draw('solarWing',centre)
   for(const side of segments){
     const hinge=child(centre,.012*side,0,.3155*side)
     const phi=(1-smooth(.264,.982,q))*Math.PI+kick*side*2.6
     const fold=hinge.multiply(Y(phi)).multiply(M(-.012*side,0,.3155*side))
+    leaves?.push(fold)
     f.draw('solarWing',fold)
   }
   for(const end of segments){
@@ -954,49 +1039,82 @@ function seismicPanels(f:Frame,pallet:Matrix4,k:number,q:number,age:number){
     span(f,'seismoLink',start,low)
   }
 }
-function deploySeismic(s:State,f:Frame,pallet:Matrix4,t:number,pilot?:Actor){
-  f.draw('seismic',pallet)
-  const grip=lever(f,pallet,true,t)
-  restraint(s,f,pallet,-1,t,pilot)
-  restraint(s,f,pallet,1,t,pilot)
-  releaseBoom(s,f,pallet,true,t,pilot)
-  // The convex BB cup described at 111:04:48 cannot give a reliable
-  // level. Roll the bead around the outer lip as the pallet tips.
-  const {mast:rise,right,left}=seismicDeployment(t)
-  const rolling=smooth(20.328,22.964,t)
-  const shake=hold(t,21.713,22.842,23.147,24.053)
-  const az=-Math.PI+.98*half*rolling+.383*shake*Math.sin(9.31*t)
-  f.draw('seismoBall',child(pallet,.0127*Math.sin(az),.5074,.031+.0127*Math.cos(az)))
-  const antenna=child(pallet,.164,.284,.244).multiply(Z(.425*rise)).multiply(X(-half*(1-rise)))
-  f.draw('seismoAntenna',antenna)
-  // AS11-40-5947 shows just one array down. The second wing finally
-  // came free when the pilot worked the upper edge of the support.
-  seismicPanels(f,pallet,-1,right,t-27.137)
-  seismicPanels(f,pallet,1,left,t-30.731)
-  for(const k of segments)span(f,'scienceTube',pos(pallet,k*.221,.212,-.271),pos(pallet,k*.221,.477,-.271),.51)
-  const latch=child(pallet,.221,.477,-.271,0,0,-1.259*smooth(28.4,28.766,t))
-  f.draw('seismoCatch',latch)
-  f.draw('seismoCatch',child(pallet,-.221,.477,-.271,0,Math.PI,-1.259*smooth(24.97,25.251,t)))
-  const hinge=pos(pallet,.164,.287,.242)
-  const lock=pos(grip,.094,0,0)
-  const up=hold(t,24.734,25.36,25.566,26.22)
-  // Keep the short release loop captive at the far side of the
-  // crossbar. It pays out as the handle reaches its working length.
-  const side=V(1,0,0).transformDirection(grip)
-  const payout=smooth(18.717,21.221,t)
-  const knot=pos(grip,.222+.043*up,-.104+.226*up,.125-.109*up).lerp(lock,1-payout)
-  const tapA=knot.clone().addScaledVector(side,-.051*payout)
-  const tapB=knot.clone().addScaledVector(side,.051*payout)
-  // The antenna line runs round the sensor to the foot of the
-  // lever. Routing it straight to the hand crosses the gnomon.
-  const guide=pos(pallet,-.162,.243,.181)
-  const sheave=pos(pallet,-.177,.333,.116)
-  span(f,'seqTape',hinge,guide,.4)
-  span(f,'seqTape',guide,sheave,.4)
-  span(f,'seqTape',sheave,tapA,.4)
-  span(f,'seqTape',tapA,tapB,.48)
-  span(f,'seqTape',tapB,lock,.4)
-  if(pilot&&t>13.02&&t<31.91){
+function deploySeismic(s:State,f:Frame,pallet:Matrix4,t:number,pilot?:Actor,down?:SetDown){
+  const grip=down?.grip()??lever(f,pallet,true,t)
+  const c=pilot?.control
+  let rails:Retainers|undefined
+  if(c&&hardware()){
+    if(t<13.23){
+      for(const k of segments)f.draw('seismoStrap',child(pallet,k*.248,.494,.015))
+    }else{
+      rails=c.bench.keep('retainers',()=>new Retainers(pallet,t,k=>{
+        const at=pos(groundPallet(s,true,14),k*1.47,.714,.12)
+        return restPose('band',at.x,at.z,1.252*k+deployTurn)
+      }))
+      rails.leaves.length=0
+    }
+  }else{
+    restraint(s,f,pallet,-1,t,pilot)
+    restraint(s,f,pallet,1,t,pilot)
+  }
+  const antenna=M()
+  const cable=()=>{
+    const lock=pos(grip,.094,0,0)
+    const up=hold(t,24.734,25.36,25.566,26.22)
+    // Keep the short release loop captive at the far side of the
+    // crossbar. It pays out as the handle reaches its working length.
+    const side=V(1,0,0).transformDirection(grip)
+    const payout=smooth(18.717,21.221,t)
+    const knot=pos(grip,.222+.043*up,-.104+.226*up,.125-.109*up).lerp(lock,1-payout)
+    const tapA=knot.clone().addScaledVector(side,-.051*payout)
+    const tapB=knot.clone().addScaledVector(side,.051*payout)
+    // The antenna line runs round the sensor to the foot of the
+    // lever. Routing it straight to the hand crosses the gnomon.
+    return {side,knot,tapA,tapB,lock}
+  }
+  const draw=()=>{
+    f.draw('seismic',pallet)
+    // The convex BB cup described at 111:04:48 cannot give a reliable
+    // level. Roll the bead around the outer lip as the pallet tips.
+    const {mast:rise,right,left}=seismicDeployment(t)
+    const rolling=smooth(20.328,22.964,t)
+    const shake=hold(t,21.713,22.842,23.147,24.053)
+    const az=-Math.PI+.98*half*rolling+.383*shake*Math.sin(9.31*t)
+    f.draw('seismoBall',child(pallet,.0127*Math.sin(az),.5074,.031+.0127*Math.cos(az)))
+    antenna.copy(child(pallet,.164,.284,.244)).multiply(Z(.425*rise)).multiply(X(-half*(1-rise)))
+    f.draw('seismoAntenna',antenna)
+    // AS11-40-5947 shows just one array down. The second wing finally
+    // came free when the pilot worked the upper edge of the support.
+    seismicPanels(f,pallet,-1,rails&&!rails.unlocked(-1)?0:right,t-27.137,rails?.leaves)
+    seismicPanels(f,pallet,1,rails&&!rails.unlocked(1)?0:left,t-30.731,rails?.leaves)
+    for(const k of segments)span(f,'scienceTube',pos(pallet,k*.221,.212,-.271),pos(pallet,k*.221,.477,-.271),.51)
+    const latch=child(pallet,.221,.477,-.271,0,0,-1.259*smooth(28.4,28.766,t))
+    f.draw('seismoCatch',latch)
+    f.draw('seismoCatch',child(pallet,-.221,.477,-.271,0,Math.PI,-1.259*smooth(24.97,25.251,t)))
+    const {tapA,tapB,lock}=cable()
+    const hinge=pos(pallet,.164,.287,.242)
+    const guide=pos(pallet,-.162,.243,.181)
+    const sheave=pos(pallet,-.177,.333,.116)
+    span(f,'seqTape',hinge,guide,.4)
+    span(f,'seqTape',guide,sheave,.4)
+    span(f,'seqTape',sheave,tapA,.4)
+    span(f,'seqTape',tapA,tapB,.48)
+    span(f,'seqTape',tapB,lock,.4)
+  }
+  if(down&&pilot&&c){
+    const carrier=c.bench.get<Carrier>('seismic carrier')
+    down.direct(c,pilot,t,!!carrier?.boom.tool.free&&!!rails?.unlocked(1)&&!!rails?.unlocked(-1))
+    down.after=()=>{
+      pallet.copy(down.pallet())
+      grip.copy(down.grip())
+      setPart(f,'seqCarrier',child(pallet,...lug),1)
+      drawPost(f,pallet,true,grip)
+      draw()
+    }
+  }else draw()
+  if(pilot&&t>13.02&&t<31.91&&(!down||t>23.36)){
+    const {side,knot,tapA,tapB}=cable()
+    const latch=child(pallet,.221,.477,-.271,0,0,-1.259*smooth(28.4,28.766,t))
     const work=hold(t,13.024,13.883,25.317,26.322)
     const low=hold(t,13.162,14.326,16.663,17.274)
     const level=hold(t,19.322,20.496,24.731,25.18)
@@ -1090,6 +1208,8 @@ function deploySeismic(s:State,f:Frame,pallet:Matrix4,t:number,pilot?:Actor){
     grasp(pilot,false,poseAt(knot),[0,0,0],side,hold(t,23.603,24.646,25.492,26.31),.005)
     grasp(pilot,false,latch,[0,.018,0],aft(),hold(t,27.676,28.394,28.755,29.239))
   }
+  if(rails&&pilot&&c)rails.reach(c,f,pilot,pallet,t)
+  releaseBoom(s,f,pallet,true,t,pilot)
   return {grip,antenna}
 }
 export function instruments(s:State,f:Frame,actor?:Actor,pilot?:Actor){
@@ -1103,16 +1223,16 @@ export function instruments(s:State,f:Frame,actor?:Actor,pilot?:Actor){
   if(!t&&s.astronaut.work!==job.fetch)return
   const freight=suspension(f,bay,false,t,hand)
   const seism=suspension(f,bay,true,t,hand)
-  const pallet=rig(s,f,false,bay,t,u,pilot)
-  const optical=deployLaser(s,f,pallet,u,actor)
-  return {bay,tape,strip,freight,seism,pallet,...optical}
+  const {pallet,down}=rig(s,f,false,bay,t,u,pilot,actor)
+  const optical=deployLaser(s,f,pallet,u,actor,down)
+  if(pilot&&actor?.control)pilot.control=actor.control
+  return {bay,tape,strip,freight,seism,pallet,down,...optical}
 }
 export function seismicStation(s:State,f:Frame,pilot?:Actor){
   const t=phase(s,job.fetch)
   if(!t&&s.astronaut.work!==job.fetch)return
   if(s.phase!=='landed'&&s.phase!=='eva'&&s.phase!=='return'&&s.phase!=='rise')return
   const bay=basePoint(s),u=phase(s,job.reflector)
-  const pallet=rig(s,f,true,bay,t,u,pilot)
-  return deploySeismic(s,f,pallet,u,pilot)
+  const {pallet,down}=rig(s,f,true,bay,t,u,pilot)
+  return deploySeismic(s,f,pallet,u,pilot,down)
 }
-

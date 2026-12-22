@@ -383,7 +383,9 @@ function builtCrew(pilot:boolean,t:number):Station{
     .turn(Math.PI+.948,5.013,9.83)
     // Step clear of the folded panels before turning to face south.
     // AS11-40-5947 looks north with the pilot on the north side.
-    .move({x,z:z+1.201},11.8,13.723,{x:x+1.365,z:z+1.64})
+    // Allow a forearm's length between the stance and the two wire
+    // loops so a bracket can pass the full utility pocket on its way out.
+    .move({x,z:z+1.402},11.8,13.723,{x:x+1.365,z:z+1.64})
     .turn(Math.PI+.079,11.725,13.744)
     .move({x:x+.092,z:z+1.185},17.002,18.415)
     .move({x:x+.082,z:z+.954},19.05,20.665)
@@ -401,4 +403,3 @@ function builtCrew(pilot:boolean,t:number):Station{
   stance.z+=step*Math.cos(stance.heading)
   return stance
 }
-

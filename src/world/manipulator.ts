@@ -26,7 +26,7 @@ export class Manipulator{
   private pinch?:boolean
   get busy(){return !!this.aim}
   constructor(readonly id:number){}
-  drive(control:Control,pose:Pose,request?:Request,withdraw?:Vector3){
+  drive(control:Control,pose:Pose,request?:Request,withdraw?:Vector3,follow?:Vector3){
     const {bench:{dt},hands,space}=control
     const hand=glove(hands,this.id)
     const left=!!(this.id&1)
@@ -56,6 +56,14 @@ export class Manipulator{
       if(faces)pose[left?'facesLeft':'facesRight']=faces
     }else if(this.aim){
       // Lift the fingers clear before the arm returns to the side.
+      // A toss opens the glove in motion. Brake the free hand over
+      // its own stopping distance, preserving speed at separation.
+      if(follow?.lengthSq()){
+        const v=follow.length()
+        const h=Math.min(v/7.4,dt)
+        this.aim.point.addScaledVector(follow,h*(1-.5*7.4*h/v))
+        follow.setLength(Math.max(0,v-7.4*h))
+      }
       this.aim.curl=Math.max(.09,this.aim.curl-7.1*dt)
       if(this.aim.curl<.43){
         const before=this.release

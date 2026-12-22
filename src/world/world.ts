@@ -66,6 +66,7 @@ import {nextView,tvAvailable,tvTurned} from '../flight/television.ts'
 import {approachView,DustTrail} from './approach.ts'
 import {dust,lead,seismicStation,surfaceMission,poseSurface,equipment,storedPayload} from './moonwalk.ts'
 import {Bench,beginWork} from './handling.ts'
+import {approach} from './approachWork.ts'
 import {surfaceWork} from './surfaceWork.ts'
 import {HandSpace} from './handSpace.ts'
 import {FlagWork} from './flagWork.ts'
@@ -546,10 +547,25 @@ export class World{
     const f=this.intermediate??=new Frame(frame.meshes)
     f.reset()
     f.clock=s.age
-    const {field}=this.fieldStep(f,s,lead(s),true)
-    this.finishStep(true,!!field.buddy)
+    this.fieldStep(f,s,lead(s),true)
   }
   private fieldStep(f:Frame,s:State,actor:ReturnType<typeof lead>|undefined,live:boolean,craft?:ReturnType<typeof M>){
+    if(live&&actor&&this.equipment.needsStart(s)){
+      let probe:Frame|undefined
+      for(const earlier of approach(s)){
+        probe??=new Frame(f.meshes)
+        probe.reset()
+        probe.clock=earlier.age
+        this.equipmentStep(probe,earlier,lead(earlier),true)
+      }
+      if(probe){
+        this.equipment.resume(s)
+        this.loose.resume(s)
+      }
+    }
+    return this.equipmentStep(f,s,actor,live,craft)
+  }
+  private equipmentStep(f:Frame,s:State,actor:ReturnType<typeof lead>|undefined,live:boolean,craft?:ReturnType<typeof M>){
     if(live){
       this.loose.begin(s)
       beginWork(s,this.equipment,this.hands,actor,this.crew.map(c=>c.skeleton))
@@ -563,11 +579,11 @@ export class World{
     if(prepared){
       const rigs=[prepared.first?.skeleton,field.buddy?prepared.second?.skeleton:undefined]
       surfaceWork(this,s,f,field,actor,rigs,this.loose.contact,this.pouch?.shape)
+      // The prepared skeletons also drive the boots. Resolve joints
+      // before a camera, a close-up or the TV reads this same frame.
+      this.loose.end(rigs.flatMap(k=>k?k.limbs.map(l=>l.sole):[undefined,undefined]))
     }
     return {field,prepared}
-  }
-  private finishStep(first:boolean,second:boolean){
-    this.loose.end([first&&this.crew[0].skeleton,second&&this.crew[1].skeleton].flatMap(k=>k?k.limbs.map(l=>l.sole):[undefined,undefined]))
   }
   descent(f:Frame,s:State){
     const d=s.descent,a=s.astronaut,ascent=s.phase==='rise'
@@ -861,8 +877,6 @@ export class World{
       if(eva)dust(f,s)
       this.trail.draw(f,s,craft,this.elapsed)
     }
-    // Step the loose objects with the boots as drawn this frame.
-    if(live)this.finishStep(!!actor,!!field?.buddy)
     f.fieldLight=local&&onFloor&&!f.erosion
     if(eva){
       // Follow the moving lens through a handover. Looking at the

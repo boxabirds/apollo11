@@ -9,8 +9,8 @@ import {Frame} from '../gpu/geometry.ts'
 import {lowerStage,surfaceFrame} from './lander.ts'
 import type {State} from '../flight/state.ts'
 import type {LooseSpec,Scripted} from './loose.ts'
-import type {Barrier} from './handSpace.ts'
-import {locate,type ContactQuery,type Shape,type Solid} from './contactGeometry.ts'
+import {heel,type Barrier} from './handSpace.ts'
+import {transportAxis,locate,type ContactQuery,type Shape,type Solid} from './contactGeometry.ts'
 
 const sameShape=(a:Shape,b:Shape)=>a===b||a.kind===b.kind&&(a.kind==='box'||b.kind==='box'?
   a.kind==='box'&&b.kind==='box'&&a.x===b.x&&a.y===b.y&&a.z===b.z:
@@ -87,6 +87,14 @@ const bootHalf=[.108-bootRound,.07-bootRound,.1675-bootRound] as const
 const bootCentre=[0,.07,.0475] as const
 const bootCount=4
 // Regolith on metal and cloth. Estimates: no measured values found.
+// Only an equipment body can hit an articulated finger. Other pairs
+// (finger vs finger, sleeve or camera) are part of the suit solve.
+// Equipment can still collide with any of them, other equipment and soil.
+const fieldGroups=0x00010004,gloveGroups=0x00020004,hardwareGroups=0x00040007
+// Estimated moving mass per digit segment, pad compliance under load,
+// distance it can catch up after a contact and maximum extension.
+// At full compression restoring force is about 0.95 N per pad.
+const padMass=.0275,padGain=.4,returnSpeed=.56,padTravel=.006
 const groundFriction=.9,partFriction=.6
 // Finite-difference interval for the script's velocity at a handover.
 const sample=1/120
@@ -115,7 +123,9 @@ const touch=.04
 const bootReach=.6
 
 type Pose={p:Vector3,q:Quaternion}
-type Item={fall?:number,reach:number,key:string,spec:LooseSpec,body:R.RigidBody,colliders:R.Collider[],live:boolean,seen:boolean,
+type Grasp={hand:number,seat:Vector3,at:Matrix4,pivot?:boolean}
+type Anchor={hand:number,from:Pose,to:Pose,body:R.RigidBody}
+type Item={tether?:R.ImpulseJoint,anchor?:Anchor,fall?:number,reach:number,key:string,spec:LooseSpec,body:R.RigidBody,colliders:R.Collider[],live:boolean,seen:boolean,
   before:Pose,after:Pose,target:Pose,start:Pose,forced:boolean,
   /** This frame's script, while it still carries the object. */
   script?:Scripted,
@@ -165,6 +175,10 @@ export class LooseWorld{
   private bootTo:(Pose|undefined)[]=[]
   private carry=0
   private paused=false
+  private observers:((w:LooseWorld)=>void)[]=[]
+  afterStep(read:(w:LooseWorld)=>void){
+    this.observers.push(read)
+  }
   private drawnPose=new WeakMap<Item,Matrix4>()
   private steps=0
   private frame=0
@@ -184,7 +198,7 @@ export class LooseWorld{
     for(let i=0;i<bootCount;i++){
       const body=this.world.createRigidBody(R.RigidBodyDesc.kinematicPositionBased().setEnabled(false))
       const c=this.world.createCollider(R.ColliderDesc.roundCuboid(...bootHalf,bootRound)
-        .setTranslation(...bootCentre).setFriction(groundFriction),body)
+        .setTranslation(...bootCentre).setFriction(groundFriction).setCollisionGroups(fieldGroups),body)
       this.bootColliders.set(c.handle,this.boots.length);this.boots.push(body);this.bootShapes.push(c)
     }
     // The first step builds the solver's structures and costs some 30 ms.
@@ -205,7 +219,7 @@ export class LooseWorld{
     for(const {id,m} of drawn)for(const name of parts[id]??[]){
       const p=read(m,pose()),points=pieces[name]
       const desc=hullDesc(points,millimetres)
-      if(desc)this.world.createCollider(desc.setTranslation(p.p.x,p.p.y,p.p.z).setRotation(p.q).setFriction(partFriction),body)
+      if(desc)this.world.createCollider(desc.setTranslation(p.p.x,p.p.y,p.p.z).setRotation(p.q).setFriction(partFriction).setCollisionGroups(fieldGroups),body)
     }
   }
   free(){this.world.free()}
@@ -216,19 +230,87 @@ export class LooseWorld{
   /** After a seek or a load: every object goes back to its script. The
    * ground, the rocks and Eagle stay. */
   reset(){
-    for(const item of this.items.values())this.world.removeRigidBody(item.body)
+    for(const item of this.items.values())this.remove(item)
     this.items.clear()
-    for(const o of this.barriers.values())this.world.removeRigidBody(o.body)
+    for(const o of this.barriers.values()){
+      this.world.removeRigidBody(o.body)
+      if(o.bone)this.world.removeRigidBody(o.bone)
+    }
     this.barriers.clear()
     this.carry=0
     this.bootFrom.fill(undefined);this.bootTo.fill(undefined)
   }
   begin(dt:number){
+    this.observers.length=0
     this.frame++
     this.paused=dt===0
     this.spent=0
     this.carry=Math.min(this.carry+Math.max(0,dt),maxSteps*step)
     for(const item of this.items.values())item.seen=false
+  }
+  private remove(item:Item){
+    if(item.anchor)this.world.removeRigidBody(item.anchor.body)
+    this.world.removeRigidBody(item.body)
+  }
+  /** The settled frame of the latest substep, also available to the
+   * drawing pass after both hands and the whole assembly have moved. */
+  pose(key:string){
+    const item=this.items.get(key)
+    if(!item)return
+    const {p,q}=item.live?item.after:item.target
+    return new Matrix4().makeRotationFromQuaternion(q).setPosition(p)
+  }
+  /** A flexible strap transmits tension but not thrust or torque. Keep
+   * the joint when one end changes from a mount to a moving body. */
+  tie(a:string,eye:Vector3,b:string,end:Vector3,length:number){
+    const parent=this.items.get(a),child=this.items.get(b)
+    if(!child||!parent||child.tether?.isValid())return
+    const rope=R.JointData.rope(length,eye,end)
+    child.tether=this.world.createImpulseJoint(rope,parent.body,child.body,true)
+    parent.body.setAdditionalSolverIterations(6)
+    child.body.setAdditionalSolverIterations(6)
+  }
+  /** A measured grip can either key the tool to the wrist or leave
+   * a ring free to turn on its bar. Advance only the grip's anchor.
+   * Removing the constraint preserves both velocities on release. */
+  grip(key:string,g?:Grasp){
+    const item=this.items.get(key)
+    if(!item?.live)return
+    const {body,anchor}=item
+    if(anchor&&g?.hand===anchor.hand){
+      read(g.at,anchor.to)
+      return
+    }
+    if(anchor){
+      this.world.removeRigidBody(anchor.body)
+      item.anchor=undefined
+    }
+    if(!g)return
+    const {hand,at,seat}=g
+    const to=read(at,pose()),from=copyPose(pose(),to)
+    from.p.copy(seat).applyQuaternion(item.after.q).add(item.after.p)
+    from.q.copy(item.after.q)
+    const palm=this.world.createRigidBody(R.RigidBodyDesc.kinematicPositionBased()
+      .setTranslation(from.p.x,from.p.y,from.p.z).setRotation(from.q))
+    if(g.pivot){
+      for(const x of [-0.034,0.034]){
+        const finger=new Vector3(x,0,0)
+        const spring=R.JointData.spring(0,1600,14,finger,seat.clone().add(finger))
+        this.world.createImpulseJoint(spring,palm,body,true)
+      }
+    }else{
+      for(const axis of [new Vector3(0.036,0,0),new Vector3(0,0.036,0),new Vector3(0,0,0.036)]){
+        for(const k of [-1,1]){
+          const tip=axis.clone().multiplyScalar(k)
+          const spring=R.JointData.spring(0,1400,25,tip,seat.clone().add(tip))
+          this.world.createImpulseJoint(spring,palm,body,true)
+        }
+      }
+    }
+    body.setAdditionalSolverIterations(6)
+    item.anchor={hand,from,to,body:palm}
+    // Joint forces act in addition to contact. The other side of a
+    // ring can still hit the palm, even before this grip opens.
   }
   /** Match the pose visible to the fingers. The solver tracks the
    * velocity of the compound COM, which can differ from the reference
@@ -245,7 +327,7 @@ export class LooseWorld{
     b.velocity.set(v.x,v.y,v.z).add(offset.cross(b.spin).negate())
     if(take){
       this.releaseContacts(body)
-      this.world.removeRigidBody(body)
+      this.remove(item)
       this.items.delete(key)
       this.drawnPose.delete(item)
     }
@@ -308,7 +390,7 @@ export class LooseWorld{
         .setRotation(new Quaternion().setFromAxisAngle(new Vector3(1,0,0),Math.PI/2))]
       :[spec.capsule?R.ColliderDesc.capsule(spec.capsule[0],spec.capsule[1]).setTranslation(spec.capsule[2],spec.capsule[3],spec.capsule[4])
       :spec.mesh?hullDesc(pieces[spec.mesh],millimetres,spec.round)!:hullDesc(spec.hull??[],1,spec.round)!]
-    const colliders=descs.map(desc=>this.world.createCollider(desc.setMass(spec.inertia?0:spec.mass/descs.length).setFriction(spec.friction)
+    const colliders=descs.map(desc=>this.world.createCollider(desc.setMass(spec.inertia?0:spec.mass/descs.length).setCollisionGroups(fieldGroups).setFriction(spec.friction)
       .setRestitution(spec.restitution),body))
     const reach=spec.parts?.reduce((r,f)=>{
       const shape=locate(f)
@@ -368,6 +450,9 @@ export class LooseWorld{
     body.setTranslation(p.p,true);body.setRotation(p.q,true)
     body.setLinvel(velocity,true);body.setAngvel(spin,true)
     copyPose(item.before,p);copyPose(item.after,p)
+    // A retained tool already stops the skinned fingers in the rig.
+    // At release the same links also carry momentum in the shared world.
+    for(const collider of item.colliders)collider.setCollisionGroups(hardwareGroups)
     item.live=true
   }
   private drawn(item:Item){
@@ -411,21 +496,21 @@ export class LooseWorld{
     // Without the internal-edge fix a sliding object catches on the
     // edges between triangles and stops dead.
     this.world.createCollider(R.ColliderDesc.heightfield(n-1,n-1,patch.heights,{x:patchSize,y:1,z:patchSize},R.HeightFieldFlags.FIX_INTERNAL_EDGES)
-      .setTranslation(patch.x,0,patch.z).setFriction(groundFriction),body)
+      .setTranslation(patch.x,0,patch.z).setFriction(groundFriction).setCollisionGroups(fieldGroups),body)
     // The rocks on it, as the convex hulls of their drawn triangles.
     const reach=patchSize/2
     for(const stone of lunarSurface().nearby(patch.x,patch.z,reach*Math.SQRT2)){
       if(Math.abs(stone.x-patch.x)>reach+stone.radius||Math.abs(stone.z-patch.z)>reach+stone.radius)continue
       const flat=facets(stone).vertices.flatMap(v=>[v.x,v.y,v.z])
       const desc=R.ColliderDesc.convexHull(new Float32Array(flat))
-      if(desc)this.world.createCollider(desc.setFriction(groundFriction),body)
+      if(desc)this.world.createCollider(desc.setFriction(groundFriction).setCollisionGroups(fieldGroups),body)
     }
   }
   /** The same sleeves, packs, camera and fixtures used for a held
    * object must still be there just after the fingers open. Only put
    * fixtures in the broad phase near dynamic loads. Never collide a
    * loose body with the kinematic copy of its own shape. */
-  private barriers=new Map<string,{body:R.RigidBody,from:Solid,to:Solid,frame:number}>()
+  private barriers=new Map<string,{body:R.RigidBody,from:Solid,to:Solid,frame:number,bone?:R.RigidBody}>()
   private releaseContacts(body:R.RigidBody){
     // A removed or relocated support cannot wake its resting load in
     // a subsequent collision. Wake only the island it is touching.
@@ -444,7 +529,7 @@ export class LooseWorld{
       moving.push({center,reach})
     }
     let approach=false
-    const include=(b:Barrier)=>{
+    const include=(b:Barrier,pad=false)=>{
       const to=b.shape
       const old=this.barriers.get(b.name)
       const radius=to.reach+Math.min(.218,b.travel)+(old?.061:0)
@@ -459,14 +544,27 @@ export class LooseWorld{
           old.from=to
           old.body.setTranslation(to.center,false)
           old.body.setRotation(to.rotation,false)
+          old.bone?.setTranslation(to.center,true)
         }
         if(!sameShape(old.to.shape,to.shape))old.body.collider(0).setShape(rigid(to.shape))
         old.to=to
       }else{
-        const body=this.world.createRigidBody(R.RigidBodyDesc.kinematicPositionBased()
+        const type=pad?R.RigidBodyDesc.dynamic().setGravityScale(0):R.RigidBodyDesc.kinematicPositionBased()
+        const body=this.world.createRigidBody(type
           .setTranslation(from.center.x,from.center.y,from.center.z).setRotation(from.rotation))
-        this.world.createCollider(new R.ColliderDesc(rigid(to.shape)).setFriction(partFriction),body)
-        this.barriers.set(b.name,{body,from,to,frame:this.frame})
+        const desc=new R.ColliderDesc(rigid(to.shape)).setFriction(partFriction)
+        if(pad)desc.setMass(padMass).setCollisionGroups(gloveGroups)
+        else desc.setCollisionGroups(fieldGroups)
+        this.world.createCollider(desc,body)
+        let bone:R.RigidBody|undefined
+        if(pad){
+          body.setAdditionalSolverIterations(7)
+          bone=this.world.createRigidBody(R.RigidBodyDesc.kinematicPositionBased()
+            .setTranslation(from.center.x,from.center.y,from.center.z))
+          const z=new Vector3()
+          this.world.createImpulseJoint(R.JointData.rope(padTravel,z,z),bone,body,true)
+        }
+        this.barriers.set(b.name,{body,from,to,frame:this.frame,bone})
         approach=true
       }
     }
@@ -477,22 +575,28 @@ export class LooseWorld{
       b.detail().forEach((shape,i)=>{
         const name=b.name+' pad '+i
         const prior=this.barriers.get(name)?.to
-        include({...b,name,prior,shape,travel:prior?.center.distanceTo(shape.center)??0})
+        include({...b,name,prior,shape:transportAxis(shape,prior),travel:prior?.center.distanceTo(shape.center)??0},i>=heel.length)
       })
     }
     for(const [key,o] of this.barriers)if(o.frame!==this.frame){
       this.releaseContacts(o.body)
       this.world.removeRigidBody(o.body)
+      if(o.bone)this.world.removeRigidBody(o.bone)
       this.barriers.delete(key)
     }
     return approach
   }
   /** Step the world with the boots as drawn this frame. */
   end(soles:readonly (Matrix4|undefined)[],parts:readonly Barrier[]=[]){
+    this.advance(soles,parts)
+    for(const read of this.observers)read(this)
+    this.observers.length=0
+  }
+  private advance(soles:readonly (Matrix4|undefined)[],parts:readonly Barrier[]){
     const t0=performance.now()
     for(const [key,item] of this.items)if(!item.seen){
       this.releaseContacts(item.body)
-      this.world.removeRigidBody(item.body)
+      this.remove(item)
       this.items.delete(key)
     }
     for(const item of this.items.values())if(item.live){
@@ -542,11 +646,39 @@ export class LooseWorld{
       else this.bootSpeed[i].set(0,0,0)
     }
     const p=new Vector3(),q=new Quaternion()
+    const previous=new Vector3(),rotation=new Quaternion()
     for(let n=0;n<count;n++){
       const u=(n+1)/count
-      for(const {body,from,to} of this.barriers.values()){
-        body.setNextKinematicTranslation(p.copy(from.center).lerp(to.center,u))
-        body.setNextKinematicRotation(q.copy(from.rotation).slerp(to.rotation,u))
+      for(const {anchor} of this.items.values())if(anchor){
+        const {body,from,to}=anchor
+        body.setNextKinematicTranslation(p.copy(from.p).lerp(to.p,u))
+        body.setNextKinematicRotation(q.copy(from.q).slerp(to.q,u))
+      }
+      for(const {body,from,to,bone} of this.barriers.values()){
+        p.copy(from.center).lerp(to.center,u)
+        q.copy(from.rotation).slerp(to.rotation,u)
+        if(bone){
+          bone.setNextKinematicTranslation(p)
+          // A driven digit has finite inertia. Opposed fingers can yield
+          // and flatten around a wire instead of acting as two infinitely
+          // heavy wedges. Follow the skinned link's motion, correct residual
+          // compression with a damped pad and leave impacts to the solver.
+          const k=padGain/step
+          const actual=body.translation()
+          const delta=previous.copy(from.center).lerp(to.center,n/count)
+          delta.set(delta.x-actual.x,delta.y-actual.y,delta.z-actual.z)
+          delta.multiplyScalar(k).clampLength(0,returnSpeed)
+          p.subVectors(to.center,from.center).divideScalar(count*step).add(delta)
+          body.setLinvel(p,true)
+          const r=body.rotation()
+          q.multiply(rotation.set(-r.x,-r.y,-r.z,r.w)).normalize()
+          const angle=2*Math.acos(Math.min(1,Math.abs(q.w)))
+          p.set(q.x,q.y,q.z).setLength((q.w<0?-1:1)*Math.min(46,angle/step))
+          body.setAngvel(p,true)
+        }else{
+          body.setNextKinematicTranslation(p)
+          body.setNextKinematicRotation(q)
+        }
       }
       for(let i=0;i<bootCount;i++){
         const from=this.bootFrom[i],to=this.bootTo[i]
@@ -592,6 +724,7 @@ export class LooseWorld{
       }
     }
     this.carry-=count*step
+    if(count)for(const {anchor} of this.items.values())if(anchor)copyPose(anchor.from,anchor.to)
     this.timing.steps=count
     for(const item of this.items.values())if(!item.live)copyPose(item.start,item.target)
     this.cost=this.spent+performance.now()-t0

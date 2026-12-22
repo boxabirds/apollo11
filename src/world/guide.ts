@@ -21,6 +21,7 @@ type Travel={
    * moment of inertia about the pivot divided by mass, in m². A slider
    * has a unit mass coefficient. */
   free?:{com:Vector3,inertia:number}
+  deflection?:number
   rate?:number
 }
 const at=(p:Vector3,m:Matrix4)=>p.clone().applyMatrix4(m)
@@ -79,9 +80,23 @@ export class Guide{
           numerator+=g.weight*tangent.dot(err)
           denominator+=g.weight*tangent.lengthSq()
         }
-        const limit=(travel.rate??5)*h
-        next+=clamp(numerator/Math.max(denominator,1e-10),-limit,limit)
-        this.speed=(next-q)/h
+        const cap=travel.rate??5
+        if(free&&travel.deflection){
+          // Force through the real contact point, projected onto the
+          // hinge. The sign of the torque can change as support moves
+          // from one skid to the other. Momentum survives that change.
+          const height=(q:number,m:Matrix4)=>at(free.com,travel.body?.(q)??m).y
+          const slope=(height(q+eps,ahead)-height(q,here))/eps
+          const stiffness=MOON_G/travel.deflection
+          const torque=stiffness*numerator-MOON_G*slope
+          const damping=0.42*Math.sqrt(free.inertia*denominator*stiffness)
+          const speed=(this.speed*free.inertia+torque*h)/(free.inertia+damping*h)
+          this.speed=clamp(speed,-cap,cap)
+          next+=this.speed*h
+        }else{
+          next+=clamp(numerator/Math.max(denominator,1e-10),-cap*h,cap*h)
+          this.speed=(next-q)/h
+        }
       }else if(free){
         const dy=(at(free.com,travel.body?.(q+eps)??ahead).y-at(free.com,travel.body?.(q)??here).y)/eps
         const acceleration=-MOON_G*dy/free.inertia

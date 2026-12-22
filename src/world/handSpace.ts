@@ -1,13 +1,12 @@
 import {sleeveParts,palmParts,fingerParts} from './limbContact.ts'
 import {shareSpace} from './loose.ts'
 import type {Matrix4} from 'three'
-import {controller} from '../data/rcu.ts'
 import {M,V} from '../gpu/geometry.ts'
 import type {Skeleton,Pose} from './body.ts'
 import {cameraFrame} from './dataCamera.ts'
-import {hoseParts,couplings} from './suitContact.ts'
+import {hoseParts,couplings,suitShell} from './suitContact.ts'
 import {cameraHulls} from './cameraContact.ts'
-import {block,tubeBetween,locate,proximity,geometricContact,type ContactQuery,type Solid,type Fixture} from './contactGeometry.ts'
+import {tubeBetween,transportAxis,locate,proximity,geometricContact,type ContactQuery,type Solid,type Fixture} from './contactGeometry.ts'
 import type {HandLoad} from './handLoad.ts'
 
 type Span={centre:Solid['center'],reach:number,count:number}
@@ -15,7 +14,7 @@ export type Barrier={owner:string,name:string,shape:Solid,prior?:Solid,hand?:num
 type Group={hand?:number,name:string,base:Matrix4,parts:Fixture[],mass?:number}
 // The pressure glove narrows from the disconnect to the finger webs.
 // Section radii from models/gloves.mjs. No rigid bar across the fingers.
-const heel=[
+export const heel=[
   tubeBetween(V(-.008,-.012,0),V(.008,-.012,0),.052),
   tubeBetween(V(-.021,-.051,.008),V(.021,-.051,.008),.039),
   tubeBetween(V(-.029,-.084,.014),V(.029,-.084,.014),.030),
@@ -59,13 +58,7 @@ export class HandSpace{
       }
       this.add({name:prefix+'hose',base:rig.chest,parts:hoseParts})
       this.add({name:prefix+'coupling',base:rig.chest,parts:couplings})
-      this.add({name:prefix+'suit',base:rig.chest,parts:[
-        block(.184,.237,.127,M(0,.316,.015)),
-        block(.225,.316,.133,M(0,.344,-.256)),
-        block(controller.width/2,controller.height/2,controller.depth/2,M(0,controller.y,controller.z)),
-        block(.019,.049,.005,M(-.005,.444,.288)),
-        block(.106,.021,.031,M(0,.461,.251))
-      ]})
+      this.add({name:prefix+'suit',base:rig.chest,parts:suitShell})
       this.add({name:prefix+'helmet',base:rig.helmet,parts:[tubeBetween(V(0,.102),V(0,.186),.163)]})
       // Effective striking masses in kg, estimated for a suited limb.
       // Keep the skin solid even when the hand yields on impact.
@@ -101,7 +94,7 @@ export class HandSpace{
     const first=this.surfaces.length
     parts.forEach((part,index)=>{
       const key=name+' '+index,prior=this.prior.get(key)
-      const shape=locate(part,base),travel=prior?.center.distanceTo(shape.center)??0
+      const shape=transportAxis(locate(part,base),prior),travel=prior?.center.distanceTo(shape.center)??0
       this.surfaces.push({owner:name,name:key,shape,prior,hand,travel,inverse:mass?1/mass:0})
     })
     // Nearby hose chords are consecutive. Enclose short runs, including
