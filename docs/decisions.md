@@ -1,12 +1,31 @@
 # Apollo 11 decisions
 
-Updated 21 December 2026. **1–5 and 12 are settled. No answer is needed to continue.** The next optional choice is [6, two views at once](#6-how-should-the-cabin-and-outside-views-share-the-screen). [7](#7-cabin-keys--only-if-you-want-a-different-layout) has a default. [8–11](#later-moonwalk-choices) can wait. The numbers stay with the decisions.
+Updated 21 December 2026. **1–5, 12 and 13 are settled. No answer is needed to continue.** The next optional choice is [6, two views at once](#6-how-should-the-cabin-and-outside-views-share-the-screen). [7](#7-cabin-keys--only-if-you-want-a-different-layout) has a default. [8–11](#later-moonwalk-choices) can wait. The numbers stay with the decisions.
 
 [Try Medium](http://127.0.0.1:4197/?chapter=loi&level=medium) · [Try Hard with Cabin controls](http://127.0.0.1:4197/?chapter=loi&level=hard&cabin=1) · [Computer coverage](audit/guidance-computer.md) · [Medium design](training.md)
 
 Starting a chapter on 4197 replaces the test save there. The main flight on 4196 has its own save.
 
 ## Settled
+
+### 13. One clock, one Director, simpler contact · Approved 22 December
+
+#### Problem
+
+On the Moon the mission clock was worked out from animation progress. It ran at up to 26× while the astronauts moved at 1×. The mission reported equipment as deployed on a timer while a separate contact simulation tried to make it true.
+
+#### Solution
+
+- **The record** decides what happens and when. **Physics** decides how loose things move. **The player** decides success only in a task the player is flying.
+- One mission clock. Tasks take their recorded time. The Director sets the camera and the speed together, and sped-up playback speeds up the men and the physics with it.
+- Every object is stowed, held, free or fixed. A hand has to reach the handle, then the object attaches to it. On release it falls and collides under lunar gravity. Nothing floats, jumps, passes through anything or exists twice.
+- Separate runs may differ. A seek starts from the last resting state and simulates on.
+
+This replaces the part of the 21 December policy that required measured glove grip force on every load and deliberate missed grips by the crew.
+
+#### Proposed actions
+
+Freeze the seismometer cord, antenna and wing physics, the missed-grip tests and the replay sweeps. The present scenes stay in the game. Prove the approach on the bulk sample, 110:12 to 110:36, beside today's version. Convert other scenes only if the owner judges it clearly better. Then fly Eagle's landing from the cockpit on its original program.
 
 ### 1. First cabin job · Approved
 

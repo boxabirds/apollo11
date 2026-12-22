@@ -37,6 +37,8 @@ done
 
 ## Policy for astronaut motion and objects
 
+> **Relaxed by the owner on 22 December.** Read [decision 13](decisions.md#13-one-clock-one-director-simpler-contact--approved-22-december) first. It governs wherever the text below asks for measured grip force, crew misses or replay sweeps.
+
 The owner requires **realistic motion, collision and gravity for both astronauts and every object**. This applies in close-ups, helmets, follow views, the overhead camera, playback and interactive tasks. A task supplies an intention such as reaching for a handle. An astronaut controller has to find a reachable posture. A closed glove needs actual contact and purchase. A hinge, fixture, taut line, second hand or the ground must account for the load. On release preserve linear and angular momentum and use lunar gravity. A missed grip leaves a supported object where it is. An unsupported one falls.
 
 - Model the space occupied by fingers, palms, wrists, sleeves, torso, backpack, hoses, cameras and their projecting lenses, pockets, the other astronaut, the LM and nearby equipment. Measure the moving edges, including the inside of a flap and the end of a long tool. A good hand position alone can hide a collision elsewhere.

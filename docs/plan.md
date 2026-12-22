@@ -144,7 +144,15 @@ A development feature stays open until its player-facing checks pass. The instal
 
 ## Current work
 
-### Work order at handoff
+### Direction since 22 December
+
+**[Decision 13](decisions.md#13-one-clock-one-director-simpler-contact--approved-22-december) replaces the work order below.** Rows 2 to 7 are frozen. Do not extend the seismometer, missed-grip or replay-sweep work.
+
+1. Prove one clock, one Director and one state per object on the bulk sample, 110:12 to 110:36. The owner compares it with the present scene.
+2. If it is clearly better, convert the walk scene by scene and delete the old code each time. [The gaps table](audit/moonwalk-gaps.md) becomes the mission script.
+3. Fly Eagle's landing from the cockpit on its original program, with rebuilt panels.
+
+### Work order at handoff (superseded)
 
 The owner requires [realistic motion, collisions and gravity throughout crew work](handoff.md#policy-for-astronaut-motion-and-objects). The crew should reach in response to a task. Actual support and contact must explain what moves. Existing checks cover parts of the walk. Completion of a mission task, a nice still and a passing controller test answer different questions.
 
