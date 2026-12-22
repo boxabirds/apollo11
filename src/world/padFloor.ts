@@ -8,9 +8,11 @@ import {padGround,padTop,trenchFloor,trenchHalfWidth} from './launchCloud.ts'
 // trench is filled in and corners are square, so the surface is never
 // lower than the drawn one. The tower and the vehicle are left out.
 const edge=59.5,halfWidth=51,toe=92,foot=78
-// The ramp is one loft from a short crest (26 m half width at the pad) to
-// a long base (71 m half width, 360 m south): its faces are planes.
-const rampTop=-14.427,rampBase=-32.21,rampNorth=-20,rampCrest=-60,rampEnd=-420,rampHalf=[26,71]
+// The ramp is one loft: a crest at the hardstand, a front that runs down
+// 360 m south, and paved side slopes. Half widths: the brow at the crest,
+// the foot of the slope there, and the south end.
+const rampTop=-14.427,rampBase=-32.21,rampNorth=-20,rampCrest=-60.5,rampEnd=-420
+const rampBrow=51,rampFoot=77.7,rampNarrow=26
 // Launcher base in site axes: south and north edges, half width (deck in
 // models/complex.mjs), its top, and the slope of the skirt around it.
 const launcher=[-15,37.1,21.4],deckTop=.2,skirt=1.1
@@ -21,7 +23,9 @@ export function padFloor(x:number,z:number){
   const mound=padTop-rise*Math.max((Math.abs(x)-edge)/(toe-edge),(Math.abs(z)-halfWidth)/(foot-halfWidth),0)
   let ramp=padGround
   if(x<rampNorth&&x>rampEnd){
-    const down=Math.max((rampCrest-x)/(rampCrest-rampEnd),(Math.abs(z)-rampHalf[0])/(rampHalf[1]-rampHalf[0]),0)
+    const along=Math.max((rampCrest-x)/(rampCrest-rampEnd),0)
+    const side=(Math.abs(z)-rampBrow+along*(rampFoot-rampNarrow))/(rampFoot-rampBrow)
+    const down=Math.max(along,side,0)
     ramp=rampTop-(rampTop-rampBase)*clamp(down)
   }
   // The launcher base stands over the middle of the mound. A skirt around

@@ -236,21 +236,28 @@ function pad(d){
   // kit pp.170–171). The vehicle stands over the middle of the trench.
   // Where the south mouth meets the crawlerway is an estimate: the median
   // is drawn as an apron climbing from the trench floor to the ramp.
+  // The slopes are paved, and the ramp narrows from the hardstand to the
+  // 131 ft crawlerway at the perimeter road: USDA frame CYS-1KK-113, 1969.
   const trench=8.84,top=-14.31,floor=-27.1,mouth=68.6,edge=59.5,toe=92
   const half=(l,r,w,c,k)=>[[l,trench],[r,trench],[r,w-c],[r-c,w],[l+c,w],[l,w-c]].map(([x,z])=>[x,k*z])
   const grade=x=>-14.427-(-edge-x)*.0494
+  // Ramp: south end, crest and north end, half width at the crest, at the
+  // foot of its slope there, and at the south end.
+  const south=-420,crest=-60,north=-20,brow=51,foot=77.7,narrow=26
   for(const k of sides){
-    d.loft('concrete',[[-33,half(-toe,toe,78,19,k)],[-16.01,half(-edge,edge,51,11,k)],[top,half(-edge,edge,51,11,k)]])
+    d.loft('padConcrete',[[-33,half(-toe,toe,78,19,k)],[-16.01,half(-edge,edge,51,11,k)],[top,half(-edge,edge,51,11,k)]])
     // Paired crawler tracks approach from the south at a five percent grade.
-    d.loft('concrete',[[-32.21,half(-420,-20,71,11,k)],[-14.427,half(-edge-.5,-20,26,4,k)]])
+    d.loft('padConcrete',[
+      [-32.21,[[south,trench],[north,trench],[north,foot],[crest,foot],[south,narrow]].map(([x,z])=>[x,k*z])],
+      [-14.427,[[crest-.5,trench],[north,trench],[north,brow],[crest,brow],[crest-.5,brow]].map(([x,z])=>[x,k*z])]])
   }
-  d.panel('concrete',[[-mouth,floor],[toe,floor],[135,-32.5],[135,-33],[-mouth,-33]],0,2*trench+.4)
-  d.panel('concrete',[[-420,-33],[-420,-32.21],[-135,grade(-135)],[-mouth,floor],[-mouth,-33]],0,2*trench+.4)
-  d.box('black',[0,floor+.06,0],[2*mouth,.12,2*trench-.5])
+  d.panel('refractory',[[-mouth,floor],[toe,floor],[135,-32.5],[135,-33],[-mouth,-33]],0,2*trench+.4)
+  d.panel('padConcrete',[[-420,-33],[-420,-32.21],[-135,grade(-135)],[-mouth,floor],[-mouth,-33]],0,2*trench+.4)
+  d.box('refractory',[0,floor+.06,0],[2*mouth,.12,2*trench-.5])
   for(const k of sides){
-    d.box('concrete',[0,-12.969,k*10.3],[2*edge,2.802,2.75])
+    d.box('padConcrete',[0,-12.969,k*10.3],[2*edge,2.802,2.75])
     d.box('iron',[0,-11.546,k*10.3],[2*edge,.195,2.95])
-    d.box('concrete',[40,-11.08,k*17.4],[32,6.47,8.96])
+    d.box('padConcrete',[40,-11.08,k*17.4],[32,6.47,8.96])
     for(let i=0;i<8;i++){
       const x=-52+i*14.9
       d.cyl('iron',[x,-8.64,k*44.41],.064,11.28,8)
@@ -274,8 +281,8 @@ function pad(d){
     d.box('steel',[28,-14.12,k*26.5],[56,.23,.487])
     d.box('aluminium',[28,-14.11,k*27.3],[58,.28,.519])
     // Remote storage and the exposed pipe runs crossing the green.
-    const x=k>0?228:238,z=k>0?357:-413
-    d.cyl('concrete',[x,-31.91,z],36,.454,28)
+    const x=k>0?256:264,z=k>0?373:-404
+    d.cyl('padConcrete',[x,-31.91,z],36,.454,28)
     d.ball('chalk',[x,-15.07,z],[11.74,11.74,11.74],32,20)
     for(let j=0;j<8;j++){
       const t=j*Math.PI/4,dx=Math.sin(t),dz=Math.cos(t)
@@ -291,13 +298,83 @@ function pad(d){
       d.rod('steel',[25,-30.819,k*64+j*1.27],[25,-12.41,k*47+j*1.27],.307,9)
     }
     d.rod('iron',[x-k*22,-32,z+12],[x-k*22,10,z+12],.199,8,.071)
-    d.box('concrete',[0,-11.239,k*16.65],[68,6.149,15.62])
+    d.box('padConcrete',[0,-11.239,k*16.65],[68,6.149,15.62])
     d.rod('iron',[-416,-31.941,23.6*k],[-58,-14.394,23.6*k],.141)
-    d.box('gravel',[-238.6,-23.2,k*15.1],[358,.261,12.224],0,[0,0,2.83])
+    d.box('riverRock',[-238.6,-23.2,k*15.1],[358,.261,12.224],0,[0,0,2.83])
     for(let j=0;j<15;j++)d.box('iron',[-62-j*21,-15.095-j*1.037,23.4*k],[.133,1.66,.139])
   }
   // The press kit gives the trench and deflector the same 42 ft height.
   // The wedge models the exposed refractory concrete over its steel core.
-  d.panel('concrete',[[-12,floor],[-1,top],[1,top],[12,floor]],0,2*trench-.4)
+  d.panel('refractory',[[-12,floor],[-1,top],[1,top],[12,floor]],0,2*trench-.4)
 }
-export const launchSite={deck,bay,entryBay:d=>bay(d,true),base,umbilical,...ingress,crane,pad}
+// What stands on the plain round Pad 39A: the equipment inside the perimeter
+// fence, in the pad's axes. Plan positions are read from USDA frame
+// CYS-1KK-113. Heights and shapes are estimates from launch photographs.
+const plain=-31.95
+function padYard(d){
+  // Holding pond walls, north-east and north-west.
+  for(const [x,z,turn] of [[280,125,0],[235,-160,40]])d.frame([x,plain,z],turn,()=>{
+    for(const k of sides){
+      d.box('padConcrete',[0,.35,k*19],[38.8,.7,.8])
+      d.box('padConcrete',[k*19,.35,0],[.8,.7,38.8])
+    }
+  })
+  // RP-1: three tanks of 86,000 gal lie side by side (press kit).
+  for(let j=0;j<3;j++){
+    const x=-118-j*9,z=-222+j*14
+    d.cyl('chalk',[x,plain+3.6,z],2.45,18,20,[0,0,90])
+    for(const k of sides)d.box('padConcrete',[x+k*6.2,plain+.7,z],[1.1,1.6,4.6])
+  }
+  d.box('farSteel',[-172,plain+2.6,-250],[16,5.2,9])
+  d.box('farWhite',[-196,plain+2.2,-268],[22,4.4,8])
+  // Camera stations: mounds of fill with a blockhouse or a braced tower.
+  // The press kit counts sixty television cameras; these ten are the ones
+  // that stand clear of the launcher.
+  for(const [x,z,h] of [[118,190,9],[150,-120,9],[-52,232,7],[-60,-300,7],[-212,120,9],[-245,-128,9],[322,40,12],[300,-250,12],[118,330,7],[-300,190,12]]){
+    for(const i of sides)for(const j of sides)d.rod('farSteel',[x+i*1.7,plain,z+j*1.7],[x+i*1.1,plain+h,z+j*1.1],.09,5)
+    for(let y=0;y<h-2.9;y+=3)for(const i of sides){
+      d.rod('farSteel',[x-1.6,plain+y,z+i*1.6],[x+1.4,plain+y+3,z+i*1.4],.05,4)
+      d.rod('farSteel',[x+i*1.6,plain+y,z+1.6],[x+i*1.4,plain+y+3,z-1.4],.05,4)
+    }
+    d.box('farSteel',[x,plain+h,z],[2.9,.16,2.9])
+    d.box('farWhite',[x,plain+h+.75,z],[1.5,1.1,1])
+    d.box('farWhite',[x+4.6,plain+1.4,z+2],[4.8,2.8,2.6])
+  }
+  // Trailers and vans at the foot of the slope.
+  for(const [x,z,turn] of [[44,90,10],[-34,92,-6],[30,-94,4],[-22,-99,14],[4,-110,0]])d.frame([x,plain,z],turn,()=>{
+    d.box('farWhite',[0,1.95,0],[7.4,2.6,2.44])
+    for(const i of sides)d.cyl('farBlack',[i*2.4,.5,0],.5,2.5,10,[90,0,0])
+  })
+  // Floodlight masts at the corners of the hardstand's foot.
+  for(const [x,z] of [[96,88],[96,-88],[-96,92],[-96,-92]]){
+    d.rod('farSteel',[x,plain,z],[x,plain+27,z],.42,8,.18)
+    d.box('farSteel',[x,plain+27,z],[.4,2.6,4.6])
+    for(let j=-1;j<=1;j++)for(const i of sides)d.box('farWhite',[x-Math.sign(x)*.3,plain+27+i*.65,z+j*1.45],[.25,.95,.95])
+  }
+}
+// Vehicle Assembly Building, launch control centre and the mobile launchers'
+// park, 5 km from the pad. Origin: middle of the high bays, on the ground.
+// 716 by 518 ft and 525 ft high are the usual published figures. The plan
+// of the lower blocks and the pattern of black panels are estimates.
+function assembly(d){
+  const long=134.7,wide=157.9,high=160
+  d.box('farWhite',[0,high/2,0],[long,high,wide])
+  d.box('farWhite',[-long/2-41.8,32,0],[83.6,64,134])
+  d.box('farBlack',[0,high+.4,0],[long-3,.8,wide-3])
+  for(const k of sides){
+    // Two high-bay doors a side, inverted T.
+    for(const j of sides){
+      d.box('farSteel',[j*33,69.5,k*(wide/2+.3)],[21.6,139,.9])
+      d.box('farSteel',[j*33,17.4,k*(wide/2+.4)],[46,34.7,.9])
+      d.box('farBlack',[j*33,148,k*(wide/2+.3)],[30,10,.7])
+    }
+    d.box('farBlack',[0,high/2,k*(wide/2+.3)],[7,high,.6])
+    for(const j of sides)d.box('farBlack',[j*(long/2-4),high/2,k*(wide/2+.3)],[6,high,.6])
+    d.box('farBlack',[long/2+.3,high/2,k*(wide/2-9)],[.6,high,13])
+    d.box('farBlack',[-long/2-.3,112,k*(wide/2-9)],[.6,96,13])
+  }
+  d.box('farBlack',[long/2+.3,high/2,0],[.6,high,24])
+  d.box('farWhite',[-30,12,wide/2+75],[115,23,55])
+  d.box('farBlack',[-30,17,wide/2+103],[108,6,1])
+}
+export const launchSite={deck,bay,entryBay:d=>bay(d,true),base,umbilical,...ingress,crane,pad,padYard,assembly}

@@ -8,6 +8,7 @@
 // after it.
 struct Host {
   scale:vec4f,   // game units per kcd/m², the game's depth constant (g.effects.w), share of daylight that is the direct beam, 0
+  // The rest is for the shadow in launchCloud.wgsl.
 }
 @group(1) @binding(0) var<uniform> host:Host;
 @group(1) @binding(1) var opaqueDepth:texture_depth_multisampled_2d;
@@ -38,11 +39,6 @@ struct Host {
   let end=geoIn[i].w;
   // The cloud lies between where the ray enters its box and where it stops.
   let far=min(end,h.y);
-  var shadow=0.;
-  if(end<h.y&&c.a>.02){
-    let q=toBox(u.eye.xyz+d*end);
-    if(inBox(q)){shadow=(1.-exp(-textureSampleLevel(light0,lin,q,0.).x))*host.scale.z;}
-  }
   textureStore(veilLight,id.xy,vec4f(c.rgb*host.scale.x,a));
-  textureStore(veilSpan,id.xy,vec4f(vec2f(h.x,max(h.x,far))*a,shadow,end));
+  textureStore(veilSpan,id.xy,vec4f(vec2f(h.x,max(h.x,far))*a,0.,end));
 }

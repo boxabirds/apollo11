@@ -85,8 +85,8 @@ test('3D picking distinguishes launch hardware on shared meshes and pressure fac
   assert.equal(pick('pad',-90,-22,0),'flame-trench')
   assert.equal(pick('pad',40,-20,30),'pad-39a')
   assert.equal(pick('pad',10,-8,0),'flame-trench')
-  assert.equal(pick('pad',228,0,357),'liquid-hydrogen')
-  assert.equal(pick('pad',238,0,-413),'liquid-oxygen')
+  assert.equal(pick('pad',256,0,373),'liquid-hydrogen')
+  assert.equal(pick('pad',264,0,-404),'liquid-oxygen')
   assert.equal(pick('dialFace',0,0,0,52),'ground-pressure')
   assert.equal(pick('dialFace',0,0,0,53),'countdown')
   for(const [x,z] of [[-15.577,1.45],[-14.28,-1.47]]){

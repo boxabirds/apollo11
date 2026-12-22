@@ -1627,6 +1627,7 @@ fn plaque(p:vec3f,obj:mat4x4f,n0:vec3f,px:f32)->LmFinish{
   let p=in.local;
   let pos=in.pos;
   let k=i32(round(in.base.w*255.));
+  if(!localMoon&&k>=capeFinish.x&&k<=capeFinish.y){return capeSurface(in,k);}
   var color=in.base.rgb;
   var n=normalize(in.nor);
   let view=g.eye.xyz-pos;

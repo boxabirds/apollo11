@@ -15,6 +15,7 @@ import type {Library,Photo,Reference} from './types.ts'
 const pieces:Record<string,string>={
   first:'s-ic',f1:'f-1',interstage:'interstage',second:'s-ii',j2:'j-2',third:'s-ivb',
   escape:'escape-tower',openTower:'escape-tower',boostMasks:'command-windows',petal:'adapter',
+  padYard:'pad-39a',capeLand:'pad-39a',capeRoads:'pad-39a',capePlants:'pad-39a',assembly:'mobile-launcher',
   bay:'launch-tower',entryBay:'launch-tower',base:'launch-tower',crane:'launch-tower',
   umbilical:'umbilicals',access:'access-arm',accessBay:'access-arm',fixture:'access-arm',
   serviceBox:'access-arm',whiteRoom:'white-room',groundCollar:'white-room'
@@ -51,8 +52,8 @@ export function launchTopic(hit:Hit,frame:Frame):string|undefined{
     return 'mobile-launcher'
   }
   if(id==='pad'){
-    if(Math.hypot(x-228,z-357)<30)return 'liquid-hydrogen'
-    if(Math.hypot(x-238,z+413)<30)return 'liquid-oxygen'
+    if(Math.hypot(x-256,z-373)<30)return 'liquid-hydrogen'
+    if(Math.hypot(x-264,z+404)<30)return 'liquid-oxygen'
     if(Math.abs(x)<=136&&Math.abs(z)<9.3&&y<=-7.7)return 'flame-trench'
     if(x< -60.5&&Math.abs(z)<28&&y< -14)return 'crawler'
     return 'pad-39a'

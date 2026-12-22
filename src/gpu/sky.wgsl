@@ -211,19 +211,6 @@ fn sea(v:vec3f,dist:f32,pos:vec2f)->vec3f{
   let spec=pow(max(0.,dot(r,g.sun.xyz)),185.);
   return mix(vec3f(.007,.049,.082),atmospheric(r),pow(sat(1.+v.y),5.)*.75+.07)+vec3f(1.,.87,.62)*spec*2.2;
 }
-// East edge of Merritt Island and Cape Canaveral, in km south of LC-39A.
-// Blend water before the irregular edge of the orthoimagery footprint.
-fn shore(y:f32)->f32{
-  if(y<1.9){return .621*y+1.152+.123*clamp(y,-3.,1.9);}
-  if(y<3.7){return mix(2.566,3.302,(y-1.9)/1.8);}
-  if(y<9.3){return mix(3.302,4.50,(y-3.7)/5.6);}
-  if(y<13.){return mix(4.50,6.355,(y-9.3)/3.7);}
-  if(y<16.1){return mix(6.355,7.91,(y-13.)/3.1);}
-  if(y<19.2){return mix(7.91,3.731,(y-16.1)/3.1);}
-  if(y<23.){return mix(3.731,.783,(y-19.2)/3.8);}
-  if(y<27.){return mix(.783,-.036,(y-23.)/4.);}
-  return -.045+.006*(y-27.);
-}
 // Continue the USGS footprint into the georeferenced orbital map.
 // North and east are components of the chord in the pad tangent plane.
 // The radial component recovers the curved surface normal.
@@ -238,90 +225,31 @@ fn beyondCape(ne:vec2f,metres:f32,water:vec3f)->vec3f{
   let ocean=(1.-smoothstep(.044,.143,max(image.g,image.r)))*smoothstep(-.006,.041,image.b-image.g);
   return mix(toLinear(image)*vec3f(.765,.684,.571),water,ocean);
 }
-// Ground photographed in December 1969 (USDA frame CYS-1KK-113), set on
-// USGS National Map imagery for position and colour: scripts/cape1969.py.
-// Local to LC-39A in UTM zone 17 N. The
-// launch pad is fixed in the rotating Earth frame. Dark lagoons retain
-// their own colour while the Atlantic carries moving reflection detail.
-// Texel sizes in metres of the scales of invented ground cover.
-const clumpSize=4.8;
-const tuftSize=.73;
-const bladeSize=.17;
-const stemSize=.041;
-const litterSize=.0105;
-fn cape(ne:vec2f,metres:f32,across:f32,water:vec3f)->vec3f {
-  let en=rotate(vec2f(ne.y,ne.x),.00331);
-  let d=vec2f(en.x,-en.y);
+// The Cape as seen from the climb (cape.wgsl), and the orbital map past it.
+fn cape(ne:vec2f,v:vec3f,dist:f32,cloud:f32)->vec3f{
+  let size=capeFootprint(dist,-v.y);
+  let d=capeMap(ne);
+  let l=capeLight();
   let k=max(abs(d.x),abs(d.y));
-  let edge=smoothstep(31800.,40920.,k);
-  var outer=water;
-  if(edge>0.||textureDimensions(padMap).x<=1u){outer=beyondCape(ne,metres,water);}
-  if(edge>=1.||textureDimensions(padMap).x<=1u){return outer;}
-  let coast=shore(d.y*.001)*1000.;
-  let open=smoothstep(86.,657.,d.x-coast);
-  if(open>.9999){return mix(water,outer,edge);}
-  let near=1.-smoothstep(2270.,3020.,k);
-  let lod=log2(max(.0001,metres));
-  var photo=vec3f(0.);
-  if(near<1.){
-    let t=textureSampleLevel(coastMap,linearS,d/81920.+.5,lod+log2(f32(textureDimensions(coastMap).x)/81920.)).rgb;
-    photo=t;
-    // NAIP coverage ends offshore.
-    if(d.x>coast-400.){photo=mix(photo,vec3f(.11,.258,.326),smoothstep(.873,.98,t.r));}
+  let far=smoothstep(coastMapEdge.x,coastMapEdge.y,k);
+  let lit=l.level*(1.-l.direct+l.direct*cloud);
+  let loaded=textureDimensions(padMap).x>1u;
+  var color=vec3f(0.);
+  if(far<1.&&loaded){
+    // To the Sun along the ground, in site axes and then in the map's.
+    let bearing=rotate(g.sun.xz,g.flight.z);
+    let level=max(.02,length(bearing));
+    let toSun=rotate(vec2f(bearing.y,bearing.x),capeTurn)*vec2f(1.,-1.)/level;
+    let land=capeLand(d,size.y,size.x,toSun,g.sun.y/level);
+    color=land.albedo*capeLit(l,land.facing,cloud,land.open);
+    if(land.water>0.){color=mix(color,capeWater(d,ne,v,size.y,land.photo,l,cloud),land.water);}
   }
-  if(near>0.){
-    let t=textureSampleLevel(padMap,linearS,d/6144.+.5,lod+log2(f32(textureDimensions(padMap).x)/6144.)).rgb;
-    photo=mix(photo,t,near);
+  if(far>0.||!loaded){
+    let water=capeWater(d,ne,v,size.y,vec3f(.3),l,cloud);
+    let outer=beyondCape(ne,size.y,water/max(lit,vec3f(.001)))*lit;
+    color=mix(color,outer,select(1.,far,loaded));
   }
-  let atlantic=smoothstep(.017,.089,photo.b-photo.g)*smoothstep(-.024,.081,photo.g-photo.r);
-  let verdure=smoothstep(.012,.095,photo.g-photo.b)*(1.-smoothstep(.39,.681,photo.r));
-  var rgb=toLinear(photo)*vec3f(1.09,1.056,.926);
-  let aa=1.-smoothstep(1.,11.,metres);
-  if(aa>0.){
-    let relief=grain(d/3.);
-    let e=grain(d*.922);
-    let scruff=grain(rotate(d,.416)*.378);
-    let texture=(relief.x-.5)*.644+(e.y-.5)*.525+(scruff.y-.5)*.588;
-    rgb*=1.+aa*mix(.12,1.,verdure)*texture;
-    let ripple=vec3f(.013,.082,.087)*(e.x-.36)*aa;
-    rgb=max(vec3f(0.),rgb+ripple*atlantic);
-  }
-  // The photograph holds about two metres a pixel. From a camera standing
-  // on the ground that is a smear, so the land gains invented cover below
-  // that: clumps of scrub and dry grass a few metres across, tufts and
-  // blades inside them. It follows the photograph's own tone and stops at
-  // the water. Each scale fades out where a pixel can no longer hold it,
-  // judged between the long and the short side of its footprint.
-  let land=(1.-atlantic)*(1.-smoothstep(86.,400.,d.x-coast));
-  let grainSize=sqrt(metres*across);
-  let clumps=1.-smoothstep(.6,1.6,grainSize/clumpSize);
-  if(land*clumps>0.){
-    let tufts=1.-smoothstep(.6,1.6,grainSize/tuftSize);
-    let blades=1.-smoothstep(.6,1.6,grainSize/bladeSize);
-    let clump=grain(d/clumpSize).g;
-    let tuft=grain(rotate(d,.9)/tuftSize).r;
-    let blade=grain(d*vec2f(1.15,1.)/bladeSize).b;
-    var cover=(clump-.5)*.9*clumps+(tuft-.5)*.75*tufts+(blade-.5)*.6*blades;
-    // Underfoot, stems and litter: two finer grains, read only where they show.
-    let stems=1.-smoothstep(.6,1.6,grainSize/stemSize);
-    if(stems>0.){
-      let litter=1.-smoothstep(.6,1.6,grainSize/litterSize);
-      cover+=(grain(rotate(d,2.1)/stemSize).g-.5)*.5*stems+(grain(d/litterSize).r-.5)*.42*litter;
-    }
-    // Bright ground is sand or shell: it keeps its colour and gains only grain.
-    let bare=smoothstep(.2,.42,dot(rgb,vec3f(.3,.5,.2)));
-    let dry=smoothstep(.1,.5,clump+.4*(tuft-.5)*tufts-.35);
-    let tint=mix(mix(vec3f(.62,.86,.4),vec3f(1.12,1.,.62),dry),vec3f(1.),bare);
-    rgb=mix(rgb,max(vec3f(0.),rgb*tint*(1.+cover*mix(1.1,.35,bare))),land*clumps);
-  }
-  let terrain=rgb*vec3f(1.26,1.227,1.08)*(.56+.53*sqrt(sat(g.sun.y)))+vec3f(.011,.015,.019);
-  let seaBlend=max(open,atlantic*.73);
-  return mix(mix(terrain,water,seaBlend),outer,edge);
-}
-fn localHorizon(upper:f32)->vec3f{
-  let dawn=(1.-smoothstep(.063,.42,g.sun.y))*select(0.,1.,g.geo.x==0.||g.geo.x==5.);
-  let base=mix(vec3f(.549,.662,.805),vec3f(.384,.331,.37),dawn);
-  return mix(base,vec3f(.172,.386,.711),upper);
+  return color;
 }
 fn localGround(v:vec3f,uv:vec2f)->vec3f {
   let returning=g.geo.x==4.;
@@ -337,40 +265,21 @@ fn localGround(v:vec3f,uv:vec2f)->vec3f {
   if(disc<=0.){return horizon;}
   let dist=c/(b+sqrt(disc));
   let xz=g.eye.xz+v.xz*dist;
-  let seaColor=sea(v,dist,xz);
-  var albedo=seaColor;
+  let incidence=sqrt(disc)/radius;
   if(!returning){
     var northEast=xz;
     if(launch){northEast=rotate(xz+vec2f(g.flight.x,0.),g.flight.z);}
-    let size=dist*2.*g.forward.w/g.screen.y*inverseSqrt(max(.025,-v.y));
-    albedo=cape(northEast,size,dist*2.*g.forward.w/g.screen.y,seaColor);
-    // Only the direct share of horizontal irradiance casts a cloud
-    // shadow. Preserve the measured diffuse light in shaded areas.
-    let beam=sat(g.sun.y)*g.beam.y;
-    let share=beam/max(.00001,beam+g.daylight.x);
-    let groundShare=mix(share,.454,smoothstep(0.,1600.,g.geo.y));
-    let exposure=(beam+g.daylight.x)*g.daylight.y/.758;
-    albedo*=mix(min(exposure,1.2),1.,smoothstep(20.,1600.,g.geo.y));
-    albedo*=mix(1.,weatherScreen(uv,2).r,groundShare);
+    let color=cape(northEast,v,dist,weatherScreen(uv,2).r);
+    return capeAir(color,v,dist,h,incidence,horizon);
   }
   // Integrated column from ground to camera. Use the spherical limit
   // at the ground tangent, and the finite path at low camera heights.
-  let incidence=sqrt(disc)/radius;
   let mass=slantMass(incidence);
   let along=dist/h*(1.-exp(-h/vec2f(8420.,1200.)));
   let path=min(mass,along);
-  let optical=gasTau*path.x+select(vec3f(.233,.28,.349),dustTau,returning)*path.y;
+  let optical=gasTau*path.x+dustTau*path.y;
   let fog=1.-exp(-optical);
-  return mix(albedo,horizon,fog);
-}
-// The cloud image is a jittered estimate at about half the screen's size:
-// each texel takes its samples at its own offset along the ray. Reconstruct
-// it with a tent over the neighbouring texels, so the jitter averages out
-// instead of showing as speckle at thin cloud edges.
-fn resolvedWeather(uv:vec2f)->vec4f{
-  let size=vec2f(textureDimensions(weatherMap).xy);
-  let d=select(.75/size,.75/size.yx,g.screen.x<g.screen.y);
-  return .25*(weatherScreen(uv+d,0)+weatherScreen(uv-d,0)+weatherScreen(uv+vec2f(d.x,-d.y),0)+weatherScreen(uv+vec2f(-d.x,d.y),0));
+  return mix(sea(v,dist,xz),horizon,fog);
 }
 // During the short overlap between two atmospheric models the
 // underlying terrain and air column are integrated on a separate grid.

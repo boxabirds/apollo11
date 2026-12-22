@@ -40,7 +40,7 @@ const size=4*4             // offset of U.size in the input block
 type Volumes={key:string,grid:number[],textures:GPUTexture[],bakeSize:number[],lightSize:number[],
   bake:GPUBindGroup,illuminate:GPUBindGroup}
 type Image={key:string,width:number,height:number,buffers:GPUBuffer[],textures:GPUTexture[],
-  fast:GPUBindGroup,veil:GPUBindGroup,veilGroup:GPUBindGroup,out:GPUBindGroup,depth?:GPUTexture,scene?:GPUBindGroup,sceneHost?:GPUBindGroup}
+  fast:GPUBindGroup,veil:GPUBindGroup,veilGroup:GPUBindGroup,out:GPUBindGroup,shaded:GPUBindGroup,depth?:GPUTexture,scene?:GPUBindGroup,sceneHost?:GPUBindGroup}
 type Solved={header:SmokeHeader,textures:GPUTexture[],smoke:GPUTextureView[],flow:GPUTextureView[]}
 
 export class LaunchCloud{
@@ -55,12 +55,13 @@ export class LaunchCloud{
   private readonly noCoarse:GPUTextureView
   /** The lab's input block as last filled (head.wgsl U). */
   readonly u=new Float32Array(uniformFloats)
-  private readonly host=new Float32Array(4)
+  private readonly host=new Float32Array(32)   // Host in launchCloudHost.wgsl, Shade in launchCloud.wgsl
   private volumes?:Volumes
   private image?:Image
   private pairs=new Map<number,GPUBindGroup>()
   /** Layout of the coarse image, for passes that must be hidden by the cloud. */
   readonly veilLayout:GPUBindGroupLayout
+  private readonly outLayout:GPUBindGroupLayout   // the same, with what the shadow needs
   private readonly clearAir:GPUBindGroup
   private solved?:Solved
   private loading?:Promise<void>
@@ -101,6 +102,10 @@ export class LaunchCloud{
     // The lab's empty-space grid is off at the owner's settings; its binding wants a texture all the same.
     this.noCoarse=d.createTexture({label:'No empty-space grid',size:[1,1,1],dimension:'3d',format:hdr,usage:GPUTextureUsage.TEXTURE_BINDING}).createView()
     this.veilLayout=d.createBindGroupLayout({entries:[4,5].map(binding=>({binding,visibility:GPUShaderStage.FRAGMENT,texture:{}}))})
+    this.outLayout=d.createBindGroupLayout({entries:[
+      ...[4,5].map(binding=>({binding,visibility:GPUShaderStage.FRAGMENT,texture:{}})),
+      {binding:6,visibility:GPUShaderStage.FRAGMENT,buffer:{type:'uniform'}},
+      {binding:7,visibility:GPUShaderStage.FRAGMENT,texture:{viewDimension:'3d'}}]})
     const empty=d.createTexture({label:'No launch cloud',size:[1,1],format:hdr,usage:GPUTextureUsage.TEXTURE_BINDING}).createView()
     this.clearAir=d.createBindGroup({layout:this.veilLayout,entries:[4,5].map(binding=>({binding,resource:empty}))})
     this.governor=new CloudGovernor(mobile?cloudTiers.phone:cloudTiers.high)
@@ -133,7 +138,7 @@ export class LaunchCloud{
     const blend:GPUBlendComponent={srcFactor:'one',dstFactor:'one-minus-src-alpha'}
     const [b,bake,illuminate,fast,scene,veil,o]=await Promise.all([compute('blend'),compute('bakeDetail'),compute('illuminate'),compute('fastPass'),
       compute('sceneDistance'),compute('veil'),
-      d.createRenderPipelineAsync({label:'Launch cloud output',layout:d.createPipelineLayout({bindGroupLayouts:[...groups,this.veilLayout]}),
+      d.createRenderPipelineAsync({label:'Launch cloud output',layout:d.createPipelineLayout({bindGroupLayouts:[...groups,this.outLayout]}),
         vertex:{module:out,entryPoint:'fullscreen'},
         fragment:{module:out,entryPoint:'cloudOutput',targets:[{format:hdr,blend:{color:blend,alpha:{srcFactor:'zero',dstFactor:'one'}}}]}})])
     this.pipes={blend:b,bake,illuminate,fast,scene,veil}
@@ -238,9 +243,11 @@ export class LaunchCloud{
       m=this.image={key,width:w,height:h,buffers,textures,
         fast:this.group(p.fast,0,{0:{buffer:this.uniform},1:this.lin,11:lights[0],12:lights[1],13:lights[2],14:{buffer:this.planck},16:{buffer:fast},
           19:{buffer:geo},25:this.noCoarse,26:this.noise,27:this.repeat,29:flow,31:baked}),
-        veil:this.group(p.veil,0,{0:{buffer:this.uniform},1:this.lin,11:lights[0],19:{buffer:geo},20:{buffer:fast}}),
+        veil:this.group(p.veil,0,{0:{buffer:this.uniform},19:{buffer:geo},20:{buffer:fast}}),
         veilGroup:this.group(p.veil,1,{0:{buffer:this.hostUniform},2:views[0],3:views[1]}),
-        out:this.d.createBindGroup({layout:this.veilLayout,entries:views.map((resource,i)=>({binding:4+i,resource}))})}
+        out:this.d.createBindGroup({layout:this.veilLayout,entries:views.map((resource,i)=>({binding:4+i,resource}))}),
+        shaded:this.d.createBindGroup({layout:this.outLayout,entries:[...views.map((resource,i)=>({binding:4+i,resource})),
+          {binding:6,resource:{buffer:this.hostUniform}},{binding:7,resource:lights[0]}]})}
     }
     if(m.depth!==depth){
       m.depth=depth
@@ -323,6 +330,11 @@ export class LaunchCloud{
     const gain=u[133],diffuseShare=u[132],up=Math.max(0,sunDir.y)
     const white=luma(sunColour.map((c,i)=>c*u[128+i]))*gain*up+luma(skyColour)*hemisphere*diffuseShare*gain
     this.host.set([this.inputs?.exact?1:white/whiteLuminance(inputs),cam.near,groundShadow,0])
+    // The site's axes in the game's: the rows of the matrix from the game to the site.
+    const s=toSite.elements
+    this.host.set(inputs.eye,4)
+    for(let i=0;i<3;i++)for(let j=0;j<3;j++)this.host[8+4*i+j]=s[4*j+i]
+    this.host.set(cloud.lo,20);this.host.set(cloud.size,24);this.host.set(inputs.sun,28)
     this.d.queue.writeBuffer(this.hostUniform,0,this.host)
     // Bring the volumes up to date when the time or the lights have moved; at
     // the lower levels every few frames only (cloudGovernor.ts every).
@@ -410,7 +422,7 @@ export class LaunchCloud{
     const m=this.image
     if(!this.active||!this.volumes||!m)return
     out.setPipeline(this.output)
-    out.setBindGroup(0,commands);out.setBindGroup(1,noise);out.setBindGroup(2,depth);out.setBindGroup(3,m.out)
+    out.setBindGroup(0,commands);out.setBindGroup(1,noise);out.setBindGroup(2,depth);out.setBindGroup(3,m.shaded)
     out.setScissorRect(...this.rect(width,height))
     out.draw(3)
     out.setScissorRect(0,0,width,height)

@@ -19,6 +19,9 @@ import {Tracks} from './tracks.ts'
 import {earthPhotos,type EarthPhoto} from '../data/earthPhotos.ts'
 import {transferPacket,transferTag} from '../world/marble.ts'
 import film from './film.wgsl?raw'
+import cape from './cape.wgsl?raw'
+import {buildCape} from '../world/capeGround.ts'
+import capeGround from './capeGround.wgsl?raw'
 import marble from './marble.wgsl?raw'
 import {startSurvey} from './survey.ts'
 import {Land} from './land.ts'
@@ -326,7 +329,8 @@ export class Renderer {
   private async loadSpace(code:string){
     await Promise.all([this.scour.compile(scourShader),Water.compile(this.device,this.samples,this.frameLayout).then(r=>{this.water=r}),this.models(rest),this.tex.load('panel','models/console.png',true,this.samples===1?3200:0),
       this.tex.load('lmPanel','models/lander-console.png',true,this.samples===1?2048:0),
-      this.tex.load('pad','world/pad.webp',true,this.samples===1?1536:0),
+      // Scrub near the pad stands where the same photograph is dark. Phones go without.
+      this.tex.load('pad','world/pad.webp',true,this.samples===1?1536:0).then(photo=>buildCape(this.device,this.frame.meshes,this.samples===1?undefined:photo)),
       this.tex.load('coast','world/coast.webp',true,this.samples===1?1024:0),
       this.tex.load('earth','world/earth.webp'),
       this.tex.load('apolloEarth','world/apollo11-earth.webp',true,this.samples===1?2048:0),
@@ -356,7 +360,7 @@ export class Renderer {
     if(this.flag===code)return
     const id='flag-'+code
     try{
-      if(!this.flagLoads.has(id))this.flagLoads.set(id,this.tex.load(id,'flags/'+code+'.png'))
+      if(!this.flagLoads.has(id))this.flagLoads.set(id,this.tex.load(id,'flags/'+code+'.png').then(()=>{}))
       await this.flagLoads.get(id)
       if(code!==this.requested){
         if(code!==this.flag)this.releaseFlag(code)
@@ -458,8 +462,8 @@ export class Renderer {
     const granular=this.samples>1?regolith:regolith.replace('texture_depth_multisampled_2d','texture_depth_2d')
     const ejecta=this.samples>1?sheet:sheet.replace('texture_depth_multisampled_2d','texture_depth_2d')
     const cloud=this.cloud.compile(common,gasGroups)
-    const sceneCode=common+twilight+lunar+film
-    const [dust,spray,fg,bg,fx,pp,gas]=await Promise.all([moduleFor(d,'Lunar erosion',common+ejecta),moduleFor(d,'Airborne soil',common+granular),moduleFor(d,'Surfaces',sceneCode+light+cabin+glove+surface),moduleFor(d,'Sky',sceneCode+globe+marble+sky+identifySky),moduleFor(d,'Particles',common+(this.samples>1?effects:effects.replace('texture_depth_multisampled_2d','texture_depth_2d'))),moduleFor(d,'Post',post),moduleFor(d,'Exhaust',common+fuel)])
+    const sceneCode=common+twilight+lunar+film+(this.samples>1?cape:cape.replace('const compact=false','const compact=true'))
+    const [dust,spray,fg,bg,fx,pp,gas]=await Promise.all([moduleFor(d,'Lunar erosion',common+ejecta),moduleFor(d,'Airborne soil',common+granular),moduleFor(d,'Surfaces',sceneCode+light+cabin+glove+surface+capeGround),moduleFor(d,'Sky',sceneCode+globe+marble+sky+identifySky),moduleFor(d,'Particles',common+(this.samples>1?effects:effects.replace('texture_depth_multisampled_2d','texture_depth_2d'))),moduleFor(d,'Post',post),moduleFor(d,'Exhaust',common+fuel)])
     this.shaders={fg,fx,bg,noise}
     const depthStencil:GPUDepthStencilState={format:zformat,depthWriteEnabled:true,depthCompare:'greater'}
     const multisample={count:this.samples}

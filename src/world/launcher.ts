@@ -7,7 +7,7 @@ import {swingArm} from "./access.ts"
 import {Frame, M, Y, V, child} from '../gpu/geometry.ts'
 import { DEG, TAU, mix, smooth } from '../flight/math.ts'
 import { stageVfx, iceShower,flameGlow, trenchLight, deckSpray } from './plumes.ts'
-import {earlyClimb,flameExposure} from './launchCloud.ts'
+import {earlyClimb,flameExposure,padGround} from './launchCloud.ts'
 import type { Matrix4 } from 'three'
 
 // Apollo 11 press kit, pp.164–165 and SA-507 fig.8-8. Arms
@@ -21,6 +21,11 @@ const armTravel=[13,6,9,3.6,3.75,3.9,4.05,4.2]
 export const serviceAngle=(index:number,t:number)=>
   -84*DEG*smooth(armStart[index],armStart[index]+armTravel[index],t)
 
+// North, up and east of the vehicle, metres. Pad 39B stood empty in July
+// 1969. The assembly building's position is computed from its published
+// coordinates, and 39B's is read from the 1969 photograph (scripts/cape1969.py).
+const vehicleAssembly=[-2478,padGround-2,-4597] as const
+const padB=(origin:Matrix4)=>child(origin,2090,-.4,-1643)
 export function complex(f:Frame,origin:Matrix4,time:number){
   const tower=child(origin,24.38,0,0)
   f.draw('pad',origin,.94,0,false)
@@ -33,6 +38,13 @@ export function complex(f:Frame,origin:Matrix4,time:number){
     f.draw('umbilical',child(origin,y>85?15.36:y>72?16.75:18.4,y,0,0,angle))
   })
   swingArm(f,origin,time)
+  // Last, so that everything standing on the ground hides it first.
+  f.draw('padYard',origin,1,0,false)
+  f.draw('capePlants',origin,1,0,false)
+  f.draw('capeRoads',origin,1,0,false)
+  f.draw('pad',padB(origin),.94,0,false)
+  f.draw('assembly',child(origin,...vehicleAssembly),1,0,false)
+  f.draw('capeLand',origin,1,0,false)
 }
 export function engines(f:Frame,base:Matrix4,first:boolean){
   const y=first?0:44.32

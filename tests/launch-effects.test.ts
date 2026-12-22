@@ -13,7 +13,7 @@ import {iceShower,deckSpray,collarStrength,retroLevel,retroRockets,stageVfx,soli
 import {tankFrost,showroom} from '../src/world/launcher.ts'
 import {launchView} from './launchView.ts'
 
-const earthwork=9      // surface class of concrete and gravel, models/kit.mjs
+const earthworks=new Set([9,166,167,170])   // surface classes of concrete, gravel, paving and refractory, models/kit.mjs
 const storageDistance=380   // the propellant spheres stand beyond this
 const towerTop=116   // launch umbilical tower above the deck, metres
 // The solved flow as shipped: scripts/launch-smoke.py, packed by scripts/launch-smoke-pack.py.
@@ -294,7 +294,7 @@ test('the pad floor is never below the drawn mound, ramp or launcher base',()=>{
     lowest=Math.min(lowest,y)
     // Earthworks only: pipes and masts are not ground, and the slabs under
     // the two storage spheres are thinner than the eye clearance.
-    if(y>padTop+.02||bytes[p+19]!==earthwork||Math.hypot(x,z)>storageDistance)continue
+    if(y>padTop+.02||!earthworks.has(bytes[p+19])||Math.hypot(x,z)>storageDistance)continue
     assert(padFloor(x,z)>=y-.02,[x,y,z].join())
     checked++
   }

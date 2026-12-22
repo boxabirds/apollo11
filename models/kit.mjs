@@ -49,6 +49,8 @@ export const finishes={
   black:['15171a',0], rubber:['25272a',4], gap:['090b0e',4],red:['c82213',0], blue:['10488f',0],
   oxide:['b73f21',5], gantry:['bc4626',5], rust:['91331d',5], rust2:['682318',5], primer:['df633a',5],
   concrete:['9c958c',9], gravel:['817972',9], asphalt:['434752',9],grass:['5b6639',9],
+  // Ground at the Cape, drawn by src/gpu/capeGround.wgsl.
+  padConcrete:['b9b2a4',166],riverRock:['a3937d',167],refractory:['93887a',170],farWhite:['cfd0cb',172],farBlack:['303236',172],farSteel:['8b9296',172],farRust:['8a4c37',172],
   steel:['8b929c',1], aluminium:['d4d6d7',1], iron:['545966',1],chrome:['e7eaeb',2],
   goldTube:['d5a643',2],goldGrip:['b4965e',1],
   darkMetal:['54555a',2], titanium:['8b8280',1], brass:['d89c46',1],copper:['a04c29',1],

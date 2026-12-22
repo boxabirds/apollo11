@@ -28,7 +28,7 @@ export class Textures {
     this.height=d.createRenderPipeline({layout:'auto',vertex:{module:m,entryPoint:'vs'},fragment:{module:m,entryPoint:'fs',targets:[{format:'r16float'}]}})
     this.grey=d.createRenderPipeline({layout:'auto',vertex:{module:m,entryPoint:'vs'},fragment:{module:m,entryPoint:'fs',targets:[{format:'r8unorm'}]}})
   }
-  async load(key:string,path:string,mips=true,width=0,crop?:readonly [number,number,number]) {
+  async load(key:string,path:string,mips=true,width=0,crop?:readonly [number,number,number]):Promise<Blob>{
     const blob=await (await download(path)).blob()
     const options:ImageBitmapOptions={...(width?{resizeWidth:width,resizeQuality:'high'}:{}),premultiplyAlpha:'none',colorSpaceConversion:'none'}
     const image=crop?await createImageBitmap(blob,crop[0],crop[1],crop[2],crop[2],options):await createImageBitmap(blob,options)
@@ -38,6 +38,7 @@ export class Textures {
     d.queue.copyExternalImageToTexture({source:image},{texture:tex},[w,h])
     image.close()
     this.finish(key,tex,w,h,levels)
+    return blob
   }
   data(key:string,bytes:Uint8Array<ArrayBuffer>,w:number,h:number){
     const levels=Math.floor(Math.log2(Math.min(w,h)))+1
