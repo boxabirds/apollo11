@@ -89,10 +89,11 @@ function mist(f:Frame,h:Sighting,level:number,clock:number){
   }
 }
 
-type Swimmer={at:Vector3,heading:number,tilt:number,stroke:number}
+type Swimmer={at:Vector3,heading:number,tilt:number,stroke:number,roll:number,settled:number}
 const jumpSeconds=1.15,doorway=V(-1.75,.7,1.4)
 // Places round the hull, as bearings in the frame of the water, and the radius of the hull at the waterline.
-const reach=2.75
+const reach=2.9
+const bodyHalf=.6 // metres
 const toDoor=(h:Sighting)=>doorway.clone().applyMatrix4(h.pose)
 /** Where each swimmer is, t seconds into the recovery. */
 export function swimmers(t:number,from:Sighting|undefined,wave:(x:number,z:number)=>number,clock:number):Swimmer[]{
@@ -109,7 +110,7 @@ export function swimmers(t:number,from:Sighting|undefined,wave:(x:number,z:numbe
     if(fall<1){
       const at=toDoor(from).lerp(entry.setY(wave(entry.x,entry.z)),fall)
       at.y=mix(toDoor(from).y,wave(entry.x,entry.z),fall*fall)
-      return [{at,heading:from.heading,tilt:-80*DEG,stroke:0}]
+      return [{at,heading:from.heading,tilt:-80*DEG,stroke:0,roll:0,settled:0}]
     }
     // Two men walk the collar round the hull in opposite directions.
     const side=i===1?-1:1
@@ -124,28 +125,102 @@ export function swimmers(t:number,from:Sighting|undefined,wave:(x:number,z:numbe
     const ahead=swim<.97?goal.clone().sub(entry):goal.clone().negate()
     const settled=smooth(.9,1,swim)
     at.y+=.12*settled
-    return [{at,heading:Math.atan2(ahead.x,ahead.z),tilt:mix(-4*DEG,-52*DEG,settled),stroke:clock*(settled>.5?1.3:4.6)+i}]
+    // The body rides the slope of the swell. Beside the hull the legs hang and drift.
+    const heading=Math.atan2(ahead.x,ahead.z),sx=Math.sin(heading)*bodyHalf,cz=Math.cos(heading)*bodyHalf
+    const rise=Math.atan((wave(at.x+sx,at.z+cz)-wave(at.x-sx,at.z-cz))/(2*bodyHalf))
+    const lean=Math.atan((wave(at.x+cz,at.z-sx)-wave(at.x-cz,at.z+sx))/(2*bodyHalf))
+    const drift=settled*DEG
+    return [{at,heading:heading+drift*(9*Math.sin(i*2.3)+4*Math.sin(clock*.61+i*1.9)),
+      tilt:mix(-4*DEG,(-50-7*Math.sin(i*1.7+1))*DEG,settled)-rise+drift*5*Math.sin(clock*.83+i*2.1),
+      roll:lean+drift*(6*Math.sin(clock*.47+i)+7*Math.sin(i*2.9+.6)),
+      stroke:clock*(settled>.5?1.3:4.6)+i,settled}]
   })
 }
 /** x, z and strength of the foam round each man in the water, for water.wgsl. */
 function splashing(men:Swimmer[]){
   const out=new Float32Array(12)
-  men.forEach((s,i)=>out.set([s.at.x,s.at.z,s.tilt<-70*DEG?0:mix(1,.55,smooth(-4*DEG,-52*DEG,s.tilt))],i*4))
+  men.forEach((s,i)=>out.set([s.at.x,s.at.z,s.tilt===-80*DEG?0:mix(1,.55,s.settled)],i*4))
   return out
 }
-const shoulder=V(.2,-.02,.12)
-function drawSwimmer(f:Frame,s:Swimmer){
-  const m=M(s.at.x,s.at.y,s.at.z).multiply(Y(s.heading)).multiply(X(s.tilt))
-  f.draw('frogman',m)
-  for(const k of [-1,1]){
-    // A crawl while swimming. Beside the hull the same turn becomes a small reach.
+const collarHeight=.31,pieces=8,flat=.22
+const shoulder=V(.19,-.01,.17)
+const upperArm=.3,foreArm=.335 // metres, to the elbow and to the fingers' bend
+const collarRing=2.24,collarTube=.27 // metres, as in seaKing.mjs
+const gripAngle=68*DEG // round the tube, up from its outer side
+const palm=.03 // metres from the middle of the hand to the rubber
+const gripSpread=.17 // metres each side of the man
+// The collar is strapped to the hull, not fixed: it lies level on the water while the
+// hull pitches inside it. How far the straps give is an estimate.
+const freeboard=.1 // metres, the middle of the tube above the water
+const slackHeave=.35,slackTilt=.62 // metres, the second at the ring
+const bearings=8
+/** The hull's frame, sheared so that the ring lies on the water round it. A shear keeps
+ * the ring's width, so it neither cuts into the hull nor leaves it. */
+export function afloat(cm:Matrix4,wave:(x:number,z:number)=>number){
+  let heave=0,along=0,across=0
+  for(let i=0;i<bearings;i++){
+    const a=i*TAU/bearings,x=Math.sin(a),z=Math.cos(a)
+    const p=V(x*collarRing,collarHeight,z*collarRing).applyMatrix4(cm)
+    const gap=wave(p.x,p.z)+freeboard-p.y
+    heave+=gap/bearings;across+=2*x*gap/bearings;along+=2*z*gap/bearings
+  }
+  heave=Math.max(-slackHeave,Math.min(slackHeave,heave))
+  const give=Math.min(1,slackTilt/Math.max(1e-6,Math.hypot(across,along)))/collarRing
+  return cm.clone().multiply(M().makeBasis(V(1,across*give,0),V(0,1,0),V(0,along*give,1)).setPosition(0,heave,0))
+}
+/** A limb along +Z from one point to another, with its +Y near up. */
+function limb(from:Vector3,to:Vector3,up:Vector3){
+  const z=to.clone().sub(from).normalize(),x=up.clone().cross(z).normalize(),y=z.clone().cross(x)
+  return M().makeBasis(x,y,z).setPosition(from)
+}
+/** Where a man's hand closes over the collar, if the collar is already there. */
+export function grip(s:Swimmer,k:number,cm:Matrix4,t:number){
+  const {wrapped,air}=collar(t),n=Math.round(wrapped*pieces)
+  if(!n)return undefined
+  const local=s.at.clone().applyMatrix4(cm.clone().invert())
+  const a=Math.atan2(local.x,local.z)-k*gripSpread/collarRing
+  const step=TAU/pieces,piece=Math.floor(a/step+pieces)%pieces
+  const order=piece<pieces/2?2*piece:2*(pieces-piece)-1
+  if(order>=n)return undefined
+  const squash=mix(.955,1,air),r=collarRing*squash+(collarTube+palm)*Math.cos(gripAngle)
+  return V(Math.sin(a)*r,collarHeight+(collarTube*mix(flat,1,air)+palm)*Math.sin(gripAngle),Math.cos(a)*r).applyMatrix4(cm)
+}
+/** Shoulder, elbow and hand of one arm that reaches for a point. The elbow falls outwards. */
+function bend(from:Vector3,to:Vector3,pole:Vector3){
+  const way=to.clone().sub(from),long=Math.min((upperArm+foreArm)*.985,Math.max(.12,way.length()))
+  way.normalize()
+  const out=pole.clone().addScaledVector(way,-pole.dot(way)).normalize()
+  const along=(upperArm**2+long**2-foreArm**2)/(2*long)
+  const elbow=from.clone().addScaledVector(way,along).addScaledVector(out,Math.sqrt(Math.max(0,upperArm**2-along**2)))
+  return {elbow,hand:from.clone().addScaledVector(way,long)}
+}
+const body=(s:Swimmer)=>M(s.at.x,s.at.y,s.at.z).multiply(Y(s.heading)).multiply(X(s.tilt)).multiply(Z(s.roll))
+/** Both arms: a crawl while swimming, a slow sweep to keep afloat, and hands on the collar. */
+export function arms(s:Swimmer,cm:Matrix4,t:number){
+  const m=body(s)
+  return [-1,1].map(k=>{
     const a=s.stroke+(k>0?0:Math.PI)
-    const lift=s.tilt<-20*DEG?-1.15+.22*Math.sin(a):.2+.9*Math.sin(a)
-    f.draw('frogmanArm',m.clone().multiply(M(k*shoulder.x,shoulder.y,shoulder.z)).multiply(Y(k*(.25+.2*Math.cos(a)))).multiply(X(-lift*.7)))
+    const crawl=V(k*(.24+.1*Math.cos(a)),.34*Math.sin(a)-.06,.22+.5*Math.cos(a))
+    const scull=V(k*(.36+.12*Math.cos(a)),-.36+.05*Math.sin(a),-.02+.08*Math.sin(a))
+    const free=crawl.lerp(scull,s.settled).applyMatrix4(m)
+    const held=grip(s,k,cm,t)
+    const from=V(k*shoulder.x,shoulder.y,shoulder.z).applyMatrix4(m)
+    // Elbows hang down and to the side, and clear of the tube when it is held.
+    const pole=V(k*.45,0,0).transformDirection(m).multiplyScalar(.45).add(V(0,held?-.45:-1,0))
+    if(held)pole.add(V(s.at.x,0,s.at.z).normalize().multiplyScalar(.9))
+    return {from,held:!!held,goal:held?free.lerp(held,s.settled):free,pole}
+  }).map(({from,held,goal,pole})=>({from,held,goal,...bend(from,goal,pole)}))
+}
+function drawSwimmer(f:Frame,s:Swimmer,cm:Matrix4,t:number){
+  const m=body(s)
+  f.draw('frogman',m)
+  const up=V(0,1,0).transformDirection(m)
+  for(const {from,elbow,hand,held} of arms(s,cm,t)){
+    f.draw('frogmanArm',limb(from,elbow,up))
+    f.draw('frogmanHand',limb(elbow,hand,held?V(0,1,0):up))
   }
 }
 
-const collarHeight=.31,pieces=12,flat=.22
 function drawCollar(f:Frame,cm:Matrix4,t:number){
   const {wrapped,air}=collar(t)
   const n=Math.round(wrapped*pieces)
@@ -192,10 +267,10 @@ export class RecoveryForce{
     if(f.water)f.water.wash=washes(list)
     if(!sea||t<event.firstSwimmer)return
     const team=list.find(h=>h.number===64)
-    const men=swimmers(t,team,wave,b.elapsed)
-    for(const man of men)drawSwimmer(f,man)
+    const men=swimmers(t,team,wave,b.elapsed),ring=afloat(cm,wave)
+    for(const man of men)drawSwimmer(f,man,ring,t)
     if(f.water){f.water.men=splashing(men);const {wrapped,air}=collar(t);f.water.collar=wrapped*air}
     drawAnchor(f,cm,t,wave)
-    drawCollar(f,cm,t)
+    drawCollar(f,ring,t)
   }
 }

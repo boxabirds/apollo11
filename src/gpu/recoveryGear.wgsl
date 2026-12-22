@@ -1,5 +1,5 @@
-// Finishes 160 to 164: the flotation collar, the swimmers' suits and fins, and
-// the paint of the SH-3D. Looks follow S68-49539, S69-21036 and S69-27468.
+// Finishes 160 to 164: the flotation collar, the swimmers' suits and fins, the
+// window glass seen from outside and the paint of the SH-3D. Looks follow S68-49539, S69-21036 and S69-27468.
 struct Gear{color:vec3f,n:vec3f,rough:f32,ao:f32,wet:f32}
 fn recoveryGear(k:i32,base:vec3f,n:vec3f,p:vec3f,uv:vec2f,px:f32)->Gear{
   var out=Gear(base,n,.57,1.,0.);
@@ -12,10 +12,15 @@ fn recoveryGear(k:i32,base:vec3f,n:vec3f,p:vec3f,uv:vec2f,px:f32)->Gear{
     out.n=normalize(n+.22*crease*close);
     out.color=mix(base,base*vec3f(1.05,1.35,1.5)+.03,.45*smoothstep(.45,.8,stain));
     out.rough=.38;out.wet=1.-smoothstep(-.02,.3,p.y+.12*(stain-.5));
-  }else if(k==161||k==162){
+  }else if(k==162){
+    // The outer panes of Columbia's windows from outside: a dark cabin behind glass
+    // whose coating returns blue sky (S69-21698, lower window).
+    out.color=vec3f(.004,.006,.009);
+    out.rough=.08;out.wet=3.4;
+  }else if(k==161){
     // Neoprene, wet all over, with folds across the limbs.
     let fold=grain(vec2f(p.x*9.,p.z*31.+p.y*13.)).xyz-.5;
-    out.n=normalize(n+.34*fold*close);
+    out.n=normalize(n+.18*fold*close);
     out.rough=.3;out.wet=.85;
   }else{
     // Skin panels with lapped edges and rivets, exhaust soot aft of the engines

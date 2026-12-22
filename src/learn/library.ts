@@ -26,7 +26,7 @@ export const opening:Record<Phase,string>={
 }
 
 const areas:Record<string,string>={
-  'command-windows':'commandPanes portFrames boostMasks',
+  'command-windows':'commandPanes portFrames portGlass boostMasks',
   hatch:'unifiedHatch hatchFrame hatchDoor', 'docking-ring':'forwardHatch cabinHatch ringAssembly releaseRing',
   probe:'probe pitchArms drogue stowed', alignment:'coas coasReticle', 's-band':'antenna', 'escape-tower':'cover',
   'lunar-hatch':'lunarHatch lunarLatch', 'lm-console':'lunarPanels', 'landing-gear':'strut piston truss strutPair',
@@ -52,7 +52,7 @@ const areas:Record<string,string>={
   retroreflector:'reflector laserPanel laserCover laserRing laserCrank laserTrigger',level:'laserBubble seismoBall','corner-cube':'laserCube',
   seismometer:'seismic seismoStrap seismoLink seismoCatch','antenna-pse':'seismoAntenna',
   'apex-cover':'apexCover', 'recovery-deck':'recoveryDeck','main-chute':'mainPack canopy',riser:'cable',bag:'bagTie',
-  beacon:'beacon',vhf:'whip','recovery-force':'seaKing sideStroke frogman frogmanArm collarPiece'
+  beacon:'beacon',vhf:'whip','recovery-force':'seaKing sideStroke frogman frogmanArm frogmanHand collarPiece'
 }
 export const part=new Map(Object.entries(areas).flatMap(([slug,names])=>names.split(' ').map(id=>[id,slug] as const)))
 const material:Record<number,string>={

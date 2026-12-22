@@ -99,7 +99,7 @@ fn slopes(@builtin(global_invocation_id) cell:vec3u){
 const foamWeight=array<f32,4>(1.,.573,.039,.039);
 // How white the near sea is on average for the same foam, as in water.wgsl.
 fn froth(x:f32)->f32{return .93*smoothstep(.02,.62,x);}
-fn netCover(amount:f32)->f32{return smoothstep(0.,.6,amount);}
+fn netCover(amount:f32)->f32{return smoothstep(0.,.75,amount);}
 fn foamTone(amount:f32)->f32{return .72+.28*amount;}
 fn whitecap(x:f32)->f32{return netCover(froth(x))*foamTone(froth(x));}
 @compute @workgroup_size(8,8)

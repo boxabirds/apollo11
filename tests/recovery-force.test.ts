@@ -4,9 +4,13 @@ import {Mission} from '../src/flight/mission.ts'
 import {neutral} from '../src/flight/state.ts'
 import {recoveryState} from '../src/flight/flotation.ts'
 import {collar,event,helicopters,recoveryDone,recoveryRate,recoveryTime,station,strokes,uprightAt} from '../src/flight/recoveryForce.ts'
-import {sightings,swimmers,washAt,washes} from '../src/world/recoveryForce.ts'
+import {afloat,arms,grip,sightings,swimmers,washAt,washes} from '../src/world/recoveryForce.ts'
 import {rotorLoop,rotorMix} from '../src/sound/rotorSound.ts'
 import {engineMix} from '../src/sound/engineSound.ts'
+import type {Matrix4} from 'three'
+import {returnPose} from '../src/world/reentry.ts'
+import {pacific} from '../src/flight/sea.ts'
+import {M,V} from '../src/gpu/geometry.ts'
 
 const number=(n:number)=>helicopters.find(h=>h.number===n)!
 const range=(n:number,t:number)=>{const p=station(number(n),t)!;return Math.hypot(p.x,p.z)}
@@ -134,4 +138,52 @@ test('the rotor loop joins without a click and stays in range',()=>{
 test('side numbers are drawn from the recorded digits',()=>{
   assert.deepEqual(helicopters.map(h=>h.number).sort(),[53,64,66,70])
   for(const h of helicopters)assert.equal(new Set(strokes(h.number).map(s=>s.digit)).size,2)
+})
+
+test('hands reach the collar, lie on it and never go through the rubber',()=>{
+  // Only a jump reads the helicopter, and these men are long in the water.
+  const team={number:64,at:V(),heading:0,speed:0,height:12,pose:M()},cm=M()
+  const ring=2.24,tube=.27,height=.31 // metres, collarPiece in models/seaKing.mjs
+  let held=0
+  // A calm sea with the waterline through the middle of the collar.
+  for(let clock=0;clock<12;clock+=.5)for(const man of swimmers(event.collarFull+10,team,()=>height,clock))for(const arm of arms(man,cm,event.collarFull+10)){
+    assert(arm.held,'the full collar is all round the hull')
+    assert(arm.hand.distanceTo(arm.goal)<.02,`a hand is ${arm.hand.distanceTo(arm.goal)} m short`)
+    const clear=(p:{x:number,y:number,z:number})=>Math.hypot(Math.hypot(p.x,p.z)-ring,p.y-height)-tube
+    assert(clear(arm.hand)>.02,`a hand is ${clear(arm.hand)} m off the collar`)
+    // The elbow is about 5 cm thick on each side of its middle.
+    assert(clear(arm.elbow)>.045,`an elbow is ${clear(arm.elbow)} m off the collar`)
+    held++
+  }
+  assert.equal(held,24*6)
+})
+test('nobody holds a part of the collar that is not there yet',()=>{
+  const man={at:V(0,.3,-2.9),heading:0,tilt:0,stroke:0,roll:0,settled:1}
+  assert.equal(grip(man,1,M(),event.thirdSwimmer),undefined)
+  assert.equal(grip(man,1,M(),event.collarHalf),undefined)
+  assert(grip({...man,at:V(0,.3,2.9)},1,M(),event.collarHalf))
+})
+test('the collar floats: no part of it is dragged under by the pitching hull',()=>{
+  const m=Mission.start('splash','easy'),s=m.s,b=s.sea
+  s.running=true
+  while(b.clock<event.collarFull&&!s.failure)m.step(1/60)
+  const ring=2.24,tube=.27,height=.31 // metres, collarPiece in models/seaKing.mjs
+  const deepest=(ride:(cm:Matrix4,wave:(x:number,z:number)=>number)=>Matrix4)=>{
+    let worst=0
+    for(const {cm,wave} of seen)for(let k=0;k<24;k++){
+      const a=k*Math.PI/12,p=V(Math.sin(a)*ring,height,Math.cos(a)*ring).applyMatrix4(ride(cm,wave))
+      worst=Math.max(worst,wave(p.x,p.z)-p.y-tube)
+    }
+    return worst
+  }
+  const seen:{cm:Matrix4,wave:(x:number,z:number)=>number}[]=[]
+  for(let i=0;i<60*30;i++){
+    m.step(1/60)
+    if(i%15)continue
+    const {x,z,seconds}=b
+    seen.push({cm:returnPose(s,0).cm,wave:(dx,dz)=>pacific().surface(x+dx,z+dz,seconds).h})
+  }
+  // Bolted to the hull it would go under. That is the fault this guards against.
+  assert(deepest(cm=>cm)>.1,`fixed to the hull: ${deepest(cm=>cm)} m`)
+  assert(deepest(afloat)<.05,`the top of the collar is ${deepest(afloat)} m under water`)
 })

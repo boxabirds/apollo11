@@ -27,12 +27,14 @@ export function line(f:Frame,from:Vector3,to:Vector3,radius:number,shade=1,shado
 // Nylon suspension lines, too thin for a mesh: at the usual distances each one
 // covers a tenth of a pixel. effects.wgsl draws it as that much of the pixel.
 const kindThread=10
-const threadRadius=.0055 // metres, an estimate
-const riserRadius=.021 // metres, an estimate
+// Metres, estimates: braided nylon cord of this strength is about 4 mm thick, that
+// of the drogues about 6 mm. A solid line of the cabin's view stays a little thicker.
+const threadRadius=.0021,drogueThread=.003,solidRadius=.0045
+const riserRadius=.016 // metres, an estimate
 const threadLight=[.47,.475,.52] // pale nylon under the dawn sky
 /** A line of thread between two points, or a cable where no sprites are drawn. */
 function thread(f:Frame,a:Vector3,b:Vector3,mesh:boolean,radius=threadRadius){
-  if(mesh){line(f,a,b,radius,.9);return}
+  if(mesh){line(f,a,b,Math.max(radius,solidRadius),.9);return}
   gauge.x=radius
   f.effect(middle.copy(a).add(b).multiplyScalar(.5),half.copy(b).sub(a).multiplyScalar(.5),gauge,threadLight,kindThread,1,0)
 }
@@ -106,6 +108,7 @@ export class Recovery{
     if(!onboard){
       const index=f.count
       f.draw('recovered',cm,1,0,true,baked)
+      f.draw('portGlass',cm,1,0,false)
       hatch(f,cm,false,baked)
       thermalSkin(f,h,index)
     }
@@ -183,7 +186,7 @@ export class Recovery{
     shape.frame(time,h.q,0,undefined,0,f.clock)
     f.cloth(cloth,pose,shape,1,0,false)
     line(f,start,joint,.021,.371)
-    for(let j=0;j<shape.gores;j++)thread(f,joint,skirt(shape,j,pose),mesh)
+    for(let j=0;j<shape.gores;j++)thread(f,joint,skirt(shape,j,pose),mesh,drogueThread)
   }
   private lines(f:Frame,panel:Panel,local:Matrix4,start:Vector3,tip:Vector3,length:number,mesh:boolean,p?:Chute){
     const {shape}=panel

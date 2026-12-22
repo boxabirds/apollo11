@@ -114,22 +114,33 @@ export function frogman(d){
     for(const e of [-1,1])d.rod('swimFin',[at+e*.058,-.385,-1.5],[at+e*.108,-.45,-1.93],.013,6,.008)
   }
 }
+/** Upper arm from the shoulder along +Z to the elbow, then the forearm and hand. */
 export function frogmanArm(d){
-  d.ball('wetSuit',[0,0,0],[.075,.075,.075],12,8)
-  d.rod('wetSuit',[0,0,0],[0,0,.3],.056,10,.045)
-  d.ball('wetSuit',[0,0,.29],[.047,.047,.05],10,8)
-  d.rod('wetSuit',[0,0,.29],[0,-.03,.58],.044,10,.034)
-  d.ball('complexion',[0,-.03,.64],[.04,.025,.08],10,8)
+  d.ball('wetSuit',[0,0,0],[.075,.075,.08],14,10)
+  d.rod('wetSuit',[0,0,0],[0,0,.3],.06,14,.048)
+  d.ball('wetSuit',[0,0,.3],[.049,.049,.052],12,8)
 }
-export const collarPieces=12
-/** One twelfth of the inflated collar, round the spacecraft's own Y axis. */
+export function frogmanHand(d){
+  d.rod('wetSuit',[0,0,0],[0,0,.26],.047,14,.033)
+  d.ball('complexion',[0,-.004,.295],[.041,.022,.05],12,8)
+  // Fingers bent over an edge, thumb below it.
+  for(const [i,x] of [-.03,-.01,.01,.03].entries()){
+    const long=i===0||i===3?.028:.036
+    d.rod('complexion',[x,0,.33],[x,-.006,.33+long],.0095,8)
+    d.rod('complexion',[x,-.006,.33+long],[x,-.036,.335+long],.009,8)
+  }
+  d.rod('complexion',[.036,-.008,.3],[.045,-.034,.335],.0105,8)
+}
+export const collarPieces=8
+/** One eighth of the inflated collar, round the spacecraft's own Y axis. */
 export function collarPiece(d){
-  const ring=2.24,half=15.6*Math.PI/180
-  const run=(r,y,n=7)=>arc(n,t=>[Math.sin((2*t-1)*half)*r,y,Math.cos((2*t-1)*half)*r])
+  const ring=2.24,half=23.1*Math.PI/180
+  const run=(r,y,n=11)=>arc(n,t=>[Math.sin((2*t-1)*half)*r,y,Math.cos((2*t-1)*half)*r])
   d.tube('collarCloth',run(ring,0),.27,22)
   d.tube('collarStripe',run(ring+.262,.05),.035,6)
   d.ring('black',[0,0,ring],.273,.016,20,5,[0,0,90])
-  // The triangular ties that climb the hull.
-  d.panel('collarCloth',[[-.2,0],[.2,0],[0,.5]],0,.02,[0,.13,ring-.22],[-18,0,0])
+  // Triangular tabs that hold the collar up against the hull, about one to every 45
+  // degrees. Counted and scaled from S69-21698 and S68-49539.
+  d.panel('collarCloth',[[-.19,0],[.19,0],[.03,.33],[-.03,.33]],0,.014,[0,.15,ring-.17],[-27,0,0])
 }
-export const recoveryForce={seaKing,sideStroke,frogman,frogmanArm,collarPiece}
+export const recoveryForce={seaKing,sideStroke,frogman,frogmanArm,frogmanHand,collarPiece}

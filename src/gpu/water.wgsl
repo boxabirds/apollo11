@@ -138,6 +138,10 @@ fn hullGap(p:vec3f)->f32{
   out.splash=ring;
   return out;
 }
+const hullReach=6.2; // m^2, the hull and the soft edge round it
+const coneCalm=.05; // rad, half the spread of reflections in the finest ripples (estimate)
+const bubbleVeil=1.6; // per metre (estimate)
+const veiled=1.2; // metres from the hull at which that veil has hidden it
 // Adapted from the reflected/refracted object paths in threejs-water.
 // The near-field scene is the immersed command module. A conservative
 // distance to the bevel, aft dish, cone and apex tunnel lets the two
@@ -145,39 +149,51 @@ fn hullGap(p:vec3f)->f32{
 fn hullLight(o:vec3f,d:vec3f,far:vec3f,under:bool,rough:f32)->vec3f{
   let rel=o-vec3f(0.,.84,0.);
   let b=dot(rel,d);
-  let disc=b*b-dot(rel,rel)+4.64;
-  if(disc<=0.||b>2.16){return far;}
+  let disc=b*b-dot(rel,rel)+hullReach;
+  if(disc<=0.||b>2.5){return far;}
+  // A wavy pixel sees a cone of directions, not one. Follow the middle of the cone
+  // and keep the closest pass of the hull as an angle. Compared with the width of the
+  // cone it gives the share of the pixel that sees the hull, so no edge is hard.
+  let cone=coneCalm+1.3*rough;
   let entry=sqrt(disc);
   var t=max(.001,-b-entry);
   let end=entry-b;
   var p=o+t*d;
   var gap=hullGap(p);
-  for(var i=0;i<16;i++){
+  var closest=gap/(t+.25);
+  var at=p;var along=t;
+  let steps=select(12,7,under);
+  for(var i=0;i<steps;i++){
     if(gap<.006||t>end){break;}
-    t+=gap*.936;
+    t+=gap*.95;
     p=o+d*t;
     gap=hullGap(p);
+    let angle=gap/(t+.25);
+    // The hull is convex, so once the angle grows the closest pass is behind.
+    if(angle>closest){break;}
+    closest=angle;at=p;along=t;
   }
-  if(t>end||gap>.082){return far;}
-  let v=vec2f(.004,0.);
-  let normal=normalize(vec3f(hullGap(p+v.xyy),hullGap(p+v.yxy),hullGap(p+v.yyx))-gap+.00001);
-  let grazing=1.-sat(dot(normal,-d));
+  let mask=1.-smoothstep(0.,cone,closest);
+  if(mask<=0.){return far;}
+  p=at;
   let shield=1.-smoothstep(.14,.26,p.y);
   let ring=1.-smoothstep(.05,.13,abs(p.y-.26));
   let tape=grain(vec2f(atan2(p.x,p.z),p.y*.34)*vec2f(4.26,3.4)).x;
-  let metal=mix(vec3f(.17,.115,.06),vec3f(.47,.33,.16),tape);
+  let burnt=.7*(1.-smoothstep(.45,1.15,p.y));
+  let metal=mix(mix(vec3f(.17,.115,.06),vec3f(.47,.33,.16),tape),vec3f(.045,.028,.018),burnt);
   let cm=mix(mix(metal,vec3f(.066,.086,.098),ring),vec3f(.021,.014,.011),shield);
-  let mirror=reflect(d,normal);
+  if(under){
+    // Light falls through the surface, crosses to the hull and comes back. Clear sea
+    // absorbs little over a metre (NASA GMAO Gregg table 3, m^-1 at 650, 550 and
+    // 450 nm). The veil of fine bubbles that the hull stirs up hides far more.
+    let path=along+max(0.,-d.y*along);
+    let transmission=exp(-path*(vec3f(.3521,.0569,.0128)+bubbleVeil));
+    return mix(far,cm*.22,transmission*mask);
+  }
+  let radial=normalize(vec3f(p.x,1.1,p.z)+.00001);
+  let mirror=reflect(d,radial);
   let sky=clamp(.56+.49*mirror.y-.26*mirror.z,.08,1.);
-  let color=cm*(.18+sky*.53)+vec3f(.1,.15,.24)*sqr(grazing);
-  let mask=1.-smoothstep(.006,.04+rough*.042,gap);
-  if(!under){return mix(far,color,mask);}
-  // Seawater absorption plus scattering in m^-1, 650/550/450 nm
-  // (NASA GMAO Gregg table 3). Include the downwelling path.
-  let ext=vec3f(.3521,.0569,.0128);
-  let distance=t+max(0.,-d.y*t);
-  let transmission=exp(-distance*ext);
-  return mix(far,color*.53,transmission*mask);
+  return mix(far,cm*(.18+sky*.53)+vec3f(.1,.15,.24)*sqr(1.-sat(dot(radial,-d))),mask);
 }
 // Foam is a raft of bubbles. As it drains and the bubbles burst, round holes open
 // and grow until only a net of thin walls is left, which then breaks up. Distance
@@ -197,7 +213,7 @@ fn cellWall(p:vec2f)->f32{
 // for an amount (fitted to 200 000 samples of it, within .06), and how white it is.
 // waves.wgsl uses the same three for the sea too far away to show the net.
 fn froth(x:f32)->f32{return .93*smoothstep(.02,.62,x);}
-fn netCover(amount:f32)->f32{return smoothstep(0.,.6,amount);}
+fn netCover(amount:f32)->f32{return smoothstep(0.,.75,amount);}
 fn foamTone(amount:f32)->f32{return .72+.28*amount;}
 const largeCells=vec2f(.62,1.05); // per metre, along and across the wind (estimates)
 const touchMesh=400.; // columns
@@ -212,24 +228,29 @@ fn lace(p:vec2f,amount:f32,footprint:f32)->f32{
   let q=windFrame(p);
   let warp=grain(q*vec2f(.9,1.4)+3.).xy-.5;
   let fine=grain(q*vec2f(5.1,7.3)).xy-.5;
+  let ragged=amount+.34*warp.y*(1.-amount)+.2*fine.x*(1.-amount);
+  // Open water between the patches needs no cells.
+  if(ragged<=.015){return mix(mean,0.,wide);}
   let big=cellWall(q*largeCells+warp*1.1+fine*.16);
   var small=.3;
   let close=resolved(footprint,.085);
   // A touch device draws the coarser mesh (water.ts) and does without the small cells.
   if(close>0.&&sea.resolution.x>touchMesh){small=mix(.3,cellWall(q*smallCells+warp*2.3+fine*.5),close);}
-  // Walls thin with age. The small holes open first, then the large ones.
-  let edge=.05+.5*footprint;
-  let ragged=amount+.34*warp.y*(1.-amount)+.2*fine.x*(1.-amount);
-  let net=1.-smoothstep(-edge,edge,big-1.12*ragged);
-  let pores=1.-smoothstep(-edge-.05,edge+.05,small-1.75*ragged+.06);
-  return mix(mean,net*pores*smoothstep(.015,.2,ragged),wide);
+  // Walls thin with age. The small holes open first, then the large ones. The foam
+  // is deepest along the middle of a wall and runs out into a film of single bubbles.
+  let depth=smoothstep(-.1,.55,1.12*ragged-big)*mix(.3,1.,smoothstep(-.12,.5,1.75*ragged-.06-small));
+  let speck=mix(vec2f(.5),vec2f(grain(q*23.).y,grain(q*61.).z),vec2f(resolved(footprint,.043),resolved(footprint,.0164)));
+  let bubbles=smoothstep(.12,.88,.45*speck.x+.55*speck.y+.35*depth);
+  let film=.16*smoothstep(-.35,.2,1.12*ragged-big);
+  let deep=(depth*(1.1+2.6*amount)+film)*mix(.25,1.6,bubbles)*smoothstep(.015,.2,ragged);
+  return mix(mean,1.-exp(-deep),wide);
 }
 // Air driven down by a rotor runs out over the sea. It is fastest just outside
 // the disk and raises rings of short steep ripples that travel outwards. Their
 // crests tear into broken arcs of foam. Slope in xy, foam in z, extra roughness in w.
 const hazeDepth=1300.; // metres, an estimate
 const washReach=2.7;
-const collarWide=.72; // metres the inflated collar stands out from the hull
+const collarWide=.63; // metres the inflated collar stands out from the hull
 fn rotorWash(p:vec2f,time:f32)->vec4f{
   var sum=vec4f(0.);
   for(var i=0;i<4;i++){
@@ -329,18 +350,23 @@ fn reflectSea(in:Vertex,inspect:bool)->vec4f{
     let d=length(p.xz-man.xy);
     amount=max(amount,man.z*(.62*exp(-sqr(d/.62))+.3*exp(-sqr((d-1.05-.2*sin(time*2.6+f32(i)))/.2))));
   }
+  let gap=hullGap(position);
   if(g.geo.y<8.&&length(p.xz)<14.){
     skyLight=hullLight(position,(sea.inverse*vec4f(reflected,0.)).xyz,skyLight,false,scattered);
-    if(sea.event.y>=0.&&length(position)<6.){
+    if(sea.event.y>=0.&&gap<veiled){
       let through=refract(v,n,1./nt);
       upwell=hullLight(position,(sea.inverse*vec4f(through,0.)).xyz,upwell,true,scattered);
     }
   }
-  let gap=hullGap(position);
   let hull=windFrame(p.xz);
-  let bubble=vec3f(.346,.425,.531);
-  let diffuse=marineSky(normalize(vec3f(v.x,.312,v.z)));
-  var foamLight=mix(bubble,diffuse,.261);
+  // Foam is lit like any white surface here (scene 4 in surface.wgsl): by the open
+  // sky, and low from the east, where the capsule stands in the way.
+  let low=normalize(vec3f(g.sun.x,.37,g.sun.z));
+  let east=normalize(g.sun.xz+.00001);
+  let lee=-dot(p.xz,east);
+  let aside=dot(p.xz,vec2f(east.y,-east.x));
+  let shaded=.85*smoothstep(-.5,1.6,lee)*exp(-sqr(aside/1.8)-max(0.,lee)*.16)*select(0.,1.,t>0.);
+  var foamLight=vec3f(.262,.318,.42)+vec3f(.40,.215,.14)*max(0.,dot(n,low))*(1.-shaded);
   var aeration=0.;
   if(t>0.&&range<107.){
     // Once the splash has died down the foam rides to and fro with the swell.
@@ -355,7 +381,8 @@ fn reflectSea(in:Vertex,inspect:bool)->vec4f{
     // The chop slaps against the hull and the collar and keeps a broken edge of foam.
     let slap=.5+.5*sin(time*2.3+3.*atan2(p.x,p.z)+4.*plate.x);
     let rim=max(0.,gap-sea.direction.w*collarWide);
-    let edge=smoothstep(.6,2.5,t)*exp(-rim*mix(5.2,2.3,slap))*(.17+.34*slap+.75*eddy.x);
+    let edge=smoothstep(.6,2.5,t)*(exp(-rim*14.)*(.22+.5*slap+.9*eddy.y)+
+      exp(-rim*mix(4.2,1.6,slap))*(.1+.2*slap+.8*eddy.x+.4*plate.y));
     // The capsule drifts down the wind and leaves a slick with streaks behind it.
     let behind=-hull.x;
     let trail=smoothstep(1.2,2.8,behind)*exp(-behind*.13)*exp(-sqr(hull.y/(1.5+.12*behind)))*smoothstep(8.,40.,t);
@@ -379,7 +406,8 @@ fn reflectSea(in:Vertex,inspect:bool)->vec4f{
   let foam=lace(in.param,amount,footprint)*foamTone(amount)+covered*variation;
   // Diffuse multiple scattering in the submerged bubble cloud.
   upwell=mix(upwell,vec3f(.023,.138,.146),aeration*(.58+.57*foamBreak));
-  let foamColor=(.492+.661*foamBreak)*foamLight*(.833+.273*n.y);
+  // Thin foam shows the water through it and is greyer than a deep raft.
+  let foamColor=(.62+.34*foamBreak+.3*sat(foam))*foamLight*(.833+.273*n.y);
   var color=mix(upwell,skyLight,fresnel*geometry);
   color=mix(color,foamColor,sat(foam));
   // Broad sky occlusion and a tighter contact shadow with displaced hull.

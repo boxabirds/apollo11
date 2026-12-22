@@ -105,6 +105,23 @@ export function beacon(d){
   d.cyl('pearl',[0,.327,0],.032,.056,16)
   d.ball('aluminium',[0,.35,0],[.034,.011,.034],16,6)
 }
+/** The heat-shield panes of the four cabin windows, for a view from outside. They close
+ * the openings of portReveals.mjs, which are open holes without the cabin. The outer pane
+ * is part of the heat shield (NASA TN D-7439), so it lies just under the skin. */
+export function portGlass(d){
+  const slope=1.125/2.056,skin=y=>1.908-slope*(y-.389),under=.03 // metres, under is an estimate
+  const steps=[-1,-.5,0,.5,1]
+  for(const k of sides){
+    d.sheet('portGlass',steps.map(v=>steps.map(u=>{
+      const h=.924+.25*v,z=.675+.25*u
+      return [k*(Math.sqrt(skin(h)**2-z*z)-under),h,z]
+    })),.008)
+    d.sheet('portGlass',steps.map(v=>steps.map(u=>{
+      const x=.61+.153*u,z=.944+.26*v
+      return [k*x,.389+(1.908-Math.hypot(x,z))/slope-under/slope,z]
+    })),.008)
+  }
+}
 export function bagTie(d){
   d.box('cap',[0,0,0],[2,1,.26])
   for(const s of sides)d.box('webbing',[s*.718,0,0],[.098,.99,.266])
