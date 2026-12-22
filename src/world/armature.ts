@@ -306,12 +306,12 @@ function cuffFit(panels:Pose['panels'],chest:Matrix4){
 function palmRoom(faces:Pose['facesLeft'],chest:Matrix4,grip:Point,k:number,curl:number){
   if(!faces?.length)return
   const centre=grip.clone().applyMatrix4(chest)
-  const nearby=faces.filter(f=>centre.distanceToSquared(f.center)<(.21+f.reach)**2)
+  const nearby=faces.filter(f=>centre.distanceToSquared(f.center)<(0.42+f.reach)**2)
   if(!nearby.length)return
   const inv=chest.clone().invert(),turn=new Quaternion().setFromRotationMatrix(inv)
   const solids=nearby.map(b=>({...b,center:b.center.clone().applyMatrix4(inv),rotation:turn.clone().multiply(b.rotation)}))
   const point=V(),n=V()
-  return (w:Point,x:Point,y:Point,z:Point)=>{
+  return (w:Point,x:Point,y:Point,z:Point,fore:Point)=>{
     let depth=0
     function sample(dx:number,dy:number,dz:number,r:number){
       point.copy(w).addScaledVector(x,-k*dx).addScaledVector(y,dy).addScaledVector(z,dz)
@@ -326,7 +326,21 @@ function palmRoom(faces:Pose['facesLeft'],chest:Matrix4,grip:Point,k:number,curl
       sample(.035*sign,-.177+.02*curl,.05+.041*curl,.015)
     }
     sample(0,-.036,0,.049)
+    sample(0,-.073,.006,.044)
+    sample(0,-.107,.006,.044)
+    sample(0,-.139,.014,.021)
+    sample(.023,-.139,.014,.021)
+    sample(-.023,-.139,.014,.021)
     sample(-.049,-.062,.038,.023)
+    for(let i=0;i<=5;i++){
+      const r=(i<4?0.041:0.052000000000000005)
+      point.copy(w).addScaledVector(fore,.02+i*.046)
+      for(const b of solids){
+        if(point.distanceToSquared(b.center)>sq(b.reach+r))continue
+        const d=proximity(point,b,n)
+        if(d<r)depth=Math.max(depth,(r-d)*2.3)
+      }
+    }
     return depth*depth
   }
 }
@@ -369,7 +383,7 @@ export function suitedArm(space:SuitSpace,pose:Pose,k:number,rest:Point,natural:
   if(translation)contact.add(translation)
   const measure=space.constraints(j)
   const pinch=k<0?pose.pinchRight:pose.pinchLeft
-  const room=pinch&&palmRoom(k<0?pose.facesRight:pose.facesLeft,chest,contact,k,(k<0?pose.gripRight:pose.gripLeft)??0)
+  const room=(pinch||(k<0?pose.obstaclesRight:pose.obstaclesLeft))&&palmRoom(k<0?pose.facesRight:pose.facesLeft,chest,contact,k,(k<0?pose.gripRight:pose.gripLeft)??0)
   const cuff=cuffFit(k<0?pose.rightPanels:pose.panels,chest)
   const root=girdle(k,contact,L)
   const tuck=pose.crawl?.cabin?(pose.crawl.tuck*smooth(1.1,1.8,point(chest).applyMatrix4(pose.crawl.cabin.clone().invert()).z)):0
@@ -478,7 +492,7 @@ export function suitedArm(space:SuitSpace,pose:Pose,k:number,rest:Point,natural:
     const alignment=limit(gx.dot(orient))
     const fit=1-(!signed&&!choosing&&lock>.95?Math.abs(alignment):alignment)
     cost+=(.23+lock*gripAxisWeight)*fit
-    if(palm)cost+=2.73*(1-carrying)*weight*(pose.crawl?press:1)*(1-limit(gz.dot(palm)))
+    if(palm)cost+=(room?21:2.73)*(1-carrying)*weight*(pose.crawl?press:1)*(1-limit(gz.dot(palm)))
     if(priorY&&priorX&&priorZ){
       const delta=3-priorX.dot(gx)-priorY.dot(gy)-priorZ.dot(gz)
       cost+=speed*.381*delta+12*sq(positive(Math.sqrt(positive(delta))-10*dt))
@@ -530,7 +544,7 @@ export function suitedArm(space:SuitSpace,pose:Pose,k:number,rest:Point,natural:
       +violation(measure(6,p.copy(w).addScaledVector(gy,-.15).addScaledVector(gz,.063))-.004))
     if(cost>=best.cost)return
     if(room){
-      cost+=20000*room(w,gx,gy,gz)
+      cost+=76000*room(w,gx,gy,gz,fore)
       if(cost>=best.cost)return
     }
     if(take){
@@ -541,6 +555,7 @@ export function suitedArm(space:SuitSpace,pose:Pose,k:number,rest:Point,natural:
       const hand={glove,wrist:glove,k,curl:1,radius:handle.radius,pinch:true,faces:k<0?pose.facesRight:pose.facesLeft}
       const pads=padContacts(hand,current,handle)
       const miss=Math.max(pads.padGap,pads.thumbGap)
+      if(!pads.opposed)cost+=4
       if(miss>=.0045)cost+=10+105000*miss*miss
       if(cost>=best.cost)return
     }

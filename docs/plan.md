@@ -14,9 +14,10 @@ Each new request goes here when received. A development feature stays open until
 
 | Received in UTC | Request | Status and next verification |
 | --- | --- | --- |
+| 21 Dec, 22:49 | Let the equipment and crew determine the motion | [Camera retrieval](http://127.0.0.1:4197/?present&t=111:22:55) and [film stowage](http://127.0.0.1:4197/?present&t=111:24:14). A task supplies a goal. The glove has to reach the handle and make contact before it can move the load. [Missed grips, locked levers, the shutter and the handoff](../tests/stereo-work.test.ts) run at 60 Hz. Other tools are still being checked. |
 | 21 Dec, 20:42 | Prioritise 60 fps on the M2 Air | Profile the 16.67 ms frame budget on the Air. The flag sequence took 4.19 ms on average and 6.87 ms at the 95th percentile for crew and equipment in Node. Rendering and the rest of the frame are separate. |
 | 21 Dec, 20:34 | Check suited wrist mobility and prefer natural grips | Measure the two arm chains and rank feasible bearings before closure. |
-| 21 Dec, 20:33 | Stop the pocket lid passing through suit piping | Both folds and the pull loop meet the suit hoses and their couplings. The raised flap cleared the hoses by 11.65 mm in the 60 Hz check. |
+| 21 Dec, 20:33 | Stop the pocket lid passing through suit piping | The commander’s sample flap cleared the hoses by 11.65 mm at 60 Hz. The pilot’s sewn film pocket opens on the [inside edge](https://www.nasa.gov/wp-content/uploads/static/history/alsj/a11/A11BA-Flown-Suit.html). [Check the flap against the pipes and the cassette against the seam](../tests/utility-work.test.ts). |
 | 21 Dec, 19:33 | Check that the thigh pocket admits and holds the sample | [Watch the handoff](http://127.0.0.1:4197/?present&t=109:36:34). The sample releases, settles in the pocket and stays there as the astronaut lowers the flap. |
 | 21 Dec, 17:20 | Policy for all astronaut interactions with objects | [Realistic motion, collisions and gravity](handoff.md#policy-for-astronaut-motion-and-objects) apply throughout the simulation. |
 | 21 Dec, 17:14 | Make the flag and all other tools respond to actual grasps and lunar gravity | In progress. Verify grasp, working load, handover, release and set-down. |

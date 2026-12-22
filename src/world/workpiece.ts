@@ -19,6 +19,7 @@ export type Pickup=Handle&{
   torque?:number
   /** Angular play in an opposed grip. A keyed T does not roll. */
   play?:number
+  lever?:boolean
 }
 export type Support={
   key:string,at:Matrix4
@@ -26,6 +27,7 @@ export type Support={
   range?:number,angle?:number
 }
 export type Work={
+  transfer?:GripJoint
   /** Target for the wrist. Never a source of translation. */
   aim:Matrix4,hands:Pickup[]
   /** Physical rest, clip or guide in reach of the load. */
@@ -131,8 +133,9 @@ export class Workpiece{
       // The fingertips, thumb and the palm may seat a few mm apart.
       // Force acts through the centre of pressure, not the visual mesh.
       const contact=pressurePoint(hand)
-      if(h.half===0)g.target.copy(contact)
+      if(h.half===0||h.lever)g.target.copy(contact)
       else g.target.add(contact.sub(palmPoint(hand)))
+      g.lever=h.lever
       g.torque=h.torque??6
       if(g.torque>0){
         const drive=attitude(w.aim)

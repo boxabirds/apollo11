@@ -1270,7 +1270,14 @@ export function walk(s:State,i:Input,dt:number,call:Callout) {
   if(!working&&!a.h&&!a.dy&&a.move&&speed>.08){
     // Guided travel may follow a curving path. Manual walking retains
     // its heading through a reversal, lateral step or change of camera.
-    const error=angle(Math.atan2(a.dx,a.dz)-a.heading)
+    let course=Math.atan2(a.dx,a.dz)
+    // Approach the table with the camera on the outside of the turn.
+    // The last sidesteps leave its long post clear of the table edge.
+    if(a.gold&&a.done===job.reflector){
+      const d=Math.hypot(a.x-cdrStation.x,a.z-cdrStation.z)
+      course+=angle(tableYaw-course)*smooth(2.2,0.96,d)
+    }
+    const error=angle(course-a.heading)
     a.heading+=clamp(error*(1-Math.exp(-9*dt)),-2.36*dt,2.36*dt)
   }
   if(a.h>0||a.dy!==0){

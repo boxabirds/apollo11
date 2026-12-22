@@ -16,6 +16,9 @@ export type Reach={
   speed?:number
   clearance?:number
   lead?:number
+  seat?:number
+  /** Advance an existing grip by the measured motion of the carrier. */
+  transport?:Vector3
 }
 const at=(p:Vector3,m:Matrix4)=>p.clone().applyMatrix4(m)
 const freeSpeed=1.65,loadedSpeed=.91,acceleration=7.4
@@ -71,9 +74,13 @@ export class ReachMotor{
   private via?:Vector3
   private run?:number
   private curl=.09
+  private previous?:Matrix4
+  private handle?:Handle
   reset(curl=.09){
     this.velocity.set(0,0,0)
     this.run=undefined
+    this.previous=undefined
+    this.handle=undefined
     this.via=undefined
     this.curl=curl
   }
@@ -83,7 +90,10 @@ export class ReachMotor{
     const base=at(handle.point,current),dir=axis.clone().transformDirection(current)
     const half=handle.half??0,r=request.clearance??gloveMargin
     const near=clamp(delta.copy(hand).sub(base).dot(dir),-half,half)
-    if(!held||this.run===undefined){
+    // Once the joint supplies the material point as a zero-span
+    // handle, applying the approach offset again feeds back as drift.
+    if(half===0)this.run=0
+    else if(!held||this.run===undefined){
       let best=Infinity
       const span=half?Math.ceil(2*half/.022):0
       for(let i=-1;i<=span;i++){
@@ -98,7 +108,7 @@ export class ReachMotor{
     const seat=at(local,current),distance=seat.distanceTo(hand)
     let target=seat
     if(held&&goal&&!request.open){
-      const push=at(local,goal).sub(seat).clampLength(0,request.lead??padTravel)
+      const push=at(local,goal).sub(seat).clampLength(0,(request.lead??padTravel)+(request.transport?.length()??0))
       target=seat.clone().add(push)
     }
     if(!held&&barriers.length){
@@ -113,8 +123,15 @@ export class ReachMotor{
     // Feed distance and the previous measured hand position back into
     // the drive. Slow before reaching the handle, even after a detour.
     const point=hand.clone()
+    if(held&&request.transport)point.add(request.transport)
     let remaining=Math.min(.18,dt)
     const max=request.speed??(held?loadedSpeed:freeSpeed)
+    const tracking=!held&&request.seat&&dt&&this.previous&&(!handle.span||this.handle===handle||half>0)?seat.clone().sub(at(local,this.previous))
+      .multiplyScalar(1/dt).clampLength(0,1.56):undefined
+    if(request.seat){
+      this.previous=current.clone()
+      this.handle=handle
+    }
     const step=V()
     const tip=barriers.length?locate(pill(r,0,M())):undefined
     let blocked=false
@@ -123,7 +140,10 @@ export class ReachMotor{
       remaining-=h
       const d=step.copy(target).sub(point).length()
       const limit=Math.min(max,Math.sqrt(2*acceleration*d))
-      if(d>1e-9)step.multiplyScalar(limit/d)
+      if(tracking){
+        const gain=Math.min(11,Math.sqrt(1.24*acceleration/Math.max(1e-8,d)))
+        step.multiplyScalar(gain).add(tracking).clampLength(0,max)
+      }else if(d>1e-9)step.multiplyScalar(limit/d)
       this.velocity.add(step.sub(this.velocity).clampLength(0,acceleration*h))
       if(d<=this.velocity.length()*h+.00001){
         point.copy(target)
@@ -140,7 +160,8 @@ export class ReachMotor{
         this.velocity.addScaledVector(normal,-Math.min(0,this.velocity.dot(normal)))
       }
     }
-    const close=!request.open&&(held||distance<.009&&!blocked)
+    const closing=request.seat&&this.curl>.11&&distance<0.04
+    const close=!request.open&&(held||closing||!blocked&&distance<(request.seat??.009))
     this.curl=dt<=0?(close?1:.09):clamp(this.curl+(close?1:-1)*dt*7.1,.09,1)
     return {point,local,axis:axis.transformDirection(held&&goal?goal:current),curl:this.curl,blocked}
   }

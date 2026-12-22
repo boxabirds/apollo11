@@ -47,7 +47,7 @@ const areas:Record<string,string>={
   seq:'seqSide seqUpper seqLower seqTape seqStripe foilSleeve seqSeal seqBlanket seqStop seqRail seqTraveller seqHook seqCarrier seqPin seqClip seqLoop seqDoorLoop', 'solar-panel':'solarWing',
   pallet:'scienceLever sciencePivot scienceTube sciencePin scienceBoom',
   'tv-broadcast':'tvCamera tvTripod tvTripodLeg',
-  'stereo-camera':'closeupCamera goldCover goldKnife goldCatch goldCassette',
+  'stereo-camera':'closeupCamera stereoTrigger goldCover coverPull goldKnife goldCatch goldCassette',
   'utility-pocket':'utilityPocket utilityFlap utilityTab',
   retroreflector:'reflector laserPanel laserCover laserRing laserCrank laserTrigger',level:'laserBubble seismoBall','corner-cube':'laserCube',
   seismometer:'seismic seismoStrap seismoLink seismoCatch','antenna-pse':'seismoAntenna',

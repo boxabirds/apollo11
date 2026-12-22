@@ -54,6 +54,7 @@ export class Bench{
   private age=-1
   private seen=new Set<string>()
   private mechanisms=new Map<string,unknown>()
+  get<T>(name:string){return this.mechanisms.get(name) as T|undefined}
   keep<T>(name:string,make:()=>T):T{
     if(!this.mechanisms.has(name)){
       const fresh=make()
@@ -83,6 +84,7 @@ export class Bench{
     let load=this.items.get(key)
     if(!load){
       load=new Workpiece(part,w.aim,w.support)
+      if(w.transfer)load.joints[w.transfer.id]=w.transfer
       this.items.set(key,load)
       load.advance(0,w)
     }

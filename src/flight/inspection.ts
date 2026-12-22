@@ -3,7 +3,7 @@
 // docs/audit/surface-record.md distinguishes reference times from estimates.
 // Eagle coordinates in metres, +x toward the ladder, +z toward the north pad.
 import {mark,surfaceRoute,type Key} from './surfaceRoute.ts'
-import {boxStation,bulkStation,cdrStation,tableYaw} from './mesa.ts'
+import {boxStation,bulkStation,stationSite,tableYaw} from './mesa.ts'
 import {job} from './jobs.ts'
 import type {State} from './state.ts'
 
@@ -59,7 +59,7 @@ export function surveyGuide(t:number,hold:boolean):[string,string]{
 }
 
 const atBox={...bulkStation,heading:tableYaw}
-const atBay={...cdrStation,heading:tableYaw}
+const atBay={...stationSite(0.971,-0.7),heading:tableYaw}
 const commander:Key[]=[
   [0,nearTable],[7,mark(nearTable.x,nearTable.z,-2.03)],[14,ladderReceive],[21,ladderReceive],
   [23,mark(3.78,3.56,-.14)],[26,mark(3.38,4.19,-.23)],[30.6,mark(3.38,4.19,-.33)],

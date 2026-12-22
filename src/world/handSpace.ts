@@ -10,8 +10,8 @@ import {block,tubeBetween,locate,proximity,geometricContact,type ContactQuery,ty
 import type {HandLoad} from './handLoad.ts'
 
 type Span={centre:Solid['center'],reach:number,count:number}
-type Barrier={name:string,shape:Solid,prior?:Solid,hand?:number,travel:number,span?:Span}
-type Group={hand?:number,name:string,base:Matrix4,parts:Fixture[]}
+type Barrier={name:string,shape:Solid,prior?:Solid,hand?:number,travel:number,inverse:number,span?:Span}
+type Group={hand?:number,name:string,base:Matrix4,parts:Fixture[],mass?:number}
 const v=V(),move=V(),angular=V()
 
 /** Kinematic contact surfaces of the two suited bodies, camera and
@@ -56,18 +56,20 @@ export class HandSpace{
         block(.106,.021,.031,M(0,.461,.251))
       ]})
       this.add({name:prefix+'helmet',base:rig.helmet,parts:[tubeBetween(V(0,.102),V(0,.186),.163)]})
+      // Effective striking masses in kg, estimated for a suited limb.
+      // Keep the skin solid even when the hand yields on impact.
       for(const [i,limb] of rig.limbs.entries()){
         const wrist=V().setFromMatrixPosition(limb.wrist)
         const elbow=V().setFromMatrixPosition(limb.arm.lower)
         const name=prefix+(i?'left ':'right ')
-        this.add({name:name+'arm',base:M(),parts:[
+        this.add({name:name+'arm',mass:3.5,base:M(),parts:[
           tubeBetween(limb.shoulder,elbow,.084),
           // Pressure bladder and the metal disconnect inside the soft
           // sleeve. The shader tapers the last 17 cm into the gauntlet.
           ...sleeveParts(elbow,wrist)
         ]})
-        this.add({name:name+'palm',hand:id*2+i,base:limb.glove,parts:palmParts})
-        this.add({name:name+'leg',base:M(),parts:[
+        this.add({name:name+'palm',mass:1.2,hand:id*2+i,base:limb.glove,parts:palmParts})
+        this.add({name:name+'leg',mass:11,base:M(),parts:[
           tubeBetween(limb.hip,V().setFromMatrixPosition(limb.leg.lower),.104),
           tubeBetween(V().setFromMatrixPosition(limb.leg.lower),limb.ankle,.091)
         ]})
@@ -78,12 +80,12 @@ export class HandSpace{
     this.surfaces=this.surfaces.filter(b=>!b.name.startsWith(group.name+' '))
     this.add(group)
   }
-  add({name,base,parts,hand}:Group){
+  add({name,base,parts,hand,mass}:Group){
     const first=this.surfaces.length
     parts.forEach((part,index)=>{
       const key=name+' '+index,prior=this.prior.get(key)
       const shape=locate(part,base),travel=prior?.center.distanceTo(shape.center)??0
-      this.surfaces.push({name:key,shape,prior,hand,travel})
+      this.surfaces.push({name:key,shape,prior,hand,travel,inverse:mass?1/mass:0})
     })
     // Nearby hose chords are consecutive. Enclose short runs, including
     // the previous frame, so a distant cable node or hinge can skip a
@@ -175,7 +177,10 @@ export class HandSpace{
             angular.copy(local).applyQuaternion(prior.rotation).add(prior.center)
             move.sub(angular).divideScalar(this.dt).clampLength(0,3.5)
           }else move.setScalar(0)
-          body.impact(point,normal,depth,0,move)
+          // Repeat geometric corrections, without charging the free
+          // limb’s incoming momentum more than once.
+          const inverse=pass&&barrier.inverse?Infinity:barrier.inverse
+          body.impact(point,normal,depth,0,move,inverse)
           this.events?.(name,barrier.name,depth)
           this.impacts++
           self=locate(part,body.frame())

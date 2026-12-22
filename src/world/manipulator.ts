@@ -24,23 +24,32 @@ export class Manipulator{
   private aim?:Aim
   private release=0
   private pinch?:boolean
+  get busy(){return !!this.aim}
   constructor(readonly id:number){}
   drive(control:Control,pose:Pose,request?:Request){
     const {bench:{dt},hands,space}=control
     const hand=glove(hands,this.id)
     const left=!!(this.id&1)
     let reach=1
-    if(request){
+    if(control.bench.paused){
+      // Repeated draws of one instant leave the motor untouched.
+      if(this.release)reach=1-smooth(0,.72,this.release)
+    }else if(request){
       if(this.pinch!==request.pinch||!this.aim)this.motor.reset(hand?.curl)
       this.release=0
       this.pinch=request.pinch
       const {handle,pinch,faces}=request
       const point=hand?V(...gripSeat(pinch)).applyMatrix4(hand.glove):handle.point.clone().applyMatrix4(request.current)
+      if(hand&&'contactOffset' in hand&&hand.contactOffset&&hand.shaft&&request.seat)point.sub(hand.contactOffset.clone().clampLength(0,0.019))
+      // The flexible pad may compress by one thickness when a pinch
+      // meets the housing. Preserve larger errors at a reach limit.
+      if(this.aim&&request.seat&&pinch&&this.aim.pinch)
+        point.add(this.aim.point.clone().sub(point).clampLength(0,0.012))
       const drive=this.motor.step(dt,point,request,space.query)
       if(!hand)drive.curl=request.carrying?1:.09
       // Closing on a thin tab needs an opposed thumb. On a miss, ask
       // the wrist solver for another physically reachable orientation.
-      if(pinch&&!request.held&&drive.curl>.97)
+      if(pinch&&!request.held&&drive.curl>0.56)
         pose[left?'takeLeft':'takeRight']={current:request.current,handle}
       this.aim={...drive,pinch,radius:handle.radius}
       if(faces)pose[left?'facesLeft':'facesRight']=faces

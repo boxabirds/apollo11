@@ -1,4 +1,5 @@
 import {instance} from './handling.ts'
+import type {Transfer} from './filmHandoff.ts'
 import {bagTime,takingWind,atTable,atRack,bagOut,backAtTable,markWind,stowTV} from '../flight/windTimes.ts'
 import {beforeCut,afterPull,pullAside,turnRight} from '../flight/cableSnags.ts'
 import {exchangingFilm,filmEnd} from '../flight/goldFilm.ts'
@@ -940,12 +941,20 @@ export function fieldCamera(f:Frame,s:State,view:Tracking,aspect:number,actor:Ac
     stage(pos(pilot,-.053,1.118,.403),Y(0),-.462,.662,-.59,44,pull)
     // Look along the opening from outside the pilot’s left leg. The
     // reverse angle hides the entering cassette behind the open flap.
-    const take=now(u,36.74,38.33,39.51,41.33)
+    // Move above the pilot’s cuff to see the two hands meet.
+    const handoff=actor.control?.bench.get<Transfer>('film handoff')
+    const received=handoff?.receivedAt??(handoff?.catch?u:0)
+    const leaveGrip=clamp(received+.38,39.21,40.23)
+    const take=now(u,36.56,38.16,leaveGrip,leaveGrip+1.68)
     const lip=buddy.pose.utilityFrame?.mouth
     const focus=lip?pos(lip,0,0,.048):pos(pilot,.086,.765,.236)
     const cassette=instance(f,'goldCassette')
-    if(cassette)focus.addScaledVector(origin(cassette).sub(focus).clampLength(0,.67),.78*take)
-    stage(focus,pilot,.813+.21*take,-.124-.198*take,.113-.315*take,37,pocket)
+    if(cassette)focus.addScaledVector(origin(cassette).sub(focus).clampLength(0,.71),.987*take)
+    // Arc around the approaching forearm. By the return move the
+    // pilot has withdrawn his glove to support the mouth of the pouch.
+    const arc=u<leaveGrip?8*take*take*(1-take):0
+    if(arc)focus.add(pos(pilot,0,.08*arc,.12*arc).sub(origin(pilot)))
+    stage(focus,pilot,mix(.813,.356,take),mix(-.124,.318,take)-.02*arc,mix(.113,.207,take)-.02*arc,37,pocket)
     const details=Math.max(pull,pocket,low)
     f.exposure=mix(f.exposure,mix(1.23+.63*low,2.06+.314*details,leave*(1-back)),follow)
     f.shadowAt.copy(view.at)

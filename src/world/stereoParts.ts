@@ -1,3 +1,4 @@
+import {pistol,shutter,lanyard} from '../data/alscc.ts'
 import {smooth} from '../flight/math.ts'
 import type {Matrix4} from 'three'
 import {hoseStandOff} from './suitContact.ts'
@@ -7,14 +8,22 @@ import {V,X,Y,Z,M,child,type Frame,type Mesh} from '../gpu/geometry.ts'
 export function seated(camera:Matrix4){
   return {
     cover:child(camera,0,.231,0),
-    cutter:child(camera,-.038,.256,-.024),
+    cutter:child(camera,-0.043,0.27,-0.029),
     catchArm:child(camera,-.033,.305,.019),
     cassette:child(camera,.011,.263,.009)
   }
 }
+export const pullFrame=(lid:Matrix4,i:number,q=0)=>{
+  const k=2*i-1
+  return child(lid,0,lanyard.height-.231,0).multiply(Y(-Math.PI/2))
+    .multiply(M(k*lanyard.offset)).multiply(Z(k*(.44+q)))
+}
 export function drawStereo(f:Frame,camera:Matrix4,parts=seated(camera),packed=false){
   f.draw('closeupCamera',camera)
+  f.draw('stereoTrigger',child(camera,shutter.x,pistol.y-shutter.depth,pistol.z))
   f.draw('goldCover',parts.cover)
+  const rim=child(camera,0,.231,0)
+  for(let i=0;i<2;i++)f.draw('coverPull',pullFrame(rim,i))
   f.draw('goldKnife',parts.cutter)
   f.draw('goldCatch',parts.catchArm)
   if(!packed)f.draw('goldCassette',parts.cassette)
@@ -40,6 +49,8 @@ export function utility(upper:Matrix4,lift:number,chest?:Matrix4){
   const apron=child(flap,0,0,.093,-1.4*smooth(0,.34,lift))
   return {pocket,mouth,flap,apron}
 }
+export const tab={point:V(0,-.066,.018),axis:V(1),radius:.006,half:0,span:.022}
+export const hemGrip={point:V(0,0,.09),axis:V(1),radius:.006,half:0.068,span:.086}
 export const restingFilm=M(-.073,-.111,.043)
 
 // Once seated, draw the cassette from the same final leg transform

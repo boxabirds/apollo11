@@ -6,13 +6,9 @@ import {between,origin,pos,type Actor} from './fieldKit.ts'
 import {Manipulator,type Request} from './manipulator.ts'
 import {Guide} from './guide.ts'
 import {locate} from './contactGeometry.ts'
-import type {Utility} from './stereoParts.ts'
-import {utilitySurfaces,utilityLoad,spool} from './utilityWork.ts'
-
-export const tab={point:V(0,-.066,.018),axis:V(1),radius:.006,half:0,span:.022}
-export const hemGrip={point:V(0,0,.09),axis:V(1),radius:.006,half:0.068,span:.086}
-export const loop={point:V(0,.063),axis:V(1),radius:.004,half:0,span:.014}
-export const barrel={point:V(0,-.012),axis:V(0,1),radius:.024,half:0}
+import {tab,hemGrip,type Utility} from './stereoParts.ts'
+import {loop,spool} from './stereoBody.ts'
+import {utilitySurfaces,utilityLoad} from './utilityWork.ts'
 
 export const utilityGuide=(control:Control,q:number)=>control.bench.keep('utility flap',()=>new Guide(q))
 /** Where to start when a viewer enters a job part way through. During
@@ -22,6 +18,7 @@ export class Transfer{
   private left=new Manipulator(1)
   private pilot=new Manipulator(3)
   private taken=false
+  receivedAt?:number
   private braced=false
   private feeding=false
   private letGo=false
@@ -60,7 +57,10 @@ export class Transfer{
     const onFlap=(i:number)=>guide.joints[i].holding
     const load=utilityLoad(bench,t)
     if(guide.q>.97)this.exchange=true
-    if(held(1))this.taken=true
+    if(!this.taken&&held(1)){
+      this.taken=true
+      this.receivedAt=t
+    }
     if(onFlap(3))this.braced=true
     if(this.braced&&!onFlap(0))this.approach=true
     if(load.inside&&held(1))this.letGo=true

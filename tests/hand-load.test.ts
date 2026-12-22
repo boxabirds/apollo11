@@ -91,3 +91,12 @@ test('fitting a weight changes the balance about the handle without moving the b
   assert(V().applyMatrix4(body.frame()).distanceTo(V(0,1))<eps)
   assert(body.at(tip).distanceTo(speed)<eps)
 })
+
+test('a yielding glove transfers finite momentum and still clears the entire overlap',()=>{
+  const body=new HandLoad(rod,at)
+  const p=body.center.clone()
+  body.impact(p,V(1),.015,0,V(1),1/rod.mass)
+  assert.ok(Math.abs(body.velocity.x-.5)<eps)
+  assert.ok(Math.abs(body.center.x-.015)<eps)
+  assert.ok(body.spin.length()<eps)
+})

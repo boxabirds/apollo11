@@ -1,5 +1,7 @@
 import type {Matrix4} from 'three'
-import {M,V,X,Y,Z,child,type Frame} from '../gpu/geometry.ts'
+import {M,V,X,Z,child,type Frame} from '../gpu/geometry.ts'
+import {carry as stereoGrip} from './stereoWork.ts'
+import {Unload} from './unload.ts'
 import {Transfer} from './filmHandoff.ts'
 import {mix,smooth} from '../flight/math.ts'
 import {MOON_G} from '../flight/dynamics.ts'
@@ -41,46 +43,22 @@ function collect(p:Actor,table:Matrix4,under:Matrix4,t:number){
   if(t>20.82){
     // Roll the top of the casing towards the free glove, keeping the
     // pistol grip in the other hand as the pilot exposes the cassette.
-    const read=child(p.frame,-.262,1.312,.309)
-    const turn=Z(.827).multiply(X(-.406))
+    const read=child(p.frame,-0.243,1.292,0.313)
+    const turn=Z(0.878).multiply(X(-0.365))
     camera.copy(between(child(camera,...handle),read,present).multiply(
       between(M(),turn,present)).multiply(pivot))
   }
   return camera
 }
 
-// Apollo 11 Final Lunar Surface Procedures, PDF p. 83. Release the
-// cover, cut the exposed film and lift the catch before extracting.
-// The debrief confirms the order. The exact reach and the place he
-// leaves the empty cover beside the body are not visible on TV.
-function separate(p:Actor|undefined,camera:Matrix4,t:number){
-  const parts=seated(camera)
-  const lid=parts.cover
-  const rise=smooth(23.65,24.43,t)
-  const over=smooth(24.39,25.21,t),down=smooth(25.21,26.02,t)
-  parts.cover=child(lid,.154*over,.131*rise-.36*down,.081*over)
-  parts.cutter.multiply(Y(-1.73*smooth(26.59,27.06,t)))
-  parts.catchArm.multiply(Z(1.91*smooth(27.65,28.07,t)))
-  if(p&&t>=21.6&&t<=28.53){
-    // Both pulls release the cover. Grip the loop on the crown
-    // until the cover is free of the retaining arm.
-    for(const k of [-1,1]){
-      const t0=k===1?22.52:21.71
-      grasp(p,false,lid,[k*.091,-.043,.004],V(0,1,0),during(t,t0,t0+.29,t0+.397,t0+.767),.005)
-    }
-    grasp(p,false,parts.cover,[0,.215,0],ledge.clone(),during(t,23.25,23.65,26.02,26.39),.008)
-    grasp(p,false,parts.cutter,[.026,.046,0],V(0,1,0),during(t,26.19,26.57,27.09,27.46),.007)
-    grasp(p,false,parts.catchArm,[.052,0,0],ledge.clone(),during(t,27.25,27.64,28.11,28.47),.007)
-  }
-  return parts
-}
-
 // The journal records who opened the pocket, who filled it and when
 // it closed. We infer the finger holds and the side of the pass. The
 // pilot keeps the case upright until the commander has the small loop.
 function pass(c:Actor|undefined,p:Actor,slot:Matrix4,t:number){
-  if(t<28.16)return slot
+  if(t<28.16&&!c?.control)return slot
   if(t>=47.82)return slot
+  // The interpolated poses below initialize a seek or a thumbnail.
+  // Live playback takes the cassette frame from the carried body.
   const draw=smooth(28.77,29.26,t)
   const raised=child(slot,0,.116*draw,0)
   const held=withBody(p,child(p.frame,.361,1.057,.361),1)
@@ -88,7 +66,13 @@ function pass(c:Actor|undefined,p:Actor,slot:Matrix4,t:number){
   const offer=between(held,share,smooth(31.91,33.54,t))
   const clear=between(raised,offer,smooth(29.26,29.89,t),.032)
   const forward=c?.control?clear:between(clear,child(p.frame,-0.14,1.146,0.457),smooth(39.87,40.53,t))
-  if(t<40||c?.control&&c.control.bench.items.get('stereo film')?.joints[3].holding)grasp(p,false,forward,[0,-.012,0],V(0,1,0),during(t,28.16,28.74,c?.control?47:39.45,c?.control?48:40),.024)
+  const strip=c?.control?.bench.get<Unload>('unload')
+  if(strip&&c?.control){
+    const grip=c.control.bench.items.get('stereo film')?.joints[3]
+    if(t<39.42||grip?.holding)strip.offer(c.control,p,forward,offer)
+  }else if(t<40){
+    grasp(p,false,forward,[0,-.012,0],V(0,1,0),during(t,28.16,28.74,39.45,40),.024)
+  }
   if(!c?.control&&t>39.38&&t<40)p.pose.gripLeft=1-.91*smooth(39.4,39.53,t)
   if(t<33.32)return forward
   const lift=during(t,36.64,38.496,44.32,46.51)
@@ -135,18 +119,21 @@ function pass(c:Actor|undefined,p:Actor,slot:Matrix4,t:number){
   return cassette
 }
 
-export function recoverStereo(f:Frame,s:State,table:Matrix4,under:Matrix4,rest:Matrix4,c?:Actor,p?:Actor){
+export function recoverStereo(f:Frame,s:State,table:Matrix4,under:Matrix4,rest:Matrix4,spot:Matrix4,c?:Actor,p?:Actor){
   const t=s.astronaut.filmAt!
   let camera=under
   if(t>=30.59)camera=rest
   else if(p&&t>7.26)camera=between(collect(p,table,under,t),rest,smooth(29.52,30.59,t))
   if(p&&t>=30.59&&t<31.69)collect(p,table,under,t)
-  if(p)grasp(p,true,camera,handle,ledge.clone(),during(t,8.62,9.93,30.59,31.49),.018)
-  const parts=separate(p,camera,t)
-  const packed=t>=43.35
+  if(p)stereoGrip(c,p,camera,[[2,0,during(t,8.62,9.93,30.59,31.49)]])
+  const control=c?.control
+  const task=control&&t>=20.42?control.bench.keep('unload',()=>new Unload(t,spot,s.age)):undefined
+  if(task&&p)task.request(control!,p,t,camera)
+  const parts=control||t<20.42?seated(camera):new Unload(t,spot).snapshot(camera,t)
+  const packed=t>=43.35&&(!task||task.offered)
   if(p){
-    parts.cassette=pass(c,p,parts.cassette,t)
-    p.pose.stereoFilm=packed
+    if(!task||task.offered)parts.cassette=pass(c,p,parts.cassette,t)
+    p.pose.stereoFilm=packed&&!task
   }
   drawStereo(f,camera,parts,packed)
   return camera

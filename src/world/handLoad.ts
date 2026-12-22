@@ -11,7 +11,7 @@ export type Hold={
   /** Material point in the body and its seat in the moving glove. */
   local:Vector3,target:Vector3,weight:number
   /** A free swivel supplies no torque. A firm wrist can also turn the load. */
-  rotation?:Quaternion,angular?:Vector3,torque?:number,id?:number
+  rotation?:Quaternion,angular?:Vector3,lever?:boolean,torque?:number,id?:number
 }
 export type Mass={mass:number,com:Vector3,inertia:Vector3}
 export function rodMass(mass:number,length:number,com:Vector3,radius=.012):Mass{
@@ -80,7 +80,8 @@ export function padContacts(hand:Hand,frame:Matrix4,handle:Handle,retained=false
     }
     if(touch&&i!==4)fingers++
   }
-  return {fingers,thumb:thumbGap<contact,padGap,thumbGap,padNormal:pad,thumbNormal:thumb}
+  const opposed=pad.dot(thumb)<=-.15
+  return {fingers,thumb:thumbGap<contact,padGap,thumbGap,padNormal:pad,thumbNormal:thumb,opposed}
 }
 
 // Palm and fingertips come from the same bones used by the vertex shader.
@@ -95,7 +96,10 @@ export function gripOn(hand:Hand,frame:Matrix4,handle:Handle,retained=false):Hol
   const bearing=V(1,0,0).transformDirection(hand.glove)
   const world=direction.clone().transformDirection(frame)
   const alignment=Math.abs(world.dot(bearing))
-  if(alignment<(retained?.49:.649))return
+  const across=alignment<(retained?.49:.649)
+  // A finite tab or small loop can be pinched across its short axis.
+  // In that case both pads must actually meet on opposing faces.
+  if(across&&!(hand.pinch&&handle.span))return
   const seat=local.clone().applyMatrix4(frame)
   const run=target.clone().sub(seat).dot(world)
   const width=handle.half??.045
@@ -106,7 +110,8 @@ export function gripOn(hand:Hand,frame:Matrix4,handle:Handle,retained=false):Hol
   const gap=target.distanceTo(seat)
   const size=hand.shaft?.parallel?hand.radius:handle.radius
   if(gap>Math.min(.041,.014+size)+(retained?.014:0))return
-  const {fingers,thumb}=padContacts(hand,frame,handle,retained)
+  const {fingers,thumb,opposed}=padContacts(hand,frame,handle,retained)
+  if(hand.pinch&&!opposed)return
   if(!fingers||!thumb&&(hand.pinch||fingers<(retained?2:3)))return
   return {local,target,weight:smooth(.38,.88,hand.curl)}
 }
@@ -177,7 +182,7 @@ export class HandLoad{
     this.velocity.addScaledVector(tangent,-impulse/this.mass)
     this.spin.addScaledVector(spin,-impulse)
   }
-  impact(point:Vector3,normal:Vector3,depth:number,restitution=0,relative=V()){
+  impact(point:Vector3,normal:Vector3,depth:number,restitution=0,relative=V(),inverseOther=0){
     const speed=this.at(point).sub(relative).dot(normal)
     const axis=point.clone().sub(this.center).cross(normal)
     const w=this.inv(axis),k=1/this.mass+axis.dot(w)
@@ -186,8 +191,10 @@ export class HandLoad{
       this.center.addScaledVector(normal,dl/this.mass)
       turn(this.rotation,w,dl)
     }
+    // Projection clears the full overlap. Only the finite contact
+    // impulse changes momentum at an impact with another moving limb.
     if(speed>=0)return
-    const impulse=-(1+restitution)*speed/k
+    const impulse=-(1+restitution)*speed/(k+inverseOther)
     this.velocity.addScaledVector(normal,impulse/this.mass)
     this.spin.addScaledVector(w,impulse)
   }
@@ -204,7 +211,7 @@ export class HandLoad{
     const strength=active.reduce((n,g)=>n+g.weight,0)
     // A wrist supplies a finite couple. With a single free pivot the
     // eccentric weight alone will turn the load about the grasp.
-    for(const grip of active)if(grip.rotation){
+    for(const grip of active)if(grip.rotation&&!(active.length===1&&grip.lever)){
       const error=angleVector(grip.rotation.clone().multiply(this.rotation.clone().invert()))
       const torque=grip.torque??7
       const fraction=grip.weight/Math.max(1,strength)
@@ -231,6 +238,37 @@ export class HandLoad{
           turn(this.rotation,rot,dl)
         }
       }
+    }
+
+    // A hand holding the end of a post must turn the whole camera
+    // around the grip. Limit the approach rate to one we can brake at
+    // the available torque, including the parallel-axis term.
+    if(active.length===1&&active[0].rotation&&active[0].lever){
+      const g=active[0],radius=g.r
+      const local=this.rotation.clone().invert()
+      const moment=(a:Vector3)=>a.clone().multiply(inertia).addScaledVector(a,this.mass*radius.lengthSq())
+        .addScaledVector(radius,-this.mass*radius.dot(a))
+      const error=angleVector(g.rotation!.clone().multiply(local)).applyQuaternion(local)
+      const max=(g.torque??7)*g.weight
+      const rate=angleVector(this.rotation.clone().multiply(before.clone().conjugate())).divideScalar(dt)
+      const relative=(g.angular??V()).clone().sub(rate).applyQuaternion(local)
+      // Twisting about a long handle takes far less torque than
+      // swinging its far end. Allocate one finite wrist torque budget.
+      const axis=radius.clone().normalize()
+      const twist=axis.clone().multiplyScalar(error.dot(axis))
+      const roll=axis.clone().multiplyScalar(relative.dot(axis))
+      const deflect=(position:Vector3,velocity:Vector3,budget:number,gain:number,damping:number)=>{
+        const effort=moment(position).length()
+        const limit=Math.sqrt(1.5*budget/Math.max(effort,1e-9))
+        const delta=position.multiplyScalar(Math.min(gain,limit)).add(velocity).multiplyScalar(damping)
+        return delta.multiplyScalar(Math.min(1,budget/Math.max(1e-9,moment(delta).length())))
+      }
+      const lean=deflect(error.sub(twist),relative.sub(roll),max,18,42)
+      const change=deflect(twist,roll,Math.min(max,1.26),20,44).add(lean)
+      const torque=moment(change).length()
+      const base=radius.clone().applyQuaternion(this.rotation)
+      turn(this.rotation,change.applyQuaternion(this.rotation),dt*dt*Math.min(1,max/Math.max(torque,1e-9)))
+      this.center.add(base.sub(radius.clone().applyQuaternion(this.rotation)))
     }
     this.velocity.subVectors(this.center,from).divideScalar(dt)
     this.velocity.y-=.5*this.gravity*dt

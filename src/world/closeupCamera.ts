@@ -1,5 +1,6 @@
 import {shadeMark} from '../flight/goldFilm.ts'
 import {recoverStereo} from './goldFilm.ts'
+import {carry as stereoGrip} from './stereoWork.ts'
 import {drawStereo} from './stereoParts.ts'
 import {panHeading,panSeconds,posing,returningForCamera} from '../flight/crater.ts'
 import type {Matrix4} from 'three'
@@ -63,10 +64,12 @@ function fieldCarry(s:State,actor:Actor,right:Matrix4){
   const a=s.astronaut,{pose,frame}=actor
   const t=bayElapsed(phase(s,job.fetch))
   const u=deploymentElapsed(phase(s,job.reflector))
-  const left=withBody(actor,child(frame,.337,.284,.356),1)
-  const middle=withBody(actor,child(frame,0,.378,.475),0)
+  const left=withBody(actor,child(frame,0.41,.284,0.372),1)
+  const middle=withBody(actor,child(frame,0,0.236,0.538),0)
   const swap=smooth(.09,.83,t),out=smooth(1.43,2.13,t)
-  let model=between(between(right,middle,swap),left,out)
+  const hands=actor.control?.bench.items.get('stereo')?.joints
+  const move=hands&&hands[0].holding?0:out
+  let model=between(between(right,middle,swap),left,move)
   // Keep the hood upright and the handle clear of the suit. Lower
   // through the last few centimetres after crossing the edge of the rock.
   if(a.done===job.fetch&&u>3.44){
@@ -75,8 +78,8 @@ function fieldCarry(s:State,actor:Actor,right:Matrix4){
     model=between(between(model,above,smooth(3.44,4.42,u)),rest,smooth(4.42,5.02,u))
     pose.reach=.236*smooth(3.48,4.5,u)*(1-smooth(5.1,5.68,u))
   }
-  grasp(actor,true,model,[-.056*swap,.725,-.045],V(1,0,0),1-smooth(1.14,1.41,t),.013)
-  grasp(actor,false,model,[.056*(1-out),.725,-.045],V(1,0,0),smooth(.62,1.035,t)*(1-smooth(5.07,5.56,u)),.013)
+  stereoGrip(actor,actor,model,[[0,actor.control?-.043:-.056*swap,1-smooth(1.14,1.41,t)],
+    [1,actor.control?0.057:.056*(1-out),smooth(0.245,1.035,t)*(1-smooth(5.07,5.56,u))]])
   return model
 }
 // Visible at the left of AS11-40-5954. The Journal describes the
@@ -91,7 +94,7 @@ function afterSurvey(s:State,actor:Actor|undefined,table:Matrix4){
   if(t>=2.69||a.done>=job.coreA)return underTable(table)
   if(!actor||returning&&at<=18.92)return onBoulder(s)
   const {frame,pose}=actor
-  const held=withBody(actor,child(frame,.343,.309,.346),1)
+  const held=withBody(actor,child(frame,0.36,.309,0.39),1)
   let model=held,grip=1,lean=0
   if(returning){
     const stone=onBoulder(s),above=stone.clone()
@@ -116,15 +119,15 @@ function afterSurvey(s:State,actor:Actor|undefined,table:Matrix4){
     pose.reach=.327*lean
     pose.crouch=.39*lean
     pose.neckPitch=.291*lean
-    grasp(actor,false,model,bar,V(1,0,0),grip,.013)
   }
+  stereoGrip(actor,actor,model,[[1,0,grip]])
   return model
 }
 export function stereoCamera(f:Frame,s:State,table:Matrix4,actor?:Actor,pilot?:Actor){
   const a=s.astronaut
   if(a.filmAt!=null){
     const spot=poseAt(place(s.descent,shadeMark)).multiply(Y(shadeMark.heading))
-    return recoverStereo(f,s,table,underTable(table),onSoil(spot,-.316,.53),actor,pilot)
+    return recoverStereo(f,s,table,underTable(table),onSoil(spot,-.316,.53),spot,actor,pilot)
   }
   if(a.gold){
     const model=afterSurvey(s,actor,table)
@@ -133,7 +136,7 @@ export function stereoCamera(f:Frame,s:State,table:Matrix4,actor?:Actor,pilot?:A
   }
   if(a.legacyTransfer||a.done>job.fetch||a.done===job.fetch&&!a.survey)return
   const t=phase(s,job.inspection),u=phase(s,job.fetch)
-  const rack=child(table,.57,.049,-.125)
+  const rack=child(table,0.653,0.053,-.178)
   const reach=smooth(liftGold[0],liftGold[0]+.85,t)
   if(!actor||!reach){
     drawStereo(f,rack)
@@ -141,14 +144,14 @@ export function stereoCamera(f:Frame,s:State,table:Matrix4,actor?:Actor,pilot?:A
   }
   const {pose,frame}=actor
   const lift=smooth(liftGold[0]+.91,liftGold[1],t)
-  const carry=withBody(actor,child(frame,-.328,.286,.38),-1)
+  const carry=withBody(actor,child(frame,-.312,.286,0.325),-1)
   if(a.survey&&(a.work===job.fetch||a.done===job.fetch)){
     const model=fieldCarry(s,actor,carry)
     drawStereo(f,model)
     return model
   }
   // Draw the hood clear of the table edge before lowering it to his side.
-  const outside=child(frame,.137,.908,.291)
+  const outside=child(table,.711,.084,-0.236)
   let model=between(between(rack,outside,smooth(0,.39,lift),.038),carry,smooth(.29,1,lift))
   const photo=closeups.find(time=>Math.abs(t-time)<1.41)
   const lower=photo?1-smooth(.22,1.41,Math.abs(t-photo)):smooth(.44,2,u)
@@ -159,7 +162,7 @@ export function stereoCamera(f:Frame,s:State,table:Matrix4,actor?:Actor,pilot?:A
     pose.reach=.75*lower*grip
     pose.neckPitch=.47*lower*grip
   }
-  grasp(actor,true,model,bar,V(1,0,0),grip,.013)
+  stereoGrip(actor,actor,model,[[0,actor.control?-.043:0,grip]])
   drawStereo(f,model)
   return model
 }

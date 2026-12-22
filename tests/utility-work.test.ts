@@ -2,6 +2,7 @@ import {Mission} from '../src/flight/mission.ts'
 import {neutral} from '../src/flight/state.ts'
 import {makeWalk} from './evaHands.ts'
 import {ready,rigidContact} from '../src/world/looseWorld.ts'
+import {stereoWork} from '../src/world/stereoWork.ts'
 import {stationWork} from '../src/world/stationWork.ts'
 import {cameraWork} from '../src/world/cameraWork.ts'
 import {test} from 'node:test'
@@ -10,7 +11,8 @@ import {M,V,Z,child} from '../src/gpu/geometry.ts'
 import {MOON_G} from '../src/flight/dynamics.ts'
 import {FabricFlap} from '../src/cloth/utilityFlap.ts'
 import {utility} from '../src/world/stereoParts.ts'
-import {locate,pill} from '../src/world/contactGeometry.ts'
+import {fieldCamera,SurveyLens} from '../src/world/fieldCamera.ts'
+import {locate,pill,tubeBetween} from '../src/world/contactGeometry.ts'
 import {UtilityLoad,utilityWork} from '../src/world/utilityWork.ts'
 
 test('the sewn pocket opens medially and a film cartridge touching the outside cannot be captured',()=>{
@@ -51,12 +53,13 @@ test('a moving obstacle displaces the cloth, leaving the hinge sewn to the thigh
 
 test('the live transfer requires a second grip, a clear path through the seam and a fall under lunar gravity',async()=>{
   await ready()
-  const walk=makeWalk(),miss=makeWalk()
+  const walk=makeWalk(),miss=makeWalk(),lens=new SurveyLens()
   const m=Mission.field('basalt','easy'),s=m.s,a=s.astronaut
   const perform=(frame:ReturnType<typeof walk>,missed=false)=>{
     const {f,bench,hands,crew,space}=frame
     stationWork(bench,s,f,hands,space)
     cameraWork(bench,s,f,crew,hands,space)
+    stereoWork(bench,s,f,hands,space)
     if(missed)hands[0]!.limbs[1].holding=false
     const result=utilityWork(bench,s,f,crew,hands,space)
     assert.ok(result?.film&&result.previous)
@@ -80,6 +83,17 @@ test('the live transfer requires a second grip, a clear path through the seam an
     if(state!==held){
       held=state
       marks.add(state)
+    }
+    if(t>=36.55&&t<39.21){
+      const shot={eye:V(0,2,1),at:V(0,1),fov:45}
+      fieldCamera(frame.f,s,shot,1160/812,crew[0]!,frame.field,lens)
+      // The glove is supposed to be on the subject. Protect the line
+      // of sight up to a glove length before the focal point.
+      const from=shot.at.clone().lerp(shot.eye,.138/shot.eye.distanceTo(shot.at))
+      const ray=locate(tubeBetween(from,shot.eye,.025))
+      for(const sleeve of space.obstacles(n=>n.startsWith('pilot left arm '))){
+        assert.ok(!rigidContact(ray,sleeve),'pilot sleeve hides the exchange at '+t)
+      }
     }
     const cloth=crew[1]!.pose.utilityCloth!
     const skin=space.obstacles(name=>/hose|coupling|camera /.test(name))

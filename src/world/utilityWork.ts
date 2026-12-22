@@ -4,12 +4,13 @@ import {fingerParts} from './limbContact.ts'
 import type {Matrix4} from 'three'
 import {M,V,type Frame} from '../gpu/geometry.ts'
 import {type State} from '../flight/state.ts'
-import {barrel,hemGrip,loop,tab,type Transfer} from './filmHandoff.ts'
+import type {Transfer} from './filmHandoff.ts'
 import {Guide} from './guide.ts'
 import {block,drum,tubeBetween} from './contactGeometry.ts'
-import {boxMass} from './handLoad.ts'
+import type {Unload} from './unload.ts'
+import {spool,barrel,loop} from './stereoBody.ts'
 import {pickup,setPart,instance,type Bench,type Hands,type Operators} from './handling.ts'
-import {seated,restingFilm,utility,type Utility} from './stereoParts.ts'
+import {seated,restingFilm,utility,tab,hemGrip,type Utility} from './stereoParts.ts'
 import {origin,pos} from './fieldKit.ts'
 import type {HandSpace} from './handSpace.ts'
 
@@ -32,13 +33,6 @@ export function utilitySurfaces({pocket,flap,apron}:Utility){
     {name:'utility flap',base:flap,parts:lid},{name:'utility tab',base:apron,parts:hem}]
 }
 
-// The steel rims project beyond the film. The loop has space beneath
-// it for the tip of the receiving glove. Mass in kg is an estimate.
-export const spool={name:'stereo film',mass:boxMass(.114,.052,.057,.052),rolling:4.7,parts:[
-  drum(.026,.0285),block(.008,.02,.0095,M(.022,-.002)),
-  drum(.016,.006,M(0,.035)),tubeBetween(V(-.014,.063),V(.014,.063),.003),
-  ...[-1,1].map(k=>tubeBetween(V(k*.014,.035),V(k*.014,.063),.003))
-]}
 const nominal=restingFilm
 
 /** The magazine can fall past the pilot. It travels with him only
@@ -78,7 +72,7 @@ export function utilityWork(bench:Bench,s:State,f:Frame,crew:Operators,hands:Han
   const at=(q:number)=>utility(leg,q,rig.chest)
   const t=s.astronaut.filmAt??0
   const pull=bench.keep('utility flap',()=>new Guide(pilot.utility??0))
-  const phase=bench.keep<Transfer|undefined>('film handoff',()=>undefined)
+  const phase=bench.get<Transfer>('film handoff')
   const contact=(id:number,handle:typeof barrel)=>({...pickup(hands,id),...handle})
   if(phase&&!bench.paused){
     const holds=[]
@@ -110,22 +104,25 @@ export function utilityWork(bench:Bench,s:State,f:Frame,crew:Operators,hands:Han
     space.add({name:'utility flap',base:bay.flap,parts:lid})
     space.add({name:'utility tab',base:bay.apron,parts:hem})
   }
-  if(t<28.16)return {bay,pull}
+  const strip=bench.get<Unload>('unload')
+  if(strip ? !strip.unlocked : t<28.16)return {bay,pull}
   const previous=utilityLoad(bench,t)
   const camera=instance(f,'closeupCamera')
   const rack=camera&&{key:'stereo camera',at:seated(camera).cassette}
-  const support=t<28.77?rack:previous.seat?{key:'utility',at:bay.mouth.clone().multiply(previous.seat)}:undefined
-  const goal=instance(f,'goldCassette')??support?.at??bay.mouth.clone().multiply(nominal)
+  const support=!strip&&t<28.77?rack:previous.seat?{key:'utility',at:bay.mouth.clone().multiply(previous.seat)}:undefined
+  const drawn=instance(f,'goldCassette')
+  const goal=drawn??support?.at??bay.mouth.clone().multiply(nominal)
   const grips=[]
   if(!phase||phase.catch)grips.push(contact(3,barrel))
   if(phase?.feed||bench.items.get(spool.name)?.joints[1].holding)grips.push(contact(1,loop))
-  const film=bench.run(spool,{aim:goal,hands:grips,support,source:rack},space)
+  const fitted=strip&&!strip.offered&&!bench.items.get(spool.name)
+  const film=bench.run(spool,{aim:goal,hands:grips,support:fitted?rack:support,source:rack},space)
   if(!previous.seat&&!bench.paused){
     previous.observe(bay,film.frame,pull.q,!film.active.length)
     if(previous.seat&&!film.settle({key:'utility',at:film.frame}))previous.seat=undefined
   }
   pilot.stereoFilm=false
-  if(t>=43.35)f.draw('goldCassette',film.frame)
+  if(!drawn)f.draw('goldCassette',film.frame)
   else setPart(f,'goldCassette',film.frame)
   space.add({name:spool.name,base:film.frame,parts:spool.parts})
   return {bay,pull,previous,film,goal,phase}

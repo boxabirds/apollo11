@@ -73,3 +73,17 @@ test('a pinch must oppose both pads on the material, including the end of a shor
     assert.ok(!gripOn(hand,M(-k*.017),{...handle,span:.001}),'the extended axis is not a bar')
   }
 })
+
+test('a joint established away from the centre must not acquire the handle offset twice',()=>{
+  for(const x of [-.09,-.034,.027,.108]){
+    const motor=new ReachMotor(),hand=V(x,1,.47)
+    const point=motor.step(dt,hand,{current:at,handle}).local
+    assert.equal(point.x,x)
+    for(let i=0;i<120;i++){
+      const next=motor.step(dt,hand,{current:at,goal:at,held:true,handle:{...handle,point,half:0}})
+      assert.ok(next.local.distanceTo(point)<1e-9)
+      hand.copy(next.point)
+    }
+    assert.ok(hand.distanceTo(V(x,1,.47))<1e-6)
+  }
+})
