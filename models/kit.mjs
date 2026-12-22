@@ -64,6 +64,7 @@ export const finishes={
   heat:['633c28',16],dust:['91908c',9], suit:['ffffff',12], cm:['ced0d3',20], sm:['d7d7d6',21],
   fin:['f5f5ed',22],mark:['dddddc',23],ridge:['eeeae3',24],
   solar:['141e3c',2],solarBlue:['192445',2],
+  collarStripe:['1f7a5c',160],collarCloth:['ec7048',160],wetSuit:['1b1f24',161],swimFin:['20252a',162],navyWhite:['ecebe5',163],navyGray:['8d959b',164],
   lunarRock:['948f87',25],badge:['f3f3ed',26], patch:['ebedec',27],tank:['f8f8f8',28],
 }
 const material=(id)=>{

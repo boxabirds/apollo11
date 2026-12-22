@@ -9,8 +9,13 @@ const list=(code:string,name:string)=>code.match(new RegExp('const '+name+'=arra
 
 test('far whitecaps are thresholded as the near ones are',()=>{
   assert.equal(list(waves,'foamWeight'),list(water,'foamWeight'))
-  const near=water.match(/smoothstep\(([\d.]+),([\d.]+),ridge\)/)!.slice(1)
-  assert.deepEqual(waves.match(/fn whitecap\(x:f32\)->f32\{return smoothstep\(([\d.]+),([\d.]+),x\);\}/)!.slice(1),near)
+  // Near foam is a net of cells. The far sea shows its mean, from the same curves.
+  const body=(code:string,name:string)=>code.match(new RegExp('fn '+name+'\\([^{]+\\{([^}]+)\\}'))?.[1]
+  for(const name of ['froth','netCover','foamTone']){
+    assert.ok(body(water,name),name)
+    assert.equal(body(waves,name),body(water,name))
+  }
+  assert.match(body(waves,'whitecap')!,/netCover\(froth\(x\)\)\*foamTone\(froth\(x\)\)/)
 })
 test('each wave patch is cut into cells smaller than itself, and left whole round Columbia',()=>{
   const share=list(water,'cellShare').split(',').map(Number)

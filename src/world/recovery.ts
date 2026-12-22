@@ -1,13 +1,13 @@
 import type {Matrix4,Vector3} from 'three'
 import {Frame,Mesh,M,V,Y,Z,X,child} from '../gpu/geometry.ts'
 import {grid} from '../cloth/grid.ts'
-import {Canopy,inflation} from '../cloth/canopy.ts'
+import {Canopy,goreSteps,inflation,type Contact} from '../cloth/canopy.ts'
 import {FloatBag} from '../cloth/floatBag.ts'
 import {clamp,mix,TAU,smooth,DEG} from '../flight/math.ts'
 import type {State} from '../flight/state.ts'
 import {thermalSkin} from './thermalSkin.ts'
 import {bagState,bagAzimuth} from '../flight/flotation.ts'
-import {type Chute,opening,mainRiser,drogueRiser,mainLines,riserHeight,riserOffset,pilotHeight} from '../flight/cluster.ts'
+import {type Chute,opening,mainRiser,drogueRiser,mainLines,mainRadius,riserHeight,riserOffset,pilotHeight} from '../flight/cluster.ts'
 import {lee} from '../flight/sea.ts'
 import {hatch} from './launcher.ts'
 import {RecoveryForce} from './recoveryForce.ts'
@@ -24,6 +24,33 @@ export function line(f:Frame,from:Vector3,to:Vector3,radius:number,shade=1,shado
   f.draw(strap?'bagTie':'cable',m,shade,0,shadow)
 }
 
+// Nylon suspension lines, too thin for a mesh: at the usual distances each one
+// covers a tenth of a pixel. effects.wgsl draws it as that much of the pixel.
+const kindThread=10
+const threadRadius=.0055 // metres, an estimate
+const riserRadius=.021 // metres, an estimate
+const threadLight=[.47,.475,.52] // pale nylon under the dawn sky
+/** A line of thread between two points, or a cable where no sprites are drawn. */
+function thread(f:Frame,a:Vector3,b:Vector3,mesh:boolean,radius=threadRadius){
+  if(mesh){line(f,a,b,radius,.9);return}
+  gauge.x=radius
+  f.effect(middle.copy(a).add(b).multiplyScalar(.5),half.copy(b).sub(a).multiplyScalar(.5),gauge,threadLight,kindThread,1,0)
+}
+const middle=V(),half=V(),gauge=V(threadRadius,0,0)
+
+// In the steady descent the mains lean on their lines, drift together and part
+// again. Amplitudes and periods are estimates. The flight solver's forces do not
+// include it, and it dies out before the water, where cluster.ts moves each one.
+const swayOut=1.5,swayRound=1.3 // metres at the skirt
+const swayLow=25,swayHigh=140 // metres of height over which it dies out
+function sway(top:Vector3,i:number,clock:number,amount:number){
+  if(amount<=0)return
+  const length=top.length(),flat=Math.hypot(top.x,top.z)||1,x=top.x/flat,z=top.z/flat
+  const out=swayOut*Math.sin(.52*clock+i*2.3)*amount,round=swayRound*Math.sin(.37*clock+i*1.7)*amount
+  top.x+=x*out-z*round;top.z+=z*out+x*round
+  top.setLength(length)
+}
+
 type Panel={shape:Canopy,mesh:Mesh}
 function upright(point:Vector3,axis:Vector3){
   const y=axis.clone().normalize(),x=V().crossVectors(y,Math.abs(y.z)>.9?V(1,0,0):V(0,0,1)).normalize()
@@ -31,7 +58,7 @@ function upright(point:Vector3,axis:Vector3){
 }
 const py=V(0,1,0)
 const anchoring=(cm:Matrix4)=>V(0,riserHeight,riserOffset).applyMatrix4(cm)
-const skirt=(shape:Canopy,i:number,local:Matrix4)=>V().fromArray(shape.p,((shape.h-1)*shape.w+i*3)*3).applyMatrix4(local)
+const skirt=(shape:Canopy,i:number,local:Matrix4)=>V().fromArray(shape.p,((shape.h-1)*shape.w+i*goreSteps)*3).applyMatrix4(local)
 
 export class Recovery{
   readonly panels=new Map<number,Panel>()
@@ -98,7 +125,7 @@ export class Recovery{
       if(u>.036){
         const start=V(.41,2.673,.51).applyMatrix4(cover)
         const end=center.clone().add(V(1.35,9.29,.45).multiplyScalar(smooth(.036,.298,u)))
-        this.pilot(f,3,start,end,u,h.q,smooth(.115,.26,u),.79)
+        this.pilot(f,3,start,end,u,h.q,smooth(.115,.26,u),.79,onboard)
       }
     }
     for(let i=0;i<3;i++){
@@ -123,23 +150,23 @@ export class Recovery{
       f.effect(tip,f.cam.right.clone().multiplyScalar(.42),f.cam.up.clone().multiplyScalar(.42),[9,8.64,8.05],7,flash,0)
     }
   }
-  private pilot(f:Frame,i:number,start:Vector3,end:Vector3,t:number,q:number,open:number,scale=1){
+  private pilot(f:Frame,i:number,start:Vector3,end:Vector3,t:number,q:number,open:number,scale=1,solid=false){
     if(t<=0||start.distanceToSquared(end)<.02)return
     const {shape,mesh}=this.panel(false,i,true)
-    shape.frame(t,q,0,open*open)
+    shape.frame(t,q,0,open*open,0,f.clock)
     const axis=end.clone().sub(start)
     const joint=end.clone().addScaledVector(axis,-Math.min(.873,1.966/axis.length()))
     const pose=upright(end,axis).scale(V(scale,scale*Math.min(1,axis.length()),scale))
     f.cloth(mesh,pose,shape,1,1,false)
-    line(f,start,joint,.007,.835)
-    for(let j=0;j<shape.gores;j++)line(f,joint,skirt(shape,j,pose),.0045,.866)
+    thread(f,start,joint,solid)
+    for(let j=0;j<shape.gores;j++)thread(f,joint,skirt(shape,j,pose),solid)
   }
-  private drogue(f:Frame,s:State,cm:Matrix4,i:number){
+  private drogue(f:Frame,s:State,cm:Matrix4,i:number,mesh:boolean){
     const h=s.heat
     const free=Math.max(0,h.mains)
     const time=h.drogue-.043*i
     if(time<=0||free>15)return
-    const {shape,mesh}=this.panel(false,i)
+    const {shape,mesh:cloth}=this.panel(false,i)
     const open=inflation(false,time),paid=smooth(0,.58,time)
     const a=(i?1:-1)*22*DEG
     const cup=V(.714*Math.sin(a),2.49,.714*Math.cos(a)).applyMatrix4(cm)
@@ -153,12 +180,12 @@ export class Recovery{
     const end=start.clone().addScaledVector(axis,paid)
     const joint=start.clone().addScaledVector(axis.normalize(),paid*drogueRiser)
     const pose=upright(end,axis).multiply(Y(.8*i)).scale(V(1,paid,1))
-    shape.frame(time,h.q)
-    f.cloth(mesh,pose,shape,1,0,false)
+    shape.frame(time,h.q,0,undefined,0,f.clock)
+    f.cloth(cloth,pose,shape,1,0,false)
     line(f,start,joint,.021,.371)
-    for(let j=0;j<shape.gores;j++)line(f,joint,skirt(shape,j,pose),.008,.84)
+    for(let j=0;j<shape.gores;j++)thread(f,joint,skirt(shape,j,pose),mesh)
   }
-  private lines(f:Frame,panel:Panel,local:Matrix4,start:Vector3,tip:Vector3,length:number,p?:Chute){
+  private lines(f:Frame,panel:Panel,local:Matrix4,start:Vector3,tip:Vector3,length:number,mesh:boolean,p?:Chute){
     const {shape}=panel
     const axis=tip.clone().sub(start)
     const span=axis.length()
@@ -166,10 +193,10 @@ export class Recovery{
     const bend=p?Math.min(10,Math.sqrt(Math.max(0,length*length-span*span))*.406):0
     const joint=start.clone().lerp(tip,Math.min(.92,mainRiser/Math.max(.002,length)))
     if(bend>0)joint.addScaledVector(V(lee.x,-.55,lee.z),bend*.234)
-    line(f,start,joint,.025,.416)
+    thread(f,start,joint,mesh,riserRadius)
     for(let j=0;j<shape.gores;j++){
       const end=skirt(shape,j,local)
-      if(bend<.05){line(f,joint,end,.008,.912);continue}
+      if(bend<.05){thread(f,joint,end,mesh);continue}
       const drift=V(lee.x,-1.26,lee.z)
       drift.addScaledVector(axis,-drift.dot(axis)).normalize()
       const slack=Math.min(bend,Math.sqrt(Math.max(0,mainLines**2-joint.distanceToSquared(end)))*.419)
@@ -178,12 +205,33 @@ export class Recovery{
         const u=k/4
         const next=joint.clone().lerp(end,u).addScaledVector(drift,slack*4*u*(1-u))
         if(next.y<-.44&&p)next.y=-.44
-        line(f,tail,next,.007,.89)
+        thread(f,tail,next,mesh)
         tail=next
       }
     }
   }
-  private main(f:Frame,s:State,cm:Matrix4,i:number,elapsed:number){
+  /** Where the lines of main i pull, from its riser to the middle of its skirt. */
+  private reach(f:Frame,s:State,i:number,time:number){
+    const r=opening(i,Math.max(.205,inflation(true,time)),true,f.clock)
+    const top=V(r.x,r.y,r.z)
+    sway(top,i,f.clock,s.phase==='mains'?inflation(true,time)**2*smooth(swayLow,swayHigh,f.altitude):0)
+    return top
+  }
+  /** The neighbours that touch main i, for its own cloth to give way to. */
+  private contacts(f:Frame,s:State,i:number,time:number,top:Vector3,pose:Matrix4){
+    const list:Contact[]=[]
+    if(s.phase!=='mains'||inflation(true,time)<.9)return list
+    const turned=pose.clone().invert()
+    for(let j=0;j<3;j++){
+      if(j===i)continue
+      const way=this.reach(f,s,j,time).sub(top),limit=.5*way.length()
+      if(limit>mainRadius*1.12)continue
+      way.transformDirection(turned)
+      list.push({x:way.x,z:way.z,limit})
+    }
+    return list
+  }
+  private main(f:Frame,s:State,cm:Matrix4,i:number,elapsed:number,mesh:boolean){
     const h=s.heat,b=s.sea
     const water=s.phase==='splash'||s.phase==='complete'
     const p=water?b.mains?.[i]:undefined
@@ -192,9 +240,7 @@ export class Recovery{
     const angle=bagAzimuth[i],a=child(cm,0,0,0,0,angle)
     const cup=V(.279,2.52,.709).applyMatrix4(a)
     const paid=smooth(.358,1.39,time)
-    const open=inflation(true,time)
-    const r=opening(i,Math.max(.205,open),true,h.mains)
-    const top=V(r.x,r.y,r.z)
+    const top=this.reach(f,s,i,time),lean=top.clone()
     const length=top.length()
     const start=V(0,2.427,.74).applyMatrix4(a).lerp(anchoring(cm),smooth(.493,1.246,time))
     const tip=start.clone().addScaledVector(top,paid)
@@ -208,12 +254,12 @@ export class Recovery{
       axis.copy(tip).sub(start).normalize().lerp(py,soak).normalize()
     }
     const zone=this.panel(true,i)
-    const {mesh,shape}=zone
-    const pose=upright(tip,axis).multiply(Y(.76*i+Math.sin(.7*time)*.063)).scale(V(1,paid,1))
-    shape.frame(time,p?.q??h.q,fall,p?.area,soak)
+    const {mesh:cloth,shape}=zone
+    const pose=upright(tip,axis).multiply(Y(.76*i+Math.sin(.31*f.clock+i)*.063)).scale(V(1,paid,1))
+    shape.frame(time,p?.q??h.q,fall,p?.area,soak,f.clock,this.contacts(f,s,i,time,lean,pose))
     if(paid>0){
-      f.cloth(mesh,pose,shape,1,0,false)
-      if(!p||p.landed<0||elapsed-p.landed<1.55)this.lines(f,zone,pose,start,tip,length*paid,p)
+      f.cloth(cloth,pose,shape,1,0,false)
+      if(!p||p.landed<0||elapsed-p.landed<1.55)this.lines(f,zone,pose,start,tip,length*paid,mesh,p)
     }
     // Pilot tubes are separate from the CM attachment fittings. The
     // pilot remains connected to the deployment bag at the central vent.
@@ -224,12 +270,12 @@ export class Recovery{
     const direction=axis.clone().lerp(V(lee.x,.2,lee.z),.92*fall).normalize()
     const pilot=tether.clone().addScaledVector(direction,lengthOut)
     if(!p||p.landed<0||elapsed-p.landed<2.7)
-      this.pilot(f,i,tether,pilot,time,p?.q??h.q,smooth(.06,.329,time)*(1-soak))
+      this.pilot(f,i,tether,pilot,time,p?.q??h.q,smooth(.06,.329,time)*(1-soak),1,mesh)
   }
   draw(f:Frame,s:State,cm:Matrix4,elapsed:number,onboard=false){
     this.equipment(f,s,cm,elapsed,onboard)
     this.force.draw(f,s,cm)
-    if(s.heat.drogue>=0)for(let i=0;i<2;i++)this.drogue(f,s,cm,i)
-    if(s.heat.mains>=0)for(let i=0;i<3;i++)this.main(f,s,cm,i,elapsed)
+    if(s.heat.drogue>=0)for(let i=0;i<2;i++)this.drogue(f,s,cm,i,onboard)
+    if(s.heat.mains>=0)for(let i=0;i<3;i++)this.main(f,s,cm,i,elapsed,onboard)
   }
 }

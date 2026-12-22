@@ -37,9 +37,9 @@ function stroke(d,[x0,y0,x1,y1],w,h,t){
   d.box('black',[(x0+x1-1)/2*w,(y0+y1-1)/2*h,0],[Math.hypot(dx,dy)+t*.7,t,.02],0,[0,0,Math.atan2(dy,dx)*180/Math.PI])
 }
 export function seaKing(d){
-  shell(d,'gray',false);shell(d,'chalk',true)
+  shell(d,'navyGray',false);shell(d,'navyWhite',true)
   // Engines and gearbox above the cabin.
-  d.loft('chalk',[[-2.7,2.6,2.8,.2],[-1.2,2.6,3.6,.52],[.6,2.6,3.78,.64],[2.5,2.6,3.6,.62],[3.1,2.65,3.35,.5]].map(([x,low,high,w])=>{
+  d.loft('navyWhite',[[-2.7,2.6,2.8,.2],[-1.2,2.6,3.6,.52],[.6,2.6,3.78,.64],[2.5,2.6,3.6,.62],[3.1,2.65,3.35,.5]].map(([x,low,high,w])=>{
     const side=high-.35*(high-low)
     return [x,[[-low,-w],[-low,w],[-side,w],[-high,w*.62],[-high,-w*.62],[-side,-w]]]
   }),[0,0,0],along)
@@ -47,9 +47,9 @@ export function seaKing(d){
     d.cyl('dark',[3.14,3.02,k*.27],.19,.1,20,[0,0,90])
     d.box('dark',[-.1,3.12,k*.62],[.75,.36,.12],.05)
     // Sponsons with their struts. The wheels are up.
-    d.ball('gray',[.95,.62,k*1.98],[1.48,.36,.37],24,12)
-    d.rod('chalk',[1.2,.86,k*1.8],[1.2,1.75,k*1.03],.07,8)
-    d.rod('chalk',[.6,.86,k*1.8],[.6,1.75,k*1.03],.07,8)
+    d.ball('navyGray',[.95,.62,k*1.98],[1.48,.36,.37],24,12)
+    d.rod('navyWhite',[1.2,.86,k*1.8],[1.2,1.16,k*1.04],.07,8)
+    d.rod('navyWhite',[.6,.86,k*1.8],[.6,1.16,k*1.04],.07,8)
     d.box('window',[4.02,1.86,k*(skin(at(4.02),1.86)+.004)],[.62,.56,.03],.04,[0,k*-9,0])
     d.box('window',[2.55,1.84,k*(skin(at(2.5),1.84)+.004)],[.44,.5,.03],.06)
     // National insignia: blue roundel, white star, white bars.
@@ -67,7 +67,7 @@ export function seaKing(d){
   for(const z of [-.33,.33])d.box('window',[4.78,1.95,z],[.05,.56,.58],.02,[0,z>0?-18:18,35])
   // The open cargo door on the starboard side.
   d.box('gap',[-1.75,1.42,1.075],[1.75,1.72,.05],.03)
-  d.box('chalk',[-3.3,1.42,1.1],[1.3,1.72,.05],.03)
+  d.box('navyWhite',[-3.3,1.42,1.1],[1.3,1.72,.05],.03)
   d.box('steel',[-1.75,2.42,1.14],[1.9,.07,.08])
   d.rod('steel',[-.75,2.55,1.0],[-.75,2.62,1.75],.06,8) // hoist
   // Mast and hub.
@@ -75,9 +75,9 @@ export function seaKing(d){
   d.cyl('darkMetal',[0,4.16,0],.46,.17,28)
   d.ball('dark',[0,4.28,0],[.3,.12,.3],18,8)
   // Tail pylon, its orange cap, the stabiliser to starboard and the rotor hub to port.
-  d.panel('chalk',[[-9.5,2.5],[-10.85,4.25],[-11.42,4.25],[-11.2,2.32],[-10.4,2.1]],0,.2)
+  d.panel('navyWhite',[[-9.5,2.5],[-10.85,4.25],[-11.42,4.25],[-11.2,2.32],[-10.4,2.1]],0,.2)
   d.panel('orange',[[-10.83,4.22],[-10.95,4.5],[-11.4,4.5],[-11.43,4.22]],0,.18)
-  d.box('chalk',[-11.02,4,.98],[.78,.07,1.85],.03)
+  d.box('navyWhite',[-11.02,4,.98],[.78,.07,1.85],.03)
   d.cyl('dark',[-11.12,3.9,-.24],.13,.28,16,[90,0,0])
   d.rod('steel',[-4.5,.6,0],[-4.72,-.1,0],.06,8)
   for(const z of [-.1,.1])d.cyl('rubber',[-4.76,-.2,z],.21,.1,20,[90,0,0])
@@ -92,19 +92,33 @@ export function frogman(d){
   d.ball('rubber',[0,.1,.36],[.115,.14,.14],18,12)
   d.ball('complexion',[0,.07,.45],[.085,.085,.07],14,10)
   d.box('glass',[0,.12,.5],[.17,.08,.06],.02)
-  d.ball('rubber',[0,-.04,-.02],[.23,.15,.36],20,12)
-  d.ball('rubber',[0,-.12,-.42],[.18,.13,.26],18,10)
-  d.cyl('steel',[0,.14,-.12],.09,.5,16,[90,0,0])
+  // Trunk in sections from the neck to the hips: station z, height, half width, half depth.
+  const trunk=[[.31,.03,.07,.065],[.24,.01,.15,.085],[.14,-.02,.215,.115],[-.02,-.045,.2,.125],[-.2,-.07,.16,.11],[-.34,-.1,.165,.115],[-.46,-.13,.17,.115],[-.56,-.16,.1,.08]]
+  d.loft('wetSuit',trunk.slice().reverse().map(([z,y,w,h])=>[z,arc(19,t=>[Math.sin(t*2*Math.PI*.95)*w,-y+Math.cos(t*2*Math.PI*.95)*h])]),[0,0,0],[90,0,0])
+  d.cyl('dark',[0,.115,-.1],.075,.42,18,[90,0,0])
+  d.ball('dark',[0,.115,.11],[.075,.075,.06],14,8)
+  d.rod('black',[0,.115,.15],[.1,.09,.33],.014,6)
+  // Weight belt and the orange pouch of the life vest (S68-49539).
+  d.loft('black',[-.32,-.27].map(z=>[z,arc(19,t=>[Math.sin(t*2*Math.PI*.95)*.172,.09+Math.cos(t*2*Math.PI*.95)*.122])]),[0,0,0],[90,0,0])
+  d.box('collarCloth',[.14,-.13,-.22],[.1,.08,.14],.025)
   for(const k of sides){
-    d.rod('rubber',[k*.1,-.15,-.5],[k*.13,-.26,-.95],.085,10,.06)
-    d.rod('rubber',[k*.13,-.26,-.93],[k*.15,-.3,-1.36],.062,10,.045)
-    d.box('black',[k*.16,-.33,-1.6],[.2,.03,.46],.01,[8,0,0])
+    d.ball('wetSuit',[k*.095,-.16,-.52],[.098,.1,.12],16,10)
+    d.rod('wetSuit',[k*.095,-.17,-.54],[k*.13,-.25,-.95],.09,14,.062)
+    d.ball('wetSuit',[k*.13,-.25,-.95],[.064,.064,.07],12,8)
+    d.ball('wetSuit',[k*.135,-.275,-1.08],[.062,.066,.14],12,8)
+    d.rod('wetSuit',[k*.13,-.25,-.95],[k*.145,-.35,-1.36],.058,14,.04)
+    // The fin spreads from the heel to a wide blade that droops at the tip.
+    const at=k*.15
+    d.ball('swimFin',[at,-.38,-1.43],[.055,.05,.11],12,8)
+    d.loft('swimFin',[[-2,.46,.115,.008],[-1.86,.44,.112,.01],[-1.66,.41,.09,.016],[-1.46,.385,.056,.035]].map(([z,y,w,h])=>[z,[[at-w,y-h],[at+w,y-h],[at+w,y+h],[at-w,y+h]]]),[0,0,0],[90,0,0])
+    for(const e of [-1,1])d.rod('swimFin',[at+e*.058,-.385,-1.5],[at+e*.108,-.45,-1.93],.013,6,.008)
   }
 }
 export function frogmanArm(d){
-  d.ball('rubber',[0,0,0],[.075,.075,.075],12,8)
-  d.rod('rubber',[0,0,0],[0,0,.3],.056,10,.045)
-  d.rod('rubber',[0,0,.29],[0,-.03,.58],.044,10,.034)
+  d.ball('wetSuit',[0,0,0],[.075,.075,.075],12,8)
+  d.rod('wetSuit',[0,0,0],[0,0,.3],.056,10,.045)
+  d.ball('wetSuit',[0,0,.29],[.047,.047,.05],10,8)
+  d.rod('wetSuit',[0,0,.29],[0,-.03,.58],.044,10,.034)
   d.ball('complexion',[0,-.03,.64],[.04,.025,.08],10,8)
 }
 export const collarPieces=12
@@ -112,10 +126,10 @@ export const collarPieces=12
 export function collarPiece(d){
   const ring=2.24,half=15.6*Math.PI/180
   const run=(r,y,n=7)=>arc(n,t=>[Math.sin((2*t-1)*half)*r,y,Math.cos((2*t-1)*half)*r])
-  d.tube('orange',run(ring,0),.27,14)
-  d.tube('grass',run(ring+.262,.05),.035,6)
+  d.tube('collarCloth',run(ring,0),.27,22)
+  d.tube('collarStripe',run(ring+.262,.05),.035,6)
   d.ring('black',[0,0,ring],.273,.016,20,5,[0,0,90])
   // The triangular ties that climb the hull.
-  d.panel('orange',[[-.2,0],[.2,0],[0,.5]],0,.02,[0,.13,ring-.22],[-18,0,0])
+  d.panel('collarCloth',[[-.2,0],[.2,0],[0,.5]],0,.02,[0,.13,ring-.22],[-18,0,0])
 }
 export const recoveryForce={seaKing,sideStroke,frogman,frogmanArm,collarPiece}

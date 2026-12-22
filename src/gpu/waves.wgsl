@@ -91,13 +91,17 @@ fn slopes(@builtin(global_invocation_id) cell:vec3u){
   // decaying wake in the Lagrangian patch after the crest has moved.
   let steep=1.-smoothstep(.635,.811,n.y);
   let fresh=steep*(.72+.28*smoothstep(-.095,.185,value.w));
-  let old=history[index]*exp(-run.dt*(.841+f32(l)*.587));
+  let old=history[index]*exp(-run.dt*(.42+f32(l)*.55));
   let foam=max(fresh,old*run.warm);
   history[index]=foam;
   textureStore(emitSlope,p,l,vec4f(slope,foam,dot(slope,slope)));
 }
 const foamWeight=array<f32,4>(1.,.573,.039,.039);
-fn whitecap(x:f32)->f32{return smoothstep(.057,.391,x);}
+// How white the near sea is on average for the same foam, as in water.wgsl.
+fn froth(x:f32)->f32{return .93*smoothstep(.02,.62,x);}
+fn netCover(amount:f32)->f32{return smoothstep(0.,.6,amount);}
+fn foamTone(amount:f32)->f32{return .72+.28*amount;}
+fn whitecap(x:f32)->f32{return netCover(froth(x))*foamTone(froth(x));}
 @compute @workgroup_size(8,8)
 fn level(@builtin(global_invocation_id) cell:vec3u){
   if(any(cell.xy>=textureDimensions(emitSlope))){return;}

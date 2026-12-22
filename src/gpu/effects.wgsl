@@ -7,8 +7,20 @@ struct Billboard{
 @vertex fn sprite(@builtin(instance_index) id:u32,@builtin(vertex_index) i:u32)->Billboard{
   let e=sprites[id];
   let uv=array<vec2f,6>(vec2f(-1.,-1.),vec2f(1.,-1.),vec2f(-1.,1.),vec2f(-1.,1.),vec2f(1.,-1.),vec2f(1.,1.))[i];
+  if(e.u.w==kindThread){return thread(e,uv);}
   let pos=e.p.xyz+uv.x*e.u.xyz+uv.y*e.v.xyz;
   return Billboard(g.vp*vec4f(pos,1.),uv,vec4f(e.rgb.xyz,e.p.w),vec4f(e.u.w,e.v.w,e.rgb.w,e.params.x));
+}
+// A suspension line, from p-u to p+u with radius |v|. It is drawn at least a
+// pixel or so wide and as faint as the share of that width it really covers.
+const kindThread=10.;
+fn thread(e:Particle,uv:vec2f)->Billboard{
+  let end=e.p.xyz+uv.x*e.u.xyz;
+  let view=g.eye.xyz-end;
+  let radius=length(e.v.xyz);
+  let half=max(radius,2.6*g.forward.w*length(view)/g.screen.y);
+  let pos=end+normalize(cross(e.u.xyz,view)+vec3f(0.,.0000001,0.))*half*uv.y;
+  return Billboard(g.vp*vec4f(pos,1.),vec2f(radius/half,uv.y),vec4f(e.rgb.xyz,e.p.w),vec4f(kindThread,0.,0.,0.));
 }
 // Five blades of a turning rotor, smeared over one exposure. The sprite lies in
 // the plane of the rotor. Each blade covers a radius for its chord's share of the sweep.
@@ -34,6 +46,11 @@ fn particle(in:Billboard)->vec4f{
   let color=in.color.rgb;
   let alpha=in.color.a;
   let rad=dot(p,p);
+  if(in.prop.x==kindThread){
+    // The centre of a pixel can lie beyond the edge that touches it.
+    let cover=min(1.,1.5*p.x*max(0.,1.-p.y*p.y))*alpha;
+    return vec4f(color*cover,cover);
+  }
   if(rad>1.){discard;}
   if(k==9){return rotorDisk(p,color,alpha,seed,a,b);}
   if(k==1||k==5||k==6){
@@ -95,7 +112,7 @@ fn smokeBefore(pos:vec4f)->f32{
   // The wide lens glow in flameGlow is additive light. Let the
   // player select the object behind it. The separate volume pass
   // identifies the actual exhaust stream.
-  if(i32(in.prop.x)==4){discard;}
+  if(i32(in.prop.x)==4||in.prop.x==kindThread){discard;}
   let rgba=particle(in);
   if(rgba.a<.125&&dot(rgba.rgb,vec3f(.269,.628,.103))<.217){discard;}
   return vec4f(0.,0.,0.,-200.-in.prop.x);

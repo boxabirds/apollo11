@@ -73,6 +73,9 @@ fn column(xz:vec2f)->f32{
 // Every ejected parcel has an actual volume, in cubic metres. On return
 // it deposits that volume in the column underneath its new position.
 // Integer 10 microlitre increments make concurrent arrivals commutative.
+const frothLoss=.42; // per second, thick white foam (estimate)
+const filmLoss=.075; // per second, thin foam
+const rainFoam=9.; // depth of bubbles a falling drop makes, over its own depth (estimate)
 struct Parcel { at:vec4f, v:vec4f, birth:vec4f }
 struct Drops { header:vec4u, parcels:array<Parcel> }
 struct Out { vertices:u32, count:atomic<u32>, first:u32, start:u32, parcels:array<Parcel> }
@@ -84,6 +87,7 @@ const density=1025.;
 const sigma=.073;
 const rhoAir=1.173;
 const quantum=1.e-8;
+const fingers=17.; // round the hull, counted roughly in S72-36293
 const up=vec3f(0.,1.,0.);
 fn retain(drop:Parcel)->bool{
   let n=atomicAdd(&output.count,1u);
@@ -160,6 +164,11 @@ fn liftOff(xz:vec2f,eta:f32,dv:f32,idx:u32)->f32{
   // the pressure head to speed. Stratification by kinetic energy avoids
   // giving all the detached water the speed of the leading edge.
   let q=min(dv,vn*dt)*(1.-abs(hit.w)/reach);
+  // The rim of the sheet is unstable and gathers into fingers. Most of the water
+  // between them stays slow. Only a share of the energy is taken, never added.
+  let turn=atan2(local.x,local.y);
+  let finger=.5+.27*sin(turn*fingers+2.1*sin(turn*3.))+.23*sin(turn*fingers*1.73+1.3);
+  let jet=mix(.3,1.,finger);
   let bins=8u;
   let part=q/f32(bins);
   let volume=part*cell*cell;
@@ -169,7 +178,7 @@ fn liftOff(xz:vec2f,eta:f32,dv:f32,idx:u32)->f32{
   for(var j=0u;j<bins;j++){
     let rand=hash(vec2u(idx*17u+j,u32(seed*55736.)));
     let beta=(f32(j)+rand)/f32(bins);
-    let e=n*vn+tangent*sqrt(escape*beta);
+    let e=n*vn+tangent*sqrt(escape*beta*jet);
     let rise=e.y*e.y/(2.*g);
     if(e.y<=0.||rise<cell){continue;}
     // Aerodynamic breakup at Weber number 12 bounds the drop diameter.
@@ -290,8 +299,10 @@ fn propagate(@builtin(global_invocation_id) id:vec3u,@builtin(local_invocation_i
   let broken=max(0.,steep-.64)*abs(rate);
   let froude=abs(change)/max(.0001,dt*sqrt(9.80665*cell));
   let turbulent=max(0.,froude-1.)*abs(change);
-  let air=(a.w+hull.step.w*lap.w)*exp(-dt*(.55+boundary*18.));
-  let bubbles=1.-(1.-air)*exp(-min(8.,(turbulent+broken*dt+returned)/cell));
+  // Large bubbles burst within seconds. The thin film that is left lasts longer.
+  let fade=mix(filmLoss,frothLoss,smoothstep(.12,.75,a.w));
+  let air=(a.w+hull.step.w*lap.w)*exp(-dt*(fade+boundary*18.));
+  let bubbles=1.-(1.-air)*exp(-min(8.,(turbulent+broken*dt+rainFoam*returned)/cell));
   result[idx]=vec4f(eta,rate,volume,bubbles);
 }
 

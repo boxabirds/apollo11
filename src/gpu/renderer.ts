@@ -34,6 +34,8 @@ import common from './common.wgsl?raw'
 import cabin from './cabin.wgsl?raw'
 import light from './light.wgsl?raw'
 import glove from './glove.wgsl?raw'
+import canopy from './canopy.wgsl?raw'
+import recoveryGear from './recoveryGear.wgsl?raw'
 import surface from './surface.wgsl?raw'
 import sky from './sky.wgsl?raw'
 import identifySky from './identifySky.wgsl?raw'
@@ -463,7 +465,7 @@ export class Renderer {
     const ejecta=this.samples>1?sheet:sheet.replace('texture_depth_multisampled_2d','texture_depth_2d')
     const cloud=this.cloud.compile(common,gasGroups)
     const sceneCode=common+twilight+lunar+film+(this.samples>1?cape:cape.replace('const compact=false','const compact=true'))
-    const [dust,spray,fg,bg,fx,pp,gas]=await Promise.all([moduleFor(d,'Lunar erosion',common+ejecta),moduleFor(d,'Airborne soil',common+granular),moduleFor(d,'Surfaces',sceneCode+light+cabin+glove+surface+capeGround),moduleFor(d,'Sky',sceneCode+globe+marble+sky+identifySky),moduleFor(d,'Particles',common+(this.samples>1?effects:effects.replace('texture_depth_multisampled_2d','texture_depth_2d'))),moduleFor(d,'Post',post),moduleFor(d,'Exhaust',common+fuel)])
+    const [dust,spray,fg,bg,fx,pp,gas]=await Promise.all([moduleFor(d,'Lunar erosion',common+ejecta),moduleFor(d,'Airborne soil',common+granular),moduleFor(d,'Surfaces',sceneCode+light+cabin+glove+canopy+recoveryGear+surface+capeGround),moduleFor(d,'Sky',sceneCode+globe+marble+sky+identifySky),moduleFor(d,'Particles',common+(this.samples>1?effects:effects.replace('texture_depth_multisampled_2d','texture_depth_2d'))),moduleFor(d,'Post',post),moduleFor(d,'Exhaust',common+fuel)])
     this.shaders={fg,fx,bg,noise}
     const depthStencil:GPUDepthStencilState={format:zformat,depthWriteEnabled:true,depthCompare:'greater'}
     const multisample={count:this.samples}

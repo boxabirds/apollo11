@@ -1,7 +1,8 @@
 struct WaterData{
   event:vec4f, wake:vec4f, resolution:vec4f, periods:vec4f,
   inverse:mat4x4f, direction:vec4f, patchUV:vec4f,
-  wash:array<vec4f,4>
+  wash:array<vec4f,4>,
+  men:array<vec4f,3>   // x, z and splashing of each swimmer
 }
 @group(2) @binding(0) var displacement:texture_2d_array<f32>;
 @group(2) @binding(1) var facets:texture_2d_array<f32>;
@@ -164,7 +165,7 @@ fn hullLight(o:vec3f,d:vec3f,far:vec3f,under:bool,rough:f32)->vec3f{
   let shield=1.-smoothstep(.14,.26,p.y);
   let ring=1.-smoothstep(.05,.13,abs(p.y-.26));
   let tape=grain(vec2f(atan2(p.x,p.z),p.y*.34)*vec2f(4.26,3.4)).x;
-  let metal=mix(vec3f(.058,.026,.012),vec3f(.495,.264,.087),tape);
+  let metal=mix(vec3f(.17,.115,.06),vec3f(.47,.33,.16),tape);
   let cm=mix(mix(metal,vec3f(.066,.086,.098),ring),vec3f(.021,.014,.011),shield);
   let mirror=reflect(d,normal);
   let sky=clamp(.56+.49*mirror.y-.26*mirror.z,.08,1.);
@@ -178,10 +179,57 @@ fn hullLight(o:vec3f,d:vec3f,far:vec3f,under:bool,rough:f32)->vec3f{
   let transmission=exp(-distance*ext);
   return mix(far,color*.53,transmission*mask);
 }
+// Foam is a raft of bubbles. As it drains and the bubbles burst, round holes open
+// and grow until only a net of thin walls is left, which then breaks up. Distance
+// from the nearest wall of a cell pattern, 0 on the wall (after S. Worley, 1996).
+fn cellWall(p:vec2f)->f32{
+  let base=floor(p);let f=p-base;
+  var first=9.;var second=9.;
+  for(var i=0;i<9;i++){
+    let o=vec2f(f32(i%3)-1.,f32(i/3)-1.);
+    let d=o+.12+.76*hash22(base+o)-f;
+    let r=dot(d,d);
+    if(r<first){second=first;first=r;}else if(r<second){second=r;}
+  }
+  return sqrt(second)-sqrt(first);
+}
+// Amount of foam left by breaking, the share of the sea that the net below covers
+// for an amount (fitted to 200 000 samples of it, within .06), and how white it is.
+// waves.wgsl uses the same three for the sea too far away to show the net.
+fn froth(x:f32)->f32{return .93*smoothstep(.02,.62,x);}
+fn netCover(amount:f32)->f32{return smoothstep(0.,.6,amount);}
+fn foamTone(amount:f32)->f32{return .72+.28*amount;}
+const largeCells=vec2f(.62,1.05); // per metre, along and across the wind (estimates)
+const touchMesh=400.; // columns
+const smallCells=vec2f(2.7,3.9);
+// Share of the surface that is white where the foam has this amount, 0 to 1.
+// p is in the coordinates of the water itself, so the net rides on the waves.
+fn lace(p:vec2f,amount:f32,footprint:f32)->f32{
+  if(amount<=.015){return 0.;}
+  let mean=netCover(amount);
+  let wide=resolved(footprint,.34);
+  if(wide<=0.){return mean;}
+  let q=windFrame(p);
+  let warp=grain(q*vec2f(.9,1.4)+3.).xy-.5;
+  let fine=grain(q*vec2f(5.1,7.3)).xy-.5;
+  let big=cellWall(q*largeCells+warp*1.1+fine*.16);
+  var small=.3;
+  let close=resolved(footprint,.085);
+  // A touch device draws the coarser mesh (water.ts) and does without the small cells.
+  if(close>0.&&sea.resolution.x>touchMesh){small=mix(.3,cellWall(q*smallCells+warp*2.3+fine*.5),close);}
+  // Walls thin with age. The small holes open first, then the large ones.
+  let edge=.05+.5*footprint;
+  let ragged=amount+.34*warp.y*(1.-amount)+.2*fine.x*(1.-amount);
+  let net=1.-smoothstep(-edge,edge,big-1.12*ragged);
+  let pores=1.-smoothstep(-edge-.05,edge+.05,small-1.75*ragged+.06);
+  return mix(mean,net*pores*smoothstep(.015,.2,ragged),wide);
+}
 // Air driven down by a rotor runs out over the sea. It is fastest just outside
-// the disk, raises short steep ripples that travel outwards and tears foam into
-// radial streaks. Slope in xy, foam in z, extra roughness in w.
+// the disk and raises rings of short steep ripples that travel outwards. Their
+// crests tear into broken arcs of foam. Slope in xy, foam in z, extra roughness in w.
+const hazeDepth=1300.; // metres, an estimate
 const washReach=2.7;
+const collarWide=.72; // metres the inflated collar stands out from the hull
 fn rotorWash(p:vec2f,time:f32)->vec4f{
   var sum=vec4f(0.);
   for(var i=0;i<4;i++){
@@ -193,11 +241,16 @@ fn rotorWash(p:vec2f,time:f32)->vec4f{
     if(r>washReach){continue;}
     let ring=w.w*smoothstep(.18,.95,r)*exp(-1.7*max(0.,r-1.))*(1.-smoothstep(1.7,washReach,r));
     let dir=d/max(metres,.01);
-    let torn=grain(p*.83-dir*time*3.1);
-    let phase=metres*3.4-time*13.+torn.x*7.;
-    let streak=grain(vec2f(atan2(d.y,d.x)*13.,metres*.9-time*4.)+torn.zw*1.6);
-    sum+=vec4f(dir*ring*(.15*sin(phase)+.07*sin(phase*2.3+torn.y*6.)),
-      ring*smoothstep(.5,.86,.55*streak.x+.45*torn.z),ring*.021);
+    // Gusts under the disk arrive unevenly, so no ring is complete or round.
+    let around=dir*3.1;
+    let gust=grain(around+vec2f(time*.31,-metres*.11)+f32(i)*9.);
+    let torn=grain(p*.61-dir*time*1.1);
+    let phase=metres*2.9-time*11.+(gust.x-.5)*9.+(torn.x-.5)*3.;
+    let crest=.5+.5*sin(phase);
+    let chop=sin(metres*7.7-time*19.+torn.y*8.);
+    let lift=ring*(.45+1.1*gust.y);
+    let arc=smoothstep(.62,.97,crest)*smoothstep(.42,.72,.6*gust.z+.4*torn.z);
+    sum+=vec4f(dir*lift*(.17*cos(phase)+.05*chop),lift*arc,ring*.026);
   }
   return sum;
 }
@@ -268,7 +321,14 @@ fn reflectSea(in:Vertex,inspect:bool)->vec4f{
   upwell+=vec3f(.002,.038,.045)*(rim+thru*.9);
   upwell*=.88+.25*smoothstep(-.062,.061,slope.y);
   let ridge=white*(.31+foamBreak*1.34)*variation;
-  var foam=max(smoothstep(.057,.391,ridge)+covered*variation,.62*beaten.z);
+  // Whitecaps, wakes and the splash add up to one amount of foam on the water.
+  var amount=max(froth(ridge),.66*beaten.z);
+  for(var i=0;i<3;i++){
+    let man=sea.men[i];
+    if(man.z<=0.){continue;}
+    let d=length(p.xz-man.xy);
+    amount=max(amount,man.z*(.62*exp(-sqr(d/.62))+.3*exp(-sqr((d-1.05-.2*sin(time*2.6+f32(i)))/.2))));
+  }
   if(g.geo.y<8.&&length(p.xz)<14.){
     skyLight=hullLight(position,(sea.inverse*vec4f(reflected,0.)).xyz,skyLight,false,scattered);
     if(sea.event.y>=0.&&length(position)<6.){
@@ -283,7 +343,8 @@ fn reflectSea(in:Vertex,inspect:bool)->vec4f{
   var foamLight=mix(bubble,diffuse,.261);
   var aeration=0.;
   if(t>0.&&range<107.){
-    let water=wakeAt(p.xz);
+    // Once the splash has died down the foam rides to and fro with the swell.
+    let water=wakeAt(mix(p.xz,in.param-sea.event.zw,smoothstep(1.,5.,t)));
     // Bubbles are carried by the same finite-volume patch as the displaced
     // water. Foam breakup uses Lagrangian texture coordinates of the swell.
     let turbulence=grain(in.param*2.5+detail.xy*.32).xyz-.5;
@@ -291,9 +352,15 @@ fn reflectSea(in:Vertex,inspect:bool)->vec4f{
     let plate=grain(in.param*.32+turbulence.xy).xy-.5;
     let eddy=grain(in.param*1.07+turbulence.yz).xy-.5;
     let air=water.w;
-    let cover=smoothstep(.12,.91,air+.59*scalar+.62*(foamBreak-.5));
-    foam=max(foam,air*(.32+.68*cover));
-    aeration=air;
+    // The chop slaps against the hull and the collar and keeps a broken edge of foam.
+    let slap=.5+.5*sin(time*2.3+3.*atan2(p.x,p.z)+4.*plate.x);
+    let rim=max(0.,gap-sea.direction.w*collarWide);
+    let edge=smoothstep(.6,2.5,t)*exp(-rim*mix(5.2,2.3,slap))*(.17+.34*slap+.75*eddy.x);
+    // The capsule drifts down the wind and leaves a slick with streaks behind it.
+    let behind=-hull.x;
+    let trail=smoothstep(1.2,2.8,behind)*exp(-behind*.13)*exp(-sqr(hull.y/(1.5+.12*behind)))*smoothstep(8.,40.,t);
+    amount=max(amount,max(sat(air*1.12+.35*scalar*air),max(edge,.27*trail+.2*trail*eddy.y)));
+    aeration=max(air,.5*edge);
     let dye=g.flight.w;
     if(dye>0.&&dye<380.&&length(hull)<65.){
       // Fluorescein leaches into the turbulent water. Recovery reported
@@ -309,6 +376,7 @@ fn reflectSea(in:Vertex,inspect:bool)->vec4f{
     }
     foamLight*=.864+.288*sat(.62+scalar*1.642);
   }
+  let foam=lace(in.param,amount,footprint)*foamTone(amount)+covered*variation;
   // Diffuse multiple scattering in the submerged bubble cloud.
   upwell=mix(upwell,vec3f(.023,.138,.146),aeration*(.58+.57*foamBreak));
   let foamColor=(.492+.661*foamBreak)*foamLight*(.833+.273*n.y);
@@ -316,22 +384,29 @@ fn reflectSea(in:Vertex,inspect:bool)->vec4f{
   color=mix(color,foamColor,sat(foam));
   // Broad sky occlusion and a tighter contact shadow with displaced hull.
   color*=(1.-.48*exp(-dot(position,position)*.148))*(1.-.472*exp(-abs(gap)*3.39));
-  let haze=1.-exp(-range*(.000132/(1.+g.geo.y*.00038))-.34*sqr(range/6130.));
-  let optical=max(haze,smoothstep(7500.,16300.,g.geo.y));
+  // The haze lies low over the water, so a view from high up looks through less of
+  // it for the same distance and the sea stays dark and blue nearly to the horizon.
+  let lifted=1.+max(0.,g.geo.y)/hazeDepth;
+  let haze=1.-exp(-range*(.000132/(1.+g.geo.y*.00038))-.34*sqr(range/(6130.*lifted)));
+  let optical=max(haze,smoothstep(9500.,18300.,g.geo.y));
   // Near the clouds, attenuate the sea by the actual path through the
   // deck. At the horizon both sides converge to the same radiance.
   let uv=select(in.clip.xy/g.screen.xy,g.lightVP[3].xy+in.clip.xy*g.lightVP[3].zw,inspect);
   let cloud=cloudAt(uv,range);
   if(inspect){return vec4f(p,select(-9.,-2.,cloud.w>.37));}
-  let backing=mix(color,marineSky(v),optical);
+  let backing=mix(color,airBelow(v),optical);
   color=backing;
-  if(g.geo.y>3700.){color=mix(color,recoverySky(v,range),smoothstep(3700.,10700.,g.geo.y));}
+  if(g.geo.y>3700.){color=mix(color,recoverySky(v,range),smoothstep(7200.,14500.,g.geo.y));}
   return vec4f(mix(color,withWeather(color,cloud),earthLight()),min(60000.,dot(sight,g.forward.xyz)));
 }
 
 // The simulation hands us parcels in Pacific coordinates. Resolve each
 // into four sub-clouds. Positions, shedding times and mass are independent
 // of the view. Only the projected area of the drops is integrated here.
+// Projected area per volume of drops, 3/(2 d) by geometry with a share for this
+// profile. A breaking sheet sheds far more small drops than the one size carried
+// here; the factor is an estimate from the opaque crowns of S72-36293, S71-43543.
+const sprayFill=.95;
 struct Spray {
   @builtin(position) clip:vec4f,
   @location(0) coord:vec2f,
@@ -355,11 +430,15 @@ struct Spray {
   let centre=origin+q*(1.8*r+spread)+velocity*(q.z*.0083);
   let view=centre-g.eye.xyz;
   let pixel=g.forward.w*length(view)*2./g.screen.y;
-  let radius=max(.73*pixel,1.22*r+spread*(.26+.203*q.z));
-  let stretch=velocity*.0055+normalize(velocity+.0001)*spread*.37;
+  // Young water is a torn sheet and long fingers. It opens into a cloud of drops.
+  let sheet=exp(-age*2.6);
+  // One of the four sub-clouds is the fine mist that hangs between the fingers.
+  let fine=select(1.,2.6,i/6u==3u);
+  let radius=max(.73*pixel,(1.45+.5*sheet)*r+spread*(.34+.203*q.z))*fine;
+  let stretch=velocity*(.0055+.027*sheet)+normalize(velocity+.0001)*spread*.37;
   let along=normalize(vec2f(dot(velocity,g.right.xyz),dot(velocity,g.up.xyz))+.00001);
   let corner=(g.right.xyz*uv.x+g.up.xyz*uv.y)*radius+stretch*dot(along,uv);
-  let density=.27*volume/(PI*diameter*radius*(radius+length(stretch)));
+  let density=sprayFill*volume/(PI*diameter*radius*(radius+length(stretch)));
   let sun=max(0.,dot(g.sun.xyz,normalize(view)));
   let sky=vec3f(.53,.634,.736)+vec3f(.4,.267,.15)*sun*sun*sun;
   let scattered=sky*(.69+.18*q.y+.14*smoothstep(-1.,2.,centre.y));
@@ -370,7 +449,8 @@ fn sprayCloud(in:Spray)->vec4f{
   if(rr>1.){discard;}
   let base=grain(in.seed+in.coord*.52).xyz;
   let detail=grain(in.seed+in.coord*4.+.36*base.yz).y;
-  let mist=smoothstep(.15,.76,.43*base.x+.57*detail);
+  let drops=grain(in.seed*1.7+in.coord*9.).z;
+  let mist=smoothstep(.2,.72,.38*base.x+.4*detail+.22*drops);
   let optical=min(2.35,in.shade.w)*3.*sqr(1.-rr)*mist;
   let alpha=1.-exp(-optical);
   let light=.66+.51*base.z+.32*detail;

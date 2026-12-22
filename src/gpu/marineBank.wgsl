@@ -147,8 +147,8 @@ fn marineBank(a:AirFrame,dir:vec3f,seed:f32,reflection:bool)->Integral{
     let sky=mix(cell.b,1.,.4*open)*(1.-.6*map.b*(1.-z))*mix(.45,1.,smoothstep(.1,.95,within));
     let single=sixth(opticalPath)*localLight;
     let fill=opticalPath*localLight;
-    let L=vec3f(.062,.081,.139)+vec3f(.224,.251,.351)*(.41+.59*sky)+
-      vec3f(.694,.264,.131)*(.074+.926*glow)*(.248*fill+.55*single+.24*sky);
+    let L=vec3f(.030,.044,.088)+vec3f(.215,.247,.352)*(.2+.8*sky)+
+      vec3f(.80,.345,.185)*(.13+.87*glow)*(.2*fill+.82*single+.16*sky);
     let aerial=exp(-r*area)*(1.-smoothstep(.5*reach,.98*reach,r));
     sum.rgb+=mix(haze,L,aerial)*contribution;
     sum.tau+=sigma*clamp(vec4f(24.,96.,320.,1024.)-start,vec4f(0.),vec4f(step));

@@ -75,17 +75,17 @@ export function washes(list:Sighting[]){
   return out
 }
 // The outflow lifts a low sheet of spray off the water under a low hover.
-const puffs=14,puffLife=1.7
+const puffs=44,puffLife=1.5
 function mist(f:Frame,h:Sighting,level:number,clock:number){
   const strength=washAt(h.height)
   if(strength<.35)return
   for(let i=0;i<puffs;i++){
     const age=((clock+i*puffLife*.618)/puffLife)%1
-    const a=i*TAU/puffs+Math.floor((clock+i*puffLife*.618)/puffLife)*2.4
-    const r=mainRadius*mix(.75,1.75,age)
-    const at=V(h.at.x+Math.cos(a)*r,level+.5+age*.9,h.at.z+Math.sin(a)*r)
-    const wide=f.cam.right.clone().multiplyScalar(mix(3.4,7.5,age)),tall=f.cam.up.clone().multiplyScalar(mix(.6,1.5,age))
-    f.effect(at,wide,tall,[.62,.68,.77],kindMist,.11*strength*Math.sin(Math.PI*age),i+.37)
+    const a=i*2.39996+Math.floor((clock+i*puffLife*.618)/puffLife)*2.4
+    const r=mainRadius*mix(.7+.35*((i*.7549)%1),1.45+.5*((i*.5698)%1),age)
+    const at=V(h.at.x+Math.cos(a)*r,level+.25+age*(.5+.9*((i*.3247)%1)),h.at.z+Math.sin(a)*r)
+    const wide=f.cam.right.clone().multiplyScalar(mix(.7,2.6,age)),tall=f.cam.up.clone().multiplyScalar(mix(.3,1.05,age))
+    f.effect(at,wide,tall,[.62,.68,.77],kindMist,.15*strength*Math.sin(Math.PI*age),i+.37)
   }
 }
 
@@ -126,6 +126,12 @@ export function swimmers(t:number,from:Sighting|undefined,wave:(x:number,z:numbe
     at.y+=.12*settled
     return [{at,heading:Math.atan2(ahead.x,ahead.z),tilt:mix(-4*DEG,-52*DEG,settled),stroke:clock*(settled>.5?1.3:4.6)+i}]
   })
+}
+/** x, z and strength of the foam round each man in the water, for water.wgsl. */
+function splashing(men:Swimmer[]){
+  const out=new Float32Array(12)
+  men.forEach((s,i)=>out.set([s.at.x,s.at.z,s.tilt<-70*DEG?0:mix(1,.55,smooth(-4*DEG,-52*DEG,s.tilt))],i*4))
+  return out
 }
 const shoulder=V(.2,-.02,.12)
 function drawSwimmer(f:Frame,s:Swimmer){
@@ -186,7 +192,9 @@ export class RecoveryForce{
     if(f.water)f.water.wash=washes(list)
     if(!sea||t<event.firstSwimmer)return
     const team=list.find(h=>h.number===64)
-    for(const man of swimmers(t,team,wave,b.elapsed))drawSwimmer(f,man)
+    const men=swimmers(t,team,wave,b.elapsed)
+    for(const man of men)drawSwimmer(f,man)
+    if(f.water){f.water.men=splashing(men);const {wrapped,air}=collar(t);f.water.collar=wrapped*air}
     drawAnchor(f,cm,t,wave)
     drawCollar(f,cm,t)
   }

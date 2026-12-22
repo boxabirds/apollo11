@@ -1004,19 +1004,10 @@ fn patchSeam(direction:vec3f)->f32{
   }
   return (first-second)*1.44;
 }
-// The visible material and the inspection pass share the same openings.
-fn canopySlot(k:i32,pilot:bool,band:f32,ring:f32,seam:f32)->bool{
-  return (k==11&&band>4.&&band<4.75&&seam>.037) ||
-         (k==18&&ring<select(.19,.11,pilot)&&seam>.045) ||
-         (k==11&&band>5.&&ring<.062&&seam>.064);
-}
 @fragment fn identify(in:Varyings)->@location(0) vec4f{
   let k=i32(round(in.base.w*255.));
   if(k==11||k==18){
-    let pilot=k==18&&in.prop.y==1.;
-    let count=select(select(20.,12.,pilot),68.,k==11);
-    let band=in.uv.y*select(select(14.,8.,pilot),12.,k==11);
-    if(canopySlot(k,pilot,band,fract(band),abs(fract(in.uv.x*count+.5)-.5))){discard;}
+    if(canopyOpen(k,k==18&&in.prop.y==1.,in.uv,length(in.local.xz))){discard;}
   }
   // All 12 instance bits plus the 8-bit material fit in an exact float.
   return vec4f(in.local,f32((in.instance+1u)*256u+u32(k)));
@@ -1644,6 +1635,8 @@ fn plaque(p:vec3f,obj:mat4x4f,n0:vec3f,px:f32)->LmFinish{
   if(!localMoon&&!launchSite&&(k==43||belt>=1.)){
     return vec4f(lunarSurface(pos,v,px),min(60000.,dot(-view,g.forward.xyz)));
   }
+  // Parachutes, canopy.wgsl.
+  if(!localMoon&&!launchSite&&(k==11||k==18)){return canopyCloth(in,k,v,dist);}
   let l=g.sun.xyz;
   let h=normalize(v+l);
   let scene=select(select(g.geo.x,select(0.,5.,g.geo.x==5.),launchSite),3.,localMoon);
@@ -1655,7 +1648,11 @@ fn plaque(p:vec3f,obj:mat4x4f,n0:vec3f,px:f32)->LmFinish{
   var spec=.034;
   var transmitted=0.;
   var tape=0.;
-  if(!localMoon&&(k==13||k==14||k==15)){
+  var wetness=0.;
+  if(!localMoon&&!launchSite&&k>=160&&k<=164){
+    let gear=recoveryGear(k,color,n,p,in.uv,px);
+    color=gear.color;n=gear.n;rough=gear.rough;ao*=gear.ao;wetness=gear.wet;
+  }else if(!localMoon&&(k==13||k==14||k==15)){
     color=saturn(color,k,p,px,in.prop.z);
     rough=mix(.524,.86,sat(in.prop.z));
   }else if(k==1||k==2||k==3||k==20||k==21){
@@ -1738,7 +1735,7 @@ fn plaque(p:vec3f,obj:mat4x4f,n0:vec3f,px:f32)->LmFinish{
   }else if(k>=63&&k<=66){
     let glove=gloveFinish(k,p,px,n,color,in.prop,in.uv.y);
     n=glove.normal;color=glove.color;rough=glove.roughness;metallic=glove.metal;
-  }else if(k==12||k==10||k==11||k==17||k==18){
+  }else if(k==12||k==10||k==17){
     let weave=grain(p.xy*358.+p.z*316.).xyz-.5;
     n=normalize(n+.097*weave);
     ao*=.968+.084*weave.y;
@@ -1746,26 +1743,6 @@ fn plaque(p:vec3f,obj:mat4x4f,n0:vec3f,px:f32)->LmFinish{
     if(k==10){
       color=textureSampleLevel(flags,linearS,clamp(in.uv,vec2f(.003),vec2f(.997)),clamp(log2(px*368.),0.,5.)).rgb;
       transmitted=.24;
-    }
-    if(!localMoon&&!launchSite&&(k==11||k==18)){
-      let pilot=k==18&&in.prop.y==1.;
-      let count=select(select(20.,12.,pilot),68.,k==11);
-      let tx=fract(in.uv.x*count+.5)-.5;
-      let band=in.uv.y*select(select(14.,8.,pilot),12.,k==11);
-      let ring=fract(band);
-      let seam=abs(tx);
-      let white=vec3f(.974,.958,.885);
-      let orange=vec3f(1.,.212,.059);
-      let gore=floor(in.uv.x*68.);
-      color=select(white,orange,fract((gore+1.)*6./68.)<.5);
-      // Drogues and pilots: white nylon, as the mains' white gores (CSM News Reference, p. 42).
-      if(k==18){color=white;}
-      if(canopySlot(k,pilot,band,ring,seam)){discard;}
-      let border=smoothstep(.027,.068,seam)*smoothstep(.03,.089,ring);
-      let sail=sin(PI*ring);
-      ao*=.76+.16*border+.11*sail;
-      transmitted=.87;
-      n=normalize(n+.041*sin(2.*PI*ring)*vec3f(0.,1.,0.)+.027*sin(tx*TAU)*vec3f(1.,0.,0.));
     }
     if(k==17&&in.prop.y<= -10.){
       color=stitchedBeta(color,in.uv,-10.-in.prop.y,px);
@@ -1807,7 +1784,7 @@ fn plaque(p:vec3f,obj:mat4x4f,n0:vec3f,px:f32)->LmFinish{
     let strip=abs(sin(atan2(dir.x,dir.z)*8.))*.125*length(dir.xz);
     let joint=select(patchSeam(dir),strip,in.prop.y>.5);
     let stitch=max(.002,min(.081,px*1.6));
-    let band=1.-smoothstep(.024-stitch,.031+stitch,joint);
+    let band=1.-smoothstep(.019-stitch,.025+stitch,joint);
     let cord=1.-smoothstep(.001-stitch,.006+stitch,abs(joint-.021));
     let rim=1.-smoothstep(.011,.038,1.-abs(dir.y));
     let fan=smoothstep(.793,.985,dot(dir,vec3f(0.,-.746,-.661)));
@@ -2213,10 +2190,12 @@ fn plaque(p:vec3f,obj:mat4x4f,n0:vec3f,px:f32)->LmFinish{
     let indirectlyLit=(diffuse+albedo*metallic*.143)*sky;
     let scatter=diffuse*transmitted*vec3f(.239,.182,.16)*(.31+.69*grazing);
     radiance=mix(indirectlyLit+scatter,radiance,smoothstep(6860.,18500.,g.geo.y));
+    if(wetness>0.){radiance+=wetSheen(n,v,wetness);}
     if(g.systems.w==4.&&(k==20||k==16)){
       let uv=vec2f(fract(atan2(p.x,p.z)/TAU+1.),clamp((p.y+.321)/3.212,.0053,.9947));
       let coat=textureSampleLevel(regolithMap,repeatS,uv,0.);
-      let wet=smoothstep(.019,.204,coat.x);
+      // A drained film of a few hundredths of a millimetre still shines.
+      let wet=smoothstep(.003,.09,coat.x);
       let drip=grain(vec2f(uv.x*334.,uv.y*23.)).x;
       let reflection=reflect(-v,n);
       let angle=sat(dot(reflection,g.sun.xyz));
