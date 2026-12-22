@@ -2,26 +2,32 @@
 
 [**Decisions for the owner**](decisions.md) · [Five moonwalk views](audit/moonwalk-views.jpg)
 
-**Updated 21 December 2026** · Work after the handover is in [Current work](#current-work). The clean rebuild reproduced the installed game after disk cleanup. See [input recovery](../scripts/inputs/README.md) and [handover](handoff.md). The [coast camera](audit/blue-marble.md#one-receding-earth-on-21-december) passed both offline transfers on desktop and in touch emulation, plus a 32:9 outward flight. See the [continuous flight results](audit/performance.md#21-december-2026). Try the [rock study](http://127.0.0.1:4197/?learn=sample-10072) and [sampling scene](http://127.0.0.1:4197/?eva=basalt) on the preview server.
+**Updated 22 December 2026** · [Resume here](handoff.md) · [Ordered work and estimates](#current-work) · [Test results and open failures](handoff.md#full-suite-results) · [Recovery inputs](../scripts/inputs/README.md)
 
-[Play the local build](http://127.0.0.1:4196/) or [try a flight in a separate save slot](http://127.0.0.1:4197/). Current installed build `b30a2b327869ea4`. Refresh for an update. The [double-click launcher](../Play%20Apollo%2011.command) starts the local server without internet. Once the offline cache is loaded, the game needs no external services.
+**Checkpoint, development paused at the owner's request.** Latest science source `c938b51` and replay diagnostic `cc4a509` are on `main`. Clean candidate `35c0569e1a2826a` passed the focused tests, both missed-grip checks, 42 replay starts and the chapter progression checks. **Full-suite failures and a [false indication of successful deployment](handoff.md#accelerated-playback-discrepancy) in accelerated testing remain open.** The next agent should reproduce them before extending the pilot's seismometer work. No owner decision is needed for that work.
 
-[Continue development](handoff.md) for the current work, local servers, build commands and recovery notes. Local Git history begins at `9fa7b1c`.
+[Play the local build](http://127.0.0.1:4196/) or [try a flight in a separate save slot](http://127.0.0.1:4197/). Both ports serve **`6e5e006f44b88f4`** through `be829f6`. The new science changes are only in source and the isolated test build. Do not overwrite the player's save or the shared `dist/` while testing. The [double-click launcher](../Play%20Apollo%2011.command) starts the local server without internet. After caching, the game needs no external services.
+
+The [21 December flight checks](audit/performance.md#21-december-2026) and [coast comparison](audit/blue-marble.md#one-receding-earth-on-21-december) refer to earlier builds. The schedule below retains the historical acceptance evidence. Local Git history begins at `9fa7b1c`.
 
 ## Feedback and acceptance log
 
-Each new request goes here when received. A development feature stays open until its player-facing checks pass. The installed build and the development preview can differ.
+A development feature stays open until its player-facing checks pass. The installed build and the development preview can differ. Archived links under `artifacts/checks/` refer to local captures on the owner's Mac. Those files are excluded from Git.
 
 | Received in UTC | Request | Status and next verification |
 | --- | --- | --- |
+| 22 Dec, 05:05 | Stop agents after the handoff and plan | End work at this checkpoint. Leave the player's two existing servers on the installed build. |
+| 22 Dec, 04:59 | Clean tree, commit and push to remote main | Source `c938b51`, replay `cc4a509` and documentation. Verify a fast-forward to `origin/main`, matching commit IDs and an empty Git status. |
+| 22 Dec, 04:55 | Exhaustive handoff and updated plan | [Entry points, runbook, limitations, evidence and next implementation](handoff.md). Update the handoff on request. |
+| 22 Dec, 04:09 | What remains and likely duration | [Remaining work and estimate](#remaining-effort). The science packages now reach the ground through contact in fixed-step replays. The mast, wings and earlier transport remain open. |
 | 21 Dec, 22:49 | Let the equipment and crew determine the motion | [Camera retrieval](http://127.0.0.1:4197/?present&t=111:22:55) and [film stowage](http://127.0.0.1:4197/?present&t=111:24:14). A task supplies a goal. The glove has to reach the handle and make contact before it can move the load. [Missed grips, locked levers, the shutter and the handoff](../tests/stereo-work.test.ts) run at 60 Hz. [Core sampling](http://127.0.0.1:4197/?present&t=111:14:22) measures each hammer strike and both grips at transfer. [The tests](../tests/core-work.test.ts) move the camera into the transfer path, force a miss and leave the receiving glove open. [Magazine recovery](http://127.0.0.1:4197/?present&t=111:31:04) follows the actual landing point. [A load losing its support](../tests/loose.test.ts) falls even after it has settled. Other tools are still being checked. |
-| 21 Dec, 20:42 | Prioritise 60 fps on the M2 Air | Profile the 16.67 ms frame budget on the Air. The flag sequence took 4.19 ms on average and 6.87 ms at the 95th percentile for crew and equipment in Node. Rendering and the rest of the frame are separate. |
-| 21 Dec, 20:34 | Check suited wrist mobility and prefer natural grips | Measure the two arm chains and rank feasible bearings before closure. |
+| 21 Dec, 20:42 | Prioritise 60 fps on the M2 Air | Headless Adaptive measured 46.1–58.5 fps across the [four installed-build clips](handoff.md#rendering-budget). The full frame must fit 16.67 ms. Air retest pending. |
+| 21 Dec, 20:34 | Check suited wrist mobility and prefer natural grips | [Suit ranges](../src/world/handPose.ts) and [bearing selection](../src/world/armature.ts) constrain each arm. Recheck sustained palm-up grips and elbow height under load. |
 | 21 Dec, 20:33 | Stop the pocket lid passing through suit piping | The commander’s sample flap cleared the hoses by 11.65 mm at 60 Hz. The pilot’s sewn film pocket opens on the [inside edge](https://www.nasa.gov/wp-content/uploads/static/history/alsj/a11/A11BA-Flown-Suit.html). [Check the flap against the pipes and the cassette against the seam](../tests/utility-work.test.ts). |
 | 21 Dec, 19:33 | Check that the thigh pocket admits and holds the sample | [Watch the handoff](http://127.0.0.1:4197/?present&t=109:36:34). The sample releases, settles in the pocket and stays there as the astronaut lowers the flap. |
 | 21 Dec, 17:20 | Policy for all astronaut interactions with objects | [Realistic motion, collisions and gravity](handoff.md#policy-for-astronaut-motion-and-objects) apply throughout the simulation. |
-| 21 Dec, 17:14 | Make the flag and all other tools respond to actual grasps and lunar gravity | In progress. Verify grasp, working load, handover, release and set-down. |
-| 21 Dec, 17:09 | Stop tools and hands passing through the chest camera | In progress. Measure the actual meshes, body, sleeves and gloves throughout both crew routes. |
+| 21 Dec, 17:14 | Make the flag and all other tools respond to actual grasps and lunar gravity | [Flag, TV, pockets, stereo, magazine and cores](handoff.md#what-works-and-what-still-needs-inspection) have contact work installed. Both science packages now tip under load in fixed-step replays. Remaining tools are listed in [Current work](#current-work). |
+| 21 Dec, 17:09 | Stop tools and hands passing through the chest camera | The projecting camera participates in hand and tool checks. Revisit the earliest exchange and measure the lens, sleeves and both astronauts through the complete routes. |
 | 21 Dec, 15:16 | Give the boots close-up detail and fix the ankle passing through | [Watch the step](http://127.0.0.1:4197/?present&t=109:24:13) or [bend the boot](http://127.0.0.1:4197/?learn=overshoe). The [overshoes](audit/suits.md#lunar-overshoes) flex with the shins. Both crew clear the footpad rim in both directions. |
 | 21 Dec | Start Present at a chosen time | [A precise link](http://127.0.0.1:4197/?present&t=102:45:32.125). Pause to copy a fresh one. [Checked offline](../scripts/check-presentation-time.mjs) before launch, on the coast, in descent and on the surface. |
 | 21 Dec | Check the dust at touchdown | [Film and measurements](audit/erosion.md#engine-cutoff-during-present-on-21-december) support a quick clearing near the pads with brief outward motion. |
@@ -138,11 +144,50 @@ Each new request goes here when received. A development feature stays open until
 
 ## Current work
 
+### Work order at handoff
+
+The owner requires [realistic motion, collisions and gravity throughout crew work](handoff.md#policy-for-astronaut-motion-and-objects). The crew should reach in response to a task. Actual support and contact must explain what moves. Existing checks cover parts of the walk. Completion of a mission task, a nice still and a passing controller test answer different questions.
+
+**Where to resume.** Begin with the [clean-build failures](handoff.md#full-suite-results). The first unfinished physical mechanism is the solar-wing release after both science packages have been set down. The order below is the recommended engineering sequence for the next session. The older numbered milestones below remain the history of the game.
+
+| Order | Work and present state | Next change and acceptance |
+| --- | --- | --- |
+| 1 | **Resolve regression failures.** The candidate builds. 51 focused tests passed. The wider suite has failures. | Reproduce the named assertions from the [test report](handoff.md#full-suite-results) and compare with `be829f6`. Distinguish preview-only pose checks, real geometry failures and shader source checks. Keep the intent and tolerances of each test. Rerun the affected tests and the full suite before installing. |
+| 2 | **Seismometer antenna and arrays.** [Deployment](../src/world/instruments.ts) reaches ground contact in all 42 fixed-step replays. The accelerated chapter can credit two upright packages. A time curve still drives the bead, antenna, catches and solar wings. | Compare the accelerated run to normal playback and reconcile task state, HUD and physical supports. [Test a missed pull](handoff.md#next-change). Require cord tension, separate releases, one jam and a contact-driven flick at the far catch. Measure all three leaves on each side against the suit, other hardware and soil. No motion on the wrong side of a locked catch. Test the late start, stalled pull, blocked leaf, missed flick and recovery to a stable deployed state. |
+| 3 | **Science bay and transport.** `job.fetch` still schedules tape, hatch, hooks, pin, support and dual carry. | In `bayTapes`, `suspension`, `unpack`, `carry`, `delivery` and [flight operations](../src/flight/operations.ts), make each load change supports only after a valid release and grasp. Preserve the spring-link failure and manual pin. Include swing, unequal loads, clearance through the opening, terrain and set-down. Miss each pickup in turn. Verify one glove cannot carry both packages. |
+| 4 | **Sampling tools and bags.** Contingency pocket and core work have contact tests. Loose rock, bulk and documented sampling still need end-to-end verification. | Trace [rockSample](../src/world/rockSample.ts), [bulk](../src/world/bulk.ts), [soilSamples](../src/world/soilSamples.ts), [samplerWork](../src/world/samplerWork.ts) and [sampleWork](../src/world/sampleWork.ts). Couple tongs, handles, scoop, rim, pouch and actual contents. A closed or missed opening must refuse the deposit. Check off-centre drops, two hands changing loads, retention, spill, mass accounting and retry without duplicate credit. |
+| 5 | **Solar wind experiment.** Foil appearance and the pilot route exist. | In [solarWind](../src/world/solarWind.ts), verify withdrawal, grip, extension, soil contact, tension, winding, retrieval and stowage. Drop or block the support and check gravity and contact. Cover the pilot working separately while the commander continues. |
+| 6 | **Sample return containers and transfer.** Some hinges and catches already respond. | Audit [fieldKit](../src/world/fieldKit.ts), [srcBail](../src/world/srcBail.ts), [caseWork](../src/world/caseWork.ts), [caseHinges](../src/world/caseHinges.ts) and [tether](../src/world/tether.ts). Verify lid, seal, hooks, bail, contents and conveyor load path through the hatch. Check one-sided grip loss, obstruction, slack, re-hook and a sagging load. Retain magazine recovery. |
+| 7 | **Disposal and legacy contacts.** Some free flight still follows prescribed arcs. The projecting camera was a repeated owner concern. | Trace [jettison](../src/world/jettison.ts) through release, clearance, ground impact and rest. Revisit [cameraWork](../src/world/cameraWork.ts), [TV](../src/world/tvWork.ts), [flag](../src/world/flagWork.ts), pocket seams, pipes and core exchanges. Check the actual lens, both forearms, moving lids, poles and tool ends with deliberate obstructions. Reproduce a suspected early camera overlap around EVA age 1,198 before treating it as confirmed. |
+| 8 | **Whole walk, time links and learning loops.** A diagnostic miss can still advance the task clock. | Match each successful action to its contact result. Give immediate retries and automatic recovery. Exercise continuous, chapter, seek, backwards jump, pause, photo, transfer to crew and retry from before the action. Check both helmets, both follow views and Together when relevant. Verify all 13 tasks through a sealed hatch, unchanged saves, sample totals, no duplicate tools or captions and no unintended camera cuts. |
+| 9 | **60 fps on the Air and release.** The installed core-transfer sample averaged only 46.1 fps. | Measure the [same four views](handoff.md#rendering-budget) and new science entry latency. Reduce expensive GPU passes and unbounded work while preserving appearance and contact. Verify the 16.67 ms budget at 60 Hz. Rebuild cleanly, run the whole suite once, check the offline flight through all 40 phases and validate manifests and save compatibility before a new install. Report residual misses. |
+
+### How to judge each interaction
+
+1. Record the instrument or tool, supporting contact, hand, local task time, GET link, approach and expected release. Mark reconstructed details. Start the test with a missed grasp or displaced obstacle that the old path fails.
+2. Run both complete rigs and the same constraints as the live scene at 60 Hz. Check finger purchase, suited joint ranges, moving equipment, terrain, angular motion and load continuity. A stopped hand must be able to stop the load. The unintended release of an unsupported object should produce a physical fall.
+3. Check the successful and deliberately failed paths from before the action, on its boundary and after it. Inspect close-ups in motion. Confirm that the task can be retried and that automated playback can recover. An offline chapter played with `FAST=1` verifies progression and sampled frames only.
+4. Keep evidence and record the revision that produced it. Never count an older full-flight result as acceptance of later changes. Keep all browser work headless and avoid a matrix of display rates. Use [the runbook](handoff.md#reproduce-the-checks).
+
+### Remaining effort
+
+At 04:09 UTC on 22 December the working estimate for the remaining **moonwalk physics, verification and initial performance work** was **12–18 more active engineering hours**. The preceding day included a little over three hours for the shared interaction work and roughly one to two hours for each of the last four follow-up changes. Subsequent work brought both pallets to the ground and verified the replay starts. The first full regression run also exposed additional work.
+
+Use that estimate as a planning range for a resumed session. It is not a wall-clock delivery promise. Re-estimate after reproducing the failures and timing the late science seek. The biggest unknowns are recovery when a player misses a grip, a full two-load carry, cloth and tether contact, and meeting 60 fps at the current visual quality. A larger rendering change can take this beyond the original range. Cabin expansion, optional W6 additions and a real-phone trial are outside that estimate.
+
+### Other tracks to retain
+
+[Decisions 1–5 and 12](decisions.md) are settled. The approved Medium trial and first Hard cabin job remain playable. Continue the [H roadmap](#hard-mode-fly-the-cabin-controls) after playtest feedback. Keep the full guidance computer training, point-of-use help and short retry path together. [W6](#moonwalk-fidelity-and-two-astronauts) covers additional rocks, cabin preparation, photos and radio choices. Preserve the historical checks for the single receding Earth, stable stars, trajectory animation, presentation controls, photos, boots and probe count. Visible pacing, physical phone compatibility and listening checks remain separate evidence gaps. No additional owner decision blocks the next EVA work.
+
+### Earlier milestones and play links
+
+The tables below describe the builds in which work first landed. The [handoff](handoff.md#which-version-is-where) identifies the installed and candidate versions today.
+
 [Fly Columbia into lunar orbit](audit/guidance-computer.md). The [cabin plan](#hard-mode-fly-the-cabin-controls) tracks the playable Medium trial, the first Hard job, the guidance computer lessons and the remaining work.
 
 Open [Inspect Eagle](http://127.0.0.1:4197/?eva=inspection) and choose **Views** or press **Shift+C**. Compare [both helmets and the view from above](audit/moonwalk-views.jpg) during the [camera exchange](audit/asset-scan/D.md#lunar-data-camera-on-21-december). When the astronauts split up, choose who to follow. **C** cycles views. **V** toggles a helmet.
 
-The [Medium and Hard offline flights](audit/performance.md#flights-with-the-guidance-computer) completed all 40 phases and 13 moonwalk tasks. The installed build passed all 1,169 automated tests. The [three Easy flights](audit/performance.md#21-december-2026) in step 4 passed on the previous surface build. See [the handover](handoff.md) for the builds and test results.
+The [Medium and Hard offline flights](audit/performance.md#flights-with-the-guidance-computer) completed all 40 phases and 13 moonwalk tasks. The earlier cabin build `4cecb50999e1364` passed all 1,169 automated tests. The [three Easy flights](audit/performance.md#21-december-2026) in step 4 passed on the previous surface build. See [the handover](handoff.md) for the builds and test results.
 
 | Work | Latest result |
 | --- | --- |
@@ -157,7 +202,7 @@ The [Medium and Hard offline flights](audit/performance.md#flights-with-the-guid
 
 | Step | Work | Status |
 | --- | --- | --- |
-| 1 | Back up the repository | **Done.** `main` is pushed to the private [boxabirds/moonlander](https://github.com/boxabirds/moonlander) at `1b1187b`. Each later step is pushed once its tests pass. |
+| 1 | Back up the repository | **Done.** The first backup to the private [boxabirds/moonlander](https://github.com/boxabirds/moonlander) was `1b1187b`. The owner requested another source checkpoint on 22 December. See [the latest build and test status](handoff.md#which-version-is-where). |
 | 2 | Pilot stops for good when the commander stands on or near the instrument route | **Installed.** The HUD now asks the player to step aside. After 8 seconds the pilot walks around them and rejoins the route. [Tests](../tests/manualMotion.test.ts) cover three blocking positions at 30, 60 and 120 Hz. The full suite passes, 480 of 480. The solar wind foil carry gets the message only. |
 | 3 | Camera interruptions: speed changes during a transfer, extreme pans, Earth viewer entry and return, start of crew boarding | **Installed, partly verified.** Choosing a fixed speed on the transfer or lunar map, or the cockpit from the map, cut to the ship in one frame. The camera now travels there and back in 2 seconds. Boarding cut from the hatch to the couch. It is now one 3.2 second move through the hatch, checked on a film strip. Opening and closing the Earth viewer measured smooth on both legs. Speed changes measured smooth outbound. Repeated speed changes on the return and lunar maps were exercised on 20 December. The largest measured frame turns were 22.5° in 126 ms and 16.0° in 151 ms respectively. On 21 December [28,920 paths around the Moon and 20 transfer paths](audit/window-flight.md#lunar-map-on-21-december) passed with turns below 5° per frame at 60 Hz, including large pan offsets. From the transfer map, the cockpit view spins because time is running so fast. N on the transfer map skips about 12 hours and cuts, which the camera rule allows. Closing the hatch now preserves the selected exterior view. [The seated check](../scripts/check-seated.mjs) covers that transition, C through both window moves, the Tab hint, and Space to pause and resume on the arm. |
 | 4 | Rebuild, then fly the complete mission on desktop, touch and Auto play | **Passed offline on 21 December.** Build `f77486cc63f8f0b` passed 1,091 tests. Each [full flight](audit/performance.md#21-december-2026) completed all 40 phases and 13 surface tasks. Auto play took zero inputs. Headless speed averaged 14 fps. Visible pacing remains open. |
@@ -210,7 +255,7 @@ The [Medium and Hard offline flights](audit/performance.md#flights-with-the-guid
 
 Opening Learn from the Earth viewer is not connected. It was dropped on 16 December because the player did not ask for it. The viewer itself stays.
 
-Both local ports were checked on 21 December. For a separate save, use [4197](http://127.0.0.1:4197/). If that server has stopped, restart it with `PORT=4197 npm run play`.
+Both local ports were checked again on 22 December with all 1,527 files verified on each. For a separate save, use [4197](http://127.0.0.1:4197/). If that server has stopped, restart it with `PORT=4197 npm run play`.
 
 ## Hard mode: fly the cabin controls
 
@@ -299,6 +344,8 @@ Try [Reentry](http://127.0.0.1:4197/?chapter=service) and press **C** twice to s
 The [mission report, section 4.20](https://www.nasa.gov/wp-content/uploads/static/apollo50th/pdf/A11_MissionReport.pdf) gives an 18 knot surface wind and a rollover before parachute release. [NASA TN D-7081](https://ntrs.nasa.gov/api/citations/19730010171/downloads/19730010171.pdf#page=13) supplies a representative stability curve. The [recovery radio log](https://apollojournals.org/afj/ap11fj/27day9-entry.html) reports 4–6 ft seas. The simulated wave phases and the split between wind waves and swell are estimates. The flight model integrates heave and rotation with a reduced buoyancy, drag and compressor model. It does not reproduce the specific waves that met Columbia. The assisted clock compresses the checklist and pumping time. The 1× setting uses one clock for water and pumps.
 
 ## Verified in the current playable build
+
+These are feature checks on the revisions named below. For outstanding regressions, see the [22 December results](handoff.md#full-suite-results).
 
 Try [Earth from Columbia](http://127.0.0.1:4197/?chapter=park&view=cockpit), [Eagle’s final descent](http://127.0.0.1:4197/?chapter=final&view=cockpit) or [lunar departure](http://127.0.0.1:4197/?chapter=return&view=cockpit). Tap **Cockpit** or press **V** to switch views during flight. Drag to turn your head. Shift-drag or slide two fingers to pan. In Easy or Auto play, leave tracking centered to see directed window shots.
 

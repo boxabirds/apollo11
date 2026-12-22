@@ -1,21 +1,249 @@
 # Resuming Apollo 11
 
-[**Decisions for the owner**](decisions.md) · [Five moonwalk views](audit/moonwalk-views.jpg)
+**22 December 2026 · checkpoint for the next agent**
 
-Start with the first lines and latest feedback rows in [the plan](plan.md), then check `git status --short` and `git log --oneline -20`. The baseline `9fa7b1c` is the whole pre-existing game including original music, offline assets and procedural model recipes. The repository is local. A commit can precede installation on the two local servers.
+[Ordered work](plan.md#current-work) · [Reproduce the checks](#reproduce-the-checks) · [Owner decisions](decisions.md) · [Five moonwalk views](audit/moonwalk-views.jpg) · [Earlier handoffs](#earlier-handoffs)
+
+**Start with the [full-suite failures](#full-suite-results) and the [accelerated playback discrepancy](#accelerated-playback-discrepancy).** Both science packages seat in the 60 Hz replay. An accelerated browser run can report success with both still upright. Keep the installed game in place. The next unfinished mechanism is the passive seismometer antenna, pull cord and two solar wings. No owner decision blocks the work. The owner requested this checkpoint and an end to agent activity. Resume development only on a new request.
+
+## Which version is where
+
+| Location | What it contains | How to use it |
+| --- | --- | --- |
+| `/Users/julian/expts/moonlander` | Git branch `main`, [origin](https://github.com/boxabirds/moonlander) · game code through `c938b51`, replay check `cc4a509`, then this documentation | Start from the tip of `main`. `9fa7b1c` is the original import. Local commits had accumulated since `292cf19` on the remote. |
+| [4196](http://127.0.0.1:4196/) and [4197](http://127.0.0.1:4197/) | Same local `dist/`, installed bundle **`6e5e006f44b88f4`** through `be829f6`. Both served all 1,527 files with matching digests on 22 December. | Leave the player's 4196 save alone. Use 4197 in a disposable headless browser. The links below show this earlier build. |
+| `quintus:~/moonlander-checkpoint22` | Clean export of `c938b51` plus the replay script and test logs. Offline build **`35c0569e1a2826a`**, 1,527 files, generated rehearsal `assets/rehearsal-7134e06ec03cfade.bin` | Tested separately. **The new science code is not installed on either local port.** Build a fresh export of `main` for new development. |
+| `.work/handoff-20261222/` on the Air | Ignored local evidence, diagnostic helpers and a recovery patch for the 23 science files | Optional. The source, tests, replay check and instructions travel with Git. The patch is already in `c938b51`. Do not apply it again. |
+
+Git commits identify source. `data-bundle` on the served HTML identifies what is actually playing. A production build regenerates an archived flight and fingerprints the assets. Testing one archive does not validate a different one. The checkout's `npm run build` replaces the files served on **both** ports. A Git push alone changes neither server.
+
+## First five minutes
+
+1. Read [Current work](plan.md#current-work) and the policy below. In the checkout run `git status --short --branch`, `git log --oneline -15` and `git show --stat c938b51`. Preserve other people's edits. Check which build you are observing with the commands below.
+2. Look at [the crew reports](#historical-evidence-and-reconstruction) and the three consecutive local images `public/assets/learn/surface-as11-40-5946.jpg`, `5947` and `5948`. Compare the folded array, one wing down and both down. Check the hinge and catch side in pallet coordinates.
+3. Read [the science update](../src/world/instruments.ts) at `instrumentWork`, `seismicPanels` and `deploySeismic`, then [SetDown](../src/world/setDown.ts), [Guide](../src/world/guide.ts), [the open-glove test](../tests/science-work.test.ts) and [the time-link replay](../scripts/check-science-grips.mjs). Reproduce the normal and missed set-downs in a fresh build.
+4. Run the complete rig through `job.reflector` beyond `workAt=22.16`. Trace the first frame that the antenna moves with the pilot's pull disabled. That is the first failing case to add. Keep the right wing and delayed left release as independent assertions. See [next change](#next-change) before editing.
+
+```sh
+cd /Users/julian/expts/moonlander
+git status --short --branch
+git log --oneline -15
+git show --stat c938b51
+for port in 4196 4197
+do
+  curl -fsS "http://127.0.0.1:$port/" | grep -o 'data-bundle="[^"]*"'
+done
+```
 
 ## Policy for astronaut motion and objects
 
-The owner requires realistic motion whenever astronauts work with objects, including **collisions and gravity**. This applies to both crew members, every tool and each viewpoint. The task clock can tell the crew when to reach. A grasp, fixture, joint or supporting surface must explain how the object moves.
+The owner requires **realistic motion, collision and gravity for both astronauts and every object**. This applies in close-ups, helmets, follow views, the overhead camera, playback and interactive tasks. A task supplies an intention such as reaching for a handle. An astronaut controller has to find a reachable posture. A closed glove needs actual contact and purchase. A hinge, fixture, taut line, second hand or the ground must account for the load. On release preserve linear and angular momentum and use lunar gravity. A missed grip leaves a supported object where it is. An unsupported one falls.
 
-- Evaluate physical changes at 60 Hz against a 16.67 ms frame budget on the M2 Air. The owner prioritises this over testing every animation at several display rates.
-- Check the approach, finger closure, support under load, handover and release. A missed grip leaves the object on its support. Unsupported objects retain their momentum and respond to local gravity.
-- Include worn gear, especially the projecting camera, when checking the hands, sleeves, the other astronaut, the lander, tools and terrain. Distinguish intended contact from penetration.
-- Check the actual moving geometry at working speed and in close-up, including a missed grasp and a loss of support. Keep player controls, replay, pause, time links and retry consistent with the same action.
+- Model the space occupied by fingers, palms, wrists, sleeves, torso, backpack, hoses, cameras and their projecting lenses, pockets, the other astronaut, the LM and nearby equipment. Measure the moving edges, including the inside of a flap and the end of a long tool. A good hand position alone can hide a collision elsewhere.
+- Let the arm and wrist solver favour a supported, comfortable grasp, usually palm down. Keep a legitimate palm-up grip when required by the work. Fix the geometry, approach, available slack or stance that caused an impossible pose. Avoid individual frame corrections, fixed palm flips and scripted success when a grip fails.
+- Distinguish intentional contact from penetration. Check approach, closure, load, transfer, release and settling. Test at least a missed grip, a changed obstruction and loss of support where applicable. Keep the player, automatic crew, helmet views, TV and Director on the same physical result.
+- Target **60 fps on the owner's M2 Air**, 16.67 ms per displayed frame. Use a 60 Hz motion pass and profile the real draw loop. The owner explicitly deprioritised repeated display-rate matrices. Use headless Chrome only. The owner is using the browser.
+- Keep mission trajectory, task results, time links and saves exact. Live secondary motion can differ after a seek. Restore from a physically meaningful prior support and integrate forward. Check for an initial pop, an empty scene and stale contacts after a backwards jump. Keep pause, photo mode and retry safe.
+- The owner wants fast, repeatable learning loops. Give a player who misses an action an immediate retry from just before it. A late burn fails with its original deadline. Crew playback must recover or retry a missed reach without locking up. A visually failed interaction must not silently earn success.
+- Make camera transitions continuous in 3D. The exceptions are quiet orbits and Earth–Moon transfers. Keep orange for player control. Grey handback says **Computer has control**. Ask for decisions only when needed. Give each a number, **Problem**, **Solution** and **Proposed actions**. Update this handoff when requested.
+
+## What works and what still needs inspection
+
+The rows through `be829f6` are in the local game. They identify the latest implementation and useful entry points. A tested contact in one scene does not certify the whole moonwalk.
+
+| Commit | Where to look | Evidence or remaining limit |
+| --- | --- | --- |
+| `0f3110c`, `3d300a7` | [Sample into pocket](http://127.0.0.1:4197/?present&t=109:36:34), [TV](http://127.0.0.1:4197/?present&t=109:53:49), [flag kit](http://127.0.0.1:4197/?present&t=110:04:36), [flag](http://127.0.0.1:4197/?present&t=110:07:19) | Shared handling, camera and hose contacts, pocket folding, TV and flag assembly. Measured commander flap clearance of 11.65 mm in the tested stroke. Recheck the early [inspection camera exchange](http://127.0.0.1:4197/?eva=inspection) against the entire lens and both sleeves. |
+| `5c190c8` | [Joint limits](../src/world/handPose.ts), [arm solver](../src/world/armature.ts), [grip tests](../tests/grip-test.test.ts) | Ranks reversible grips using effort and support. In one comparison of 140,780 hand samples, palm-up angles above 35° fell from 7,902 to 2,154. This is a pose diagnostic. Inspect sustained outliers under load. |
+| `a86a7b0`, `569083a` | [Retrieve stereo camera](http://127.0.0.1:4197/?present&t=111:22:55), [pass film](http://127.0.0.1:4197/?present&t=111:24:14) | Cover, shutter, cassette transfer and pilot's sewn thigh pocket. The opening has to admit the load and support it after release. See [utility](../tests/utility-work.test.ts) and [stereo](../tests/stereo-work.test.ts) tests. |
+| `9b77d3d` | [Magazine to case](http://127.0.0.1:4197/?present&t=111:25:31), [drop and recovery](http://127.0.0.1:4197/?present&t=111:31:04) | Release is cued, then the falling magazine, bounce, rest point and pickup depend on contact. The exact historical cause is uncertain. Verify that removing a support wakes a settled object. |
+| `1c61b35` | [First core](http://127.0.0.1:4197/?present&t=111:14:22), [handover](http://127.0.0.1:4197/?present&t=111:16:24), [second core](http://127.0.0.1:4197/?present&t=111:17:32) | [Core work](../src/world/coreWork.ts) uses swept hammer impacts, tube resistance, extraction, unscrewing, capping and receiving grips. [Perturbation tests](../tests/core-work.test.ts) include the camera in the transfer path. Earlier `10e87387b596c5b` checks covered 36 core and 52 recovery starts. |
+| `be829f6` | [Rendering budget](#rendering-budget) | Reduced shadow casters, specialised visor rendering and bounded landing marks. Eight comparison frames agreed. The Air still drops below 60 fps. |
+| `c938b51`, `cc4a509` | [Science mechanisms](#science-mechanisms) · use an isolated build with `?present&t=111:02:45` or `?eva=science` | New source and repeatable negative checks. Normal set-downs passed from 42 start times. Antenna, wings, earlier bay work and transport still need physical implementation. |
+
+## How the moonwalk is simulated
+
+Think of a goal, an arm reaching for it, a contact test and a load responding. Physics supplies the forces and limits. It cannot decide to reach for the red catch, choose the grip or remember which latch jammed. This game uses a **hybrid** model. The astronaut is an articulated, driven skeleton. Some mechanisms have one constrained degree of freedom. Rapier handles dynamic contacts, joints and free objects. There are still sections where time drives the hardware directly.
+
+| Stage | Code and contract |
+| --- | --- |
+| Mission | [Jobs](../src/flight/jobs.ts), [operations](../src/flight/operations.ts), [science](../src/flight/science.ts) and [survey](../src/flight/scienceSurvey.ts) schedule the work, paths, challenges and holds. `s.time` is mission time, `s.age` is the simulation age used for contact time steps, and `s.astronaut.workAt` is the task's local clock. Use `deploymentElapsed` for the nonuniform deployment intervals. A GET link cannot be computed by adding `workAt` to a start time. |
+| Frame preparation | [World.fieldStep and equipmentStep](../src/world/world.ts) manage restarts, call `loose.begin` and `beginWork`, prepare [equipment](../src/world/moonwalk.ts), finish the pilot's `seismicStation` pose, then run `poseSurface`. `Bench.keep` in [handling](../src/world/handling.ts) holds named mechanism state across frames. Respect zero elapsed time on pause. |
+| Reach | [Manipulator](../src/world/manipulator.ts), [ReachMotor](../src/world/reachMotor.ts), [WorkStance](../src/world/workStance.ts) and [armature](../src/world/armature.ts) choose and approach a target with clearance, wrist, elbow and torso constraints. Define a handle in the object's local space. Hand IDs 0, 1, 2, 3 are commander right, commander left, pilot right and pilot left. |
+| Contact | [surfaceWork](../src/world/surfaceWork.ts) builds [HandSpace](../src/world/handSpace.ts) from the same rigs that skin the scene. Earlier work establishes obstacles for subsequent work. Keep `utilityWork` before `instrumentWork`. [GripJoint](../src/world/gripJoint.ts) requires actual glove purchase. `holding` alone does not establish a grip. [Suit contact](../src/world/suitContact.ts), [digit contact](../src/world/digitContact.ts) and [contact geometry](../src/world/contactGeometry.ts) use approximations to the visible meshes. |
+| Guided loads | [Guide](../src/world/guide.ts) projects loaded hand motion onto a constrained stroke or hinge with travel limits, optional gravity torque and collision stops. [Workpiece](../src/world/workpiece.ts) and [HandLoad](../src/world/handLoad.ts) cover held loads. Check the swept volume of all linked parts. Supply explicit support or allow the part to move freely. |
+| Released loads | [HandTool](../src/world/handTool.ts), [LooseScene](../src/world/loose.ts) and [LooseWorld](../src/world/looseWorld.ts) connect to `@dimforge/rapier3d-compat`. The physics step is 1/120 s, normally two substeps per 60 Hz tick, with lunar gravity. Check inertia, friction, collision groups, continuous detection on thin/fast parts, moving contacts, the hand pivot or keyed grip and any tether. `transportAxis` removes artificial axial flips of round limb colliders. Preserve roll on keyed parts. |
+| Readback | `loose.end` gets the actual boot soles. Resolve callbacks before using the resulting transforms for the camera, helmets or TV. A standalone `equipment()` preview can follow a scripted fallback. [The full-rig harness](../tests/evaHands.ts) plus `surfaceWork` and a prepared `LooseScene` exercise the physical path. Inspect pixels separately. |
+
+### Science mechanisms
+
+[`job.fetch` and `job.reflector`](../src/flight/science.ts) are different jobs. `c938b51` focuses on deployment at the site. The earlier bay extraction and two-package carry still have scheduled paths. In [instruments.ts](../src/world/instruments.ts), follow `rig`, `deployLaser` and `deploySeismic` to `instrumentWork`. Search by function name. These local seconds are reconstruction and interaction cues, not historical timestamps.
+
+| Local time or stage | Mechanism | Boundary to preserve |
+| --- | --- | --- |
+| Around 4.56 and 16.64 | [Carrier](../src/world/carrier.ts) and `Throw` | Pin, ring and detachable crossbar require release and contact. The discarded unit continues in the physics world. |
+| Cover, elevation and first handle | [DustCover](../src/world/reflector.ts), [AimingHandle](../src/world/aimingHandle.ts), [alignment](../src/world/alignment.ts) | Tethered cover, turning and extending the aiming handle, 23.47° site detent and first 6-inch alignment extension. Check the strap and the load at opposite ends, not just the ring. |
+| Around 14.21 and 15.47 | [Retainers](../src/world/retainers.ts) | Two bracket withdrawals, each with a short guided stroke before the loose part comes free. `unlocked(k)` gates the corresponding folded leaves. Removing a bracket is distinct from pulling the release cord. |
+| From 15 to seating | [SetDown](../src/world/setDown.ts) · `tip laser` | Commander's right hand takes the trigger and extends the T a further 27 inches, then tips the pallet about its lower support. The released handle can fall about its socket. The low angle is reconstructed. The solar compass player stop remains at 18.271. |
+| From 18.06 to seating | Same class · `tip seismic` | Pilot grips the crossbar and braces the stem. Quarter turn, extension to a 30-inch working height and rotation about the skid require clearance. The guide includes the weight as the balance changes. The pilot approach in `operations.ts` affects reach and clearance. The two set-down paths are constrained approximations. |
+| After seating | `deploySeismic.draw` and [`seismicDeployment(t)`](../src/flight/science.ts) | The bead, shake, antenna, catches and wing motion still use time curves. The drawing code checks the retainers, but the pull and catch release can succeed without contact. This is the next gap. |
+
+### Time links and continuity
+
+[`Bench.needsStart`](../src/world/handling.ts) detects new state identity, backwards time or an age gap over 0.48 s. [`approach`](../src/world/approachWork.ts) can replay a preceding supported configuration through both skeletons and the contact solver in a throwaway `Mission('easy')`. It uses a matching archived survey at the same landing coordinates. `Bench.resume` and `LooseScene.resume` attach the result to the live state. Keep the archive and player's mission unchanged.
+
+- Current restart windows begin after 3.58 and end before 22.23. The last window goes back to 15.4. Other entry paths, a missing rehearsal and a different site can miss this reconstruction. Extend the restart coverage through the solar wings when the next mechanism is ready.
+- A loop is capped at 960 simulation steps. `111:04:36` required **741** pre-roll steps in the clean replay. Those are simulated frames. The first-frame wall time and interaction latency on the Air remain unmeasured. Profile before extending synchronous pre-roll. Consider a supported intermediate state or bounded preparation while the scene loads.
+- `111:02:45` was a useful failing start during development. The pilot's utility gear affected his reach. Keep the complete ordering and contact geometry when reproducing. Also test `111:03:20` with one hand disabled, `111:04:36` late entry, a backwards seek, pause and resume, retry, extended holds, and a continuous run from before the bay.
+- A missed grip in the diagnostic can leave the package upright while the mission clock continues. Validate the task's acknowledgement against the actual physical state before extending this to player scoring or retries. Keep the simulation capable of recovering in unattended Present.
+
+## Next change
+
+First reproduce the [full-suite failures](#full-suite-results) in isolation so they can be distinguished from later changes. Then tackle the passive seismometer. A useful first commit would prove that the mast stays folded on a missed pull, independently of where the timer places the hand.
+
+1. In [instruments.ts](../src/world/instruments.ts) separate the pilot's reach cues from `cable()`, `seismicPanels` and `draw()`. Keep the player stops at 24.723 and 28.42, and sample the fully deployed state at 31.6. The pilot's right hand (2) steadies the T. Measure the left hand (3) on the loop between `tapA` and `tapB`, then on the far catch. Check slack, the sheave and the lock. Require tension and a released retainer to permit the appropriate motion.
+2. Use persistent mechanism state for the mast, catches and two three-leaf wings. Compute the hinge response from the release, stored spring load, inertia, gravity, damping and stops. Register every leaf and edge in the working collision space and measure soil and astronaut clearance. Keep the deployment orientation in the solved pallet frame.
+3. In the current convention, `k=-1` is the right wing, `k=+1` the delayed left. Model the far catch staying stuck until the finger contacts the projecting catch (`seismoCatch`). A missed flick leaves that side held. Record any change in the side convention against the photographs and radio evidence.
+4. Include closed-but-off-target, open glove, blocked leaf, unreleased bracket, no tension, no flick and removed support. Move an obstruction into the sweep. Verify a physical stop or a changed path, no passage through equipment, no spring release on time alone, and a clean recovery. Test both crew and the player's alignment task. Extend the replay check past the catches and verify post-deployment seeks.
+5. Compare the close-ups to the three flight photos. Inspect first contact through settling from both helmets, overhead together and both follow shots when apart. Use [the rest of the plan](plan.md#current-work) for bay, samples, collector, cases and closeout.
+
+### Historical evidence and reconstruction
+
+- [Lunar Surface Journal, deployment radio at 111:06:34](https://www.nasa.gov/wp-content/uploads/static/history/alsj/a11/a11.clsout.html#1110634) and [the preceding leveling report](https://www.nasa.gov/wp-content/uploads/static/history/alsj/a11/a11.clsout.html#1110448). The radio and later recollection differ on which side came down first. The current convention follows the live report. The extra release, rocking and dust at the corners matter. The exact forces and hand trajectories are estimates.
+- [EASEP crew handbook, deployment and figures 4-10 and 4-11](https://www.lpi.usra.edu/lunar/ALSEP/pdf/31111000651461.pdf#page=134). Check the antenna, gnomon, dial and restraints against the procedure and [what the crew actually did](https://www.nasa.gov/wp-content/uploads/static/history/alsj/a11/a11.clsout.html). Use [AS11-40-5946](../public/assets/learn/surface-as11-40-5946.jpg), [5947](../public/assets/learn/surface-as11-40-5947.jpg) and [5948](../public/assets/learn/surface-as11-40-5948.jpg) together. The handbook gives intent. The photos constrain order and geometry.
+- [Suited mobility, NASA-CR-102765, table 4-1](https://ntrs.nasa.gov/api/citations/19700023285/downloads/19700023285.pdf#page=47). The ranges used as references include 90° supination, 75° pronation, 56° extension, 57° flexion, 30° deviation each way and elbow flexion to 137°. Check sign conventions and coupled motion. A reachable endpoint alone says little about comfort or support.
+- [Flown suit and thigh pocket](https://www.nasa.gov/wp-content/uploads/static/history/alsj/a11/A11BA-Flown-Suit.html), [camera techniques](https://www.nasa.gov/wp-content/uploads/static/history/alsj/apollo.photechnqs.pdf#page=100), [equipment weights](https://www.nasa.gov/wp-content/uploads/static/history/alsj/WOTM/WOTM-ImageryWeights.html), [magazine drop](https://www.nasa.gov/wp-content/uploads/static/history/alsj/a11/a11.clsout.html#1113104) and [soil observations](https://www.lpi.usra.edu/lunar/documents/NASA-SP-214.pdf#page=111). Mark inferred friction, springs, timing, release cause, soil resistance and hand placement as reconstructions. Consult the [surface record](audit/surface-record.md), [teamwork timeline](audit/moonwalk-teamwork.md) and [activity gaps](audit/moonwalk-gaps.md) before revising the chronology.
+
+## Reproduce the checks
+
+The project is TypeScript, native WebGPU, Three.js geometry and Rapier. The clean run used Node 26.7.0 on `quintus`. Use `npm ci` on a new clone. The assets needed for a normal production build are in Git. [Regeneration inputs](../scripts/inputs/README.md) are only needed to rebuild their corresponding source datasets or models. Work in an unused directory under the ignored `.work/`. The owner clears `/tmp`.
+
+### Fresh copy and production replay
+
+From the local checkout with dependencies already installed, use a **new** directory name. [tree.sh](../scripts/work/tree.sh) exports committed HEAD and links this Mac's `node_modules`. An export omits uncommitted changes. If testing edits, record the base commit and copy only those files to the export before building.
+
+```sh
+cd /Users/julian/expts/moonlander
+test ! -e .work/ml-eva-next && bash scripts/work/tree.sh .work/ml-eva-next || exit 1
+cd .work/ml-eva-next
+npm run check
+npm run build
+node --import tsx scripts/check-science-grips.mjs 111:02:45 111:04:36 --misses
+node --import tsx scripts/check-science-grips.mjs --sweep --misses
+```
+
+Alternatively use a fresh clone, or transfer a clean export to a new directory on `ssh -n -o BatchMode=yes quintus`. There, link the compatible `~/moonlander-check/node_modules` in the empty export or run `npm ci`. Keep ports private and distinct. A normal offline build type-checks, builds the client, generates the flight rehearsal, writes the offline copy and builds the lab. Compare the HTML and the worker manifest after a new build.
+
+[check-science-grips.mjs](../scripts/check-science-grips.mjs) reads the actual compressed rehearsal referenced by `dist/index.html`. It loads terrain before installing the archive and then uses both live rigs, a prepared Rapier world, `approach` and the full `surfaceWork` order. Run it from the export containing the matching source **and** `dist`. Running it at the live checkout pairs newer source with an older rehearsal.
+
+- **42/42 normal starts** from `110:59:34` through `111:04:36`, sampled irregularly with a dense group around deployment. On `35c0569e1a2826a` the positive runs used 14,743 pre-roll steps and 35,282 subsequent 60 Hz steps. Both grips preceded seating in every case. The laser seated at 17.676–17.701 and the passive seismometer at 19.903–21.563 on the local clock.
+- **2/2 deliberate misses** from `111:03:20`. Disable the relevant right limb's `holding` signal from 15 for the commander or 18.06 for the pilot. Require zero travel on that side and a successful set-down on the other. The hand still executes the reach. This injects failure at the grip boundary. It does not simulate uncurling every finger.
+- The script stops at 22.16. It does not test later wing deployment, every start time, all collision pairs, pixels, time to first frame or player recovery. [rigging.test.ts](../tests/rigging.test.ts) checks slack, torque, gravity, release, cleanup and capsule orientation. [science-work.test.ts](../tests/science-work.test.ts) holds the cover in place on a missed ring.
+
+### Focused tests and full suite
+
+The following 51 focused tests passed on the science source. Run one full suite at a time. Keep output and exit status for failures.
+
+```sh
+nice node --import tsx --test --test-concurrency=3 \
+  tests/{rigging,science-work,loose,hand-load,workpiece,instruments,science-bay,instrument-carry,science-camera,science-survey,grip-test}.test.ts
+nice node --import tsx --test --test-concurrency=3 tests/*.test.ts > suite.log 2>&1
+```
+
+### Full suite results
+
+**Hold installation.** A clean production build and successful science tests coexist with failures in the wider suite. The first five failures below were independently reproduced in an export of the installed source `be829f6`. These checks use the same assets as the candidate. Across those five test files, 18 tests passed and 5 failed on the older source. No assertions were relaxed. Start with these cases and check the same moments on the live contact path.
+
+| Failing test | Observed assertion | Investigation |
+| --- | --- | --- |
+| [Eagle finish, line 152](../tests/eagle-finish.test.ts#L152) | The test matches the literal expression `if(k==95)`. [surface.wgsl](../src/gpu/surface.wgsl#L2059) now adds a `!crewGear` guard and still selects zero emission on the lunar surface. | Verify material 95 in both shader variants and a rendered LM. Update a source-pattern expectation only if the physical check is preserved. The regex failure alone does not demonstrate a glowing lamp. |
+| [Elbow, line 58](../tests/elbows.test.ts#L58) | Commander's right elbow, job 4 bulk sample at `workAt=83.41`. Excess after allowing for hand height is 10.7 cm against the 8 cm allowance. | Trace shoulder, elbow, handle and wrist through the approach and follow-through. This test samples the pose solver at 20 Hz. Reproduce in the 60 Hz full rig before choosing a stance or grip change. |
+| [EVA, line 204](../tests/eva.test.ts#L204) | Commander right (`k=-1`), job 3 flag at `workAt=4.20`. Reach error 3.780 mm against a 1 mm limit. | Compare intended target and `contactOffset` to measured finger pads and the flag assembly. This assertion stops the combined test early. It gives no verdict on the later anvil or boarding checks. |
+| [Idle, line 103](../tests/idle.test.ts#L103) | Pilot exceeded the allowed still interval at age 4,054.6 in job 12 (seal), after job 11. This test inserts a 180 s wait at each job. | Use its own clock. Check which hands carry loads and whether motion is legitimately constrained. Examine the 8 cm visibility threshold over 4 s, 5.2 s patience and the handoff to closeout. Keep loaded hands planted. |
+| [Parallel wind, line 74](../tests/parallel-wind.test.ts#L74) | The commander's camera on the pilot during the panorama exceeds the 0.17 rad sightline bound when the camera is off the mount. | Compare the held camera's local +Z ray with the pilot target 1.08 m above his frame origin. Verify the pilot's route and photo timing alongside the actual live camera. |
+
+```sh
+nice node --import tsx --test --test-concurrency=2 \
+  tests/{eagle-finish,elbows,eva,idle,parallel-wind}.test.ts
+```
+
+### Browser checks
+
+Use one disposable headless Chrome instance at a time. From the isolated export run `PORT=4371 node scripts/serve.mjs` on an unused port. Run these commands in a second terminal in the same export. Stop that temporary server after testing. Select the relevant check for a change, then perform the wider regression before release.
+
+```sh
+PORT=4371 CHECK_DIR=artifacts/checks/science SCIENCE_ONLY=1 FAST=1 node --import tsx scripts/check-eva.mjs
+PORT=4371 CHECK_DIR=artifacts/checks/walk node --import tsx scripts/check-eva.mjs
+PORT=4371 node --import tsx scripts/check-crew-views.mjs
+PORT=4371 node --import tsx scripts/check-field-views.mjs
+PORT=4371 node scripts/check-presentation-time.mjs
+PORT=4371 node scripts/check-presentation.mjs
+PORT=4371 node scripts/check-photo.mjs
+PRESENT=1 QUIET=1 node --import tsx scripts/check-flight.mjs http://127.0.0.1:4371/
+```
+
+On `35c0569e1a2826a` the first command passed its offline progression assertions. It reached both science tasks, including the compass, antenna and panel stops, and ended at job 7 with `array=true`, 15.644833 kg, 410.82 m walked and 2,580 footprints. There are 13 capture files. `FAST=1` integrates extra steps between rendered frames. The captures reveal a physical failure despite the successful exit. A real-time close-up pass and full unattended flight on this revision remain outstanding. Earlier full flights are dated below.
+
+### Accelerated playback discrepancy
+
+**Reproduced in the accelerated browser test.** The 42 positive results above apply to the 60 Hz replay. On `35c0569e1a2826a` the offline chapter test with `FAST=1` completed job 7, yet the final image showed the package standing on end and the HUD reported both wings deployed. A second run measured the mechanism state. At `workAt=31.614` the mission reported `seismic=true`, but both `tip laser` and `tip seismic` had `travel=0` and `seated=false`. The right retainer had unlocked and the left remained locked. Both carrier pins and booms had released. The last measured equipment step was about 0.417 s.
+
+[check-eva.mjs](../scripts/check-eva.mjs#L125) can advance 24 extra mission ticks between draws. [HUD readings](../src/ui/hud.ts#L324) use `seismicDeployment(workAt)`, while [the rendered wings](../src/world/instruments.ts#L1079) also check the retainers. This mismatch can pass an assertion on job completion. The effect on ordinary playback still needs checking.
+
+**First action after isolating the regressions** · Repeat the chapter with `FAST` unset and compare with the accelerated path. At the compass, antenna, panel and final stops sample these values in the diagnostic page via `page.evaluate`. Compare the branches at first divergence. Ensure that contacts run for elapsed simulation steps, a missed pull is recoverable and the HUD and task state reflect what is actually deployed.
+
+```js
+const b = world.equipment
+const rails = b.get('retainers')
+const packages = ['tip laser', 'tip seismic'].map(key => {
+  const unit = b.get(key)
+  return [key, unit?.travel, unit?.held, unit?.seated]
+})
+console.log(flight.s.astronaut.workAt, b.dt, packages, rails?.unlocked(-1), rails?.unlocked(1))
+```
+
+On this Mac see `.work/handoff-20261222/evidence/trace-eva.log` and the `handoff-science/` captures there, especially `solar-compass.png`, `antenna.png`, `solar-panels.png` and `deployed-seismometer.png`. The local `tools/check-handoff-eva.mjs` is a diagnostic copy of the browser test with extra logging. Place it beside `scripts/flight-start.mjs` in a disposable export to repeat it.
+
+## Rendering budget
+
+**Open.** Headless Chrome on the M2 Air, Adaptive, 1,280 × 832 CSS pixels at device scale 2, 15-second samples from installed `6e5e006f44b88f4`. The GPU spans came from additional instrumentation. CPU and GPU work overlap.
+
+| GET start | Scene | Frames | Approx. fps | GPU mean ms | CPU mean / p95 ms | Internal scale |
+| --- | --- | ---: | ---: | ---: | ---: | --- |
+| `111:16:29` | Core transfer | 691 | 46.1 | 19.07 | 8.75 / 11.80 | 0.84 → 0.58 |
+| `111:17:35` | Second core | 832 | 55.5 | 16.71 | 7.66 / 10.50 | 0.76 |
+| `111:31:04` | Magazine recovery | 832 | 55.5 | 15.60 | 7.95 / 11.40 | 0.84 → 0.58 |
+| `110:07:25` | Flag | 878 | 58.5 | 14.09 | 8.48 / 10.60 | 0.76 → 0.84 |
+
+```sh
+SECONDS_EVA=15 node scripts/measure-eva.mjs http://127.0.0.1:4197/ 111:16:29 111:17:35 111:31:04 110:07:25
+```
+
+[measure-eva.mjs](../scripts/measure-eva.mjs) measures frame cadence and CPU on the Air. For the additional GPU timestamps, the local `tools/profile-eva.mjs` in the evidence directory needs to sit beside `scripts/flight-start.mjs` in a disposable export. First inspect age 1,760–1,770 in the core transfer. The Air reached the 0.58 scale floor. Terrain and the visor are worth separating from crew and shadow costs. [Adaptive](../src/gpu/adaptive.ts) has thresholds of 50 and 58 fps. An unchanged scale does not establish a 60 fps pass. Preserve readable instruments, visor reflections, terrain, contact shadows and stable stars. Keep the pinned cloud look unchanged. Recheck science seeks and frame pacing on the Air after changes. Remote throughput is useful for regression work only.
+
+## Controls and other work to preserve
+
+- **Watch** · [`?present`](http://127.0.0.1:4197/?present) starts unattended playback. [`?present&t=102:45:32.125`](http://127.0.0.1:4197/?present&t=102:45:32.125) starts at mission elapsed time. Esc or long press pauses. Resume, copy the link, take a photo or return to the main menu. Preserve animated orbital tracks, fading speed above 1× and timed T+ milestones.
+- **Photos** · H pauses for framing, panning, zoom and a clean local PNG. Tab hides controls. [Controls](../README.md#watch-and-take-photos) and [offline evidence](audit/performance.md#present-and-photography).
+- **Surface** · C cycles relevant views, Shift+C opens Views, V toggles a helmet. The five are commander helmet, pilot helmet, both from above when close and a follow view for each when apart. Choosing a walker in Tasks is separate. The optional Director waits until a task ends and at least 20 or 30 mission seconds have elapsed since a change. Default is manual.
+- **Flight** · Dock with E/Q for closing and braking, A/D for lateral and W/S for vertical motion. Esc hands back. [Coast](audit/blue-marble.md#one-receding-earth-on-21-december) uses the same Apollo-derived Earth while receding. Keep the [three probes and quick dust clearing](audit/erosion.md#engine-cutoff-during-present-on-21-december) and the [overshoe motion](audit/suits.md#lunar-overshoes).
+- **Cabin** · Decisions 1–5 and 12 are settled. [Medium](http://127.0.0.1:4197/?chapter=loi&level=medium) is the approved lunar orbit insertion trial for engine steering and ignition at 99 40. [Hard](http://127.0.0.1:4197/?chapter=loi&level=hard&cabin=1) has opt-in Cabin controls. Full guidance computer training and in-flight help remain in scope. [First job](audit/guidance-computer.md) and [longer plan](plan.md#hard-mode-fly-the-cabin-controls). Split screen, other keys and the later surface additions in [decisions 6–11](decisions.md) do not block the physics pass.
+
+## Local evidence and release precautions
+
+- `.work/handoff-20261222/evidence/` contains the run logs, earlier `science-starts.csv`, `eva-b16c.log` and `run-test.sh`. The CSV belongs to a previous rehearsal. For the clean build use `s2-sweep.log`. `local-origins.log` one directory above records the two HTTP checks. The local `tools/verify.mjs` compares the served worker and every response with `dist/sw.js`. From the root run `node .work/handoff-20261222/tools/verify.mjs 4196 4197`.
+- The optional recovery diff `science-s2.patch` was verified against `be829f6` and the 23 paths in `files.sha256`. Git is sufficient to reproduce the change with `git diff be829f6 c938b51`. Use a fresh copy. Older `.work/ml-cabina21` and `quintus:~/moonlander-swing21` contain stale snapshots or experimental builds. Never copy them over the checkout.
+- If a local game server has genuinely stopped, run `npm run play` for 4196 or `PORT=4197 npm run play` for 4197 from the checkout. Both read the existing `dist/`. Browser storage is per origin. A chapter can overwrite that origin's save. Switching hostnames also changes the origin.
+- See [working conventions](helper-rules.md) for shared files. The current owner policy above governs interaction physics. Keep temporary outputs in ignored locations, scope every change and inspect `git diff --cached --check`. [land.sh](../scripts/work/land.sh) resets the index, stages broadly, pushes and installs the build. Avoid that combined operation for a source-only checkpoint.
+- When a new build is requested, stage and test it separately. Preserve an active player's existing assets through the transition, publish hashed assets before the worker and index, then verify both origins, offline update and a saved flight. Do not promote `35c0569e1a2826a` on the strength of the focused tests. The old version is still available to players.
+
+## Earlier handoffs
+
+The following dated records preserve earlier tests, play links, recovery procedures and decisions. References to installed builds, pending work, helpers and next sessions below belong to those dates. Use [the checkpoint above](#which-version-is-where) and [the current plan](plan.md#current-work) for present status.
 
 ## Present, photography and boot motion on 21 December 2026
 
-Build `b30a2b327869ea4` is installed on [4196](http://127.0.0.1:4196/) and [4197](http://127.0.0.1:4197/). Both origins passed all 1,524 HTTP digest checks. TypeScript, the production build and all 1,181 automated tests passed. [Headless playback checks](audit/performance.md#present-and-photography) cover the animated tracks, the speed fade, time links, photo downloads and star stability. The full unattended flight on `c7b86371cd35a50` took 50 min 27 s through all 40 phases. After the final ankle and ladder changes, we checked the whole guided moonwalk at 60 Hz and repeated the presentation and photo controls offline.
+Build `b30a2b327869ea4` was installed on [4196](http://127.0.0.1:4196/) and [4197](http://127.0.0.1:4197/). Both origins passed all 1,524 HTTP digest checks. TypeScript, the production build and all 1,181 automated tests passed. [Headless playback checks](audit/performance.md#present-and-photography) cover the animated tracks, the speed fade, time links, photo downloads and star stability. The full unattended flight on `c7b86371cd35a50` took 50 min 27 s through all 40 phases. After the final ankle and ladder changes, we checked the whole guided moonwalk at 60 Hz and repeated the presentation and photo controls offline.
 
 - [Watch the first step](http://127.0.0.1:4197/?present&t=109:24:13) or [bend the boot in Learn](http://127.0.0.1:4197/?learn=overshoe). The [suit notes](audit/suits.md#lunar-overshoes) explain which dimensions are measured, how the cover fits and how to test the rim clearance. The 9.4-second clip and three stills are in `artifacts/checks/overshoe/` in this checkout.
 - [Start Present at the tower](http://127.0.0.1:4197/?present). **Esc** or a long press pauses. Resume, take a photo, copy a link at this time or return to the menu. Press **H** from a flight or presentation to freeze the scene and save a clean local PNG. **Tab** still hides the live controls. [All controls](../README.md#watch-and-take-photos).
@@ -151,7 +379,7 @@ TOUCH=1 PORT=4197 node scripts/check-departures.mjs
 node scripts/check-portable.mjs
 ```
 
-### Next session
+### Next session as of 16 December
 
 1. Start with the [plan](plan.md). Run the complete test suite and [full offline flights](audit/performance.md) on the new build, one GPU run at a time. Prior complete flights and fullscreen results describe an earlier build. The 60 fps walking sample is short and used adaptive resolution. A real phone remains unverified.
 2. Review camera interruptions during mid-transfer rate changes, very large pan offsets, gallery entry and return, and the beginning of crew ingress. Manual gallery photo selection and explicit mission seeks still change contexts immediately. Inspect the dark lunar approach on an actual display.
