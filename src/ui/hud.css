@@ -492,7 +492,18 @@ kbd{font:500 11px var(--mono);text-transform:uppercase;background:#0815241a;bord
 .presenting #overlay>*,.presenting .shade,.presenting [role=tooltip]{display:none!important}
 /* Tab: the controls are hidden and the flight plays on. */
 .hud.bare{background:none}
-.hud.bare>:not(.bare-exit){display:none!important}
+/* The animated flight path is part of the picture here too, as in Present. */
+.hud.bare>:not(.bare-exit,.flight-chart,.bare-turn),
+.hud.bare>.flight-chart>:not(svg){display:none!important}
+/* With the controls hidden, the player still learns that it is their turn:
+   the words come up for a moment, again and again, while it lasts. */
+.bare-turn{display:none}
+.hud.bare.yours>.bare-turn:not(:empty){
+  display:block;position:absolute;left:50%;bottom:max(9vh,calc(env(safe-area-inset-bottom) + 24px));transform:translateX(-50%);
+  padding:8px 20px;border-radius:99px;background:var(--yours);color:var(--yours-ink);font-size:20px;font-weight:700;white-space:nowrap;
+  pointer-events:none;text-shadow:none;opacity:0;animation:bare-turn 10s ease-in-out infinite;
+}
+@keyframes bare-turn{0%{opacity:0}4%,18%{opacity:1}24%,100%{opacity:0}}
 .bare-hint{padding:6px 10px;border-radius:8px;background:rgba(0,0,0,.55);color:#fff;font:500 13px var(--mono);animation:bare-hint 4.5s ease forwards;pointer-events:none}
 @keyframes bare-hint{0%,70%{opacity:.85}100%{opacity:0}}
 .bare-exit{position:fixed;top:max(10px,env(safe-area-inset-top));right:max(10px,env(safe-area-inset-right));opacity:.38;transform:scale(.8);pointer-events:auto}

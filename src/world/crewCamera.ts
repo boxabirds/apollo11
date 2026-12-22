@@ -1,3 +1,4 @@
+import type {Vector3} from 'three'
 import {deployingTv,tv,tvTime} from '../flight/tvTimes.ts'
 import {markWind,stowTV,takingWind} from '../flight/windTimes.ts'
 import {onScoop,onHandle} from '../flight/cableSnags.ts'
@@ -176,16 +177,118 @@ export function gaze(s:State,actor:Actor,eye:ReturnType<typeof V>,pilot:boolean)
   return {down,turn}
 }
 
-// Fit both helmets and feet on the short axis. Use a fixed compass
-// orientation so the ground stays still as the astronauts pass one another.
-export function together(a:Actor,b:Actor,aspect:number){
-  const left=origin(a.frame),right=origin(b.frame)
-  const gap=left.distanceTo(right),at=left.lerp(right,.5).add(V(0,.8,0))
-  const fov=45
-  const half=Math.tan(fov*DEG*.5)*Math.min(1,Math.max(.78,aspect))
-  const distance=Math.max(4.6,(gap*.5+1.06)/(.76*half))
-  const eye=at.clone().addScaledVector(V(.31,1,.215).normalize(),distance)
+// The shot of both men stands on the ground with them, a little above eye
+// level, so that it shows faces, the Moon beyond them and the horizon. Close
+// together they stand side by side. Farther apart one is large in the
+// foreground and the other beyond him, on the other side of the picture.
+const pairLens=45,pairLong=28 // degrees; a longer lens brings the far man closer
+const besideWithin=5.5,inDepthFrom=8.5,longFrom=30 // m between the men
+const pairEye=1.95,pairLift=.1 // m above the boots, and more for each metre farther back
+const pairMiddle=.95,pairLow=.15 // the middle of a man, m, a little below the middle of the picture
+const pairSide=.8,pairTall=1.25 // m, a man with pack and arms, from the middle
+const pairFill=.8 // of the picture, leaving room for a pace
+const pairNearest=4 // m
+const pairThird=.42 // of the half width, from the middle to the man in front
+const narrowest=.78 // World.look opens the lens on a picture narrower than this
+const lensFor=(gap:number)=>mix(pairLens,pairLong,smooth(inDepthFrom,longFrom,gap))
+const halfTall=(fov:number,aspect:number)=>Math.tan(fov*DEG/2)*Math.max(1,narrowest/aspect)
+const flat=(p:Vector3,q:Vector3)=>Math.hypot(p.x-q.x,p.z-q.z)
+/** Both men, whole, seen from the bearing `yaw`. The nearer man sets the
+ * distance. The lens looks between the two of them. */
+export function together(a:Actor,b:Actor,aspect:number,yaw=acrossFrom(a,b)){
+  const p=origin(a.frame),q=origin(b.frame),dx=q.x-p.x,dz=q.z-p.z,sx=Math.sin(yaw),sz=Math.cos(yaw)
+  const fov=lensFor(Math.hypot(dx,dz)),tall=halfTall(fov,aspect),half=pairFill*tall*aspect
+  // Half the way between them across the picture and into it, b against a.
+  const cross=(dx*sz-dz*sx)/2,toward=(dx*sx+dz*sz)/2,deep=Math.abs(toward)
+  const room=Math.abs(cross)+pairSide,spare=room-2*half*deep
+  const near=Math.max(pairNearest*Math.tan(pairLens*DEG/2)/Math.tan(fov*DEG/2),(pairTall+Math.abs(q.y-p.y)/2)/(pairFill*tall),
+    (spare+Math.sqrt(spare*spare+4*half*room*deep))/(2*half))
+  const boots=(p.y+q.y)/2+(q.y-p.y)/2*toward/(deep+pairNearest)
+  const high=pairEye+pairLift*Math.max(0,near-pairNearest)
+  const eye=V((p.x+q.x)/2+sx*(deep+near),boots+high,(p.z+q.z)/2+sz*(deep+near))
+  // Turn to the middle between the edges of the two men.
+  const far=near+2*deep,ahead=Math.sign(toward)||1
+  const turn=-Math.atan(cross*ahead*(1/near-1/far)/2)
+  const down=Math.atan((high-pairMiddle)/near)-Math.atan(pairLow*tall)
+  const way=yaw+Math.PI+turn,reach=near+deep
+  const at=eye.clone().add(V(Math.sin(way)*Math.cos(down),-Math.sin(down),Math.cos(way)*Math.cos(down)).multiplyScalar(reach))
   return {at,eye,fov}
+}
+function acrossFrom(a:Actor,b:Actor){
+  const p=origin(a.frame),q=origin(b.frame)
+  return Math.atan2(q.z-p.z,p.x-q.x)
+}
+const eagleReach=4.9 // m from the middle of Eagle to the outside of a footpad
+const atBay=.3 // beside Eagle, how far to its outer side the lens must stand
+/** Eagle stands between `at` and a lens on this bearing. */
+export function eagleBetween(at:Vector3,yaw:number,distance:number,lm:{x:number,z:number}){
+  const x=at.x-lm.x,z=at.z-lm.z,r=Math.hypot(x,z),out=x*Math.sin(yaw)+z*Math.cos(yaw)
+  // Beside the bay the men are inside the ring of the footpads.
+  if(r<=eagleReach)return out<atBay*r
+  if(out>=0)return false
+  const across=r**2-out**2
+  return across<eagleReach**2&&-out-Math.sqrt(eagleReach**2-across)<distance
+}
+const sides=48,nearby=45*DEG
+const better=.3,nudge=.08 // how much more another side, or a step to one side, must be worth
+const pace=.42,ease=.9 // rad/s, per second
+const lookEvery=.2 // s
+const hides=3,looks=.35 // cost of Eagle in the way, worth of faces
+/** Where the shot of both men stands: on the side they face, with Eagle not
+ * in the way. It stays where it is until another side is clearly better, and
+ * then walks round slowly. */
+export class PairSide{
+  private last=-1
+  private looked=-1
+  private yaw?:number
+  private goal=0
+  reset(){this.yaw=undefined}
+  shot(a:Actor,b:Actor,aspect:number,lm:{x:number,z:number},clock:number){
+    const p=origin(a.frame),q=origin(b.frame),gap=flat(p,q),line=Math.atan2(q.x-p.x,q.z-p.z)
+    const facing=[bearing(a),bearing(b)]
+    // The angle between the line of the two men and the way the lens looks.
+    const third=2*pairThird*halfTall(lensFor(gap),aspect)*aspect*pairNearest
+    const oblique=mix(Math.PI/2,Math.asin(Math.min(1,third/Math.max(gap,third))),smooth(besideWithin,inDepthFrom,gap))
+    // Close together it matters less that one man hides the other.
+    const spread=smooth(.4,1.6,gap)
+    const hidden=(yaw:number)=>{
+      const {eye}=together(a,b,aspect,yaw)
+      return [p,q].filter(man=>eagleBetween(man,Math.atan2(eye.x-man.x,eye.z-man.z),flat(eye,man),lm)).length
+    }
+    const worth=(yaw:number)=>{
+      const along=Math.cos(yaw-line),off=Math.acos(Math.min(1,Math.abs(along)))-oblique
+      // The face in front is the larger one.
+      const front=.5+.4*along*smooth(besideWithin,inDepthFrom,gap)
+      return spread*Math.max(-1,1-off*off/.36)+looks*(Math.cos(yaw-facing[0])*(1-front)+Math.cos(yaw-facing[1])*front)-hides*hidden(yaw)
+    }
+    const dt=clamp(clock-this.last,0,.1),here=this.yaw===undefined?0:this.goal
+    // Choosing a side looks at many. A few times a second is enough.
+    const look=this.yaw===undefined||clock<this.looked||clock-this.looked>=lookEvery
+    this.last=clock
+    if(look)this.looked=clock
+    let best=here,most=-Infinity,close=here,step=-Infinity
+    // All round, and the four bearings that have the angle exactly.
+    if(look)for(let i=0;i<sides+4;i++){
+      const exact=i-sides,turn=angle(exact<0?i*2*Math.PI/sides:line+(exact&1?oblique:-oblique)+(exact&2?Math.PI:0)-here),w=worth(here+turn)
+      if(w>most){most=w;best=here+turn}
+      if(Math.abs(turn)<nearby&&w>step){step=w;close=here+turn}
+    }
+    if(this.yaw===undefined)this.yaw=this.goal=angle(best)
+    else{
+      const now=look?worth(here):0
+      if(look&&most>Math.max(now,step)+better)this.goal=angle(best)
+      else if(look&&step>now+nudge)this.goal=angle(close)
+      let turn=angle(this.goal-this.yaw)
+      // Walk round the men and not through Eagle.
+      const through=(way:number)=>[.25,.5,.75].some(u=>hidden(this.yaw!+way*u))
+      const other=turn-Math.sign(turn)*2*Math.PI
+      if(Math.abs(turn)>nearby&&through(turn)&&!through(other))turn=other
+      this.yaw=angle(this.yaw+clamp(turn*(1-Math.exp(-ease*dt)),-pace*dt,pace*dt))
+    }
+    const {at,eye,fov}=together(a,b,aspect,this.yaw)
+    const front=flat(eye,p)<flat(eye,q)?p:q
+    return {at,eye,fov,front,gap}
+  }
 }
 
 // A follow view stays on the selected astronaut during an operation, even

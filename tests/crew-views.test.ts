@@ -12,7 +12,7 @@ function walk(){
   Object.assign(s.astronaut,{ladder:1,x:5.4,z:1,partnerX:7.4,partnerZ:1,pilotAt:1})
   return s
 }
-test('both helmets, one shared overhead shot nearby, two separate shots at distance and TV only after the signal',()=>{
+test('both helmets, one shot of both men at any distance, two follow shots when apart and TV only after the signal',()=>{
   const s=walk(),a=s.astronaut,v=new CrewViews()
   assert.equal(v.sync(s,0),0)
   assert.equal(v.group,'together')
@@ -22,8 +22,8 @@ test('both helmets, one shared overhead shot nearby, two separate shots at dista
   assert.match(viewName(view.together,v.group),/Together/)
   assert.match(viewName(view.pilotHelmet,v.group),/Pilot/)
   a.partnerZ+=20
-  assert.equal(v.sync(s,view.together),view.commander)
-  assert.deepEqual(viewChoices(v.group,false),[0,5,6,2,4])
+  assert.equal(v.sync(s,view.together),view.together)
+  assert.deepEqual(viewChoices(v.group,false),[0,1,5,6,2,4])
   assert.equal(v.next(view.pilotHelmet,false),0)
   assert.equal(v.next(5,true),6)
   assert.equal(v.next(6,true),2)
@@ -37,7 +37,7 @@ test('both helmets, one shared overhead shot nearby, two separate shots at dista
 })
 test('walking near the boundary does not repeatedly swap shots or disturb either astronaut',()=>{
   const v=new CrewViews(),s=walk(),a=s.astronaut
-  let mode=v.sync(s,view.together)
+  let mode=v.sync(s,view.commander)
   for(const gap of [4,5,5.5,6.1,6,6.5,6.95,5.8]){
     a.partnerX=a.x+gap
     const before=structuredClone(a)

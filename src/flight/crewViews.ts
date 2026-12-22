@@ -12,15 +12,15 @@ export const pilotView=(mode:number)=>mode===view.pilot||mode===view.pilotHelmet
 /** View choices only. Never writes a mission, changes pilot or advances time. */
 export function viewChoices(group:Group,tv:boolean):number[]{
   const views:number[]=[view.director]
+  views.push(view.together)
   if(group==='apart')views.push(view.commander,view.pilot)
-  else views.push(view.together)
   views.push(view.commanderHelmet)
   if(group!=='solo')views.push(view.pilotHelmet)
   if(tv)views.push(view.tv)
   return views
 }
 export function viewName(mode:number,group:Group){
-  if(mode===view.together)return group==='solo'?'Overhead':'Together · overhead'
+  if(mode===view.together)return group==='solo'?'Overhead':'Together'
   if(mode===view.commanderHelmet)return group==='solo'?'Helmet':'Commander · helmet'
   if(mode===view.pilotHelmet)return 'Pilot · helmet'
   if(mode===view.commander)return 'Follow commander'
@@ -54,7 +54,8 @@ export class CrewViews{
   private state?:State
   private exterior:number=view.director
   private returnToDirector=false
-  reset(){this.group='solo';this.follow=view.commander;this.exterior=view.director;this.state=undefined;this.returnToDirector=false}
+  private closed=false
+  reset(){this.group='solo';this.follow=view.commander;this.exterior=view.director;this.state=undefined;this.returnToDirector=this.closed=false}
   transfer(mode:number,pilot:boolean){
     this.follow=pilot?view.pilot:view.commander
     this.returnToDirector=false
@@ -65,8 +66,7 @@ export class CrewViews{
     if(helmetView(mode)){
       if(this.returnToDirector)return view.director
       if(mode===view.pilotHelmet&&this.exterior!==view.pilot&&this.group==='apart')return view.pilot
-      return this.group==='together'&&followsOne(this.exterior)?view.together:
-        this.group==='apart'&&this.exterior===view.together?this.follow:this.exterior
+      return this.group==='together'&&followsOne(this.exterior)?view.together:this.exterior
     }
     this.returnToDirector=mode===view.director&&subject!==mode
     return subject===view.pilot||subject===view.together&&this.group!=='solo'&&this.follow===view.pilot?view.pilotHelmet:view.commanderHelmet
@@ -90,8 +90,13 @@ export class CrewViews{
     }
     if(followsOne(mode)){
       this.follow=mode
-      return this.group==='together'?view.together:mode
+      this.closed=this.group==='together'
+      return this.closed?view.together:mode
     }
-    return mode===view.together&&this.group==='apart'?this.follow:mode
+    // The follow shot opened to both men as they met. Go back to it as they
+    // part. Together, chosen as such, keeps both at any distance.
+    if(mode!==view.together)this.closed=false
+    else if(this.closed&&this.group==='apart'){this.closed=false;return this.follow}
+    return mode
   }
 }

@@ -7,7 +7,7 @@ import {deployingTv} from '../flight/tvTimes.ts'
 import {settingUp} from '../flight/coreSetup.ts'
 import {cdrStation} from '../flight/mesa.ts'
 import {CrewViews,followsOne,helmetView,pilotView,view} from '../flight/crewViews.ts'
-import {bearing,eyes,FollowSuit,gaze,HelmetAim,MoonMove,together} from './crewCamera.ts'
+import {bearing,eyes,FollowSuit,gaze,HelmetAim,MoonMove,PairSide} from './crewCamera.ts'
 import {farthest,lensRange,nearest} from './lensLimits.ts'
 import {neutral,type Held,type View} from './leash.ts'
 import {siteEarth,ascentEarth,arrivalEarth,moonEclipse,lunarEarth,returnEarth} from './earthrise.ts'
@@ -117,6 +117,8 @@ function rockBatches(x:number,z:number){
   return grouped
 }
 
+// Around both men in one shot, m.
+const shadowRoom=5,widestShadow=46
 export class World{
   readonly windows=new WindowFlight()
   readonly boarding=new BoardingMove()
@@ -137,6 +139,7 @@ export class World{
   get fieldView(){return this.mode===view.director?this.crewDirector?.shot??view.director:this.mode}
   readonly moonMove=new MoonMove()
   private readonly followSuit=new FollowSuit()
+  private readonly pairSide=new PairSide()
   /** The player is dragging, pinching or scrolling the camera. */
   holding=false
   /** The point the director chose to look at, before the player's offsets. */
@@ -198,7 +201,7 @@ export class World{
     this.visorHeading=undefined
     this.helmetAim?.reset();this.sunward?.reset()
     if(full){this.mode=0;this.views?.reset();this.moonMove?.reset();this.crewDirector?.reset()}
-    this.followSuit?.reset()
+    this.followSuit?.reset();this.pairSide?.reset()
   }
   changeMoonView(mode:number,f:Frame){
     this.moonMove.begin(f.cam,f.cameraClock??f.clock)
@@ -217,7 +220,7 @@ export class World{
     const director=this.crewDirector,before=director.shot
     if(mode===view.director&&director.delay)
       director.update(s,this.views.group,f.cameraClock??f.clock,held||this.holding||this.moonMove.progress<1)
-    if(before!==director.shot||mode!==this.mode||mode===view.together&&from!==this.views.group)this.changeMoonView(mode,f)
+    if(before!==director.shot||mode!==this.mode||mode===view.together&&from!==this.views.group&&(from==='solo'||this.views.group==='solo'))this.changeMoonView(mode,f)
   }
   next(tv=false){this.reset(false);this.mode=nextView(this.mode,tv)}
   // No limit while the player holds the camera. The director takes it back.
@@ -741,10 +744,11 @@ export class World{
         at.addScaledVector(V(Math.sin(a.heading)*reach,a.work===job.flag?.19:-.143,Math.cos(a.heading)*reach),focus)
         eye.lerp(at,close);eye.y+=.484*focus
       }
+      let pair:ReturnType<PairSide['shot']>|undefined
       if(mode===view.together){
-        if(field?.buddy&&(this.views?.group==='together'||this.mode===view.director)){
-          const shot=together(actor,field.buddy,this.aspect)
-          at=shot.at;eye=shot.eye;lens=shot.fov
+        if(field?.buddy&&(this.views?.group!=='solo'||this.mode===view.director)){
+          const shot=this.pairSide.shot(actor,field.buddy,this.aspect,s.descent,f.clock)
+          at=shot.at;eye=shot.eye;lens=shot.fov;pair=shot
         }else eye=at.clone().add(V(0,16,2))
       }
       if(followsOne(mode)){
@@ -789,6 +793,11 @@ export class World{
       }
       f.shadowAt.copy(mode===view.together?at:subject)
       f.shadowWidth=28
+      if(pair&&pair.gap+2*shadowRoom>f.shadowWidth){
+        // The man in front keeps his shadow however far off the other is.
+        f.shadowWidth=Math.min(widestShadow,pair.gap+2*shadowRoom)
+        f.shadowAt.copy(pair.front).lerp(at,Math.min(1,(f.shadowWidth-2*shadowRoom)/pair.gap))
+      }
       if(!mode||inMacro(s)&&this.views?.group==='solo'){
         const shot={at,eye,fov:lens}
         if(!mode){

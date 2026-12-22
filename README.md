@@ -73,7 +73,7 @@ During flight or Present, press **H** to freeze the view. Drag or use the arrows
 | Go back or forward 10 seconds | [ or ], add Shift for one minute | Top bar arrows |
 | Move to a particular time | Drag the top slider or select the clock | Drag the slider or tap the clock |
 
-When both astronauts are outside, open **Views**. Choose either helmet or **Together** for a view from above. Beyond 7 m the shared camera follows one astronaut. Choose **Follow commander** or **Follow pilot** to change which one. The overhead shot returns within 5 m. You can pause and switch angles to compare the same moment. Automatic switching between astronauts is off until you choose a minimum of 20 or 30 mission seconds in **Views**.
+When both astronauts are outside, open **Views**. Choose either helmet or **Together** for both men with the horizon behind them. When they are far apart it puts one in the foreground and the other beyond him. Beyond 7 m you can also choose **Follow commander** or **Follow pilot**. A follow shot opens to both men when they come within 5 m. You can pause and switch angles to compare the same moment. Automatic switching between astronauts is off until you choose a minimum of 20 or 30 mission seconds in **Views**.
 
 You keep control of the same astronaut when you switch cameras. To change walkers, bring them within 6 m with both on the ground. Open **Tasks** and choose **Walk as pilot** or **Walk as commander**. The crew finish the current job before handing over.
 

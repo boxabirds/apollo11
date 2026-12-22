@@ -154,7 +154,8 @@ test('the control cue and helmet follow the chosen walker, with a separate camer
   assert.equal(v.sync(s,view.commanderHelmet),view.commanderHelmet)
   assert(walksPilot(a))
   a.partnerX+=10
-  assert.equal(v.sync(s,view.together),view.pilot)
+  assert.equal(v.sync(s,view.together),view.together)
+  assert.equal(v.toggle(view.together),view.pilotHelmet)
   assert(walksPilot(a))
 })
 test('mid-hop packed save, reloaded footsteps and readouts belong to the same walker',async()=>{

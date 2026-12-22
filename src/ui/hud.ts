@@ -518,6 +518,7 @@ export class Hud{
     </div>
     <div class="view-name"></div><div class="notice"></div>
     <div class="corners" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+    <span class="bare-turn" aria-hidden="true"></span>
     <div id="control-say" class="sr-only" role="status" aria-live="polite"></div>`
     this.timing=new MissionTimeNotice()
     this.rateNotice=new RateNotice()
@@ -579,6 +580,7 @@ export class Hud{
     label.hidden=!c.label||c.mode==='key'
     label.classList.toggle('yours',c.yours)
     put(label,c.yours&&watchingPilot&&c.label==='You have control'?'You control the commander':c.label)
+    put($('.bare-turn'),c.yours?label.textContent??'':'')
     const line=$('#cue-line')
     line.hidden=!c.line
     line.classList.toggle('caption',c.mode==='key')

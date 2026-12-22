@@ -8,7 +8,7 @@ import {readFileSync} from 'node:fs'
 import {Camera,Frame,M,V,Y,X} from '../src/gpu/geometry.ts'
 import {setTerrain,ground} from '../src/flight/terrain.ts'
 import {Mission} from '../src/flight/mission.ts'
-import {eyes,FollowSuit,gaze,bearing,HelmetAim,MoonMove,together} from '../src/world/crewCamera.ts'
+import {eyes,FollowSuit,gaze,bearing,HelmetAim,MoonMove,PairSide,eagleBetween,together} from '../src/world/crewCamera.ts'
 import {World} from '../src/world/world.ts'
 import {SurveyLens} from '../src/world/fieldCamera.ts'
 import {job} from '../src/flight/jobs.ts'
@@ -26,20 +26,71 @@ import {angle,clamp} from '../src/flight/math.ts'
 
 setTerrain(Uint8Array.from(readFileSync('public/assets/world/tranquility.bin')).buffer)
 const person=(x:number,z:number,h=0)=>({frame:M(x,h,z).multiply(Y(1)),pose:{step:0,move:0,eva:true}})
-test('the shared overhead lens keeps both helmets, packs and boots in the frame at the boundary',()=>{
+test('the shot of both men is low: both whole in the picture, and the horizon behind them',()=>{
   for(const aspect of [.46,1,1.6,2.2]){
     const f=new Frame(new Map())
     const w:World=Object.assign(Object.create(World.prototype),{aspect,lens:new SurveyLens(),mode:1,yaw:0,pitch:0,zoom:1})
-    for(let i=0;i<36;i++){
-      const a=person(6,2),b=person(6+7*Math.cos(i),2+7*Math.sin(i),.31)
-      const {eye,at,fov}=together(a,b,aspect)
+    for(let i=0;i<36;i++)for(const gap of [1.2,4,7]){
+      const a=person(30,2),b=person(30+gap*Math.cos(i),2+gap*Math.sin(i),.31)
+      const {eye,at,fov}=new PairSide().shot(a,b,aspect,{x:0,z:0},0)
       w.look(f,at,eye,fov)
-      assert(f.cam.forward.y<-.87)
+      const c=f.cam,half=c.fov*Math.PI/360,down=Math.asin(-c.forward.y)
+      assert(down>0&&down<.8*half,'no horizon: '+[aspect,i,gap,down,half].join(' '))
       for(const actor of [a,b])for(const y of [0,2])for(const x of [-.44,.44])for(const z of [-.41,.41]){
-        const q=f.cam.ndc(origin(actor.frame).add(V(x,y,z)))
-        assert(Math.max(Math.abs(q.x),Math.abs(q.y))<.9,[aspect,i,q.x,q.y].join(' '))
+        const q=c.ndc(origin(actor.frame).add(V(x,y,z)))
+        assert(Math.max(Math.abs(q.x),Math.abs(q.y))<.97,[aspect,i,gap,q.x,q.y].join(' '))
       }
     }
+  }
+})
+test('far apart, one man is large in the foreground and the other is beyond him, both whole',()=>{
+  for(const aspect of [.46,1,1.6,2.2])for(const gap of [9,14,30,60])for(let i=0;i<24;i++){
+    const f=new Frame(new Map())
+    const w:World=Object.assign(Object.create(World.prototype),{aspect,lens:new SurveyLens(),mode:1,yaw:0,pitch:0,zoom:1})
+    const a=person(200,2),b=person(200+gap*Math.cos(i),2+gap*Math.sin(i))
+    const {eye,at,fov}=new PairSide().shot(a,b,aspect,{x:0,z:0},0)
+    w.look(f,at,eye,fov)
+    const c=f.cam,says=[aspect,gap,i].join(' ')
+    const [front,back]=[a,b].map(q=>origin(q.frame)).sort((p,q)=>p.distanceTo(eye)-q.distanceTo(eye))
+    const box=(p:typeof front)=>[0,2].map(y=>c.ndc(p.clone().add(V(0,y,0))))
+    const near=box(front),far=box(back),tall=(q:typeof near)=>(q[1].y-q[0].y)/2
+    for(const q of [...near,...far])assert(Math.max(Math.abs(q.x),Math.abs(q.y))<.97,'cut off '+says)
+    // An upright phone has little width for two men.
+    assert(tall(near)>(aspect<1?.15:.3),'the man in front is small: '+says+' '+tall(near))
+    assert(tall(near)>1.5*tall(far),'no depth: '+says)
+    // Half the width of each suit, as a share of its height.
+    assert(Math.abs(near[0].x-far[0].x)*aspect>.27*2*(tall(near)+tall(far))/2,'one hides the other: '+says+' '+Math.abs(near[0].x-far[0].x)*aspect/(tall(near)+tall(far)))
+    assert(Math.asin(-c.forward.y)<.8*c.fov*Math.PI/360,'no horizon: '+says)
+  }
+})
+test('the shot of both men opens into depth without a jump as they part and meet',()=>{
+  const side=new PairSide();let last:{eye:ReturnType<typeof V>,fov:number}|undefined
+  for(let i=0;i<=2400;i++){
+    const t=i/60,gap=t<20?2+.9*t:20-.9*(t-20),{eye,fov}=side.shot(person(30,0),person(30+gap,0),1.6,{x:0,z:0},t)
+    if(last){
+      assert(eye.distanceTo(last.eye)*60<12,'the lens jumped at '+t+' '+eye.distanceTo(last.eye)*60)
+      assert(Math.abs(fov-last.fov)*60<3,'the lens zoomed at '+t)
+    }
+    last={eye:eye.clone(),fov}
+  }
+})
+test('the shot of both men keeps Eagle out of the way and walks round slowly as they pass',()=>{
+  const lm={x:0,z:0}
+  for(const r of [3.7,6,9,14])for(let i=0;i<24;i++)for(const gap of [1.4,3,12]){
+    const q=i*Math.PI/12,x=r*Math.sin(q),z=r*Math.cos(q),a=person(x,z),b=person(x+gap*Math.cos(q),z-gap*Math.sin(q))
+    const {eye}=new PairSide().shot(a,b,1.6,lm,0)
+    for(const man of [a,b]){
+      const at=origin(man.frame)
+      assert(!eagleBetween(at,Math.atan2(eye.x-at.x,eye.z-at.z),Math.hypot(eye.x-at.x,eye.z-at.z),lm),'Eagle hides one at '+[r,i,gap])
+    }
+    assert(Math.hypot(eye.x,eye.z)>4.5,'the lens is in Eagle at '+[r,i,gap])
+  }
+  // One man walks past the other, 6 m from Eagle.
+  const side=new PairSide();let last:number|undefined
+  for(let i=0;i<=600;i++){
+    const t=i/60,{at,eye}=side.shot(person(9,0),person(10.2,-3+.6*t),1.6,lm,t),yaw=Math.atan2(eye.x-at.x,eye.z-at.z)
+    if(last!==undefined)assert(Math.abs(angle(yaw-last))*60<.5,'turned too fast at '+t)
+    last=yaw
   }
 })
 test('each helmet looks at the same physical handover from the correct suit',()=>{
