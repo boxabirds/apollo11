@@ -20,6 +20,7 @@ import type {Actor} from './fieldKit.ts'
 import {unveiling} from '../flight/plaque.ts'
 import {inLine} from './frontSide.ts'
 import {detour,ElbowRoom} from './elbowRoom.ts'
+import {FlagRoom} from './flagRoom.ts'
 import {Chase,dolly,panReach,softPan,standClear,walkOffset} from './chase.ts'
 import {job,inMacro,secondPorch} from '../flight/fieldwork.ts'
 import {meanDepth} from '../flight/bulk.ts'
@@ -157,6 +158,7 @@ export class World{
   private readonly clearView=new ClearView()
   private readonly levelling=new Onset()
   private readonly elbows=new ElbowRoom()
+  private readonly flagRoom=new FlagRoom()
   private filmed?:State
   /** The player is dragging, pinching or scrolling the camera. */
   holding=false
@@ -240,7 +242,7 @@ export class World{
     this.visorHeading=undefined
     this.helmetAim?.reset();this.sunward?.reset()
     if(full){this.mode=0;this.views?.reset();this.moonMove?.reset();this.crewDirector?.reset()}
-    this.followSuit?.reset();this.pairSide?.reset();this.clearView?.reset();this.levelling?.reset();this.elbows?.reset()
+    this.followSuit?.reset();this.pairSide?.reset();this.clearView?.reset();this.levelling?.reset();this.elbows?.reset();this.flagRoom?.reset()
   }
   changeMoonView(mode:number,f:Frame){
     this.moonMove.begin(f.cam,f.cameraClock??f.clock)
@@ -280,7 +282,10 @@ export class World{
   // Translate the whole camera in its own image plane. Store the offset
   // in frame heights so it follows the lens as the tracking shot tightens.
   frameCamera(f:Frame,s?:State){
-    if(s?.phase==='eva')this.elbows?.note(f,f.cam.eye,s.astronaut.work)
+    if(s?.phase==='eva'){
+      this.elbows?.note(f,f.cam.eye,s.astronaut.work)
+      this.flagRoom?.note(f,s.astronaut.done>=job.flag)
+    }
     if(this.windows?.framed(f))return
     const hand=this.lens.work
     const panX=mix(this.panX*(1-hand.amount)+hand.panX*hand.grip,this.lens.panX,f.examine)
@@ -325,11 +330,13 @@ export class World{
     this.subject?.copy(at) // absent on the bare worlds some tests build
     if(automatic&&this.operator&&this.flying&&!f.menu){
       const mode=this.flying.phase==='eva'?this.fieldView:this.mode
+      const round=this.flying.phase==='eva'&&!f.examine&&this.mode===view.director
+      if(round)this.flagRoom?.clear(from,this.flying.astronaut,f.clock)
       fov=this.operator.follow(at,from,fov,this.ride,this.flying,mode,f.clock)
       // The lens over a rock (f.examine) is made for less.
       if(this.flying.phase==='eva'&&!f.examine){
         this.elbows?.clear(from)
-        if(this.mode===view.director)detour(from,this.flying.astronaut)
+        if(round)detour(from,this.flying.astronaut)
       }
     }
     cam.target.copy(at)
@@ -785,7 +792,7 @@ export class World{
       if(s!==this.filmed){
         // A seek lands on the shot itself, with no move left over.
         this.filmed=s;this.seenMen=undefined
-        this.clearView?.reset();this.levelling?.reset();this.elbows?.reset()
+        this.clearView?.reset();this.levelling?.reset();this.elbows?.reset();this.flagRoom?.reset()
         this.lens.front?.reset();this.lens.pair?.reset()
       }
       const center=V().setFromMatrixPosition(actor.frame)

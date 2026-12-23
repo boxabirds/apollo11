@@ -50,6 +50,8 @@ export type Shot={
    * this many metres of the lens. `composed`: from where the shot itself would stand,
    * before the operator's lag. `local`: the lens in the frame of that thing. */
   touch?:{name:string,distance:number,composed:number,local:Vector3}
+  /** With `veil`: how much of the picture the flag and the wind collector's foil cover, 0 to 1. */
+  veil?:Map<string,number>
   /** What the shot asked for, before the player's own turn and any smoothing. */
   asked?:{at:Vector3,from:Vector3,fov:number}
   /** With `cover`: the men the shot is about. */
@@ -158,12 +160,60 @@ function cover(f:Frame,men:{helmet:Matrix4,chest:Matrix4}[],aim:Vector3,from:Vec
   })
   return out
 }
+const longest=3 // m: no cloth on the walk is longer
+const sheet=new Box3(),flat=new Triangle()
+/** From the lens to a cloth, by its own corners as they are drawn. */
+function clothDistance(f:Frame,k:number,eye:Vector3,most:number){
+  const [start,w,h]=f.instances.subarray(k*24+20,k*24+23)
+  pose.fromArray(f.instances,k*24)
+  const corner=(o:Vector3,i:number,j:number)=>o.fromArray(f.fabrics,(start+j*w+i)*3).applyMatrix4(pose)
+  if(corner(a0,0,0).distanceTo(eye)>most+longest)return most
+  sheet.makeEmpty()
+  for(let j=0;j<h;j++)for(let i=0;i<w;i++)sheet.expandByPoint(corner(a0,i,j))
+  if(sheet.distanceToPoint(eye)>=most)return most
+  for(let j=0;j+1<h;j++)for(let i=0;i+1<w;i++){
+    corner(a0,i,j);corner(b0,i+1,j);corner(c0,i,j+1);corner(d0,i+1,j+1)
+    for(const [x,y,z] of [[a0,b0,c0],[b0,d0,c0]])most=Math.min(most,flat.set(x,y,z).closestPointToPoint(eye,met).distanceTo(eye))
+  }
+  return most
+}
+const standing=/^(flag|windFoil)$/,columns=12,rows=8,nearVeil=2 // m
+/** The share of the picture that a standing cloth covers from close by. */
+function veiled(f:Frame){
+  const out=new Map<string,number>(),c=f.cam,tall=Math.tan(c.fov*DEG/2),wide=tall*c.aspect
+  for(let k=0;k<f.count;k++){
+    if(!standing.test(f.names[k])||clothDistance(f,k,c.eye,nearVeil)>=nearVeil)continue
+    const [start,w,h]=f.instances.subarray(k*24+20,k*24+23)
+    const seen=Array.from({length:w*h},(_,i)=>{
+      const q=V().fromArray(f.fabrics,(start+i)*3).applyMatrix4(pose).sub(c.eye)
+      return q
+    })
+    let hits=0
+    ray.origin.set(0,0,0)
+    for(let r=0;r<rows;r++)for(let l=0;l<columns;l++){
+      ray.direction.copy(c.forward).addScaledVector(c.right,wide*(2*(l+.5)/columns-1)).addScaledVector(c.up,tall*(2*(r+.5)/rows-1)).normalize()
+      let hit=false
+      for(let j=0;!hit&&j+1<h;j++)for(let i=0;!hit&&i+1<w;i++){
+        const o=j*w+i
+        hit=!!ray.intersectTriangle(seen[o],seen[o+1],seen[o+w],false,met)||!!ray.intersectTriangle(seen[o+1],seen[o+w+1],seen[o+w],false,met)
+      }
+      if(hit)hits++
+    }
+    out.set(f.names[k],hits/(rows*columns))
+  }
+  return out
+}
 function touching(f:Frame,eye:Vector3,most:number){
   let name='',distance=most
   const place=V()
   for(let k=0;k<f.count;k++){
     const id=f.names[k]
     if(!id)continue
+    if(f.instances[k*24+21]){
+      const d=clothDistance(f,k,eye,distance)
+      if(d<distance){distance=d;name=id;place.copy(eye).applyMatrix4(pose.fromArray(f.instances,k*24).invert())}
+      continue
+    }
     const box=boxOf(id)
     if(!box)continue
     pose.fromArray(f.instances,k*24)
@@ -181,8 +231,8 @@ function touched(f:Frame,eye:Vector3,from:Vector3|undefined,most:number){
 /** Something large covers his helmet or most of his body. */
 export const covered=(c:Cover)=>c.head>.5||c.body>.5
 /** `at`: begin at this job of the walk. */
-export type Run={start:Phase|'bulk',at?:FieldStart,cover?:boolean,touch?:number,trueClock?:boolean,until?:(s:State)=>boolean,hz?:number,aspect?:number,seconds?:number}
-export function* play({at,cover:covers=false,touch,start,trueClock=false,until,hz=60,aspect=16/10,seconds=7200}:Run):Generator<Shot,void,void>{
+export type Run={start:Phase|'bulk',at?:FieldStart,cover?:boolean,touch?:number,veil?:boolean,trueClock?:boolean,until?:(s:State)=>boolean,hz?:number,aspect?:number,seconds?:number}
+export function* play({at,cover:covers=false,touch,veil=false,start,trueClock=false,until,hz=60,aspect=16/10,seconds=7200}:Run):Generator<Shot,void,void>{
   trial.on=trueClock
   const m=at?Mission.field(at,'easy'):start==='bulk'?Mission.field('bulk','easy'):Mission.start(start,'easy')
   m.setAutoPlay(true)
@@ -229,6 +279,7 @@ export function* play({at,cover:covers=false,touch,start,trueClock=false,until,h
       people:eva?w.crew.slice(0,2).flatMap(q=>q.skeleton?[V().setFromMatrixPosition(q.skeleton.chest)]:[]):[],
       facing:eva?w.crew.slice(0,2).flatMap(q=>q.skeleton?[V(0,0,1).transformDirection(q.skeleton.chest)]:[]):[],asked,near:eva&&!covers&&!touch?nearest(f,c.eye):undefined,
       touch:touch&&eva&&!inside&&!map?touched(f,c.eye,(asked as Shot['asked'])?.from,touch):undefined,
+      veil:veil&&eva&&!inside&&!map?veiled(f):undefined,
       cover:covers&&eva&&!inside&&!map&&asked?cover(f,w.crew.slice(0,2).flatMap(q=>q.skeleton?[q.skeleton]:[]),(asked as NonNullable<Shot['asked']>).at,(asked as NonNullable<Shot['asked']>).from,(asked as NonNullable<Shot['asked']>).fov):undefined}
     if(s.failure||s.phase==='complete'||until?.(s))return
   }

@@ -45,6 +45,8 @@ export const detours:Readonly<Record<number,readonly Detour[]>>={
   ],
   [job.bulk]:[
     {clock:'work',times:[13.34,14.04,14.3,15],by:[-.014,.117,-.131],trueClock:true}, // his sleeve, first scoop
+    {clock:'work',times:[63.55,64.74,64.82,66.2],by:[.294,0,.191],trueClock:true}, // the pole of the flag
+    {clock:'work',times:[159.4,160.64,160.68,161.6],by:[-.21,0,-.136],trueClock:true}, // the free edge of the flag
     {clock:'work',times:[440.59,442.21,442.96,444.33],by:[0,.002,-.026],trueClock:true}, // his helmet
     {clock:'work',times:[448.29,450.39,450.47,452.56],by:[-.019,.015,-.071]}, // his helmet
   ],
@@ -63,6 +65,7 @@ export const detours:Readonly<Record<number,readonly Detour[]>>={
     {clock:'work',times:[30.24,32.11,32.99,34.16],by:[-.071,-.037,.1]},
   ],
   [job.seal]:[
+    {clock:'work',times:[0,.66,.67,1.5],by:[-.16,0,-.104]}, // the free edge of the flag, as the lens leaves for the table
     {clock:'work',times:[.43,1.33,1.35,2.76],by:[-.045,.196,-.045]}, // his pack and helmet
     {clock:'film',times:[.15,2.36,3,4.45],by:[-.246,.174,.185]}, // over his shoulder
   ],
