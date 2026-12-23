@@ -34,6 +34,8 @@ export class NeckRing{
   readonly at=M()
   private soft=-1
   private last=0
+  /** The next drawing finds it in its place at once: the helmet changed out of sight. */
+  reset(){this.soft=-1}
   update(chest:Matrix4,helmet:Matrix4,sealed:boolean,clock:number){
     const passed=clock-this.last,goal=sealed?0:1
     this.last=clock

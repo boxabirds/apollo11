@@ -16,7 +16,7 @@ import {entryPropellant} from '../flight/entry.ts'
 import {recoveryAir} from '../flight/entryMotion.ts'
 import {between, isMoon, type State} from '../flight/state.ts'
 import {smRcs,turnEnd} from '../flight/docking.ts'
-import {columbiaClothes} from '../flight/clothing.ts'
+import type {Seat} from '../flight/clothing.ts'
 import {ESCAPE,PERFORMANCE,pitchProgram,stack,towerYaw} from '../flight/saturn.ts'
 import {OECO1,RELEASE,RING,SEP1,SEP2,ignition,launchPropulsion} from '../flight/launchPropulsion.ts'
 import {boostPose} from './discard.ts'
@@ -24,6 +24,7 @@ import {coastOrientation,portAxes} from './coastAttitude.ts'
 import geometry from '../data/spacecraft.json'
 import type {CrewMember} from './astronaut.ts'
 import {CoastCrew,couchX as seats} from './coastCrew.ts'
+import {Wardrobe,bagAt} from './wardrobe.ts'
 import {chestLine,drawHose} from './oxygenUnit.ts'
 import {ports} from '../data/umbilicals.ts'
 import {climbIn,seated} from './ingressOrder.ts'
@@ -221,11 +222,14 @@ const needleDepth=.03,indexDepth=.029,needleStretch=6.7,needleThin=.27,needleMid
 const cmBall=3 // marks Columbia's ball for the shader, plus yaw
 const scaleSpan=.9 // printed part of a vertical scale
 const coastCrew=new CoastCrew()
+/** What the three are seen to wear in Columbia. It can lag behind the flight (wardrobe.ts). */
+export const wardrobe=new Wardrobe()
 const couchTop=.545,looseStrap=.08 // metres above the couch datum, and the height left in a loose strap
 // Where each man's hoses and cable leave the couch, from the seat centre, metres: off the
 // outer edge of the side couches and the right side of the centre one, lying on the couch
 // top (lineFloor) rather than through it. Not from a drawing.
 const lineAnchor=[[-.42,.7,.45],[.3,.7,.2],[.42,.7,.45]],lineFloor=.62,hoseSlack=1.3,commRadius=.007,commOffset=.12
+const lineFrom=(m:Matrix4,seat:number)=>V(seats[seat]+lineAnchor[seat][0],lineAnchor[seat][1],lineAnchor[seat][2]).applyMatrix4(m)
 /** How far the pilot has leaned up to the docking sight: during the last of
  * the turn toward Eagle, for the whole lunar docking, and until the latches. */
 export function atSight(s:State){
@@ -381,6 +385,9 @@ export function drawCabin(f:Frame,s:State,m:Matrix4,crew?:CrewMember[],boarding?
   coastCrew.update(s,f.clock)
   // The forward hatch, in its ring or stowed while the tunnel is open.
   f.draw('cabinHatch',child(m,...coastCrew.hatchOffset().toArray()),1,0,false)
+  const seatOf=(role:Seat)=>coastCrew.roles.indexOf(role)
+  wardrobe.update(s,f.clock,f.cam,m,crew,role=>coastCrew.away(seatOf(role)),role=>lineFrom(m,seatOf(role)))
+  for(const role of [0,1,2] as const)if(wardrobe.men[role].helmet==='bag')f.draw('helmetBag',bagAt(m,role),1,0,false)
   for(const i of [0,1,2]){
     const role=coastCrew.roles[i]
     // Through the tunnel in Eagle (cabinActivity.ts): he left by moving there, and
@@ -390,7 +397,7 @@ export function drawCabin(f:Frame,s:State,m:Matrix4,crew?:CrewMember[],boarding?
       f.draw('harness',empty.clone().premultiply(child(empty,0,couchTop,0).scale(V(1,looseStrap,1)).multiply(empty.clone().invert())),1,0,false)
       continue
     }
-    const clothing=columbiaClothes(s.time,role)
+    const clothing=wardrobe.men[role].clothing
     const entry=boarding?seated(role,s.phase,s.time,boarding.waited):1
     if(!entry)continue
     const seat=climbIn(child(m,seats[i],0,0),seats[i],entry)
@@ -409,7 +416,7 @@ export function drawCabin(f:Frame,s:State,m:Matrix4,crew?:CrewMember[],boarding?
     // and the communication cable (Flight Journal, launch). Fixed shapes, no arm movement.
     const rig=crew[role].skeleton
     if(clothing!=='coveralls'&&entry===1&&!drift&&rig){
-      const [ax,ay,az]=lineAnchor[i],anchor=V(seats[i]+ax,ay,az).applyMatrix4(m),floor=V(0,lineFloor,0).applyMatrix4(m).y
+      const anchor=lineFrom(m,i),floor=V(0,lineFloor,0).applyMatrix4(m).y
       for(const port of [ports.inlet,ports.return])drawHose(f,chestLine(rig,port,anchor,hoseSlack,floor))
       drawHose(f,chestLine(rig,ports.electrical,anchor.clone().add(V(0,0,commOffset).transformDirection(m)),hoseSlack,floor),commRadius)
     }

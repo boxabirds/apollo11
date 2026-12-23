@@ -145,3 +145,13 @@ test('the ring of the pressure helmet is no thicker than the one it locks to, an
     assert(Math.hypot(hit.x,hit.z)<wide,'the dome stands '+mm(Math.hypot(hit.x,hit.z)-wide)+' outside its ring at '+b.toFixed(1))
   }
 })
+test('the feed port goes through the dome low at his left, as on the launch morning',()=>{
+  // KSC-69PC-347, measured against the ring: some 76 mm above it, 73 degrees round from the front.
+  const port=SightMesh.read('pressureHelmet').points.filter(p=>p.y>.045&&p.x>.12),dome=SightMesh.read('bubble')
+  const middle=port.reduce((m,p)=>m.addScaledVector(p,1/port.length),V())
+  assert(Math.abs(middle.y-.076)<.015,'it is '+mm(middle.y)+' above the ring')
+  assert(Math.abs(Math.atan2(middle.x,middle.z)*180/Math.PI-73)<10,'it is '+(Math.atan2(middle.x,middle.z)*180/Math.PI).toFixed(0)+' degrees round')
+  const through=port.map(p=>{const out=V(p.x,0,p.z).normalize(),h=dome.firstHit(new Ray(V(0,p.y,0).addScaledVector(out,.4),out.clone().negate()))!;return Math.hypot(p.x,p.z)-Math.hypot(h.x,h.z)})
+  assert(Math.min(...through)<-.006&&Math.max(...through)>.018,'it does not go through the glass')
+  assert(Math.min(...through)>-.018,'the cap is inside the dome')
+})

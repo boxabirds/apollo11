@@ -1,4 +1,7 @@
+import {Vector3} from 'three'
 import {sides,arc} from './kit.mjs'
+
+const V=(x,y,z)=>new Vector3(x,y,z)
 
 // Intra-vehicular pressure helmet and communications carrier. The shell
 // remains registered to the neck ring as the head turns inside it. The three wore orange-red
@@ -28,12 +31,34 @@ function pressureHelmet(d){
     const y=.034+.29*Math.sin(Math.PI/2*t),{across,along,z}=section(y),a=Math.PI+(u-.5)*.72*Math.sqrt(1.02-Math.abs(2*t-1)**8),s=.965
     return [s*across*Math.sin(a),y,z+s*along*Math.cos(a)]
   })),.004)
-  // The feed port at his left.
-  const port=57*deg,y=.098,{across,along,z}=section(y),at=[across*Math.sin(port),y,z+along*Math.cos(port)]
-  d.frame(at,[0,57,0],()=>{
-    d.cyl('blue',[0,0,.004],.0175,.014,28,[90,0,0])
-    d.cyl('chalk',[0,0,.0115],.0145,.002,28,[90,0,0])
-  })
+  // The feed port at his left, through the shell: flange, stem and cap. Measured on KSC-69PC-347 against
+  // the ring: 76 mm above it, 73 degrees round from the front, 43 mm across, good to some 15 mm and 10 degrees.
+  const port=[.076,73*deg],shell=(y,a)=>{const {across,along,z}=section(y);return V(across*Math.sin(a),y,z+along*Math.cos(a))}
+  // It stands nearly level, though the glass slopes in under it.
+  const at=shell(...port),step=.004,up=shell(port[0]+step,port[1]).sub(at),round=shell(port[0],port[1]+step).sub(at)
+  const out=round.cross(up).normalize().setY(-.05).normalize(),along=t=>at.clone().addScaledVector(out,t).toArray()
+  for(const [id,from,to,r] of [['blue',-.0125,-.0075,.0185],['chalk',-.0075,.0075,.0165],['blue',.0075,.019,.0215],['chalk',.019,.0215,.0195]])d.rod(id,along(from),along(to),r,32)
+}
+// The stowage bag with the helmet in it, SEB 13100077: a dome of Beta cloth with sewn-on tapes, closed by a
+// draw string, and four straps with snaps (Apollo Operations Handbook, Block II, volume 1, figure 2.12-4).
+// The flat side is at y 0. Sizes follow the helmet.
+function helmetBag(d){
+  const loose=.007,point=(y,a)=>{
+    const {across,along,z}=section(Math.min(y,dome.y+dome.half[1]-.0005)),low=Math.max(0,1-y/.1)
+    // Pulled straight down from its widest part, then drawn together under the ring.
+    const full=y<dome.y?.45:1,w=(y<dome.y?across*full+(1-full)*dome.half[0]:across)-.03*low**3,l=(y<dome.y?along*full+(1-full)*dome.half[2]:along)-.03*low**3
+    const fold=1+(.012*low+.004)*Math.sin(16*a+y*9)+.003*Math.sin(7*a-y*21)
+    return [(w+loose)*fold*Math.sin(a),y+(y>dome.y?loose*(y-dome.y)/dome.half[1]:0),z+(l+loose)*fold*Math.cos(a)]
+  }
+  const top=1.5,rows=[...arc(8,t=>.002+(dome.y-.002)*t),...arc(16,t=>dome.y+dome.half[1]*Math.sin(top*t)).slice(1)]
+  d.loft('beta',rows.map(y=>[point(y,0)[1],arc(64,t=>{const p=point(y,2*Math.PI*t);return [p[0],p[2]]}).slice(0,-1)]))
+  for(let k=0;k<8;k++)d.tube('betaTape',rows.map(y=>point(y,(k+.5)*Math.PI/4)),.0032,6)
+  d.tube('stitch',arc(48,t=>{const p=point(.02,2*Math.PI*t);return [p[0]*1.012,.02,p[2]*1.012]}),.0026,6)
+  for(let k=0;k<4;k++){
+    const a=(k+.5)*Math.PI/2,p=point(.05,a),q=point(.004,a),out=[Math.sin(a),Math.cos(a)],end=[q[0]+.05*out[0],.004,q[2]+.05*out[1]]
+    d.sheet('betaTape',[-.011,.011].map(w=>[p,[q[0]+.012*out[0],.012,q[2]+.012*out[1]],end].map(([x,y,z])=>[x+w*out[1]+.002*out[0],y,z-w*out[0]+.002*out[1]])),.0022)
+    d.cyl('steel',[end[0]-.012*out[0],.0065,end[2]-.012*out[1]],.0055,.003,12)
+  }
 }
 // The communications carrier, the soft "Snoopy" cap. Dark brown quilted cloth over the
 // sides holds the earphones, a white strip edged with black tape goes over the top, and
@@ -136,4 +161,4 @@ function carrier(d,fit=capFits.commander){
     return [x+out-w*Math.sin(t),y,z+out*.5+w*Math.cos(t)]
   })),.002)
 }
-export const pressure={pressureHelmet,bubble,carrier:d=>carrier(d),carrierLander:d=>carrier(d,capFits.lander),carrierPilot:d=>carrier(d,capFits.pilot)}
+export const pressure={pressureHelmet,bubble,helmetBag,carrier:d=>carrier(d),carrierLander:d=>carrier(d,capFits.lander),carrierPilot:d=>carrier(d,capFits.pilot)}

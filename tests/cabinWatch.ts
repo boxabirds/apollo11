@@ -15,7 +15,7 @@ export function watch(phase:State['phase']|((t:number)=>State['phase']),from:num
   const s={...new Mission('easy').s} as State
   const phaseAt=typeof phase==='string'?()=>phase:phase
   let frame:(Seen|undefined)[]=[]
-  const crew=[0,1,2].map(role=>({render(f:Frame,base:Matrix4,pose:Pose){
+  const crew=[0,1,2].map(role=>({neckRing:{reset(){}},render(f:Frame,base:Matrix4,pose:Pose){
     const p=solvePose(base,pose,f.clock)
     const head=V(0,.174,.02).applyMatrix4(p.helmet)
     const marks=[p.pelvis,p.chest,p.helmet,...p.limbs.flatMap(v=>[v.glove,v.sole,v.leg.lower])].map(spot)

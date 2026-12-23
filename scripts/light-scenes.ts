@@ -15,7 +15,7 @@ export type Part={name:string,matrix:number[]}
 // Seen from the White Room: its own arm, and Columbia with the hatch open.
 const outside=new Set(['whiteRoom','access','accessBay','command','hatchFrame','hatchDoor','unifiedHatch','openTower'])
 const boardingTime=-9280 // s, the crew climbs in
-const nobody=()=>Array.from({length:3},()=>({render(){},skeleton:undefined})) as unknown as CrewMember[]
+const nobody=()=>Array.from({length:3},()=>({render(){},skeleton:undefined,neckRing:{reset(){}}})) as unknown as CrewMember[]
 export function scenery(room:string):Part[]{
   const f=new Frame(new Map([...padModels,...rest].map(name=>[name,{} as Mesh])))
   let inverse=M()

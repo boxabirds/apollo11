@@ -2,13 +2,13 @@ import {Quaternion,type Matrix4,type Vector3} from 'three'
 import {Camera,M,V,X,Y,child,type Frame} from '../gpu/geometry.ts'
 import {angle,clamp,mix,smoother} from '../flight/math.ts'
 import {between,type State} from '../flight/state.ts'
-import {cabinSeats,columbiaClothes} from '../flight/clothing.ts'
+import {cabinSeats} from '../flight/clothing.ts'
 import {ESCAPE} from '../flight/saturn.ts'
 import {windowPass as passage} from '../flight/pace.ts'
 import layout from '../../models/lm-layout.json' with {type:'json'}
 import geometry from '../data/spacecraft.json'
 import type {World} from './world.ts'
-import {cabinView,inCabin} from './cabin.ts'
+import {cabinView,inCabin,wardrobe} from './cabin.ts'
 import {drawCapped,drawHead} from './heads.ts'
 import {neckBase} from './neckRing.ts'
 import {inEagle,lmView} from './lmCabin.ts'
@@ -164,7 +164,7 @@ function exterior(w:World,f:Frame,s:State){
 export function ownHead(w:World,f:Frame,s:State,lm=false){
   const role=lm||!cabinSeats(s).pilot?0:2
   const crew=w.crew[role]?.skeleton
-  const suit=lm?'sealed':columbiaClothes(s.time,role)
+  const suit=lm?'sealed':wardrobe.men[role].clothing
   if(!crew)return
   const {helmet,chest}=crew
   // Columbia's men wear their helmets on the ring of the suit, which may still be turning.
