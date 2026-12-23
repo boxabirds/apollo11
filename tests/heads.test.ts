@@ -20,11 +20,24 @@ const eyes=(name:HeadName)=>table[headNames.indexOf(name)]
 
 test('a sight packs into bits the shader reads back, exact in a float',()=>{
   // As headSight in skin.wgsl.
-  const read=(c:number)=>[(c&127)/127,((c>>7&255)/127.5-1)*.6,((c>>15&255)/127.5-1)*.45]
+  const read=(c:number)=>[(c&63)/63,((c>>6&127)/63.5-1)*.6,((c>>13&255)/127.5-1)*.45]
   for(const blink of [0,.4,1])for(const yaw of [-.6,-.13,0,.42])for(const pitch of [-.45,0,.3]){
     const code=packSight({blink,yaw,pitch}),back=read(code)
     assert.equal(Math.fround(code),code)
-    for(const [i,x] of [blink,yaw,pitch].entries())assert(Math.abs(back[i]-x)<.005,back+' for '+[blink,yaw,pitch])
+    for(const [i,x] of [blink,yaw,pitch].entries())assert(Math.abs(back[i]-x)<.009,back+' for '+[blink,yaw,pitch])
+  }
+})
+test('both eyes meet on what a man looks at, near or far',()=>{
+  // Eyes that stay parallel look through a man an arm's length away: that is a blank stare.
+  const wgsl=readFileSync('src/gpu/skin.wgsl','utf8')
+  assert.match(wgsl,/sight\.y-=sign\(x\)\*f32\(\(c>>21u\)&7u\)\*meetStep/)
+  const step=+wgsl.match(/const meetStep=([.\d]+)/)![1]
+  for(const name of crew)for(const distance of [.45,.86,1.6,30]){
+    let code=0
+    const f={cam:{eye:V(0,.16,1),fov:40},clock:3,draw:(n:string,_m:unknown,...r:unknown[])=>{if(n.startsWith('head'))code=r[3] as number}} as unknown as Frame
+    drawHead(f,name,M(),false,V(0,.16,.05+distance))
+    const [left,right]=eyes(name),apart=left[0]-right[0],needed=Math.atan(apart/2/(distance+.05-left[2]))
+    assert(Math.abs((code>>21&7)*step-needed)<=step*.51+.002,`${name} at ${distance} m: ${((code>>21&7)*step).toFixed(3)} for ${needed.toFixed(3)}`)
   }
 })
 test('every man blinks, looks about without leaving his task, and never in step with another',()=>{

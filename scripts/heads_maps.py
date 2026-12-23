@@ -174,6 +174,18 @@ GRAIN=14.           # pixels: what is finer than this in the old skin is grain, 
 low=lambda a,s:np.stack([gaussian_filter(a[...,j],s) for j in range(3)],-1)
 elder=np.log(relative('old').clip(.05,3));elder-=low(elder,GRAIN);elder=elder.clip(-.4,.3)
 colour=np.zeros((SIDE,SIDE,3));lines=np.zeros((SIDE,SIDE,3))
+DEPTH=.0011         # m of height for a fold e times darker than the skin around it (estimate)
+MOTTLED=3.          # a mark is a fold when it is this many times darker than the cheek's own mottling
+FLATTEST=.000005    # m, less relief than this does not show
+FOLDED=.05          # share of a cheek that may be in folds; its pores are drawn apart
+def folds(tone):
+    """Height of the folds in a photograph. Blood, freckles and the film's grain are light and dark too, and are not relief."""
+    mark=gaussian_filter(tone,.8)-gaussian_filter(tone,5.)
+    cheek=mark[z['cheek']>.5];usual=np.median(abs(cheek-np.median(cheek)))*1.48 # as a standard deviation
+    return DEPTH*np.clip(mark+MOTTLED*usual,-.35,0)
+def check_smooth(name,h):
+    share=(abs(h[z['cheek']>.5])>FLATTEST).mean()
+    if share>FOLDED:raise SystemExit(f'{name}: a cheek like orange peel, {share:.0%} of it raised or sunk by marks in its photograph')
 def shared(a,k):
     """A skin at half size, for a quarter of the last quarter."""
     place_=(y+.5)/half*2,(x+.5)/half*2;inside=((place_[0]>=k//2)&(place_[0]<k//2+1)&(place_[1]>=k%2)&(place_[1]<k%2+1))
@@ -196,8 +208,8 @@ for k,(name,who) in enumerate([(H.heads[w]['skin'],w) for w in H.OWN]+[(n,None) 
     # Hair has its own geometry. Leave bare scalp under it.
     if own is None:ratio=ratio*keep[...,None]+(1-keep)[...,None]*np.array([.93,.9,.88])*(1+.05*noise(3)[:half,:half,None]*.5)
     tone=np.log(ratio.mean(-1).clip(.05,3))
-    fold=gaussian_filter(tone,.8)-gaussian_filter(tone,5.)
-    h=.0011*np.clip(fold,-.35,.2)*keep*(1-.6*z['lips'])+made
+    relief_=folds(tone)*keep*(1-.6*z['lips']);check_smooth(who or name,relief_)
+    h=relief_+made
     soft=gaussian_filter(z['beard']*(clump*bare)[::2,::2][:half,:half].clip(0,1),3);gx,gy=slopes(h);own_=min(k,3);r=slice((own_//2)*half,(own_//2+1)*half),slice((own_%2)*half,(own_%2+1)*half)
     if own is not None:soft=own # for a photographed man blue says where hair stands
     tint,relief_=np.sqrt(np.clip(ratio/HEADROOM,0,1)),np.stack([gx,gy,soft],-1)

@@ -28,8 +28,10 @@ const reach=[.42,.3]                              // radians the eyes turn befor
 const attention=.62                               // share of rests spent on the task
 const work=.16                                    // radians below level, with no task given
 const span=[.6,.45]                               // as gazeSpan in skin.wgsl
+const meetStep=.0115,meetMost=7                   // radians each eye turns in, per step of three bits: as skin.wgsl
+const eyesApart=.063                              // m
 const hash=(n:number)=>{const x=Math.sin(n*127.1+11.7)*43758.5453;return x-Math.floor(x)}
-export type Sight={blink:number,yaw:number,pitch:number}
+export type Sight={blink:number,yaw:number,pitch:number,meet?:number}
 const sight:Sight={blink:0,yaw:0,pitch:0},from:Sight={blink:0,yaw:0,pitch:0}
 function rest(out:Sight,cell:number,seed:number,yaw:number,pitch:number){
   const pick=hash(cell+seed*31.7),a=hash(cell*1.7+seed)-.5,b=hash(cell*2.3+seed*5.1)-.5
@@ -53,14 +55,17 @@ export function eyesAt(time:number,seed:number,yaw=0,pitch=-work,out=sight){
   // Now and then a second blink follows at once. A large jump of the eyes hides in a half blink.
   const twice=hash(beat*3.3+seed)>.85?shut(age-1.25):0
   const cover=into>=0&&far>.3?.7*shut(into/blinkSeconds):0
+  out.meet=0
   out.blink=Math.max(shut(age),twice,cover)
   return out
 }
-/** Seven bits of blink and eight each of yaw and pitch, exact in a float (headSight in skin.wgsl). */
-export function packSight({blink,yaw,pitch}:Sight){
-  const part=(x:number,limit:number)=>Math.round((clamp(x/limit,-1,1)+1)*127.5)
-  return Math.round(127*clamp(blink,0,1))+128*part(yaw,span[0])+32768*part(pitch,span[1])
+/** Six bits of blink, seven of yaw, eight of pitch and three of how far the two eyes turn in to
+ * meet on something near. Exact in a float (headSight in skin.wgsl). */
+export function packSight({blink,yaw,pitch,meet=0}:Sight){
+  const part=(x:number,limit:number,most:number)=>Math.round((clamp(x/limit,-1,1)+1)*most/2)
+  return Math.round(63*clamp(blink,0,1))+2**6*part(yaw,span[0],127)+2**13*part(pitch,span[1],255)+2**21*clamp(Math.round(meet/meetStep),0,meetMost)
 }
+const eyeAhead=.03 // m, the eyes are in front of the point the gaze is measured from
 const face=V(),goal=V()
 /** What the eyes attend to, seen from the head. Out of reach, they rest ahead. */
 function toward(head:Matrix4,target:Vector3|undefined,seed:number,time:number){
@@ -70,7 +75,9 @@ function toward(head:Matrix4,target:Vector3|undefined,seed:number,time:number){
   const x=goal.x*e[0]+goal.y*e[1]+goal.z*e[2],y=goal.x*e[4]+goal.y*e[5]+goal.z*e[6],z=goal.x*e[8]+goal.y*e[9]+goal.z*e[10]
   const yaw=Math.atan2(x,z),pitch=Math.atan2(y,Math.hypot(x,z))
   if(Math.abs(yaw)>1.1||Math.abs(pitch)>1.1)return eyesAt(time,seed)
-  return eyesAt(time,seed,yaw,pitch)
+  const eyes=eyesAt(time,seed,yaw,pitch)
+  eyes.meet=Math.atan(eyesApart/2/Math.hypot(x,y,z-eyeAhead))
+  return eyes
 }
 /** The head and, where no cap covers it, the hair. */
 export function drawHead(f:Frame,name:HeadName,head:Matrix4,hair:boolean,target?:Vector3,exterior=false){

@@ -41,10 +41,14 @@ fn corneaOf(r:f32)->vec4f{
 fn isHead(k:i32)->bool{return k>=headSkin&&k<=headHair;}
 fn headPlace(base:vec4f)->i32{return clamp(i32(round(base.b*255.)),0,headCount-1);}
 // Blink, then the turn of the eyes to the left and up, from src/world/heads.ts.
-fn headSight(code:f32)->vec3f{
+// On something near the two eyes turn in, each towards the nose, until they meet on it.
+const meetStep=.0115; // radians for each eye, per step of three bits
+fn headSight(code:f32,x:f32)->vec3f{
   if(code<=0.){return vec3f(0.);}
   let c=u32(code);
-  return vec3f(f32(c&127u)/127.,(vec2f(f32((c>>7u)&255u),f32((c>>15u)&255u))/127.5-1.)*gazeSpan);
+  var sight=vec3f(f32(c&63u)/63.,(vec2f(f32((c>>6u)&127u)/63.5,f32((c>>13u)&255u)/127.5)-1.)*gazeSpan);
+  sight.y-=sign(x)*f32((c>>21u)&7u)*meetStep;
+  return sight;
 }
 fn gazeAxis(sight:vec3f)->vec3f{
   let c=cos(sight.z);
@@ -61,7 +65,7 @@ fn headSkinning(pos:vec3f,packed:vec4f,base:vec4f,kind:i32,code:f32)->mat2x3f{
   let turn=(base.r*255.-128.)/127.*headLidRange;
   if(kind==headHair||(kind!=headEye&&abs(turn)<.006&&abs(packed.w)<.012)){return mat2x3f(pos,nor);}
   let eye=headEyeAt(headPlace(base),pos.x);
-  let sight=headSight(code);
+  let sight=headSight(code,pos.x);
   let r=pos-eye.xyz;
   if(kind==headEye){
     let d=normalize(r);
@@ -237,7 +241,7 @@ fn skinFinish(local:vec3f,n:vec3f,pos:vec3f,uv:vec2f,base:vec4f,facing:f32,px:f3
 fn eyeFinish(local:vec3f,world:mat3x3f,v:vec3f,base:vec4f,code:f32,px:f32,place:i32)->HeadFinish{
   let h=heads[place];
   let eye=headEyeAt(place,local.x);
-  let g0=gazeAxis(headSight(code));
+  let g0=gazeAxis(headSight(code,local.x));
   let d=normalize(local-eye.xyz);
   let c=dot(d,g0);
   let lens=corneaOf(eye.w);
@@ -324,7 +328,7 @@ fn headFinish(local:vec3f,n:vec3f,pos:vec3f,uv:vec2f,world:mat4x4f,v:vec3f,base:
   let place=headPlace(base);
   if(k==headEye){return eyeFinish(local,mat3x3f(normalize(world[0].xyz),normalize(world[1].xyz),normalize(world[2].xyz)),v,base,code,px,place);}
   if(k==headSkin){
-    return skinFinish(local,n,pos,uv,base,abs(dot(n,v)),px,place,headSight(code).x);
+    return skinFinish(local,n,pos,uv,base,abs(dot(n,v)),px,place,headSight(code,local.x).x);
   }
   return hairFinish(local,select(-n,n,dot(n,v)>0.),pos,uv,v,base,k,place,px);
 }
