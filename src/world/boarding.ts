@@ -469,6 +469,10 @@ export function conveyor(f:Frame,s:State,box:Matrix4,commander?:Actor,pilot?:Act
 }
 
 
+// The camera looks this far ahead of the falling magazine, m, so that it
+// slows down before the ground stops the fall, and takes this long to get there, s.
+const fallLead=.3,leadIn=1
+
 // Keep the ground camera outside the porch. It starts alongside the
 // climbing astronaut and turns down the hatch normal as the boots cross
 // the pressure seal. The line and box carry the shot back to the surface.
@@ -547,8 +551,11 @@ export function boardingCamera(f:Frame,s:State,view:Tracking,aspect:number,actor
       const drop=smooth(-.772,.094,falling)*(1-smooth(3.307,4.713,t-recoverFilm))
       const pick=smooth(-1.461,.1,t-recoverFilm)*(1-smooth(3.127,4.433,t-recoverFilm))
       const lock=smooth(-1.443,-.154,t-lockFilm)*(1-smooth(.868,2.459,t-lockFilm))
-      const focus=point(magazine).lerp(point(actor.frame,0,.825,.287),.146*pick)
-      const approach=smooth(1.606,3.164,falling)*(1-smooth(-.728,.649,t-recoverFilm))
+      const seen=point(magazine),down=smooth(0,leadIn,falling)*(1-smooth(-1.461,.1,t-recoverFilm))
+      const height=Math.max(0,seen.y-ground(seen.x,seen.z))
+      seen.y-=down*(height+fallLead-Math.hypot(height,fallLead))
+      const focus=seen.lerp(point(actor.frame,0,.825,.287),.146*pick)
+      const approach=smooth(.7,3.164,falling)*(1-smooth(-.728,.649,t-recoverFilm))
       // Look across the fingers, low and clear of the ladder upright.
       // A view along the forearm hides the magazine under the glove.
       const spill=offset(-.196,.429,1.042).lerp(offset(.594,.244,.372),pick)

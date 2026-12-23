@@ -332,7 +332,9 @@ function suspension(f:Frame,bay:Matrix4,pse:boolean,time:number,pilot?:Actor){
     if(press)pilot.pose.gripRight=.563-.246*manual
     if(early||onLink||press)pilot.pose.neckPitch=.107
   }
-  return {hook,clip,pin,pull,ring,thumb,carriage,motion}
+  // Where he works the two loops. The camera looks here: the loops themselves drop when he lets go.
+  const work={ring:origin(drawn),pull:origin(taken)}
+  return {hook,clip,pin,pull,ring,thumb,carriage,motion,work}
 }
 
 function staged(bay:Matrix4,pse:boolean){

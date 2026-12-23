@@ -136,6 +136,11 @@ function sweep(t:number,start:number,end:number,ramp=.188){
 // out of the bay: 3 cm clear of his helmet at every phase of his stride.
 const barLead=.3
 const now=(t:number,on:number,high:number,until:number,end:number)=>smooth(on,high,t)*(1-smooth(until,end,t))
+// When the lens leaves the cutter for the hammer, in seconds of the core.
+// Any later and it has to jump back to be in place for the first blow.
+const pullBack=6.9
+// And when it lets go of the cutter again, before the pilot turns about.
+const letGo=18.2
 export function fieldCamera(f:Frame,s:State,view:Tracking,aspect:number,actor:Actor,field:Field,lens:SurveyLens,manual=false,rate=1){
   const {work:id,staging,workAt:t}=s.astronaut
   lens.active=inspecting(s)
@@ -203,14 +208,15 @@ export function fieldCamera(f:Frame,s:State,view:Tracking,aspect:number,actor:Ac
   const duration=id===job.flag?finishFlag(s.astronaut):tasks[id-1].seconds
   const {sample,core,station,buddy}=field
   // Use the full approach to the tongs before the focus moves to the bag.
-  const focus=now(t,0,id===job.tools?1.55:1.33,duration-1.59,duration)
+  // At the tools the bag swings back under the lens as he turns: stay until it is past.
+  const focus=now(t,0,id===job.tools?1.55:1.33,duration-(id===job.tools?1.3:1.59),duration)
   // Retain the outline of a held object on narrow portrait displays.
   const widen=Math.max(1,.894/Math.max(.365,aspect))**.27
-  function stage(at:Vector3,relative:Matrix4,x:number,y:number,z:number,fov:number,q:number,scale=widen){
+  function stage(at:Vector3,relative:Matrix4,x:number,y:number,z:number,fov:number,q:number,scale=widen,via?:number){
     if(manual)return
     const offset=V(x,y,z),dist=offset.length()
     offset.transformDirection(relative).multiplyScalar(dist*scale)
-    composeView(view,at,offset,fov,q)
+    composeView(view,at,offset,fov,q,via)
   }
   function watchWire(){
     if(manual||!buddy||!s.astronaut.wire)return
@@ -479,8 +485,8 @@ export function fieldCamera(f:Frame,s:State,view:Tracking,aspect:number,actor:Ac
     }
     // Start on the cutter. Pull back *before* the first input gate, so
     // the player can see the hammer, its target and the pilot's hands.
-    const lower=now(t,5.61,7.26,7.52,strokesAt)
-    const drive=now(t,7.52,strokesAt,pullAt,pullAt+.95)
+    const lower=now(t,5.21,6.76,pullBack,strokesAt)
+    const drive=now(t,pullBack,strokesAt,pullAt,pullAt+.95)
     const soil=now(t,pullAt-.034,pullAt+.696,pullAt+2.534,pullAt+3.602)
     const tip=origin(core.tube)
     const bit=pos(core.tube,0,.003,0)
@@ -496,14 +502,17 @@ export function fieldCamera(f:Frame,s:State,view:Tracking,aspect:number,actor:Ac
     const high=smooth(strokesAt+1.19,strokesAt+5.641,t)
     const framing=pos(core.tube,-.126-.095*high,tubeTop+.009+.304*high,0)
     stage(framing,carrier,1.848+.152*high,.612+.484*high,.454+.099*high,47+6*high,drive)
-    const tube=now(t,17.894,18.871,19.226,20.917)
+    // Look at the cutter as the tube comes round, and be on the way out
+    // before the pilot turns about: that swings it past the lens.
+    const tube=now(t,17.1,18.1,letGo,19.5)
     if(tube){
       const stopTurn=angle(heading-pilotRoute(second,t).heading)*smooth(17.54,18.63,t)
       stage(bit,Y(stopTurn).multiply(core.tube),-.208,-.227,.147,39,tube,1)
       if(!manual){
         // A logarithmic zoom shortens the distance faster than a
         // linear pan closes the framing error on this 0.82 m lever.
-        const recenter=bit.clone().sub(view.at).multiplyScalar(1-(1-tube)**3)
+        // Going out it must not cling to the bit, which is on the move.
+        const recenter=bit.clone().sub(view.at).multiplyScalar(t<letGo?1-(1-tube)**3:tube)
         view.at.add(recenter);view.eye.add(recenter)
       }
     }
@@ -797,14 +806,14 @@ export function fieldCamera(f:Frame,s:State,view:Tracking,aspect:number,actor:Ac
     stage(pos(bay,0,1.814,3.064),bay,2.27,.392,1.771,45,unfold)
     let macro=.65*open
     for(const [assembly,stowed] of [[seism,true],[freight,false]] as const){
-      const {ring,pin,pull,thumb,motion}=assembly
+      const {pin,thumb,motion}=assembly,{ring,pull}=assembly.work
       const {age,shift}=motion
       const handle=pos(bay,stowed?-.378:.378,1.486,2.871+shift)
       const detail=now(age,-2.179,-.217,stowed?2.589:4.011,stowed?4.121:5.481)
       const work=smooth(-2.179,-.217,age)*(1-smooth(10.068,11.396,motion.u))
       const unhook=smooth(-.442,.783,age),release=smooth(1.083,1.872,age)
       const press=stowed?0:smooth(2.357,3.283,age)
-      const latch=origin(ring).lerp(origin(pin).lerp(origin(pull),.378),release)
+      const latch=ring.clone().lerp(origin(pin).lerp(pull,.378),release)
       latch.lerp(origin(thumb),press)
       const withdraw=stowed?smooth(2.355,4.463,age):smooth(3.702,5.588,age)
       const unload=now(motion.u,8.93,10.058,13.211,14.473)
@@ -855,7 +864,8 @@ export function fieldCamera(f:Frame,s:State,view:Tracking,aspect:number,actor:Ac
     f.exposure=mix(f.exposure,1.386+1.532*macro,focus)
   }else if(id===job.reflector&&field.science&&buddy){
     const {pallet,panel,grip,cover,crank}=field.science
-    const transfer=now(t,.031,1.342,2.197,3.883)
+    const fromPilot=2.197
+    const transfer=now(t,.031,1.342,fromPilot,3.883)
     const detach=now(t,2.115,4.375,5.01,6.438)
     const uncover=now(t,5.821,7.761,8.831,10.776)
     const stop=now(t,9.647,10.721,12.872,14.167)
@@ -872,7 +882,10 @@ export function fieldCamera(f:Frame,s:State,view:Tracking,aspect:number,actor:Ac
     const detail=origin(pallet).lerp(origin(grip),.422)
     // The deployment is turned onto the Sun compass, and its views with it.
     const facing=Y(Math.PI/2+deployTurn),seismic=Y(deployTurn),up=V(0,1,0)
-    stage(detail.clone().add(V(0,.068,0)),facing,-1.644,.682,.323,44,focus*(1-across))
+    // The first look at the pilot lies on the way to the pallet. Go round by it, or
+    // the lens sets off the other way and turns back past Eagle.
+    const first=V(-1.852,.512,1.384).transformDirection(facing),by=t<fromPilot?Math.atan2(first.x,first.z):undefined
+    stage(detail.clone().add(V(0,.068,0)),facing,-1.644,.682,.323,44,focus*(1-across),widen,by)
     stage(detail.clone().lerp(pos(buddy.frame,0,1.063,0),.411),facing,-1.852,.512,1.384,44,transfer)
     stage(pos(pallet,0,.19,.368),facing,-.612,.513,.252,39,detach)
     stage(origin(cover).lerp(origin(panel),.491),facing,-.837,.712,.623,43,uncover)
