@@ -92,6 +92,8 @@ export class HoseChain{
     })
   }
   done(){this.from=copy(this.to)}
+  get speed(){return Math.max(...this.links.map(b=>{const v=b.linvel();return Math.hypot(v.x,v.y,v.z)}))}
+  stop(){for(const b of this.links){b.setLinvel({x:0,y:0,z:0},true);b.setAngvel({x:0,y:0,z:0},true)}}
   /** It has settled, and is on its way with the man who carries it. */
   start(){for(const b of this.links)b.setLinvel(this.velocity,true);this.fresh=false}
   /** The solver's cares: where it is, for the legs near it. */

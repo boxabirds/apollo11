@@ -101,8 +101,10 @@ const bootCount=4
 // (finger vs finger, sleeve or camera) are part of the suit solve.
 // Equipment can still collide with any of them, other equipment and soil.
 const fieldGroups=0x00010004,gloveGroups=0x00020004,hardwareGroups=0x000c0007
-// A new hose hangs still after this long, s.
-const hoseSettle=1.5
+// A new hose hangs still when no point of it goes faster than this, m/s. It is stopped each time it
+// has gathered speed, so it does not swing past its place. The steps are long and few, s: all of
+// this happens in one picture.
+const hoseStill=.02,hoseSteps=45,hoseStep=1/60
 // The front of a man, which only a hose meets.
 const bodyGroups=0x00100004
 // Estimated moving mass per digit segment, pad compliance under load,
@@ -415,11 +417,19 @@ export class LooseWorld{
     if(!fresh.length)return
     const moving=[...this.items.values()].map(i=>i.body).filter(b=>b.isDynamic()).map(body=>({body,v:body.linvel(),w:body.angvel()}))
     for(const {body} of moving)body.setBodyType(R.RigidBodyType.Fixed,false)
-    for(let n=0;n<hoseSettle/step;n++){
-      for(const h of hoses)h.lead(1,step)
+    let last=0,rising=false
+    this.world.timestep=hoseStep
+    for(let n=0;n<hoseSteps;n++){
+      for(const h of hoses)h.lead(1,hoseStep)
       this.world.step()
       for(const h of hoses)h.read()
+      const speed=Math.max(...fresh.map(h=>h.speed))
+      if(speed>last){last=speed;rising=true;continue}
+      if(rising&&last<hoseStill)break
+      for(const h of fresh)h.stop()
+      last=0;rising=false
     }
+    this.world.timestep=step
     for(const {body,v,w} of moving){
       body.setBodyType(R.RigidBodyType.Dynamic,true)
       body.setLinvel(v,true);body.setAngvel(w,true)
