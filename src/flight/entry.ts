@@ -7,6 +7,7 @@ export { conduct, heatFlux } from './entryThermal.ts'
 import { enter, entryFix, entryOrbit, entryGamma, motionStep, parachuteArea, vehicleMass,
   drogueAlt, releaseDelay, drogueDelay, pressureAltitude } from './entryMotion.ts'
 import type { State } from './state.ts'
+import type { Hang } from './hang.ts'
 import type { Mission } from './mission.ts'
 export { EI, drogueAlt, entryOrbit, entrySpeed, entryGamma, canopy, mainAlt, pressureAltitude } from './entryMotion.ts'
 
@@ -17,7 +18,9 @@ export { EI, drogueAlt, entryOrbit, entrySpeed, entryGamma, canopy, mainAlt, pre
 export const mainSwitch=11057*.3048
 export const recoveryTrack=51.3*DEG
 
-export function initShield() {
+/** The swing under the parachutes comes with the first of them. */
+export function initShield():ReturnType<typeof newShield>&{hang?:Hang} { return newShield() }
+function newShield() {
   return { ...initAvcoat(),profile:null as HeatProfile|null, peakG:0, drogue:-1, mains:-1, bank:0, q:0, g:0, speed:0, mach:0, blackout:false,
     nav:enter(entryOrbit()), alpha:160.06, gamma:entryGamma, heading:entryFix.hdg, cover:-1, elapsed:0,
     mass:CM, firings:initFirings(), rollRate:0, rollFuel:0, damperFuel:0, dumped:0, canopyArea:0, plasma:0, distance:0, switchAt:-1,

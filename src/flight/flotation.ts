@@ -1,7 +1,8 @@
-import {clamp,DEG,G0,interpolate,mix,smooth} from './math.ts'
+import {angle,clamp,DEG,G0,interpolate,mix,smooth} from './math.ts'
 import {cg} from '../data/cmHull.ts'
 import {seaDensity,approachSupport,passage,immersion,waterReaction,firstContact,type Crossing} from './hull.ts'
-import {type Chute,chuteStep,initialChute,riserHeight,riserOffset} from './cluster.ts'
+import {attitudeOf,type Hang} from './hang.ts'
+import {type Chute,carriedChute,chuteStep,initialChute,riserHeight,riserOffset} from './cluster.ts'
 import {LB} from './transfer.ts'
 import {lee,pacific,windSpeed} from './sea.ts'
 import {recoveryRate} from './recoveryForce.ts'
@@ -79,7 +80,7 @@ export function hullAt(angle:number){
 export function recoveryState(){
   return {
     cuts:[] as Crossing[],mains:[] as Chute[],tension:0,pull:0,tug:0,elapsed:0,seconds:0,clock:0,x:0,z:0,impactX:0,impactZ:0,y:0,sink:0,surge:0,sway:0,wave:0,
-    pitch:toePitch,spin:0,roll:0,rollRate:0,yaw:recoveryYaw,
+    pitch:toePitch,spin:0,roll:0,rollRate:0,yaw:recoveryYaw,twist:0,
     released:-1,detachPitch:0,detachHeight:0,detachX:0,detachZ:0,
     inverted:false,stableAt:-1,stableTime:-1,marker:-1,pumpAt:-1,
     air:0,pressure:0,filled:0,loads:0,amps:0
@@ -87,7 +88,7 @@ export function recoveryState(){
 }
 export type RecoveryState=ReturnType<typeof recoveryState>
 
-export function contact(sink:number,seconds:number,pitch=toePitch,x=0,z=0,time=0){
+export function contact(sink:number,seconds:number,pitch=toePitch,x=0,z=0,time=0,hang?:Hang){
   const s=recoveryState()
   s.seconds=seconds
   s.x=s.impactX=x;s.z=s.impactZ=z
@@ -96,10 +97,25 @@ export function contact(sink:number,seconds:number,pitch=toePitch,x=0,z=0,time=0
   s.surge=windSpeed
   s.sink=-sink
   s.pitch=pitch
+  if(hang){
+    // The swing goes on in the water: attitude, turning and drift as they were.
+    const a=attitudeOf(hang)
+    s.pitch=a.pitch;s.roll=a.roll;s.yaw=a.yaw;s.spin=a.spin;s.rollRate=a.rollRate
+    s.twist=a.yawRate-yawing(s)
+    const vx=windSpeed*lee.x+hang.air[0]+hang.vx,vz=windSpeed*lee.z+hang.air[2]+hang.vz
+    s.surge=vx*lee.x+vz*lee.z;s.sway=vx*lee.z-vz*lee.x
+    s.x=s.impactX=x+hang.x;s.z=s.impactZ=z+hang.z
+    const under=pacific().surface(s.x,s.z,seconds)
+    s.wave=under.h
+    Object.assign(surface,under)
+  }
   s.y=s.wave+firstContact(immersion(passage(s,surface,0,0)))
   s.cuts.push(passage(s,surface,0,0))
-  const a=riserState(s).anchor
-  s.mains=[0,1,2].map(i=>initialChute(i,a.x,a.y,a.z,sink,time))
+  const {anchor:a,velocity}=riserState(s)
+  if(hang?.main){
+    const vx=windSpeed*lee.x+hang.air[0],vz=windSpeed*lee.z+hang.air[2]
+    s.mains=hang.chutes.map(c=>carriedChute({x:s.x+c.x,y:s.y+c.y,z:s.z+c.z},{x:vx+c.vx,y:c.vy-sink,z:vz+c.vz},a,velocity,c.tension))
+  }else s.mains=[0,1,2].map(i=>initialChute(i,a.x,a.y,a.z,sink,time))
   return s
 }
 export function cutMains(s:RecoveryState){
@@ -122,6 +138,8 @@ export function riserState(b:RecoveryState){
     y:b.sink+arm.y*b.spin-y*w*b.rollRate,z:lee.z*b.surge-lee.x*b.sway+arm.z*b.spin+c*y*r*b.rollRate}
   return {anchor,arm,velocity}
 }
+const twistDecay=1.2 // 1/s
+const yawing=(b:{roll:number,spin:number,yaw:number})=>.096*b.roll+.072*b.spin-.086*angle(b.yaw-recoveryYaw)
 function loadCluster(b:RecoveryState,dt:number){
   const {anchor,arm,velocity}=riserState(b)
   let pull=0,lift=0,tug=0,tension=0
@@ -221,7 +239,9 @@ export function flotationStep(b:RecoveryState,dt:number,automatic:boolean,assist
   const surface=Math.atan(along)
   const seaPitch=b.pitch+surface
   const {area,height}=hullAt(seaPitch)
-  const yawRate=.096*b.roll+.072*b.spin-.086*(b.yaw-recoveryYaw)
+  // A twist left over from the descent dies out in the water (estimate).
+  if(b.twist)b.twist*=Math.exp(-dt*twistDecay)
+  const yawRate=yawing(b)+(b.twist??0)
   const cut=immersion(passage(b,swell,yawRate,0))
   const depth=Math.max(0,firstContact(cut)+cut.level)
   const reaction=waterReaction(cut)

@@ -12,10 +12,11 @@ export const mainRadius=720*.0254*.5, drogueRadius=144*.0254*.5
 export const pilotHeight=58*.3048
 export const riserHeight=2.338,riserOffset=.737
 const fabricMass=127*.45359237
-const fullSpan=mainRiser+Math.sqrt(mainLines**2-mainRadius**2)
+export const cloth=fabricMass
+export const fullSpan=mainRiser+Math.sqrt(mainLines**2-mainRadius**2)
 const rho=recoveryAir(0).rho
 const cdA=mainsArea/3
-const spring=33100, damper=3270
+export const spring=33100, damper=3270
 const strain=(.5*rho*cdA*8.67**2-fabricMass*G0)/spring
 export const poleLength=fullSpan-strain
 
@@ -37,6 +38,11 @@ export function initialChute(i:number,x:number,y:number,z:number,sink:number,tim
     ax:x,ay:y,az:z,ux:windSpeed*lee.x,uy:-sink,uz:windSpeed*lee.z,
     area:1,q:.5*rho*sink**2,tension:strain*spring,wet:0,landed:-1
   }
+}
+/** The same canopy, taken over from the descent with the place, speed and pull it had. */
+export function carriedChute(at:Point,v:Point,anchor:Point,end:Point,tension:number){
+  return {x:at.x,y:at.y,z:at.z,vx:v.x,vy:v.y,vz:v.z,ax:anchor.x,ay:anchor.y,az:anchor.z,ux:end.x,uy:end.y,uz:end.z,
+    area:1,q:.5*rho*v.y**2,tension,wet:0,landed:-1}
 }
 export type Chute=ReturnType<typeof initialChute>
 type Point={x:number,y:number,z:number}

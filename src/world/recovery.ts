@@ -7,7 +7,8 @@ import {clamp,mix,TAU,smooth,DEG} from '../flight/math.ts'
 import type {State} from '../flight/state.ts'
 import {thermalSkin} from './thermalSkin.ts'
 import {bagState,bagAzimuth} from '../flight/flotation.ts'
-import {type Chute,opening,mainRiser,drogueRiser,mainLines,mainRadius,riserHeight,riserOffset,pilotHeight} from '../flight/cluster.ts'
+import {lineTo} from '../flight/hang.ts'
+import {type Chute,mainRiser,drogueRiser,mainLines,mainRadius,riserHeight,riserOffset,pilotHeight} from '../flight/cluster.ts'
 import {lee} from '../flight/sea.ts'
 import {hatch} from './launcher.ts'
 import {RecoveryForce} from './recoveryForce.ts'
@@ -39,19 +40,6 @@ function thread(f:Frame,a:Vector3,b:Vector3,mesh:boolean,radius=threadRadius){
   f.effect(middle.copy(a).add(b).multiplyScalar(.5),half.copy(b).sub(a).multiplyScalar(.5),gauge,threadLight,kindThread,1,0)
 }
 const middle=V(),half=V(),gauge=V(threadRadius,0,0)
-
-// In the steady descent the mains lean on their lines, drift together and part
-// again. Amplitudes and periods are estimates. The flight solver's forces do not
-// include it, and it dies out before the water, where cluster.ts moves each one.
-const swayOut=1.5,swayRound=1.3 // metres at the skirt
-const swayLow=25,swayHigh=140 // metres of height over which it dies out
-function sway(top:Vector3,i:number,clock:number,amount:number){
-  if(amount<=0)return
-  const length=top.length(),flat=Math.hypot(top.x,top.z)||1,x=top.x/flat,z=top.z/flat
-  const out=swayOut*Math.sin(.52*clock+i*2.3)*amount,round=swayRound*Math.sin(.37*clock+i*1.7)*amount
-  top.x+=x*out-z*round;top.z+=z*out+x*round
-  top.setLength(length)
-}
 
 type Panel={shape:Canopy,mesh:Mesh}
 function upright(point:Vector3,axis:Vector3){
@@ -170,7 +158,7 @@ export class Recovery{
     const time=h.drogue-.043*i
     if(time<=0||free>15)return
     const {shape,mesh:cloth}=this.panel(false,i)
-    const open=inflation(false,time),paid=smooth(0,.58,time)
+    const paid=smooth(0,.58,time)
     const a=(i?1:-1)*22*DEG
     const cup=V(.714*Math.sin(a),2.49,.714*Math.cos(a)).applyMatrix4(cm)
     const start=cup.lerp(anchoring(cm),smooth(.21,.57,time))
@@ -178,8 +166,9 @@ export class Recovery{
     // drops away. Neither the riser nor the canopy vanishes at cut.
     const drift=V((i?1:-1)*free*4,49*(free-.44*(1-Math.exp(-free/.44))),-free*2)
     start.add(drift)
-    const r=opening(i,Math.max(open,.43),false,time)
-    const axis=V(r.x,r.y,r.z)
+    const last=h.hang!.main?h.hang!.cut[i]:undefined,r=last?undefined:lineTo(h.hang!,i)
+    if(h.hang!.main&&!last)return
+    const axis=last?V().fromArray(last):V(r!.x,r!.y,r!.z)
     const end=start.clone().addScaledVector(axis,paid)
     const joint=start.clone().addScaledVector(axis.normalize(),paid*drogueRiser)
     const pose=upright(end,axis).multiply(Y(.8*i)).scale(V(1,paid,1))
@@ -214,20 +203,20 @@ export class Recovery{
     }
   }
   /** Where the lines of main i pull, from its riser to the middle of its skirt. */
-  private reach(f:Frame,s:State,i:number,time:number){
-    const r=opening(i,Math.max(.205,inflation(true,time)),true,f.clock)
-    const top=V(r.x,r.y,r.z)
-    sway(top,i,f.clock,s.phase==='mains'?inflation(true,time)**2*smooth(swayLow,swayHigh,f.altitude):0)
-    return top
+  private reach(s:State,i:number){
+    const b=s.sea,p=s.phase==='mains'?undefined:b.mains?.[i]
+    if(p)return V(p.x-p.ax,p.y-p.ay,p.z-p.az)
+    const r=lineTo(s.heat.hang!,i)
+    return V(r.x,r.y,r.z)
   }
   /** The neighbours that touch main i, for its own cloth to give way to. */
-  private contacts(f:Frame,s:State,i:number,time:number,top:Vector3,pose:Matrix4){
+  private contacts(s:State,i:number,time:number,top:Vector3,pose:Matrix4){
     const list:Contact[]=[]
-    if(s.phase!=='mains'||inflation(true,time)<.9)return list
+    if(inflation(true,time)<.9||s.phase!=='mains'&&(s.sea.released>=0||!s.sea.mains.length))return list
     const turned=pose.clone().invert()
     for(let j=0;j<3;j++){
       if(j===i)continue
-      const way=this.reach(f,s,j,time).sub(top),limit=.5*way.length()
+      const way=this.reach(s,j).sub(top),limit=.5*way.length()
       if(limit>mainRadius*1.12)continue
       way.transformDirection(turned)
       list.push({x:way.x,z:way.z,limit})
@@ -243,7 +232,7 @@ export class Recovery{
     const angle=bagAzimuth[i],a=child(cm,0,0,0,0,angle)
     const cup=V(.279,2.52,.709).applyMatrix4(a)
     const paid=smooth(.358,1.39,time)
-    const top=this.reach(f,s,i,time),lean=top.clone()
+    const top=this.reach(s,i),lean=top.clone()
     const length=top.length()
     const start=V(0,2.427,.74).applyMatrix4(a).lerp(anchoring(cm),smooth(.493,1.246,time))
     const tip=start.clone().addScaledVector(top,paid)
@@ -258,8 +247,8 @@ export class Recovery{
     }
     const zone=this.panel(true,i)
     const {mesh:cloth,shape}=zone
-    const pose=upright(tip,axis).multiply(Y(.76*i+Math.sin(.31*f.clock+i)*.063)).scale(V(1,paid,1))
-    shape.frame(time,p?.q??h.q,fall,p?.area,soak,f.clock,this.contacts(f,s,i,time,lean,pose))
+    const pose=upright(tip,axis).multiply(Y(.76*i)).scale(V(1,paid,1))
+    shape.frame(time,p?.q??h.q,fall,p?.area,soak,f.clock,this.contacts(s,i,time,lean,pose))
     if(paid>0){
       f.cloth(cloth,pose,shape,1,0,false)
       if(!p||p.landed<0||elapsed-p.landed<1.55)this.lines(f,zone,pose,start,tip,length*paid,mesh,p)

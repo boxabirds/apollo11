@@ -13,6 +13,7 @@ import {crewAlignment,crewCommand,dwell,hearOut,routine,sequenced,stageWindow} f
 export {sequenced,stageWindow} from './checklist.ts'
 import {rehearsal,type Rehearsal} from './rehearsal.ts'
 import {advanceSoil} from './regolith.ts'
+import {hangStep,rig} from './hang.ts'
 import {cutMains,flotationStep,contact,clockRatio} from './flotation.ts'
 import {lee,windSpeed} from './sea.ts'
 import {objective} from './eva.ts'
@@ -342,7 +343,7 @@ export class Mission {
     if(next==='splash'){
       s.stats.waterAt=s.time;s.stats.splash=s.heat.speed
       const seconds=s.time-GET.splash
-      s.sea=contact(s.stats.splash,seconds,undefined,seconds*windSpeed*lee.x,seconds*windSpeed*lee.z,s.heat.mains)
+      s.sea=contact(s.stats.splash,seconds,undefined,seconds*windSpeed*lee.x,seconds*windSpeed*lee.z,s.heat.mains,s.heat.hang)
       s.power.afloat=true
     }
     if(next==='complete')s.running=false
@@ -587,6 +588,8 @@ export class Mission {
     if(late&&isCutoff(s.phase))this.stop()
     else if(late)this.act()
   }
+  /** How much faster than life the flight is being watched, for motion that must stay calm. */
+  private pace=1
   private advanceClock(wall:number,controls:Input) {
     if(aligning(this.s)){
       // Turning a handle takes the job back from the crew.
@@ -601,6 +604,7 @@ export class Mission {
     if(this.s.phase==='eva'&&!controls.jump)this.s.astronaut.jumpHeld=false
     const rate=this.speedFactor
     if(!rate)return
+    this.pace=rate
     const s=this.s,p=s.phase,leg=s.leg
     if(this.travelling){
       const {stop}=transit(s,wall,this.fast)
@@ -940,10 +944,12 @@ export class Mission {
     if(this.s.phase==='entry'){
       this.s.heat.drogue=0
       updateMass(this.s.heat);this.s.telemetry.mass=this.s.heat.mass
+      rig(this.s.heat)
       this.transition('drogue')
     }else{
       this.s.heat.mains=0
       updateMass(this.s.heat);this.s.telemetry.mass=this.s.heat.mass
+      rig(this.s.heat)
       this.transition('mains')
     }
   }
@@ -1403,6 +1409,7 @@ export class Mission {
         if(!i.x&&(!this.hard||this.autoPlay))s.trim=approach(s.trim,0,dt*9)
         const requested=clamp(bank+s.trim,-180,180)
         entryStep(o,h,dt,bankStep(h,requested,dt,!!i.x&&this.hard))
+        hangStep(h,dt,this.pace)
         const alt=o.r-EARTH.radius
         Object.assign(e,{mass:h.mass,g:h.g,mach:h.mach,q:h.q,pitch:180+h.gamma/DEG})
         s.signal=!h.blackout

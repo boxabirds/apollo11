@@ -1,7 +1,9 @@
 import {Quaternion,type Matrix4,type Vector3} from 'three'
 import {Frame,M,V,X,Y,Z} from '../gpu/geometry.ts'
 import {between,type State} from '../flight/state.ts'
-import {cg,toePitch,inAirHeight,recoveryYaw,hullAt} from '../flight/flotation.ts'
+import {cg,toePitch,recoveryYaw,hullAt} from '../flight/flotation.ts'
+import {firstContact,immersion,passage} from '../flight/hull.ts'
+import {attitudeOf,rig} from '../flight/hang.ts'
 import {mainSwitch,pressureAltitude,drogueAlt} from '../flight/entry.ts'
 import {pacific,lee,windSpeed} from '../flight/sea.ts'
 import {serviceMotion} from '../flight/service.ts'
@@ -38,6 +40,7 @@ export function airAxes(s:State){
   return {attitude:M().makeBasis(wing,nose,wing.clone().cross(nose)),v,lift}
 }
 
+const calm={h:0,sx:0,sz:0,vx:0,vy:0,vz:0}
 export function returnPose(s:State,h:number){
   const b=s.sea
   // Precompute waterline sections under the mains, before the first
@@ -45,21 +48,19 @@ export function returnPose(s:State,h:number){
   if(s.phase==='mains'&&s.heat.mains>18)hullAt(toePitch)
   const water=between(s.phase,'splash','complete'),chute=between(s.phase,'drogue','complete')
   const seconds=water?b.seconds:s.time-GET.splash
-  const x=water?b.x:seconds*windSpeed*lee.x,z=water?b.z:seconds*windSpeed*lee.z
+  const hang=chute&&!water?rig(s.heat):undefined
+  const x=water?b.x:seconds*windSpeed*lee.x+(hang?.x??0),z=water?b.z:seconds*windSpeed*lee.z+(hang?.z??0)
   const a=airAxes(s)
   const separation=serviceAttitude(s)
   const orient=s.phase==='orient'
-  const m=s.heat.mains
-  // Pendular response to the offset line fittings while the mains
-  // load up. The hanging attitude settles at 27.5° at water contact.
-  const hung=smooth(1.39,9.3,m)
-  const pitch=water?b.pitch:toePitch*hung+.061*Math.sin(1.32*(m-1.39))*hung*(1-smooth(9,31,m))
+  // Under the parachutes the hull hangs and swings by its forces (hang.ts).
+  const pose=hang?attitudeOf(hang):b
   const surface=!water&&h<41?pacific().surface(x,z,seconds):undefined
   const wave=surface?surface.h*(1-smooth(7,41,h)):0
-  const steady=Y(water?b.yaw:recoveryYaw).multiply(X(water?b.roll:0)).multiply(Z(pitch)).multiply(Y(Math.PI/2))
+  const steady=Y(water?b.yaw:pose.yaw).multiply(X(pose.roll)).multiply(Z(pose.pitch)).multiply(Y(Math.PI/2))
   const vertical=chute?smooth(.47,6.76,s.heat.drogue):0
-  const y=water?b.y:wave+inAirHeight(pitch,surface)
-  const plane=turn(a.attitude,steady,vertical)
+  const y=water?b.y:wave+firstContact(immersion(passage({...b,...pose},surface??calm,0,0)))
+  const plane=chute?steady:a.attitude
   const start=orient||s.phase==='service'
   const elapsed=s.time-(s.approvedAt||GET.sm)
   const align=(t:number)=>orient&&s.shield?smooth(2,116,t-s.age+elapsed):0
