@@ -8,8 +8,8 @@ function bubble(d){
 function pressureHelmet(d){
   d.ring('steel',[0,.004,0],.158,.014,38,10)
   d.ring('chrome',[0,.018,0],.154,.008,42,8)
-  d.cyl('black',[0,.011,0],.151,.021,36)
-  d.cyl('rubber',[0,.041,-.011],.101,.066,32)
+  // Open: the lining of the suit and the wearer's neck show inside it.
+  d.pipe('black',[0,.011,0],.151,.142,.021,36)
   // Feed port, vent strip, latch and locking tabs.
   d.ball('chalk',[0,.087,-.151],[.089,.062,.035],24,12)
   d.cyl('iron',[0,.083,-.182],.028,.017,22,[90,0,0])

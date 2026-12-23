@@ -11,6 +11,15 @@ import {sides,arc,polar} from './kit.mjs'
 import {fittings} from './fittings.mjs'
 // The pad variant is the suit as worn to the rocket. No control unit, so no
 // mount for one, and the patches are separate parts that ride on the cloth.
+// Inside the neck ring, seen when the helmet is off (AS11-37-5528, KSC-69PC-377): the
+// suit's lining goes down from the ring, and the knitted neck of the garment worn
+// under it stands round the wearer's own. Depths are estimates.
+function neckLining(d){
+  const turned=(id,line,t,ahead=0)=>d.lathe(id,[...line,...line.slice().reverse().map(([r,y])=>[r-t,y]),line[0]],44,[0,0,ahead])
+  turned('canvas',[[.106,.572],[.112,.582],[.1145,.6],[.1155,.617]],.002)
+  turned('cap',[[.108,.57],[.101,.58],[.094,.593],[.0885,.607]],.003,-.009)
+  d.ring('cap',[0,.609,-.009],.0895,.004,44,8)
+}
 function torso(d,pad=false){
   // Origin at pelvis, local forward +Z.
   // Upper pressure restraint. The loose garment carries the lower
@@ -63,8 +72,9 @@ function torso(d,pad=false){
   d.tube('chrome',arc(12,t=>[.014*Math.cos(Math.PI*t),.316+.011*Math.sin(Math.PI*t),.2]),.002)
   d.rod('alloy',[-.013,.284,.2],[.013,.284,.2],.003)
   fittings(d)
-  d.cyl('blanket',[0,.56,0],.151,.075,44)
-  d.cyl('iron',[0,.596,0],.124,.053,44)
+  d.pipe('blanket',[0,.56,0],.151,.118,.075,44)
+  d.pipe('iron',[0,.596,0],.124,.117,.053,44)
+  neckLining(d)
   d.ring('red',[0,.613,0],.125,.006,54)
   d.ring('aluminium',[0,.626,0],.124,.007,54)
 }

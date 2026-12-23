@@ -147,6 +147,10 @@ def unchart(u,v):
 COLLAR=.05          # m, from here down the neck passes any collar
 NAPE=.12            # m, where it begins to be drawn in to do so
 NECK=(.058,.056)    # m, half width and half depth it is drawn in to
+# How much wider than that it may be, by height, m: the shoulders begin inside a collar. At its widest it
+# still turns inside a helmet ring of 142 mm (tests/necks.test.ts). MakeHuman's own men are wider yet.
+SHOULDER=.23        # m, how far out his own shoulders are kept, before they are drawn in to the base of the neck
+NECK_OPENS=((-.055,1.62),(-.02,1.5),(0,1.36),(.02,1.19),(.04,1.07),(.06,1.01),(.075,1.))
 NECK_AXIS=-.012     # m, ahead of the head frame's origin, where every collar is centred
 FOOT=-.055          # m, the neck ends out of sight here
 LID_FALLS=.0005     # m a point comes down in a blink to count as upper lid
@@ -179,7 +183,7 @@ class Head:
         for q in (v,shut):q[:,1]+=p.get('crown',0)*smooth(*CROWN_FROM,q[:,1]) # the hair hid his crown from the fit; the outlines give its height
         flat=base['faces'].astype(int);corner=base['corners'].astype(int);coords=base['coords'].astype(float)
         on=(coords[corner][:,:,0]*2048>ATLAS[0]-6).all(1)
-        low=~on&(v[flat][:,:,1].min(1)>FOOT-.02)&(v[flat][:,:,1].max(1)<.12)&(np.hypot(v[flat][:,:,0],v[flat][:,:,2]).max(1)<.17)&(coords[corner][:,:,1]>.6).all(1)
+        low=~on&(v[flat][:,:,1].min(1)>FOOT-.02)&(v[flat][:,:,1].max(1)<.12)&(np.hypot(v[flat][:,:,0],v[flat][:,:,2]).max(1)<SHOULDER)&(coords[corner][:,:,1]>.6).all(1)
         # Below the seam the skin of the neck repeats, mirrored, so that it meets itself.
         # The unwrapping is cut down the back, so each side reads its own edge of it.
         seam=np.intersect1d(flat[on],flat[low]);bearing=lambda q:np.arctan2(abs(q[...,0]),q[...,2]-NECK_AXIS)
@@ -198,7 +202,7 @@ class Head:
         for q in (v,shut):
             fall=np.clip((NAPE-q[:,1])/(NAPE-COLLAR),0,1);fall=fall*fall*(3-2*fall)
             fall*=1-np.clip((q[:,1]-.03)/.022,0,1)*np.clip((q[:,2]-.012)/.03,0,1) # not the jaw
-            far=np.hypot(q[:,0]/NECK[0],(q[:,2]-NECK_AXIS)/NECK[1])
+            far=np.hypot(q[:,0]/NECK[0],(q[:,2]-NECK_AXIS)/NECK[1])/np.interp(q[:,1],*np.array(NECK_OPENS).T)
             slim=1/np.maximum(far,1e-6)*np.minimum(far,1+.04*np.tanh(np.maximum(far-1,0)/.04))
             slim=1+(slim-1)*fall;slim[q[:,1]>NAPE]=1
             q[:,0]*=slim;q[:,2]=NECK_AXIS+(q[:,2]-NECK_AXIS)*slim

@@ -17,26 +17,56 @@ function headset(d,clip=false){
   }else{
     d.box('blanket',[.092,.162,.018],[.003,.029,.033],.001,[19,0,0])
   }
-  d.tube('cream',[[.089,.155,.01],[.096,.159,.012],[.1,.171,-.009],[.094,.17,-.024],[.087,.13,-.037],[.079,.09,-.036]],.0027,8)
-  d.tube('mic',[[.079,.09,-.036],[.073,.059,-.025],[.076,.028,-.009],[.084,-.022,.023],[.093,-.043,.037]],.002,8)
+  d.tube('cream',[[.089,.155,.01],[.096,.159,.012],[.1,.171,-.009],[.094,.17,-.024],[.092,.13,-.037],[.096,.09,-.036]],.0027,8)
+  d.tube('mic',[[.096,.09,-.036],[.1,.059,-.028],[.106,.02,-.008],[.117,-.018,.022],[.124,-.041,.045]],.002,8)
 }
 function jacket(d){
   d.ball('suit',[0,.054,0],[.193,.179,.14],30,16)
   d.box('cloth',[0,.307,0],[.382,.554,.253],.112,undefined,5)
   for(const k of sides){
-    d.ball('cloth',[.164*k,.463,.002],[.092,.1,.098],22,16)
+    d.ball('cloth',[.155*k,.463,.002],[.08,.09,.084],22,16) // fills the armhole, inside the sleeve's head
     d.box('suit',[.094*k,.362,.144],[.13,.138,.027],.009,[0,k*8,0])
     d.box('blanket',[.093*k,.407,.16],[.135,.048,.009],.004,[0,k*8,0])
     d.cyl('aluminium',[.093*k,.402,.166],.005,.003,12,[90,0,0])
-    d.box('blanket',[.08*k,.544,.113],[.123,.107,.018],.008,[23,12*k,31*k])
   }
   d.box('badge',[-.094,.355,.165],[.069,.067,.004],.001,[0,-8,0])
-  d.tube('blanket',[[0,.103,.15],[0,.239,.158],[0,.321,.157],[0,.452,.156],[0,.51,.149],[0,.543,.122]],.012,9)
+  d.tube('blanket',[[0,.103,.15],[0,.239,.158],[0,.321,.157],[0,.452,.156],[0,.51,.155],[0,.552,.153],[0,.574,.141],[0,.584,.108],[0,.594,.083],[0,.615,.062]],.012,9)
   d.box('aluminium',[0,.459,.168],[.013,.022,.004],.001)
-  d.ball('collar',[0,.557,0],[.078,.038,.078],26,15)
-  d.ring('cloth',[0,.584,-.003],.094,.024,34,9)
-  d.ring('blanket',[0,.598,-.003],.084,.011,34,7)
-  d.rod('mic',[.091,.583,.06],[.113,.534,.122],.003,7)
+  neckline(d)
+}
+// The top of the jacket: a yoke over the shoulders, a shirt collar and the edge
+// of the undershirt behind it. A suit technician in profile, KSC-69PC-377, scaled
+// by 115 mm from eye to chin, has the edge of his collar 87 mm below the eyes at
+// the nape and 156 mm in front. The widths follow the necks of scripts/heads.py.
+const collarHeight={front:.645,back:.713} // m above the chest's origin
+const neckRound={side:.078,front:.063,back:.075,middle:-.012} // m, inside the collar
+const collarOpen={top:.17,point:.47} // radians from the middle to its front edges, which part downwards
+const leaf={back:.038,front:.058}    // m, how far the collar turns down
+// The hem of the yoke laps over the top of the coat cloth (src/cloth/garment.ts).
+const yokeEdge={side:.201,front:.145,y:.537}
+// Shares of the way out and down from the collar to that hem: steep beside the neck,
+// flatter along the trapezius, and round over the point of the shoulder.
+const shoulder=[[0,0],[.07,.15],[.18,.28],[.34,.385],[.52,.455],[.7,.505],[.85,.55],[.95,.605],[.99,.73],[1,1]]
+const seam=.004       // radians, where the yoke and the shirt part under the zip
+const lap=(a,b,t)=>a+(b-a)*t
+const squared=(x,p)=>Math.sign(x)*Math.abs(x)**p // the coat's superellipse
+function collarAt(a,out=0,down=0){
+  const s=Math.sin(a),c=Math.cos(a),{side,front,back,middle}=neckRound
+  return [(side+out)*s,lap(collarHeight.front,collarHeight.back,(1-c)/2)-down,middle+((c>0?front:back)+out)*c]
+}
+function neckline(d){
+  const round=(n,open,fn)=>arc(n,t=>fn(lap(open,2*Math.PI-open,t)))
+  d.sheet('cloth',shoulder.map(([reach,fall])=>round(48,seam,a=>{
+    const [x,y,z]=collarAt(a,.004,.022),{side,front,y:low}=yokeEdge
+    return [lap(x,side*squared(Math.sin(a),.65),reach),lap(y,low,fall),lap(z,front*squared(Math.cos(a),.61),reach)]
+  })),.003)
+  // The collar in one piece: up round the neck, over, and down to its points.
+  const ahead=a=>((1+Math.cos(a))/2)**2
+  d.sheet('cloth',[[.001,.034,0],[0,.018,0],[0,.004,0],[.004,0,0],[.008,.003,.06],[.011,0,.5],[.014,0,1]].map(([out,down,turned])=>
+    round(48,lap(collarOpen.top,collarOpen.point,turned),a=>collarAt(a,out+.013*turned*ahead(a),down||lap(leaf.back,leaf.front,ahead(a))*turned))),.0032)
+  // The undershirt behind it goes on down to the skin. The thinnest neck of the six leaves 20 mm there.
+  d.tube('cap',arc(48,t=>collarAt(2*Math.PI*t,-.006,.013)),.0045,8)
+  d.sheet('cap',[[.001,.034],[-.004,.016],[-.012,.02],[-.024,.034]].map(([out,down])=>round(48,seam,a=>collarAt(a,out,down))),.003)
 }
 // The crew's name tag. The team wore the NASA emblem there instead.
 function jacketTag(d){d.box('chalk',[.095,.454,.146],[.115,.031,.011],.005)}
@@ -46,6 +76,8 @@ function flightSleeve(d){
   const contour=patterns.shirt.map(([s,r])=>[r,-s]).reverse()
   contour.at(-1)[1]=.009
   d.lathe('cloth',contour,24)
+  // The head of the sleeve turns with the arm. An open tube showed its rim, and the ball inside, once the arm was up.
+  d.ball('cloth',[0,-.01,0],[.0915,.077,.0915],28,16)
   d.ring('blanket',[0,-.505,0],.047,.008,26,6)
   d.cyl('blanket',[0,-.521,0],.048,.038,24)
   d.ring('cloth',[0,-.538,0],.046,.004,26,6)
