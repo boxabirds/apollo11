@@ -32,6 +32,7 @@ import {ladderLeg,plaqueFrame,surfaceFrame} from './lander.ts'
 import {tvSite} from '../flight/television.ts'
 import {aimHeading,along,carried,deployingTv,tv,tvSeconds,tvTime} from '../flight/tvDeploy.ts'
 import {lastRig} from './tvDeploy.ts'
+import {PairSide} from './crewCamera.ts'
 
 // Walking can leave the camera many turns around the astronaut. A
 // director's view uses its own orbit and pan. Dragging it never changes
@@ -76,6 +77,8 @@ class WorkLens{
 const roomToCut=1.7
 export class SurveyLens{
   readonly work=new WorkLens()
+  /** The Director's own shot of both men, apart from the player's Together view. */
+  readonly pair=new PairSide()
   wide=0
   last=-1
   pitch=0
@@ -342,7 +345,9 @@ export function fieldCamera(f:Frame,s:State,view:Tracking,aspect:number,actor:Ac
     const overview=place(s.descent,{x:3.538,z:5.739})
     overview.y+=.294
     const distance=Math.max(1,1.137/Math.max(.42,aspect))**.39
-    composeView(view,overview,V(1.453,9.666,2.493).multiplyScalar(distance),41,wide)
+    // From west of north: the flag stands to the left of all their work, and
+    // not in front of it.
+    composeView(view,overview,V(-1.85,9.666,2.21).multiplyScalar(distance),41,wide)
     f.shadowAt.lerp(view.at,focus)
     f.shadowWidth=mix(23,mix(9.17,2.017,Math.max(cut,pouring,begin*.66,finish*.71)),focus*(1-wide))
     f.shadowDepth=mix(76,mix(18,5.91,Math.max(cut,pouring)),focus*(1-wide))
@@ -967,7 +972,8 @@ export function fieldCamera(f:Frame,s:State,view:Tracking,aspect:number,actor:Ac
     f.shadowWidth=mix(f.shadowWidth,6.95-5.21*details,follow)
     f.shadowDepth=mix(f.shadowDepth,13.91-7.34*details,follow)
   }
-  if(!manual&&buddy&&surveyActive(s.astronaut))documentScience(s,f,view,actor,buddy,aspect)
+  if(!manual&&buddy&&surveyActive(s.astronaut))documentScience(s,f,view,actor,buddy,aspect,lens.pair)
+  else lens.pair.reset()
   if(!manual&&returningForCamera(s.astronaut)){
     // The commander returns to the boulder after the last photographs
     // of the reflector. Approach over the open side of his left glove.
@@ -983,7 +989,10 @@ export function fieldCamera(f:Frame,s:State,view:Tracking,aspect:number,actor:Ac
 // See the photographer and his subject between the pilot's close-ups.
 // The intervals with a pin, ring, handle or alignment in play retain
 // their own lens, including the hold at each release.
-function documentScience(s:State,f:Frame,view:Tracking,actor:Actor,buddy:Actor,aspect:number){
+/** On a picture wider than it is high the readouts take the left side: move the
+ * men this share of half the width to the right, fully from this aspect on. */
+const readoutShare=.18,readoutsFrom=1.3
+function documentScience(s:State,f:Frame,view:Tracking,actor:Actor,buddy:Actor,aspect:number,side:PairSide){
   const a=s.astronaut,u=surveyTime(a)
   const commander=pos(actor.frame,0,1,0),pilot=pos(buddy.frame,0,.98,0)
   const gap=commander.distanceTo(pilot),scale=clamp(1.17/aspect,1,2.65)
@@ -996,15 +1005,28 @@ function documentScience(s:State,f:Frame,view:Tracking,actor:Actor,buddy:Actor,a
     composeView(view,target,eye.multiplyScalar(scale),49,q,via)
     weight=Math.max(weight,q)
   }
+  // One man in the foreground and the other beyond him.
+  const both=(q:number)=>{
+    if(q<=0)return
+    const {at,eye,fov}=side.shot(actor,buddy,aspect,s.descent,f.clock)
+    const back=eye.clone().sub(at),range=back.length()
+    // Stand a little farther back and look to the left, so that both men
+    // stand clear of the readouts.
+    const left=readoutShare*smooth(1,readoutsFrom,aspect)
+    eye.addScaledVector(back,left)
+    at.addScaledVector(V(-back.z,0,back.x).normalize(),left*range*Math.tan(fov*DEG/2)*aspect)
+    composeView(view,at,eye.sub(at),fov,q)
+    weight=Math.max(weight,q)
+  }
   if(a.work===job.fetch){
     // 5927–29, Pan 4, then the loaded carry (5942). Sight across
     // the photographer's shoulder for the panorama to retain Eagle.
-    const distance=gap*.94+2.51
-    aim.lerp(commander,.18)
-    look(aim,V(-.71,.47,.83).multiplyScalar(distance),now(u,8,11.46,13.84,17))
+    const first=now(u,8,11.46,13.84,17),loaded=now(a.carryTime,0,3.33,10.2,14)
+    both(first)
     const pan=now(u,27.55,30.35,31.19,33.71)
     look(commander.clone().lerp(pilot,.096),V(-5.24,1.56,-3.39),pan)
-    look(aim,V(.06,.51,1.14).multiplyScalar(distance),now(a.carryTime,0,3.33,10.2,14))
+    both(loaded)
+    if(!first&&!loaded)side.reset()
   }else{
     // Near the boulder, back to the level, then follow the record
     // around the two solar panels, reflector and final level picture.
@@ -1014,7 +1036,9 @@ function documentScience(s:State,f:Frame,view:Tracking,actor:Actor,buddy:Actor,a
     const hood=pos(actor.frame,.246,.713,.338)
     const offset=V(-.39,.57,-1).multiplyScalar(gap*.83+2.77).lerp(V(.43,1.15,-3.05),close)
     look(aim.clone().lerp(hood,close),offset,now(u,0,3.23,8.52,12.1),1.43)
-    look(aim,V(-.73,.48,-.75).multiplyScalar(gap*.76+2.51),now(u,39.14,42.84,46.56,50.25))
+    const level=now(u,39.14,42.84,46.56,50.25)
+    both(level)
+    if(!level)side.reset()
     const move=now(u,68.22,72.2,98.95,102.47)
     if(move){
       const laser=now(u,81.19,87,93.3,98.55)

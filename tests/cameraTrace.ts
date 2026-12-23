@@ -1,6 +1,6 @@
 import './domShim.ts'
 import {readFileSync} from 'node:fs'
-import {Box3,Matrix4,Quaternion,Triangle,Vector3} from 'three'
+import {Box3,Matrix4,Quaternion,Ray,Triangle,Vector3} from 'three'
 import {Mission} from '../src/flight/mission.ts'
 import {neutral,sequence,type Phase,type State} from '../src/flight/state.ts'
 import {setTerrain} from '../src/flight/terrain.ts'
@@ -15,7 +15,7 @@ import {CockpitDirector} from '../src/world/cockpit.ts'
 import {Leash} from '../src/world/leash.ts'
 import {World} from '../src/world/world.ts'
 import {padCabin} from '../src/world/boardingMove.ts'
-import {SightMesh} from './sight-line.ts'
+import {hull,SightMesh} from './sight-line.ts'
 
 // The whole mission as Present plays it, without a player or a GPU, frame by
 // frame in screen time. It repeats the camera's part of draw() in main.ts:
@@ -41,11 +41,15 @@ export type Shot={
   /** Where Columbia, or the launch stack, and Eagle's cabin stand. */
   columbia?:Matrix4,eagle?:Matrix4,
   people:Vector3[]
+  /** The way each of them faces, along the ground. */
+  facing:Vector3[]
   /** On the walk: the nearest loose thing to the camera, by the box round its mesh,
    * and by the mesh itself inside or close to that box. */
   near?:{name:string,distance:number}
   /** What the shot asked for, before the player's own turn and any smoothing. */
   asked?:{at:Vector3,from:Vector3,fov:number}
+  /** With `cover`: the men the shot is about. */
+  cover?:Cover[]
 }
 // On the pad and in the climb the command module is part of the stack.
 const onStack=(third?:Matrix4)=>third&&child(third,0,spacecraft.commandDatum,0,0,Math.PI/2)
@@ -88,8 +92,72 @@ function nearest(f:Frame,eye:Vector3){
   }
   return name?{name,distance}:undefined
 }
-export type Run={start:Phase|'bulk',trueClock?:boolean,until?:(s:State)=>boolean,hz?:number,aspect?:number,seconds?:number}
-export function* play({start,trueClock=false,until,hz=60,aspect=16/10,seconds=7200}:Run):Generator<Shot,void,void>{
+/** A man the shot is about, and how much of him something stands in front of. */
+export type Cover={man:number,head:number,body:number,by:string,
+  /** The top of the helmet is cut by the edge although the chest is in the picture. */
+  cut:boolean}
+// A shot is about the men who stand near its aim, if it is wide enough to hold one.
+const manTall=1.3,nearAim=.6 // m, and of the height of the picture
+const smallest=.7 // m: a tool in his hand does not count
+const closeTo=.35 // m: neither does what he stands against or holds
+const solids=new Map<string,ReturnType<typeof hull>|undefined>()
+const solidOf=(name:string)=>{
+  if(!solids.has(name)){boxOf(name);const m=meshes.get(name);solids.set(name,m&&hull(m))}
+  return solids.get(name)
+}
+const a0=new Vector3(),b0=new Vector3(),c0=new Vector3(),d0=new Vector3(),ray=new Ray(),met=new Vector3()
+function cover(f:Frame,men:{helmet:Matrix4,chest:Matrix4}[],aim:Vector3,from:Vector3,fov:number):Cover[]{
+  const eye=f.cam.eye,tall=2*from.distanceTo(aim)*Math.tan(fov*DEG/2)
+  if(tall<manTall)return []
+  const right=f.cam.right,up=new Vector3(0,1,0),out:Cover[]=[]
+  men.forEach((m,man)=>{
+    const chest=V().setFromMatrixPosition(m.chest),head=V(0,.16,.02).applyMatrix4(m.helmet)
+    if(chest.distanceTo(aim)>Math.max(1,nearAim*tall))return
+    const at=(o:Vector3,x:number,y:number)=>o.clone().addScaledVector(right,x).addScaledVector(up,y)
+    const heads=[[0,0],[-.11,0],[.11,0],[0,.11],[0,-.11]].map(([x,y])=>at(head,x,y))
+    const bodies=[.25,0,-.3,-.6,-.9].flatMap(y=>[-.17,.17].map(x=>at(chest,x,y)))
+    const targets=[...heads,...bodies],by=targets.map(()=>'')
+    for(let k=0;k<f.count;k++){
+      const id=f.names[k]
+      if(!id||worn.test(id))continue
+      pose.fromArray(f.instances,k*24)
+      const p=k*24+20
+      if(id==='flag'||id==='windFoil'){
+        const start=f.instances[p]*3,w=f.instances[p+1],h=f.instances[p+2]
+        const q=(o:Vector3,i:number,j:number)=>o.fromArray(f.fabrics,start+(j*w+i)*3).applyMatrix4(pose)
+        targets.forEach((t,n)=>{
+          if(by[n])return
+          const reach=t.distanceTo(eye)-closeTo
+          ray.set(eye,t.clone().sub(eye).normalize())
+          for(let j=0;j+1<h;j+=1)for(let i=0;i+1<w;i++){
+            q(a0,i,j);q(b0,i+1,j);q(c0,i,j+1);q(d0,i+1,j+1)
+            if((ray.intersectTriangle(a0,b0,c0,false,met)||ray.intersectTriangle(b0,d0,c0,false,met))&&met.distanceTo(eye)<reach){by[n]=id;return}
+          }
+        })
+        continue
+      }
+      const box=boxOf(id),scale=pose.getMaxScaleOnAxis()
+      if(!box||!scale||box.getSize(size).length()*scale<smallest)continue
+      const inverse=pose.clone().invert(),o=eye.clone().applyMatrix4(inverse)
+      targets.forEach((t,n)=>{
+        if(by[n])return
+        const to=t.clone().applyMatrix4(inverse).sub(o),d=to.length()
+        ray.set(o,to.divideScalar(d))
+        if(!box.containsPoint(o)&&!ray.intersectsBox(box))return
+        if(solidOf(id)?.blocks(o,to,d-closeTo/scale))by[n]=id
+      })
+    }
+    const share=(l:string[])=>l.filter(Boolean).length/l.length
+    const c=f.cam,seen=(q:Vector3)=>{const v=q.clone().sub(c.eye);return v.dot(c.up)/v.dot(c.forward)/Math.tan(c.fov*DEG/2)}
+    const names=by.filter(Boolean),most=[...new Set(names)].sort((x,y)=>names.filter(n=>n===y).length-names.filter(n=>n===x).length)[0]??''
+    out.push({man,head:share(by.slice(0,heads.length)),body:share(by.slice(heads.length)),by:most,cut:Math.abs(seen(chest))<1&&seen(at(head,0,.17))>1})
+  })
+  return out
+}
+/** Something large covers his helmet or most of his body. */
+export const covered=(c:Cover)=>c.head>.5||c.body>.5
+export type Run={start:Phase|'bulk',cover?:boolean,trueClock?:boolean,until?:(s:State)=>boolean,hz?:number,aspect?:number,seconds?:number}
+export function* play({cover:covers=false,start,trueClock=false,until,hz=60,aspect=16/10,seconds=7200}:Run):Generator<Shot,void,void>{
   trial.on=trueClock
   const m=start==='bulk'?Mission.field('bulk','easy'):Mission.start(start,'easy')
   m.setAutoPlay(true)
@@ -133,7 +201,9 @@ export function* play({start,trueClock=false,until,hz=60,aspect=16/10,seconds=72
       eye:c.eye.clone(),turn:new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(c.right,c.up,c.forward.clone().negate())),
       tangent:Math.tan(c.fov*DEG/2),distance:c.eye.distanceTo(c.target),
       columbia:pad?padCabin:(f as unknown as {cabinPose?:Matrix4}).cabinPose?.clone()??find('command','recovered')??onStack(find('third')),eagle:find('upper'),
-      people:eva?w.crew.slice(0,2).flatMap(q=>q.skeleton?[V().setFromMatrixPosition(q.skeleton.chest)]:[]):[],asked,near:eva?nearest(f,c.eye):undefined}
+      people:eva?w.crew.slice(0,2).flatMap(q=>q.skeleton?[V().setFromMatrixPosition(q.skeleton.chest)]:[]):[],
+      facing:eva?w.crew.slice(0,2).flatMap(q=>q.skeleton?[V(0,0,1).transformDirection(q.skeleton.chest)]:[]):[],asked,near:eva&&!covers?nearest(f,c.eye):undefined,
+      cover:covers&&eva&&!inside&&!map&&asked?cover(f,w.crew.slice(0,2).flatMap(q=>q.skeleton?[q.skeleton]:[]),(asked as NonNullable<Shot['asked']>).at,(asked as NonNullable<Shot['asked']>).from,(asked as NonNullable<Shot['asked']>).fov):undefined}
     if(s.failure||s.phase==='complete'||until?.(s))return
   }
 }

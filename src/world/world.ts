@@ -14,6 +14,10 @@ import {siteEarth,ascentEarth,arrivalEarth,moonEclipse,lunarEarth,returnEarth} f
 import {SuitContact} from './clothContact.ts'
 import {FlagLiner} from '../cloth/flagLiner.ts'
 import {clearEagle,fieldCamera,SurveyLens} from './fieldCamera.ts'
+import {afterFirstPrint,eyeLevel,type Man} from './eyeLevel.ts'
+import {ClearView} from './clearView.ts'
+import type {Actor} from './fieldKit.ts'
+import {unveiling} from '../flight/plaque.ts'
 import {Chase,dolly,panReach,softPan,standClear,walkOffset} from './chase.ts'
 import {job,inMacro,secondPorch} from '../flight/fieldwork.ts'
 import {meanDepth} from '../flight/bulk.ts'
@@ -44,7 +48,7 @@ import {gantryWalk} from './gantryWalk.ts'
 import {leanFromTower} from './towerLean.ts'
 import {WhiteRoomCrew} from './whiteRoomCrew.ts'
 import {emblem} from './suitPatches.ts'
-import type { Matrix4,Vector3 } from 'three'
+import {Matrix4,type Vector3} from 'three'
 import {Frame,M,V,Z,Y,X,child,Mesh,Vertices,gridIndices} from '../gpu/geometry.ts'
 import {between,isMoon,isDock,type State} from '../flight/state.ts'
 import {angle,DEG,TAU,mix,smooth,smoother as ease,clamp} from '../flight/math.ts'
@@ -118,6 +122,12 @@ function rockBatches(x:number,z:number){
 }
 
 // Around both men in one shot, m.
+// The seismometer and the reflector, where they were drawn for this picture.
+const pallets=(f:Frame)=>['seismic','reflector'].flatMap(name=>{
+  const k=f.names.indexOf(name)
+  return k>=0&&k<f.count?[new Matrix4().fromArray(f.instances,k*24)]:[]
+})
+const helmetNear=2.5 // m from the boots: farther off it is from another time
 const shadowRoom=5,widestShadow=46
 export class World{
   readonly windows=new WindowFlight()
@@ -140,6 +150,8 @@ export class World{
   readonly moonMove=new MoonMove()
   private readonly followSuit=new FollowSuit()
   private readonly pairSide=new PairSide()
+  private readonly clearView=new ClearView()
+  private filmed?:State
   /** The player is dragging, pinching or scrolling the camera. */
   holding=false
   /** The point the director chose to look at, before the player's offsets. */
@@ -192,6 +204,27 @@ export class World{
     this.crew=([[emblem.commander,'commander'],[emblem.aldrin,'lander'],[emblem.collins,'pilot']] as const).map(([name,head])=>new CrewMember(device,name,head))
     this.padCrew=new WhiteRoomCrew(device)
   }
+  /** The men on the Moon for the Director's shots: the boots now, the helmet in the last picture. */
+  private men(lead:Vector3,buddy:Actor|undefined,clock:number):Man[]{
+    // The same men for every picture of one instant.
+    if(this.seenMen?.clock===clock&&this.seenMen.men.length===(buddy?2:1))return this.seenMen.men
+    const helmet=(k:number,at:Vector3)=>{
+      const m=this.crew?.[k]?.skeleton?.helmet,p=m&&V(0,.16,.02).applyMatrix4(m)
+      return p&&p.distanceTo(at)<helmetNear?p:undefined
+    }
+    const all:Man[]=[{at:lead,helmet:helmet(0,lead)}]
+    if(buddy){const at=V().setFromMatrixPosition(buddy.frame);all.push({at,helmet:helmet(1,at)})}
+    this.seenMen={clock,men:all}
+    return all
+  }
+  private seenMen?:{clock:number,men:Man[]}
+  /** The planted flag, by three corners of its cloth. */
+  private sheet(pivot:Matrix4){
+    const c=this.nylon
+    if(!c)return
+    const at=(i:number,j:number)=>V().fromArray(c.p,(j*c.w+i)*3).applyMatrix4(pivot),corner=at(0,0)
+    return {corner,across:at(c.w-1,0).sub(corner),down:at(0,c.h-1).sub(corner)}
+  }
   reset(full=true){
     this.operator?.reset()
     this.lens.reset();this.lens.work.reset();this.lens.active=false
@@ -201,7 +234,7 @@ export class World{
     this.visorHeading=undefined
     this.helmetAim?.reset();this.sunward?.reset()
     if(full){this.mode=0;this.views?.reset();this.moonMove?.reset();this.crewDirector?.reset()}
-    this.followSuit?.reset();this.pairSide?.reset()
+    this.followSuit?.reset();this.pairSide?.reset();this.clearView?.reset()
   }
   changeMoonView(mode:number,f:Frame){
     this.moonMove.begin(f.cam,f.cameraClock??f.clock)
@@ -807,6 +840,13 @@ export class World{
         if(field)fieldCamera(f,s,shot,this.aspect,actor,field,this.lens,mode!==0,this.playback)
         if(!mode&&onTrueClock(a))this.shots.apply(f,s,shot,this.aspect,actor,field?.buddy)
         if(!mode&&field)boardingCamera(f,s,shot,this.aspect,actor,field.buddy,field.station.activeBox,field.station.film?.back)
+        // The plaque is read over the commander's shoulder, from above.
+        if(!mode&&a.ladder>=1&&!unveiling(a)){
+          // A seek lands on the shot itself, with no move left over.
+          if(s!==this.filmed){this.clearView?.reset();this.seenMen=undefined}
+          this.filmed=s
+          eyeLevel(shot,this.men(center,field?.buddy,f.clock),afterFirstPrint(s),this.clearView,()=>({eagle:craft,flag:field&&a.done>=job.flag?this.sheet(field.flag.pivot):undefined,pallets:pallets(f)}),f.clock)
+        }
         lens=shot.fov
       }
     }

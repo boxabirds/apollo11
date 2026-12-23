@@ -100,10 +100,10 @@ export function hull(s:SightMesh){
     }
     return false
   }
-  function sees(node:Tree):boolean{
-    if(!ray.intersectsBox(node.box))return false
-    if(!('faces' in node))return sees(node.left)||sees(node.right)
-    return node.faces.some(({a,b,c})=>ray.intersectTriangle(a,b,c,false,hit))
+  function sees(node:Tree,reach:number):boolean{
+    if(!node.box.containsPoint(ray.origin)&&(!ray.intersectBox(node.box,hit)||hit.distanceTo(ray.origin)>reach))return false
+    if(!('faces' in node))return sees(node.left,reach)||sees(node.right,reach)
+    return node.faces.some(({a,b,c})=>ray.intersectTriangle(a,b,c,false,hit)&&hit.distanceTo(ray.origin)<reach)
   }
   function clear(model:SightMesh,pose:Matrix4){
     const a=V(),b=V(),c=V()
@@ -114,5 +114,5 @@ export function hull(s:SightMesh){
         assert.fail(model.name+' crosses '+s.name+' at '+hit.toArray().map(v=>v.toFixed(4)))
     })
   }
-  return {shape:s,clear,blocks(eye:Vector3,direction:Vector3){ray.set(eye,direction);return sees(tree)}}
+  return {shape:s,clear,blocks(eye:Vector3,direction:Vector3,reach=Infinity){ray.set(eye,direction);return sees(tree,reach)}}
 }
