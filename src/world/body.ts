@@ -1,5 +1,5 @@
 import {interference,type Surroundings} from './limbContact.ts'
-import type {Matrix4,Vector3} from 'three'
+import {Quaternion,type Matrix4,type Vector3} from 'three'
 import {M,V,X,Y,Z,child} from '../gpu/geometry.ts'
 import {clamp,TAU,smooth,mix,angle} from '../flight/math.ts'
 import {SuitSpace,suitedArm,workBalance,type Prior,type Guard} from './armature.ts'
@@ -17,6 +17,19 @@ import {body as B,limits,mass,legPhase,markers,footWidth,EARTH_WALK,EVA_WALK} fr
 import type {Stride} from '../flight/steps.ts'
 import type {Clothing} from '../flight/clothing.ts'
 import type {Print} from '../flight/state.ts'
+
+/** A bar that hangs from the closed fingers of a man on his feet. */
+export type Hook={
+  /** Where he holds it, m: to his side and ahead in the frame he walks in, and its distance from the shoulder. */
+  side:number,ahead:number,length:number
+  /** The bar's direction, a unit vector in the scene. */
+  axis:Vector3
+  /** A place in the scene to bring the bar to, and how far he has. */
+  at?:Vector3,aim?:number
+  /** The fingers: 0 open, 1 shut round the bar. */
+  shut:number}
+/** Middle of the bar in a shut hand, in the glove's frame (models/flightWear.mjs). */
+export const fist=V(0,-.0865,.0407)
 
 export interface Pose{
   step:number
@@ -130,6 +143,8 @@ export interface Pose{
   right?:Vector3
   /** Axes of the physical handles trapped between the thumb and fingers. */
   leftAxis?:Vector3
+  hookLeft?:Hook
+  hookRight?:Hook
   rightAxis?:Vector3
   phase?:number
   taskSway?:{t:number,weight:number}
@@ -523,6 +538,37 @@ export function solveTrunk(base:Matrix4,pose:Pose,time:number,held=false){
   }
   return {eva,m,air,pelvis,lumbar,chest,helmet,boots,legs,plans}
 }
+// The weight draws the shoulder down, m. Estimate.
+const shoulderSag=.018
+/** An arm that hangs from the shoulder with a load in the fist. The bar is the fixed
+ * point: the hand lies along it, in line with the forearm, and the wrist follows. */
+function carryingArm(base:Matrix4,shoulder:Vector3,elbow:Matrix4,hook:Hook,k:number,grip:number){
+  shoulder.y-=shoulderSag*grip
+  const bar=V(k*hook.side,0,hook.ahead).applyMatrix4(base)
+  bar.y=shoulder.y-Math.sqrt(hook.length**2-(bar.x-shoulder.x)**2-(bar.z-shoulder.z)**2)
+  if(hook.at)bar.lerp(hook.at,hook.aim??1)
+  const pole=V(k*.3,0,-1).transformDirection(base)
+  const free=link(elbow,0,-B.forearm,0)
+  // The palm faces him.
+  const x=hook.axis.clone().multiplyScalar(k*Math.sign(hook.axis.dot(V(0,0,1).transformDirection(base))||1))
+  const along=shoulder.clone().sub(bar)
+  const glove=M()
+  let arm!:ReturnType<typeof chain>
+  // The forearm sets the slope of the hand, and the hand sets the place of the wrist.
+  for(let i=0;i<3;i++){
+    const y=along.clone().addScaledVector(x,-along.dot(x)).normalize()
+    glove.makeBasis(x,y,x.clone().cross(y))
+    const wrist=bar.clone().sub(fist.clone().applyMatrix4(glove))
+    arm=chain(shoulder,free.clone().lerp(wrist,grip),pole,B.humerus,B.forearm,false)
+    along.setFromMatrixColumn(arm.lower,1)
+  }
+  const wrist=child(arm.lower,0,-B.forearm,0)
+  if(grip<1){
+    const loose=new Quaternion().setFromRotationMatrix(child(wrist,0,0,0,-.115,k*-1.19))
+    glove.makeRotationFromQuaternion(loose.slerp(new Quaternion().setFromRotationMatrix(glove),grip))
+  }
+  return {arm,wrist,glove:glove.setPosition(arm.end),curl:1}
+}
 export function solvePose(base:Matrix4,pose:Pose,time:number,previous?:PreviousArms,dt=0){
   if(pose.seated){
     const rest=seated(base,time+(pose.phase??0),pose.centerSeat)
@@ -607,6 +653,8 @@ export function solvePose(base:Matrix4,pose:Pose,time:number,previous?:PreviousA
       const out=.028*smooth(-.031,.023,margin)
       if(out>0)shoulder.addScaledVector(toward,grip*out/d)
     }
+    const hook=k<0?pose.hookRight:pose.hookLeft
+    if(hook&&grip>0)return {k,hip,leg,ankle,sole,shoulder,...carryingArm(base,shoulder,elbow,hook,k,grip),radius:.013,holding:true,shut:hook.shut}
     const palmGoal=goal?rest.lerp(goal,grip):rest
     const pole=vOf(elbow).sub(shoulder).normalize()
     if(goal){

@@ -12,7 +12,8 @@ type Footfall={base:Contact,pad:Contact}
 // his side, and Aldrin waited by the lift (KSC-69PC-399, Flight Journal T−2:40).
 // The gap is read off the photograph, from the sizes of the two helmets.
 export const walker={commander:0,pilot:1,technician:2}
-const gap=3.4,behind=.6,abreast=.42
+// Collins walks left of the middle, with his oxygen unit between him and the technician.
+const gap=3.4,behind=.6,abreast=.46,aside=.26
 const deckStride=(17.84-6.028)/17
 // Steps after the commander has left the level deck. The technician stops
 // outside the door, and Collins waits inside it for his turn.
@@ -34,7 +35,7 @@ const centres=(id:number)=>{
   const x=id?follower(id):[first,first,...Array.from({length:level},(_,j)=>mix(first,6.028,(j+1)/level)),5.532,4.986]
   if(!id)x.push(4.477,3.985,3.316,3.251,2.981,2.973,2.735,2.727,2.489,2.481,2.243,2.17)
   while(x.length<armSteps.length)x.push(x[x.length-1])
-  const line=(p:number)=>id===2?-abreast:(id?.16:0)*(1-smooth(8.69,5.96,p))
+  const line=(p:number)=>id===2?-abreast:(id?aside:0)*(1-smooth(7.5,5.96,p))
   const pads=x.map((p,j)=>{
     const y=p>=6?0:p>5?.074+.012/Math.cos(ramp)+(5.43-p)*Math.tan(ramp):
       j<25||id!==0 ? .1575 : .4595+.256*Math.floor((j-25)/2)

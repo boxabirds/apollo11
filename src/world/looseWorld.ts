@@ -2,6 +2,7 @@ import R from '@dimforge/rapier3d-compat'
 import {Matrix4,Quaternion,Vector3} from 'three'
 import pieces from '../data/looseColliders.json' with {type:'json'}
 import {MOON_G} from '../flight/dynamics.ts'
+import {EARTH_G} from '../flight/math.ts'
 import {ground} from '../flight/terrain.ts'
 import {lunarSurface} from '../flight/rocks.ts'
 import {facets} from '../flight/staticSurface.ts'
@@ -12,6 +13,13 @@ import type {LooseSpec,Scripted} from './loose.ts'
 import {heel,type Barrier} from './handSpace.ts'
 import {transportAxis,locate,type ContactQuery,type Shape,type Solid} from './contactGeometry.ts'
 
+/** How a closed hand resists a load that hangs from it. The hand lets the load
+ * swing, but friction in the grip takes the swing out, and the hand turns it to
+ * face the way its bearer faces. The wrist tips with the bar as far as `free`, rad,
+ * and is stiff beyond. N·m·s and N·m per radian. */
+export type Wrist={friction:number,turn:number,free:number,stiff:number}
+// The bearer of a hanging load moves less than this in one frame. More is a jump in time, m.
+const handJump=.3
 const sameShape=(a:Shape,b:Shape)=>a===b||a.kind===b.kind&&(a.kind==='box'||b.kind==='box'?
   a.kind==='box'&&b.kind==='box'&&a.x===b.x&&a.y===b.y&&a.z===b.z:
   Math.abs(a.half-b.half)<.0005&&Math.abs(a.radius-b.radius)<.0005)
@@ -122,9 +130,12 @@ const touch=.04
 // Only boots whose sole is this near an object are tested against it.
 const bootReach=.6
 
+// The swing arm and the White Room floor at the pad: x 0 to 30 m, z ±3 m.
+const deckHalf=[15,.5,3] as const,deckMiddle=15
+
 type Pose={p:Vector3,q:Quaternion}
 type Grasp={hand:number,seat:Vector3,at:Matrix4,pivot?:boolean}
-type Anchor={hand:number,from:Pose,to:Pose,body:R.RigidBody}
+type Anchor={hand:number,from:Pose,to:Pose,body:R.RigidBody,wrist?:Wrist}
 type Item={tether?:R.ImpulseJoint,anchor?:Anchor,fall?:number,reach:number,key:string,spec:LooseSpec,body:R.RigidBody,colliders:R.Collider[],live:boolean,seen:boolean,
   before:Pose,after:Pose,target:Pose,start:Pose,forced:boolean,
   /** This frame's script, while it still carries the object. */
@@ -135,6 +146,7 @@ type Item={tether?:R.ImpulseJoint,anchor?:Anchor,fall?:number,reach:number,key:s
   kicked:boolean}
 type Patch={x:number,z:number,heights:Float32Array,filled:number,body?:R.RigidBody,used:number}
 
+const clampShare=(u:number)=>Math.max(0,Math.min(1,u))
 const pose=():Pose=>({p:new Vector3(),q:new Quaternion()})
 const read=(m:Matrix4,to:Pose)=>{to.p.setFromMatrixPosition(m);to.q.setFromRotationMatrix(m);return to}
 const copyPose=(to:Pose,from:Pose)=>{to.p.copy(from.p);to.q.copy(from.q);return to}
@@ -160,9 +172,11 @@ function flatHeight(spec:LooseSpec){
 }
 
 /** Eagle's lower stage, the ground and its rocks near each loose object,
- * the four boots and the loose objects themselves, under lunar gravity. */
+ * the four boots and the loose objects themselves, under lunar gravity.
+ * Without a landing site it is the launch pad: the same solver under the
+ * Earth's gravity, with a level deck and the loads that men carry there. */
 export class LooseWorld{
-  readonly world=new R.World({x:0,y:-MOON_G,z:0})
+  readonly world:R.World
   readonly items=new Map<string,Item>()
   readonly patches:Patch[]=[]
   private boots:R.RigidBody[]=[]
@@ -187,14 +201,21 @@ export class LooseWorld{
   /** Parts of the last frame's cost: ground patches and the solver, ms. */
   readonly timing={ground:0,solver:0,steps:0}
   private spent=0
-  private site:{x:number,z:number,floor:number}
-  constructor(d:State['descent']){
-    this.site={x:d.x,z:d.z,floor:d.floor}
+  private site?:{x:number,z:number,floor:number}
+  /** Time since the hands were last read, s. */
+  private since=0
+  /** More time passed than the solver may follow in one frame. */
+  private skipped=false
+  constructor(d?:State['descent'],deck=0){
+    this.world=new R.World({x:0,y:-(d?MOON_G:EARTH_G),z:0})
+    if(d)this.site={x:d.x,z:d.z,floor:d.floor}
     this.world.timestep=step
     // The 20 mm default prediction envelope spans a whole clip. A
     // rising handle must clear the open hook without a phantom impulse.
     this.world.integrationParameters.normalizedPredictionDistance=.001
-    this.eagle(d)
+    if(d)this.eagle(d)
+    else this.world.createCollider(R.ColliderDesc.cuboid(...deckHalf).setTranslation(deckMiddle,deck-deckHalf[1],0)
+      .setFriction(groundFriction).setCollisionGroups(fieldGroups))
     for(let i=0;i<bootCount;i++){
       const body=this.world.createRigidBody(R.RigidBodyDesc.kinematicPositionBased().setEnabled(false))
       const c=this.world.createCollider(R.ColliderDesc.roundCuboid(...bootHalf,bootRound)
@@ -223,8 +244,10 @@ export class LooseWorld{
     }
   }
   free(){this.world.free()}
+  get pad(){return !this.site}
   /** Does this world stand on the same landing site? */
-  sameSite(d:State['descent']){
+  sameSite(d?:State['descent']){
+    if(!d||!this.site)return !d&&!this.site
     return d.x===this.site.x&&d.z===this.site.z&&d.floor===this.site.floor
   }
   /** After a seek or a load: every object goes back to its script. The
@@ -237,7 +260,7 @@ export class LooseWorld{
       if(o.bone)this.world.removeRigidBody(o.bone)
     }
     this.barriers.clear()
-    this.carry=0
+    this.carry=this.since=0
     this.bootFrom.fill(undefined);this.bootTo.fill(undefined)
   }
   begin(dt:number){
@@ -245,6 +268,8 @@ export class LooseWorld{
     this.frame++
     this.paused=dt===0
     this.spent=0
+    this.skipped=dt>maxSteps*step
+    this.since+=Math.max(0,dt)
     this.carry=Math.min(this.carry+Math.max(0,dt),maxSteps*step)
     for(const item of this.items.values())item.seen=false
   }
@@ -311,6 +336,51 @@ export class LooseWorld{
     item.anchor={hand,from,to,body:palm}
     // Joint forces act in addition to contact. The other side of a
     // ring can still hit the palm, even before this grip opens.
+  }
+  /** Hang a load from a hand by one ball joint at the middle of its bar. `at` is
+   * the bar in the hand, turned the way the load should face. `velocity` is the
+   * hand's, for a load that starts or comes back after a jump in time: it then
+   * hangs at rest under the hand. Passing the load to another hand only moves
+   * `at`, so the load keeps its swing. */
+  hang(s:Scripted,at:Matrix4,wrist:Wrist,velocity:Vector3){
+    let item=this.items.get(s.key)
+    const to=read(at,pose())
+    if(item?.anchor&&(this.skipped||item.anchor.to.p.distanceTo(to.p)>handJump)){
+      this.remove(item)
+      this.items.delete(s.key)
+      item=undefined
+    }
+    if(item?.anchor){
+      item.seen=true
+      copyPose(item.anchor.to,to)
+      return
+    }
+    this.place({...s,frame:()=>at.clone(),initial:{center:new Vector3(),velocity,angular:new Vector3()}})
+    item=this.items.get(s.key)!
+    const palm=this.world.createRigidBody(R.RigidBodyDesc.kinematicPositionBased()
+      .setTranslation(to.p.x,to.p.y,to.p.z).setRotation(to.q))
+    const zero=new Vector3()
+    this.world.createImpulseJoint(R.JointData.spherical(zero,zero),palm,item.body,true)
+    item.body.setAdditionalSolverIterations(6)
+    item.anchor={hand:0,from:copyPose(pose(),to),to,body:palm,wrist}
+  }
+  /** Which way a hanging load is turned now, between the last two steps. */
+  turned(key:string){
+    const item=this.items.get(key)
+    if(item?.live)return item.before.q.clone().slerp(item.after.q,Math.max(0,Math.min(1,this.carry/step)))
+  }
+  /** The torque of the grip on a hanging load for one step. */
+  private resist({body,anchor}:Item){
+    const {wrist,to}=anchor!
+    body.wakeUp()
+    const w=body.angvel(),r=body.rotation(),k=wrist!
+    // Turn about the vertical only: gravity rights the load.
+    const z=new Vector3(0,0,1).applyQuaternion(new Quaternion(r.x,r.y,r.z,r.w)),z0=new Vector3(0,0,1).applyQuaternion(to.q)
+    const off=Math.atan2(z.z*z0.x-z.x*z0.z,z.x*z0.x+z.z*z0.z)
+    const tip=Math.asin(clampShare(Math.abs(z.y)))*Math.sign(z.y),flat=Math.hypot(z.x,z.z)||1
+    const back=k.stiff*Math.max(0,Math.abs(tip)-k.free)*Math.sign(tip)/flat
+    // About the level axis across the bar, so as to bring the bar back towards level.
+    body.applyTorqueImpulse({x:(back*z.z-k.friction*w.x)*step,y:(k.turn*off-k.friction*w.y)*step,z:(-back*z.x-k.friction*w.z)*step},true)
   }
   /** Match the pose visible to the fingers. The solver tracks the
    * velocity of the compound COM, which can differ from the reference
@@ -466,6 +536,7 @@ export class LooseWorld{
   }
   /** Make sure the ground under this point exists, now if `now`. */
   private need(p:Vector3){
+    if(!this.site)return
     for(const patch of this.patches)if(Math.abs(p.x-patch.x)<patchSize/2-patchMargin&&Math.abs(p.z-patch.z)<patchSize/2-patchMargin){
       patch.used=this.frame
       return patch
@@ -481,7 +552,7 @@ export class LooseWorld{
   }
   private ground(x:number,z:number,now:boolean){
     const patch=this.need(new Vector3(x,0,z))
-    if(now)this.fill(patch,patchSamples)
+    if(now&&patch)this.fill(patch,patchSamples)
   }
   private fill(patch:Patch,rows:number){
     if(patch.filled>=patchSamples)return
@@ -529,7 +600,8 @@ export class LooseWorld{
       moving.push({center,reach})
     }
     let approach=false
-    const include=(b:Barrier,pad=false)=>{
+    const include=(b:Barrier,finger=false)=>{
+      const pad=finger||!!b.cloth
       const to=b.shape
       const old=this.barriers.get(b.name)
       const radius=to.reach+Math.min(.218,b.travel)+(old?.061:0)
@@ -553,8 +625,8 @@ export class LooseWorld{
         const body=this.world.createRigidBody(type
           .setTranslation(from.center.x,from.center.y,from.center.z).setRotation(from.rotation))
         const desc=new R.ColliderDesc(rigid(to.shape)).setFriction(partFriction)
-        if(pad)desc.setMass(padMass).setCollisionGroups(gloveGroups)
-        else desc.setCollisionGroups(fieldGroups)
+        desc.setCollisionGroups(finger?gloveGroups:fieldGroups)
+        if(pad)desc.setMass(b.cloth?.mass??padMass)
         this.world.createCollider(desc,body)
         let bone:R.RigidBody|undefined
         if(pad){
@@ -562,7 +634,7 @@ export class LooseWorld{
           bone=this.world.createRigidBody(R.RigidBodyDesc.kinematicPositionBased()
             .setTranslation(from.center.x,from.center.y,from.center.z))
           const z=new Vector3()
-          this.world.createImpulseJoint(R.JointData.rope(padTravel,z,z),bone,body,true)
+          this.world.createImpulseJoint(R.JointData.rope(b.cloth?.give??padTravel,z,z),bone,body,true)
         }
         this.barriers.set(b.name,{body,from,to,frame:this.frame,bone})
         approach=true
@@ -639,6 +711,7 @@ export class LooseWorld{
       }
       this.carry-=count*step
       count=0
+      this.since=0
     }
     for(let i=0;i<bootCount;i++){
       const from=this.bootFrom[i],to=this.bootTo[i]
@@ -647,8 +720,12 @@ export class LooseWorld{
     }
     const p=new Vector3(),q=new Quaternion()
     const previous=new Vector3(),rotation=new Quaternion()
+    // On the Moon each frame's motion is spread over its whole steps. A load
+    // on a joint feels that: at 60 frames a second a frame has one to three steps,
+    // and the hand would jerk. At the pad each step takes the hand's place at its own time.
+    const behind=this.carry
     for(let n=0;n<count;n++){
-      const u=(n+1)/count
+      const u=this.site?(n+1)/count:clampShare(1-(behind-(n+1)*step)/this.since)
       for(const {anchor} of this.items.values())if(anchor){
         const {body,from,to}=anchor
         body.setNextKinematicTranslation(p.copy(from.p).lerp(to.p,u))
@@ -695,6 +772,7 @@ export class LooseWorld{
         if(!item.body.isSleeping())item.fall=item.body.linvel().y
         else item.fall=undefined
       }
+      for(const item of this.items.values())if(item.anchor?.wrist)this.resist(item)
       const t2=performance.now()
       this.world.step()
       this.timing.solver+=performance.now()-t2
@@ -724,7 +802,10 @@ export class LooseWorld{
       }
     }
     this.carry-=count*step
-    if(count)for(const {anchor} of this.items.values())if(anchor)copyPose(anchor.from,anchor.to)
+    if(count){
+      for(const {anchor} of this.items.values())if(anchor)copyPose(anchor.from,anchor.to)
+      this.since=0
+    }
     this.timing.steps=count
     for(const item of this.items.values())if(!item.live)copyPose(item.start,item.target)
     this.cost=this.spent+performance.now()-t0
@@ -834,6 +915,7 @@ export class LooseWorld{
   /** A boot can press a small part through the heightfield. Bring it
    * back up to the surface if the centre has been forced below it. */
   private surface(item:Item){
+    if(!this.site)return
     const c=item.body.worldCom(),floor=ground(c.x,c.z)
     if(c.y>floor-sinkLimit)return
     const t=item.body.translation()

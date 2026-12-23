@@ -6,8 +6,10 @@ import {armLevel} from './access.ts'
 import {CrewMember,type Pose} from './astronaut.ts'
 import type {Skeleton} from './body.ts'
 import {gantryWalk,walker} from './gantryWalk.ts'
-import {carryPose,drawOxygen,heldAt,unitFrame} from './oxygenUnit.ts'
-import {handleRadius,unitCase} from '../data/oxygenUnit.ts'
+import {barAxis,carryPose,drawOxygen,hang,hangUnit,heldAt,legBarriers,unitFrame,unitTurn} from './oxygenUnit.ts'
+import {footDepth,unitCase} from '../data/oxygenUnit.ts'
+import type {LooseScene} from './loose.ts'
+import type {LooseWorld} from './looseWorld.ts'
 import {helping} from './ingressOrder.ts'
 
 // The people around the hatch on launch morning. Their clothes follow the
@@ -22,9 +24,15 @@ const leaderAt={x:2.8,z:-1,heading:.5},helperAt={x:3.5,z:-.75,heading:.42}
 const chairAt={x:21.35,z:1.5,heading:-Math.PI/2}
 /** Part of the walk in which the commander's unit passes to the technician. */
 export const handover=[13.46,14.36] as const
-const released=.56,taken=.44
+export const released=.5,taken=.28
+// He bends his arm, brings the case up ahead of him and then across, so that the case
+// clears his knees, and lets it go where the two of them meet. Positions along the walk.
+const offer={ahead:[11.9,12.9],across:[12.3,13.4],meet:[12.9,13.71],leave:[13.95,14.5]} as const
+const offered={side:.04,ahead:.38,length:.5} // m
+// The two fists lie side by side on the bar, each this far from its middle, m.
+const apart=.053
 // Within reach of the commander's left arm and the technician's left arm.
-const meeting=V(3.76,armLevel+1.1,-.32)
+const meeting=V(3.76,armLevel+1.17,-.325)
 
 export const standing=(at:{x:number,z:number,heading:number},floor=roomFloor)=>child(M(),at.x,armLevel+floor,at.z,0,at.heading)
 const feet=(base:Matrix4,wide=.115)=>[-1,1].map(k=>child(base,k*wide,0,k*.035,0,k*.14))
@@ -48,21 +56,26 @@ export function leaderPose(position:number,target:Vector3,time=0):{base:Matrix4,
   return {base,pose:{...still(base,'leader',2.1),...attend(base,target),shift:.02,
     right:rail.clone().lerp(sweep,wave).add(V(0,arc,arc)),reachRight:1,gripRight:mix(.72,.2,wave)}}
 }
-export function helperPose(position:number,target:Vector3,handle:Vector3):{base:Matrix4,pose:Pose}{
+export function helperPose(position:number,target:Vector3,middle:Vector3,axis=V(-1)):{base:Matrix4,pose:Pose}{
   const base=standing(helperAt),u=passing(position)
-  const reach=smooth(.02,taken-.04,u)
+  const reach=smooth(.02,taken-.04,u),shut=smooth(taken-.06,taken,u)
   const pose:Pose={...still(base,'member',.6),...attend(base,target),shift:-.015}
   if(!reach)return {base,pose}
-  return {base,pose:{...pose,left:handle,leftAxis:V(-1),reachLeft:reach,radiusLeft:handleRadius}}
+  // His open hand waits level. It turns with the bar once it is there.
+  axis=V(-1).lerp(axis,smooth(taken-.2,taken,u)).normalize()
+  const at=middle.clone().addScaledVector(axis,fists(u).helper)
+  return {base,pose:carryPose(base,pose,1,axis,smooth(taken,released,u),{at,aim:1,shut},reach)}
 }
 export const passing=(position:number)=>smooth(handover[0],handover[1],position)
-/** Where both men aim for the handle while it changes hands. */
-export function passingPoint(position:number,from:Vector3){
+/** Where each fist is on the bar, m from its middle towards the face with the hoses. */
+export const fists=(u:number)=>({commander:-apart*smooth(0,taken,u),helper:apart*(1-smooth(released,1,u))})
+/** Where the middle of the bar should be while it changes hands, and after. */
+export function passingPoint(position:number){
   const u=passing(position)
   // He keeps it in front of him, and follows the commander to the hatch with it
   // so that the hoses stay slack.
   const follow=smooth(14.2,15.4,position),to=local(standing(helperAt),mix(.12,-.04,follow),mix(1,1.09,follow),.42)
-  return u<.5?from.clone().lerp(meeting,smooth(0,taken,u)):meeting.clone().lerp(to,smooth(released,1,u))
+  return meeting.clone().lerp(to,smooth(released,1,u))
 }
 export function waitingPose(look:Vector3){
   const base=child(M(),chairAt.x,armLevel,chairAt.z,0,chairAt.heading)
@@ -72,7 +85,7 @@ export function waitingPose(look:Vector3){
     crawl:{pelvis,chest,tuck:.2,clear:0},left:local(base,.17,.77,.32),right:local(base,-.17,.77,.3),gripLeft:.45,gripRight:.45}
   return {base,pose}
 }
-const deckUnit=unitCase.drop+unitCase.height/2+.016 // m from its foot to the handle
+const deckUnit=unitCase.drop+unitCase.height/2+footDepth // m from its foot to the handle
 
 // Haise went aboard first to set the switches, then waited in the lower
 // equipment bay below the couches and helped each man in (Flight Journal).
@@ -87,6 +100,7 @@ export function backupPose(m:Matrix4,look:Vector3,time=0){
   return {base,pose}
 }
 
+const unitOf={commander:'oxygen unit, Armstrong',pilot:'oxygen unit, Collins',spare:'oxygen unit, spare',lander:'oxygen unit, Aldrin'}
 export class WhiteRoomCrew{
   private leader:CrewMember
   private helper:CrewMember
@@ -96,33 +110,43 @@ export class WhiteRoomCrew{
     [this.leader,this.helper,this.suitTech,this.backup]=(['leader','helper','technician','technician'] as const).map(head=>new CrewMember(device,undefined,head)) as [CrewMember,CrewMember,CrewMember,CrewMember]
   }
   /** The commander's arms for this point of the walk, with the unit in his left hand. */
-  static commander(position:number,base:Matrix4,pose:Pose):Pose{
-    const u=passing(position),own=carryPose(base,pose,1)
-    if(u<=0)return own
-    const hold=1-smooth(released,.82,u)
+  static commander(position:number,base:Matrix4,pose:Pose,world?:LooseWorld):Pose{
+    const u=passing(position),over=(k:keyof typeof offer)=>smooth(offer[k][0],offer[k][1],position),hold=1-over('leave')
     if(!hold)return pose
-    return carryPose(base,pose,1,passingPoint(position,own.left!),hold)
+    const axis=barAxis(unitTurn(unitOf.commander,base,world))
+    return carryPose(base,pose,1,axis,1-smooth(taken,released,u),{at:meeting.clone().addScaledVector(axis,fists(u).commander),
+      aim:over('meet'),shut:1-smooth(released,.66,u),side:mix(hang.side,offered.side,over('across')),ahead:mix(hang.ahead,offered.ahead,over('ahead')),length:mix(hang.length,offered.length,over('ahead'))},hold)
   }
-  draw(f:Frame,s:State,walking:number,commander:CrewMember,pilot:CrewMember,lander:CrewMember){
+  /** Middle of the bar of the commander's unit, wherever the two fists have it. */
+  static bar(position:number,axis:Vector3,commander:Skeleton,helper:Skeleton){
+    const u=passing(position),{commander:a,helper:b}=fists(u)
+    return heldAt(commander,1).addScaledVector(axis,-a).lerp(heldAt(helper,1).addScaledVector(axis,-b),smooth(taken,released,u))
+  }
+  draw(f:Frame,s:State,walking:number,commander:CrewMember,pilot:CrewMember,lander:CrewMember,loose:LooseScene){
     const p=s.armPosition,{base,pose}=gantryWalk(p,walking),rig=commander.skeleton!
     const face=V(0,.17,.05).applyMatrix4(rig.helmet)
-    const own=carryPose(base,pose,1),handle=passingPoint(p,own.left!)
-    const leader=leaderPose(p,face,f.clock),helper=helperPose(p,face,handle)
+    const world=loose.world,axis=barAxis(unitTurn(unitOf.commander,base,world))
+    const leader=leaderPose(p,face,f.clock),helper=helperPose(p,face,passingPoint(p),axis)
     this.leader.render(f,leader.base,leader.pose)
     this.helper.render(f,helper.base,helper.pose)
-    // One case, always at the glove that has it. It changes hands over a few
-    // centimetres, where both gloves are on the bar.
-    const u=passing(p),held=heldAt(rig,1).lerp(heldAt(this.helper.skeleton!,1),smooth(taken,released,u))
-    drawOxygen(f,unitFrame(held,base,u<1?pose:undefined),rig,armLevel+(u?roomFloor:0))
-
     const second=gantryWalk(p,walking,walker.pilot),third=gantryWalk(p,walking,walker.technician)
-    const pilotPose=carryPose(second.base,{...second.pose,look:.1*Math.sin(.9*f.clock)},-1)
-    pilot.render(f,second.base,pilotPose)
-    drawOxygen(f,unitFrame(heldAt(pilot.skeleton!,-1),second.base,second.pose),pilot.skeleton!,armLevel)
+    pilot.render(f,second.base,carryPose(second.base,{...second.pose,look:.1*Math.sin(.9*f.clock)},-1,barAxis(unitTurn(unitOf.pilot,second.base,world))))
     const helperWalk:Pose={...third.pose,clothing:'coveralls',team:'member',phase:3.3,look:.2+.12*Math.sin(.7*f.clock)}
-    this.suitTech.render(f,third.base,carryPose(third.base,helperWalk,-1))
-    const spare=unitFrame(heldAt(this.suitTech.skeleton!,-1),third.base,third.pose)
-    f.draw('airUnit',spare);f.draw('airCoil',spare)
+    this.suitTech.render(f,third.base,carryPose(third.base,helperWalk,-1,barAxis(unitTurn(unitOf.spare,third.base,world))))
+
+    // The hands are placed. Now each case swings from its hand, against its bearer's legs.
+    const held=WhiteRoomCrew.bar(p,axis,rig,this.helper.skeleton!)
+    const load=(key:string,at:Vector3,base:Matrix4,speed=s.armSpeed??0)=>{
+      hangUnit(world,key,at,base,V(0,0,speed).transformDirection(base).multiplyScalar(Math.abs(speed)))
+      return ()=>unitFrame(at,unitTurn(key,base,world))
+    }
+    const u=passing(p),own=load(unitOf.commander,held,base,u<taken?s.armSpeed:0)
+    const his=load(unitOf.pilot,heldAt(pilot.skeleton!,-1),second.base),spare=load(unitOf.spare,heldAt(this.suitTech.skeleton!,-1),third.base)
+    loose.end([],[rig,this.helper.skeleton!,pilot.skeleton!,this.suitTech.skeleton!].flatMap((rig,i)=>legBarriers('man '+i,rig)))
+    drawOxygen(f,own(),rig,armLevel+(u?roomFloor:0))
+    drawOxygen(f,his(),pilot.skeleton!,armLevel)
+    const coil=spare()
+    f.draw('airUnit',coil);f.draw('airCoil',coil)
 
     const waiting=waitingPose(face)
     f.draw('padChair',waiting.base)

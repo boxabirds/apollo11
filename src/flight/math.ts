@@ -2,6 +2,8 @@
 export const DEG = Math.PI / 180
 export const TAU = Math.PI * 2
 export const G0 = 9.80665
+/** Gravity at the pad, m/s². */
+export const EARTH_G = 9.807
 export const clamp = (x: number, min = 0, max = 1) => Math.min(max, Math.max(min, x))
 export const mix = (x: number, y: number, t: number) => x + (y - x) * t
 export function smooth(lo: number, hi: number, x: number) {

@@ -76,30 +76,30 @@ export class LooseScene{
    * state object. Either, or the mission clock going back, sets every
    * object down again where its script has it at the new time. The
    * physics runs on the crew's clock, s.age: on the Moon the mission clock
-   * also counts the time the reconstruction leaves out. */
+   * also counts the time the reconstruction leaves out.
+   * With the height of its `deck` it is the launch pad, on the Earth. */
   resume(s:State){this.state=s}
-  begin(s:State){
+  begin(s:State,deck?:number){
     current=this
     this.space=undefined
-    if(s.phase==='eva')void this.prepare()
+    const pad=deck!==undefined,site=pad?undefined:s.descent
+    if(pad||s.phase==='eva')void this.prepare()
     const jump=s!==this.state||s.time<this.time
     if(jump)this.releases.clear()
     if(jump||s.age<this.age||s.age-this.age>.48)this.retained.clear()
-    if(jump&&this.world){
-      // Keep the ground and Eagle: rebuilding them costs a frame.
-      if(this.world.sameSite(s.descent))this.world.reset()
-      else{this.world.free();this.world=undefined}
-    }
+    // Keep the ground and Eagle: rebuilding them costs a frame.
+    if(jump&&this.world?.sameSite(site))this.world.reset()
+    else if(this.world&&(jump||this.world.pad!==pad)){this.world.free();this.world=undefined}
     // A new phase starts its age at zero: no time has passed for the crew.
     const dt=jump||s.age<this.age?0:s.age-this.age
     this.state=s;this.time=s.time;this.age=s.age
-    if(!this.world&&this.module)this.world=new this.module.LooseWorld(s.descent)
+    if(!this.world&&this.module)this.world=new this.module.LooseWorld(site,deck)
     this.world?.begin(dt)
   }
   /** After the crew are posed: boots are the soles actually drawn. */
-  end(soles:readonly (Matrix4|undefined)[]){
+  end(soles:readonly (Matrix4|undefined)[],parts=this.space?.fixtures){
     current=undefined
-    this.world?.end(soles,this.space?.fixtures)
+    this.world?.end(soles,parts)
   }
   replay(s:State,fn:(world:LooseWorld)=>void){
     if(!this.module)return false

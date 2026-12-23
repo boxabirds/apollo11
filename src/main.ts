@@ -390,7 +390,7 @@ async function start(resume=false,from?:number){
       }
       restorePoint(m,snapshot)
     }
-    await Promise.all([renderer.country(m.s.flag),m.s.phase==='eva'?world?.loose.prepare():undefined])
+    await Promise.all([renderer.country(m.s.flag),m.s.phase==='eva'||m.s.phase==='arm'?world?.loose.prepare():undefined])
     audio.stop()
     origin=snapshot?.origin
     practice.reset(await journal.open(snapshot?.session))

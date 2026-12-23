@@ -34,7 +34,7 @@ const areas:Record<string,string>={
   footpad:'shoe', ladder:'stair', 'lunar-contact':'probes feeler', 'plaque-call':'plaqueCover',
   'cm-console':'selector toggle guard cmToggle cmCentre cmCover cmStripedCover cmKnob',annunciator:'warningLight lens',meters:'meterNeedle cmNeedle cmPointer', 'access-arm':'placard',
   helmet:'helmet pressureHelmet bubble', suit:'arm torso padTorso suitPatch suitTag leg cabinBoot','white-room':'airUnit airCoil hoseLink hoseJoint padCap leadCap padShoe padChair', plss:'lifeSupport', rcu:'rcu','oxygen-dial':'rcuNeedle',
-  'grip-test':'gripGauge', glove:'glove gripGlove ivaGlove ivaGrip', overshoe:'boot', 'cabin-clothes':'jacket jacketTag collarCap flightSleeve flightLeg bootie hand handGrip',
+  'grip-test':'gripGauge', glove:'glove gripGlove ivaGlove ivaGrip ivaFist', overshoe:'boot', 'cabin-clothes':'jacket jacketTag collarCap flightSleeve flightLeg bootie hand handGrip handFist',
   intercom:'carrier headset headsetClip '+headMeshes.join(' '),
   flag:'flag', 'flag-staff':'flagpole flagTop flagHinge flagSlide',
   'flag-carrier':'flagWrap flagBracket flagSpring flagPin flagStrip flagLiner',

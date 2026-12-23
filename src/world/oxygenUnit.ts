@@ -1,37 +1,74 @@
 import {Quaternion,type Matrix4,type Vector3} from 'three'
-import {M,V,X,Y,Z,type Frame} from '../gpu/geometry.ts'
-import {clamp} from '../flight/math.ts'
+import {M,V,type Frame} from '../gpu/geometry.ts'
+import {clamp,EARTH_G} from '../flight/math.ts'
 import {body as B} from '../flight/locomotion.ts'
-import {handleRadius,hoseLength,hoseRadius,sockets} from '../data/oxygenUnit.ts'
+import {footDepth,hoseLength,hoseRadius,sockets,unitCase,unitMass} from '../data/oxygenUnit.ts'
 import {ports} from '../data/umbilicals.ts'
-import type {Pose,Skeleton} from './body.ts'
+import {fist,type Hook,type Pose,type Skeleton} from './body.ts'
+import {block,locate,tubeBetween} from './contactGeometry.ts'
+import {boxMass} from './handLoad.ts'
+import type {Barrier} from './handSpace.ts'
+import type {LooseSpec} from './loose.ts'
+import type {LooseWorld} from './looseWorld.ts'
 
-// The portable oxygen unit hangs from the fingers. It has no path of its own:
-// its handle is wherever the closed glove is, and gravity turns the case.
-const gripAt=V(0,-.103,.045) // middle of the closed fingers in models/flightWear.mjs
-const hang=V(.32,.795,.03)   // palm beside the thigh with the arm almost straight
-const swing=.045,sway=.05    // m and rad, a heavy case follows the arm a little
-/** Centre of the bar held by one hand. */
-export const gripPoint=(glove:Matrix4)=>gripAt.clone().applyMatrix4(glove)
+// The portable oxygen unit is a rigid body that hangs from the fist by one joint at
+// its bar (LooseWorld.hang). The hand leads, and the case follows as its weight allows.
+// The arm hangs almost straight, 0.61 m from the shoulder to the bar. A man who walks with a
+// weight like this does not swing that arm, and holds the hand at one distance from the line
+// he walks along, clear of his thigh. His hips sway in time with the swing of the case: a
+// hand that swayed with them would set it going.
+export const hang={side:.36,ahead:.03,length:.612} // m
+/** Lean of the chest away from the load, rad. Estimate. */
+const lean=.05
+// Share of critical damping that the grip gives the swing, and the rate at which the hand
+// turns the case to face ahead, rad/s. The wrist tips some 17° to either side before it stiffens. Estimates.
+const damping=.3,facing=9
+const {width,height,depth,drop}=unitCase,feet=(height+footDepth)/2
+const inertia=boxMass(unitMass,width,height,depth,V(0,-drop,0))
+/** Distance from the bar to the centre of oscillation, m, for a swing ahead and back. */
+export const swingLength=drop+inertia.inertia.x/(unitMass*drop)
+export const swingPeriod=2*Math.PI*Math.sqrt(swingLength/EARTH_G)
+export const unitSpec:LooseSpec={mass:unitMass,inertia,friction:.4,restitution:0,
+  parts:[block(width/2,feet,depth/2,M(0,-drop-footDepth/2,0))]}
+export const wrist={friction:2*damping*unitMass*drop*swingLength*2*Math.PI/swingPeriod,turn:inertia.inertia.y*facing**2,free:.3,stiff:120}
+
+const heading=(base:Matrix4)=>new Quaternion().setFromAxisAngle(up,Math.atan2(base.elements[8],base.elements[10]))
+/** Which way the case is turned now. Before the solver has loaded it hangs plumb. */
+export const unitTurn=(key:string,base:Matrix4,world?:LooseWorld)=>world?.turned(key)??heading(base)
+export const barAxis=(turn:Quaternion)=>V(0,0,1).applyQuaternion(turn)
+/** Middle of the bar in one fist. */
+export const gripPoint=(glove:Matrix4)=>fist.clone().applyMatrix4(glove)
 export const heldAt=(rig:Skeleton,k:number)=>gripPoint(rig.limbs.find(v=>v.k===k)!.glove)
 
-/** Arm of a man walking with the unit at his side. `k` is 1 for the left hand. */
-export function carryPose(base:Matrix4,pose:Pose,k:number,at?:Vector3,weight=1):Pose{
-  const stride=pose.move?Math.sin(pose.step)*k*swing*Math.min(1,pose.move):0
-  const goal=at??V(k*hang.x,hang.y,hang.z+stride).applyMatrix4(base)
-  const axis=V(0,0,1).transformDirection(base)
-  return k>0?{...pose,left:goal,leftAxis:axis,reachLeft:weight,radiusLeft:handleRadius}:
-    {...pose,right:goal,rightAxis:axis,reachRight:weight,radiusRight:handleRadius}
+/** A man on his feet with the unit at his side. `k` is 1 for the left hand. `share` is how much of
+ * its weight he has. */
+export function carryPose(base:Matrix4,pose:Pose,k:number,axis=V(0,0,1).transformDirection(base),share=1,to:Partial<Hook>={},reach=1):Pose{
+  const hook:Hook={...hang,axis,shut:1,...to},trunkRoll=(pose.trunkRoll??0)+k*lean*share
+  return k>0?{...pose,trunkRoll,hookLeft:hook,reachLeft:reach}:{...pose,trunkRoll,hookRight:hook,reachRight:reach}
 }
-/** The case below the bar, upright, facing the way its bearer walks. */
-export function unitFrame(at:Vector3,base:Matrix4,pose?:Pose){
-  const m=base.elements,heading=Math.atan2(m[8],m[10])
-  const rock=pose?.move?sway*Math.sin(pose.step+.6)*Math.min(1,pose.move):0
-  return M(at.x,at.y,at.z).multiply(Y(heading)).multiply(X(rock)).multiply(Z(.3*rock))
+/** The case with its bar at one place. */
+export const unitFrame=(at:Vector3,turn:Quaternion)=>M().makeRotationFromQuaternion(turn).setPosition(at)
+/** Give the hand's place to the solver. The hand carries the case along at `velocity` if
+ * the case has just appeared. */
+export function hangUnit(world:LooseWorld|undefined,key:string,at:Vector3,base:Matrix4,velocity:Vector3){
+  world?.hang({key,spec:unitSpec,age:0,frame:()=>unitFrame(at,heading(base))},unitFrame(at,heading(base)),wrist,velocity)
+}
+// The layers of the suit, or the coveralls, over a leg. Estimates.
+const cloth={mass:.5,give:.06}
+/** The legs that the case can swing against. */
+export function legBarriers(owner:string,rig:Skeleton):Barrier[]{
+  return rig.limbs.flatMap(({leg,hip,ankle,k})=>{
+    const knee=V(0,-B.thigh,0).applyMatrix4(leg.upper)
+    return [[hip,knee,thigh],[knee,ankle,shin]].map(([a,b,r],i)=>({owner,name:owner+' leg '+k+i,travel:0,inverse:0,cloth,
+      shape:locate(tubeBetween(a as Vector3,b as Vector3,r as number))}))
+  })
 }
 
+const up=V(0,1,0)
 type Capsule={a:Vector3,b:Vector3,r:number}
 const links=22
+// A hose is stiff. It goes round the foot of the case in a bend this deep, m, and evens out in this many rounds.
+const turnRoom=.14,rounds=6
 const thigh=.128,shin=.108,trunk=.2 // outer garment, m
 function capsules(rig:Skeleton):Capsule[]{
   const list=rig.limbs.flatMap(({leg,hip,ankle})=>{
@@ -48,12 +85,23 @@ function clear(p:Vector3,ahead:Vector3,list:Capsule[]){
     if(n<r)p.addScaledVector(d.addScaledVector(ahead,.6*r).normalize(),r-n)
   }
 }
+// The case pushes the end of a hose along in front of its face.
+function inFront(p:Vector3,unit:Matrix4,inside:Matrix4){
+  p.applyMatrix4(inside)
+  const side=width/2+hoseRadius,below=Math.max(0,-height/2-drop-footDepth-p.y)/turnRoom
+  const face=(depth/2+hoseRadius)*(1-below**2)
+  if(Math.abs(p.x)<side&&p.y<height/2-drop&&below<1&&p.z>-depth/4&&p.z<face)p.z=face
+  p.applyMatrix4(unit)
+}
 /** A slack hose from a chest fitting to a socket on the unit. It hangs under its
  * own weight, in front of the legs, and is worked out afresh for every pose. */
-export function hosePath(from:Vector3,to:Vector3,ahead:Vector3,out:Vector3,length:number,solids:Capsule[],floor:number){
+export function hosePath(from:Vector3,to:Vector3,ahead:Vector3,out:Vector3,length:number,solids:Capsule[],floor:number,unit?:Matrix4){
+  const inside=unit?.clone().invert()
+  // Clear of the front of the case, the more so when the man holds it out ahead of him.
+  const bulge=.13+.6*Math.max(0,to.clone().sub(from).dot(out)-.1)
   const curve=(sag:number)=>Array.from({length:links+1},(_,i)=>{
     const t=i/links,u=Math.sin(Math.PI*t)
-    return from.clone().lerp(to,t).addScaledVector(ahead,.12*u*(1-t)).addScaledVector(out,.13*u*t)
+    return from.clone().lerp(to,t).addScaledVector(ahead,.12*u*(1-t)).addScaledVector(out,bulge*u*t)
       .add(V(0,-sag*(1-(2*t-1)**4),0))
   })
   const reach=(points:Vector3[])=>points.reduce((sum,p,i)=>i?sum+p.distanceTo(points[i-1]):0,0)
@@ -63,14 +111,14 @@ export function hosePath(from:Vector3,to:Vector3,ahead:Vector3,out:Vector3,lengt
     if(reach(curve(mid))<length)low=mid;else high=mid
   }
   const path=curve(low)
-  for(let pass=0;pass<6;pass++)for(let i=1;i<links;i++){
+  for(let pass=0;pass<rounds;pass++)for(let i=1;i<links;i++){
     if(pass)path[i].lerp(path[i-1].clone().add(path[i+1]).multiplyScalar(.5),.35)
     if(i>1)clear(path[i],ahead,solids)
+    if(inside&&i>links/2&&i<links-1)inFront(path[i],unit!,inside)
     path[i].y=Math.max(path[i].y,floor+hoseRadius)
   }
   return path
 }
-const up=V(0,1,0)
 export function drawHose(f:Frame,path:Vector3[],radius=hoseRadius){
   for(let i=1;i<path.length;i++){
     const d=path[i].clone().sub(path[i-1]),l=d.length()
@@ -92,7 +140,7 @@ export function suitHosePaths(rig:Skeleton,unit:Matrix4,floor:number){
   ahead.y=0;ahead.normalize()
   return [ports.emergency,ports.purge].map(([x,y,z],i)=>{
     const [u,v,w]=sockets[i]
-    return hosePath(V(x,y,z+.045).applyMatrix4(rig.chest),V(u,v,w).applyMatrix4(unit),ahead,socket,hoseLength*(1-.07*i),solids,floor)
+    return hosePath(V(x,y,z+.045).applyMatrix4(rig.chest),V(u,v,w).applyMatrix4(unit),ahead,socket,hoseLength*(1-.07*i),solids,floor,unit)
   })
 }
 export function drawOxygen(f:Frame,unit:Matrix4,rig:Skeleton,floor:number){

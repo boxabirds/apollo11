@@ -12,8 +12,8 @@ import {solvePose,type Pose} from '../src/world/body.ts'
 import {armLevel} from '../src/world/access.ts'
 import {padCabin} from '../src/world/boardingMove.ts'
 import {gantryWalk,walker} from '../src/world/gantryWalk.ts'
-import {carryPose,gripPoint,heldAt,suitHosePaths,unitFrame} from '../src/world/oxygenUnit.ts'
-import {WhiteRoomCrew,backupPose,handover,helperPose,leaderPose,passing,passingPoint,waitingPose} from '../src/world/whiteRoomCrew.ts'
+import {carryPose,gripPoint,heldAt,suitHosePaths,unitFrame,unitTurn} from '../src/world/oxygenUnit.ts'
+import {WhiteRoomCrew,backupPose,fists,handover,released,taken,helperPose,leaderPose,passing,passingPoint,waitingPose} from '../src/world/whiteRoomCrew.ts'
 import {aboard,allSeated,backupLeaves,climbIn,helping,seated} from '../src/world/ingressOrder.ts'
 import {patches,SuitPatches} from '../src/world/suitPatches.ts'
 import {PressureCover} from '../src/cloth/cover.ts'
@@ -25,25 +25,25 @@ function mesh(id:string){
   return Array.from({length:buf.readUInt32LE(4)},(_,i)=>V(buf.readFloatLE(16+i*24),buf.readFloatLE(20+i*24),buf.readFloatLE(24+i*24)))
 }
 const scene=(p:number,t=p)=>{
-  const {base,pose}=gantryWalk(p,speed),own=carryPose(base,pose,1),rig=solvePose(base,WhiteRoomCrew.commander(p,base,pose),t)
-  const helper=helperPose(p,V(0,.17,.05).applyMatrix4(rig.helmet),passingPoint(p,own.left!))
+  const {base,pose}=gantryWalk(p,speed),rig=solvePose(base,WhiteRoomCrew.commander(p,base,pose),t)
+  const helper=helperPose(p,V(0,.17,.05).applyMatrix4(rig.helmet),passingPoint(p))
   return {base,pose,rig,helper,other:solvePose(helper.base,helper.pose,t)}
 }
 
 test('each man carries his unit in a closed glove beside his thigh, with the arm hanging',()=>{
-  for(let p=0;p<handover[0];p+=.07)for(const id of [walker.commander,walker.pilot,walker.technician]){
+  for(let p=0;p<11;p+=.07)for(const id of [walker.commander,walker.pilot,walker.technician]){
     const k=id===walker.commander?1:-1,{base,pose}=gantryWalk(p,speed,id),rig=solvePose(base,carryPose(base,pose,k),p)
     const {glove,arm,wrist,shoulder,holding}=hand(rig,k),at=heldAt(rig,k),body=at.clone().applyMatrix4(base.clone().invert())
     assert(holding,'open hand at '+p)
     // The bar lies in the palm, and the case hangs straight down from it.
     assert(at.distanceTo(gripPoint(glove))<1e-9)
-    const unit=unitFrame(at,base,pose)
+    const unit=unitFrame(at,unitTurn('',base))
     assert(V().setFromMatrixPosition(unit).distanceTo(at)<1e-9)
     assert(V(0,1,0).transformDirection(unit).y>.99)
     // Natural: at the side, below the hip joint, never out in front.
     assert(k*body.x>.26&&k*body.x<.48,'side '+body.x+' at '+p)
     assert(Math.abs(body.z)<.17,'ahead '+body.z+' at '+p)
-    assert(shoulder.y-at.y>.5&&-arm.flex<1.05,'arm '+(shoulder.y-at.y)+' '+arm.flex)
+    assert(shoulder.y-at.y>.5&&-arm.flex<.6,'arm '+(shoulder.y-at.y)+' '+arm.flex)
     assert(V().setFromMatrixPosition(wrist).y<shoulder.y-.38)
     const foot=at.y-unitCase.drop-unitCase.height/2-armLevel
     assert(foot>.12,'case foot '+foot)
@@ -53,10 +53,15 @@ test('each man carries his unit in a closed glove beside his thigh, with the arm
 test('the unit passes to the technician without leaving a glove, and he keeps it',()=>{
   let last:ReturnType<typeof V>|undefined
   for(let p=handover[0]-.5;p<=hatchDistance;p+=.01){
-    const {rig,other}=scene(p),u=passing(p),a=heldAt(rig,1),b=heldAt(other,1)
-    const gap=u<=.44?0:u>=.56?0:a.distanceTo(b)
-    assert(gap<.07,'gloves apart by '+gap+' at '+p)
-    const at=u<.5?a:b
+    const {rig,other}=scene(p),u=passing(p),place=fists(u),axis=V(-1)
+    // Each fist is at its own place on the bar, and both agree on where the bar is.
+    const a=heldAt(rig,1).addScaledVector(axis,-place.commander),b=heldAt(other,1).addScaledVector(axis,-place.helper)
+    const both=u>=taken&&u<=released
+    if(both){
+      assert(a.distanceTo(b)<.015,'the fists put the bar '+a.distanceTo(b)+' apart at '+p)
+      assert(heldAt(rig,1).distanceTo(heldAt(other,1))>.09,'one hand inside the other at '+p)
+    }
+    const at=WhiteRoomCrew.bar(p,axis,rig,other)
     if(last)assert(at.distanceTo(last)<.09,'jump at '+p+' '+at.distanceTo(last))
     last=at
     if(u>=1)assert(hand(other,1).holding&&at.y-armLevel>.75)
@@ -67,8 +72,8 @@ test('the unit passes to the technician without leaving a glove, and he keeps it
 
 test('the hoses join the suit to the unit without cutting a leg or stretching',()=>{
   for(let p=0;p<=hatchDistance;p+=.11){
-    const {base,pose,rig,other}=scene(p),u=passing(p),at=u<.5?heldAt(rig,1):heldAt(other,1)
-    const unit=unitFrame(at,base,pose)
+    const {base,rig,other}=scene(p),at=WhiteRoomCrew.bar(p,V(-1),rig,other)
+    const unit=unitFrame(at,unitTurn('',base))
     for(const path of suitHosePaths(rig,unit,armLevel)){
       const length=path.reduce((s,q,i)=>i?s+q.distanceTo(path[i-1]):0,0)
       assert(length<hoseLength*1.22,'hose '+length+' at '+p)

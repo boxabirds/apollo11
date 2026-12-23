@@ -3,7 +3,7 @@
 // 69-H-1121 (the units close up) and KSC-69PC-338 (the team in the White Room).
 import {CatmullRomCurve3,Vector3} from 'three'
 import {sides,arc,finishes} from './kit.mjs'
-import {unitCase,handleRadius,sockets,hoseRadius} from '../src/data/oxygenUnit.ts'
+import {unitCase,handleHalf,handleRadius,sockets,hoseRadius} from '../src/data/oxygenUnit.ts'
 
 // The team wore white cloth caps. The pad leader's was pale yellow.
 Object.assign(finishes,{padYellow:['ecd67e',12]})
@@ -15,11 +15,15 @@ function airUnit(d){
   d.box('steel',[0,-drop-h/2-.008,0],[w*.82,.016,z*.86],.004)
   for(const k of sides){
     d.box('steel',[k*(w/2+.002),-drop,0],[.006,h*.78,z*.72],.002)
-    d.rod('chrome',[0,top-.004,k*.066],[0,-.002,k*.066],.0075,12)
-    d.cyl('iron',[0,top+.002,k*.066],.017,.012,16)
+    d.box('steel',[0,top+.008,k*handleHalf],[.05,.018,.034],.004)
+    d.rod('chrome',[-.027,top+.011,k*handleHalf],[.027,top+.011,k*handleHalf],.005,10)
     for(let j=0;j<3;j++)d.cyl('rubber',[k*.045,top-.072-j*.118,z/2+.002],.009,.008,14,[90,0,0])
   }
-  d.rod('rubber',[0,0,-.074],[0,0,.074],handleRadius,20)
+  // The handle is one stout loop of bright tube, as thick as a finger, between two
+  // brackets on the lid (69-H-1121, Collins's unit).
+  const bend=.024
+  const corner=k=>arc(9,t=>[0,-bend+bend*Math.sin(t*Math.PI/2),k*(handleHalf-bend+bend*Math.cos(t*Math.PI/2))])
+  d.tube('aluminium',[[0,top+.006,-handleHalf],...corner(-1),...corner(1).reverse(),[0,top+.006,handleHalf]],handleRadius,18)
   for(let j=0;j<5;j++)d.cyl('rubber',[(j-2)*.027,top-.034,z/2+.005],.0075,.006,12,[90,0,0])
   // A round gauge and its valve on the top face, clear of the knuckles.
   d.cyl('iron',[.047,top+.01,-.083],.024,.024,22)

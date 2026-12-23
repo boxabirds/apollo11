@@ -450,7 +450,8 @@ export class World{
       padLight(f,t)
       const walking=Math.abs(s.armSpeed??0)
       const {base:suit,pose:gait,x,y,duck:fraction}=gantryWalk(s.armPosition,walking)
-      const walker=WhiteRoomCrew.commander(s.armPosition,suit,gait)
+      if(this.livePhysics)this.loose.begin(s,armLevel)
+      const walker=WhiteRoomCrew.commander(s.armPosition,suit,gait,this.loose.world)
       f.mode=5;f.shadowAt.set(x-2.3,99,0);f.shadowWidth=17;f.shadowDepth=65
       const yaw=this.yaw+(this.mode===2?Math.PI:0)
       const dir=V(-1,-.119-.28*fraction,0).applyMatrix4(Z(-this.pitch)).applyMatrix4(Y(yaw))
@@ -474,7 +475,7 @@ export class World{
         cam.near=.022
         cam.build(this.aspect)
       }
-      this.padCrew.draw(f,s,walking,this.crew[0],this.crew[2],this.crew[1])
+      this.padCrew.draw(f,s,walking,this.crew[0],this.crew[2],this.crew[1],this.loose)
       stack(f,M(),t,true);complex(f,M(),t)
       if(x<6.6){
         drawCabin(f,s,padCabin)

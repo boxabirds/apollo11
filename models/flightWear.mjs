@@ -124,15 +124,17 @@ function footwear(d,suit=false){
 
 // Local hand frame is attached at the wrist. +Z is the palm normal,
 // -Y is extension along the metacarpals. Mirror about X for the left hand.
-function hand(d,closed,glove=false){
+function hand(d,closed,glove=false,fist=false){
   // The gloves worn inside Columbia were black, under white cuffs with dark
   // stripes (KSC-69PC-399, KSC-69P-639).
   const skin=glove?'rubber':'handSkin',fold=glove?'black':'knuckle',nail=glove?'rubber':'nail'
   const allowance=glove?.0038:0
   if(glove){
     d.cyl('cloth',[0,.03,0],.069,.104,30)
-    for(const y of [-.012,.056])d.cyl('rubber',[0,y,0],.0705,.017,30)
-    d.ring('aluminium',[0,.076,0],.066,.005,28,7)
+    // The sleeve of a straight arm comes down over the upper stripe and the ring. Keep both
+    // stripes of the fist below its hem.
+    for(const y of fist?[-.012,.024]:[-.012,.056])d.cyl('rubber',[0,y,0],.0705,.017,30)
+    if(!fist)d.ring('aluminium',[0,.076,0],.066,.005,28,7)
     d.cyl('rubber',[0,-.028,.002],.052,.029,26)
   }else{
     d.ball(skin,[0,.003,0],[.036,.058,.026],26,14)
@@ -162,14 +164,16 @@ function hand(d,closed,glove=false){
     const root=[x,-[.088,.092,.088,.079][j],.006]
     const lengths=[[.042,.027,.022],[.046,.031,.023],[.044,.03,.022],[.036,.022,.02]][j]
     const flex=closed?[.478,.477,.54,.581][j]:.054+j*.127
-    const angles=closed?[flex,1.374,2.231]:[flex,flex+.37,flex+.538]
+    // The fist wraps a bar of 13 mm radius at `fist` in src/world/body.ts.
+    const angles=fist?[.75,2.2,2.9]:closed?[flex,1.374,2.231]:[flex,flex+.37,flex+.538]
     digit(root,angles,lengths,.0117-.00049*j+allowance,closed?0:(j-1.5)*.059)
     if(!glove)d.rod(skin,[x*.61,-.007,-.018],[x,root[1]+.001,-.006],.0027,8,.0044)
   }
-  digit([-.036,-.037,.021],closed?[1.34,1.11,.728]:[.86,.573,.525],[.033,.031,.026],.0152+allowance,closed?-.177:-.359)
+  digit([-.036,-.037,.021],fist?[1.35,1.2,.25]:closed?[1.34,1.11,.728]:[.86,.573,.525],[.033,.031,.026],.0152+allowance,fist?.15:closed?-.177:-.359)
 }
 export const flightWear={
   jacket,jacketTag,collarCap,headset,headsetClip:d=>headset(d,true),flightSleeve,flightLeg,
   bootie:d=>footwear(d),cabinBoot:d=>footwear(d,true),
-  hand:d=>hand(d,false),handGrip:d=>hand(d,true),ivaGlove:d=>hand(d,false,true),ivaGrip:d=>hand(d,true,true)
+  hand:d=>hand(d,false),handGrip:d=>hand(d,true),ivaGlove:d=>hand(d,false,true),ivaGrip:d=>hand(d,true,true),
+  handFist:d=>hand(d,true,false,true),ivaFist:d=>hand(d,true,true,true)
 }

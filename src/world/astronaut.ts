@@ -196,7 +196,10 @@ export class CrewMember{
         f.draw('lmCuff',hand.wrist)
         f.draw(k>0?'lmThrottleGlove':'lmStickGlove',glove.clone().scale(V(-k,1,1)),1,0,true,k>0?-103:0)
       }else{
-        const id=sealed?(holding?'ivaGrip':'ivaGlove'):(holding?'handGrip':'hand')
+        // A fist round a carried bar opens by way of the usual grip.
+        const shut='shut' in hand?hand.shut:undefined
+        const id=(shut??0)>.7?(sealed?'ivaFist':'handFist'):
+          (shut===undefined?holding:shut>.3)?(sealed?'ivaGrip':'handGrip'):sealed?'ivaGlove':'hand'
         f.draw(id,glove.clone().scale(V(-k,1,1)),1,pose.variant??0,true,k>0?-103:0)
       }
       if(pose.direct&&!pose.seated&&!pose.eva)continue
