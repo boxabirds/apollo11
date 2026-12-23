@@ -109,3 +109,79 @@ test('the door lanyard of the science bay is made of short links and has no shar
   assert(longest<.15,'a straight piece of '+longest+' m')
   assert(most<.7,'corner of '+most+' rad at '+at)
 })
+
+test('cords that all come into view at once share the work of settling between pictures',()=>{
+  let work=0
+  const y=ground(0,0)+up,slack=new Slack({project(){work++}}),spent:number[]=[]
+  const line=(k:number)=>slack.hang('line '+k,V(k,y,0),V(k+.3,y+.4,0),.9,tape)
+  for(let picture=0;picture<60;picture++){
+    work=0
+    slack.begin(1/60)
+    for(let k=0;k<5;k++)line(k)
+    spent.push(work)
+  }
+  const usual=spent[40]
+  assert(usual>0)
+  assert(Math.max(...spent)<=1.5*usual,'most '+Math.max(...spent)+', usually '+usual)
+  // And they hang still by then, as they did when they were settled in one go.
+  const before=line(0).map(p=>p.clone())
+  slack.begin(1/60)
+  assert(line(0).every((p,i)=>p.distanceTo(before[i])<.01))
+})
+
+test('a link well clear of a surface that stands still does not ask for it again, and hangs the same',()=>{
+  // A wall that the cord swings against at one end only.
+  const y=ground(0,0)+up,a=V(0,y,0),b=V(1.2,y,0)
+  let asked=0
+  const wall=(fixed?:true):Surface=>({fixed,project(p,r){
+    asked++
+    const gap=.2-p.x-r
+    if(p.y<y-.2&&gap>-.1&&p.x+r>.2&&p.x<.3){p.x=.3+r;return 0}
+    return Math.max(0,Math.min(Math.hypot(Math.max(0,.2-p.x,p.x-.3),Math.max(0,p.y-y+.2))-r))
+  }})
+  const swing=(space:Surface)=>{
+    const c=new Cord(a,b,20,.004,2,.9,1)
+    asked=0
+    for(let i=0;i<240;i++)c.step(1/60,a,b,space)
+    return {asked,p:c.p}
+  }
+  const every=swing(wall()),spared=swing(wall(true))
+  assert(spared.asked<.5*every.asked,spared.asked+' of '+every.asked)
+  every.p.forEach((p,i)=>assert(p.distanceTo(spared.p[i])<1e-9,'link '+i))
+})
+
+test('a cord comes to rest however the time is cut up into crew steps and pictures',()=>{
+  // The steps of each picture, ms. The last of them, the one that is drawn, is what is left over.
+  const step=1000/60,many=(n:number)=>Array<number>(n).fill(step)
+  for(const plan of [[[step]],[[step],[step],many(2)],[many(6),many(7)],[many(16)],[[8.3]],
+    [[step,4.9],[8.1],[step,step,11.2],[step,1.5],[step,12.7]]]){
+    let work=0,last:Vector3[]|undefined
+    const name=JSON.stringify(plan.map(p=>p.map(Math.round)))
+    const y=ground(0,0)+up,a=V(0,y,0),b=V(.3,y+.4,0),slack=new Slack({project(){work++}})
+    for(let t=0,picture=0;t<12;picture++){
+      const steps=plan[picture%plan.length]
+      work=0
+      steps.forEach((ms,k)=>{
+        t+=ms/1000
+        slack.begin(ms/1000,k<steps.length-1)
+        slack.hang('line',a,b,.9,tape)
+      })
+      const p=slack.hang('line',a,b,.9,tape)
+      if(t>10){
+        assert.equal(work,0,name+': still at work after ten seconds')
+        if(last)assert(p.every((q,i)=>q.distanceTo(last![i])<1e-6),name+': it trembles')
+      }
+      last=p.map(q=>q.clone())
+    }
+  }
+})
+
+test('a line stays on its two ends in every picture, also between two steps of the solver',()=>{
+  const y=ground(0,0)+up,slack=new Slack(none)
+  for(let n=0;n<240;n++){
+    const a=V(.002*n,y,0),b=V(.3+.002*n,y+.4,0)
+    slack.begin(1/144)
+    const p=slack.hang('line',a,b,.9,tape)
+    assert(p[0].distanceTo(a)<1e-6&&p.at(-1)!.distanceTo(b)<1e-6,'off its ends in picture '+n)
+  }
+})

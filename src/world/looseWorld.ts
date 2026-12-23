@@ -14,7 +14,7 @@ import type {State} from '../flight/state.ts'
 import type {LooseSpec,Scripted} from './loose.ts'
 import {heel,type Barrier} from './handSpace.ts'
 import access from '../data/egress.json' with {type:'json'}
-import {Slack} from './slack.ts'
+import {Slack,type SlackSpec} from './slack.ts'
 import {transportAxis,locate,proximity,type ContactQuery,type Shape,type Solid} from './contactGeometry.ts'
 
 /** How a closed hand resists a load that hangs from it. The hand lets the load
@@ -161,6 +161,9 @@ type Item={tether?:R.ImpulseJoint,anchor?:Anchor,fall?:number,reach:number,key:s
 type Patch={x:number,z:number,heights:Float32Array,filled:number,body?:R.RigidBody,used:number}
 
 const porchThick=.17 // m, models/landingGear.mjs
+// The ways in which the parts of Eagle are bounded: the faces, edges and corners of a cube.
+const around=[-1,0,1].flatMap(x=>[-1,0,1].flatMap(y=>[-1,0,1].flatMap(z=>x||y||z?[new Vector3(x,y,z).normalize()]:[])))
+const rehearsed:SlackSpec={links:20,radius:.006,bend:.88,loss:1}
 const surfaceNormal=new Vector3()
 const clampShare=(u:number)=>Math.max(0,Math.min(1,u))
 const pose=():Pose=>({p:new Vector3(),q:new Quaternion()})
@@ -206,8 +209,10 @@ export class LooseWorld{
   private chains=new Map<string,SectionChain>()
   private hoses=new Map<string,HoseChain>()
   /** The slack cords, tapes and straps. */
-  readonly slack=new Slack({project:(p,r)=>this.offEagle(p,r)})
-  private shells:{collider:R.Collider,middle:Vector3,reach:number}[]=[]
+  readonly slack=new Slack({fixed:true,project:(p,r)=>this.offEagle(p,r)})
+  private shells:{collider:R.Collider,middle:Vector3,reach:number,
+    /** Planes it lies behind: four numbers each, the way out and how far along it that is. */
+    planes:Float64Array}[]=[]
   private porch?:Solid
   private carry=0
   private paused=false
@@ -271,27 +276,47 @@ export class LooseWorld{
       middle.multiplyScalar(3/points.length)
       let reach=0
       for(let i=0;i<points.length;i+=3)reach=Math.max(reach,corner.fromArray(points,i).distanceTo(middle))
-      this.shells.push({collider,middle:middle.multiplyScalar(millimetres).applyMatrix4(m),reach:reach*millimetres})
+      const planes=new Float64Array(4*around.length),out=new Vector3()
+      around.forEach((way,k)=>{
+        out.copy(way).transformDirection(m)
+        let most=-Infinity
+        for(let i=0;i<points.length;i+=3)most=Math.max(most,corner.fromArray(points,i).multiplyScalar(millimetres).applyMatrix4(m).dot(out))
+        planes.set([out.x,out.y,out.z,most],4*k)
+      })
+      this.shells.push({collider,middle:middle.multiplyScalar(millimetres).applyMatrix4(m),reach:reach*millimetres,planes})
     }
     const {porchWidth:w,porchDepth:l,porchY:y,porchZ:z}=access
     // Take the engine's first query now, while the moonwalk loads.
     this.offEagle(new Vector3(d.x,d.floor+1,d.z),.01)
     this.porch=locate({shape:{kind:'box',x:w/2,y:porchThick/2,z:l/2},at:new Matrix4().makeTranslation(0,y-porchThick/2,z-l/2)},surfaceFrame(d.x,d.floor,d.z))
+    // The slack cords too: one over the porch, down along the ladder.
+    const at=(height:number,out:number)=>new Vector3(0,height,z+out).applyMatrix4(surfaceFrame(d.x,d.floor,d.z))
+    this.slack.rehearse(at(y+.3,-l),at(1,1),y+l,rehearsed)
   }
-  /** Moves a point of a cord out of Eagle's lower stage. The collider has no openings. */
+  /** Moves a point of a cord out of Eagle's lower stage. The collider has no openings.
+   * Returns how far the point is clear of all of it. */
   private offEagle(at:Vector3,radius:number){
-    for(const {collider,middle,reach} of this.shells){
-      if(at.distanceToSquared(middle)>(reach+radius)**2)continue
+    let clear=Infinity
+    for(const {collider,middle,reach,planes} of this.shells){
+      let off=at.distanceTo(middle)-reach-radius
+      // In front of any one of its planes it is at least that far away. The engine is asked
+      // only about the part that is really close.
+      if(off<=0)for(let i=0;i<planes.length;i+=4)
+        off=Math.max(off,planes[i]*at.x+planes[i+1]*at.y+planes[i+2]*at.z-planes[i+3]-radius)
+      if(off>0){clear=Math.min(clear,off);continue}
       const hit=collider.projectPoint(at,false)
-      if(!hit)continue
+      if(!hit){clear=0;continue}
       const out=surfaceNormal.set(at.x-hit.point.x,at.y-hit.point.y,at.z-hit.point.z),gap=out.length()
-      if(gap<1e-7||!hit.isInside&&gap>=radius)continue
+      if(gap<1e-7||!hit.isInside&&gap>=radius){clear=Math.min(clear,gap-radius);continue}
       at.addScaledVector(out,hit.isInside?-(1+radius/gap):(radius-gap)/gap)
+      clear=0
     }
     if(this.porch){
       const gap=proximity(at,this.porch,surfaceNormal)
       if(gap<radius)at.addScaledVector(surfaceNormal,radius-gap)
+      clear=Math.min(clear,gap-radius)
     }
+    return Math.max(0,clear)
   }
   free(){this.world.free()}
   get pad(){return !this.site}
@@ -318,14 +343,14 @@ export class LooseWorld{
     this.carry=this.since=0
     this.bootFrom.fill(undefined);this.bootTo.fill(undefined)
   }
-  begin(dt:number){
+  begin(dt:number,unseen=false){
     this.observers.length=0
     this.frame++
     this.paused=dt===0
     this.spent=0
     this.skipped=dt>maxSteps*step
     this.followed=this.skipped?maxSteps*step/dt:1
-    this.slack.begin(Math.min(dt,maxSteps*step))
+    this.slack.begin(Math.min(dt,maxSteps*step),unseen)
     this.since+=Math.max(0,dt)
     this.carry=Math.min(this.carry+Math.max(0,dt),maxSteps*step)
     for(const item of this.items.values())item.seen=false

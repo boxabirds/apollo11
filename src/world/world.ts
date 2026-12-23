@@ -645,9 +645,9 @@ export class World{
     const f=this.intermediate??=new Frame(frame.meshes)
     f.reset()
     f.clock=s.age
-    this.fieldStep(f,s,lead(s),true)
+    this.fieldStep(f,s,lead(s),true,undefined,true)
   }
-  private fieldStep(f:Frame,s:State,actor:ReturnType<typeof lead>|undefined,live:boolean,craft?:ReturnType<typeof M>){
+  private fieldStep(f:Frame,s:State,actor:ReturnType<typeof lead>|undefined,live:boolean,craft?:ReturnType<typeof M>,unseen=false){
     if(live&&actor&&this.equipment.needsStart(s)){
       let probe:Frame|undefined
       for(const earlier of approach(s)){
@@ -661,11 +661,11 @@ export class World{
         this.loose.resume(s)
       }
     }
-    return this.equipmentStep(f,s,actor,live,craft)
+    return this.equipmentStep(f,s,actor,live,craft,unseen)
   }
-  private equipmentStep(f:Frame,s:State,actor:ReturnType<typeof lead>|undefined,live:boolean,craft?:ReturnType<typeof M>){
+  private equipmentStep(f:Frame,s:State,actor:ReturnType<typeof lead>|undefined,live:boolean,craft?:ReturnType<typeof M>,unseen=false){
     if(live){
-      this.loose.begin(s)
+      this.loose.begin(s,undefined,unseen)
       beginWork(s,this.equipment,this.hands,actor,this.crew.map(c=>c.skeleton))
     }
     const field=equipment(s,f,actor,undefined,this.bag?.shape,this.pouch?.shape,this.bulkBag?.shape,craft,!!(actor&&live))

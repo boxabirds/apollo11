@@ -77,9 +77,10 @@ export class LooseScene{
    * object down again where its script has it at the new time. The
    * physics runs on the crew's clock, s.age: on the Moon the mission clock
    * also counts the time the reconstruction leaves out.
+   * `unseen`: a crew step between two pictures.
    * With the height of its `deck` it is the launch pad, on the Earth. */
   resume(s:State){this.state=s}
-  begin(s:State,deck?:number){
+  begin(s:State,deck?:number,unseen=false){
     current=this
     this.space=undefined
     const pad=deck!==undefined,site=pad?undefined:s.descent
@@ -94,7 +95,7 @@ export class LooseScene{
     const dt=jump||s.age<this.age?0:s.age-this.age
     this.state=s;this.time=s.time;this.age=s.age
     if(!this.world&&this.module)this.world=new this.module.LooseWorld(site,deck)
-    this.world?.begin(dt)
+    this.world?.begin(dt,unseen)
   }
   /** After the crew are posed: boots are the soles actually drawn. */
   end(soles:readonly (Matrix4|undefined)[],parts=this.space?.fixtures){

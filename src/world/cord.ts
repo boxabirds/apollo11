@@ -6,7 +6,9 @@ import {ground} from '../flight/terrain.ts'
 export type Pin={index:number,where:Vector3,hand?:number}
 const diff=V()
 /** What a cord rests against: moves a point of this radius out of it. */
-export type Surface={project(point:Vector3,radius:number,hand?:number):unknown}
+export type Surface={project(point:Vector3,radius:number,hand?:number):unknown,
+  /** It stands still, and `project` returns how far the point may go before it could touch, m. */
+  fixed?:true}
 /** How much of a bend a pass over the cord undoes. */
 const unbend=.14
 
@@ -18,6 +20,9 @@ export class Cord{
   readonly v:Vector3[]=[]
   private old:Vector3[]=[]
   private heights:number[]=[]
+  // Where each node last asked a fixed surface, and how far from there it is clear of it.
+  private asked:Vector3[]=[]
+  private clear:number[]=[]
   private stepLength:number
   /** `bend`: the shortest chord over two links, as a share of their length. Zero is a cord
    * with no stiffness, whose links may also fold up. `loss`: how fast its swing dies, 1/s. */
@@ -56,11 +61,11 @@ export class Cord{
   get length(){return this.stepLength*this.last}
   set length(length:number){this.stepLength=length/this.last}
 
-  /** Without a `b` its lower end hangs free. */
-  step(dt:number,a:Vector3,b:Vector3|undefined,space:Surface,pin?:Pin,terrain=ground){
+  /** Without a `b` its lower end hangs free. `most`: into how many steps to divide the time at most. */
+  step(dt:number,a:Vector3,b:Vector3|undefined,space:Surface,pin?:Pin,terrain=ground,most=Infinity){
     const {p,v,last,old,heights,radius,bend}=this
     const free=b?last:last+1 // one past the last node that can move
-    const n=Math.ceil(dt*90-1e-8)
+    const n=Math.min(most,Math.ceil(dt*90-1e-8))
     if(n<=0)return
     const h=dt/n
     const here=p[0].clone(),there=p[last].clone()
@@ -105,7 +110,13 @@ export class Cord{
           if(end)w.sub(diff)
         }
         for(let i=1;i<free;i++)if(i!==index){
-          if(pass===5||pass===13)space.project(p[i],radius,Math.abs(i-index)<3?pin?.hand:undefined)
+          if((pass===5||pass===13)&&!(space.fixed&&this.clear[i]>0&&p[i].distanceToSquared(this.asked[i])<this.clear[i]**2)){
+            const room=space.project(p[i],radius,Math.abs(i-index)<3?pin?.hand:undefined)
+            if(space.fixed){
+              this.clear[i]=typeof room==='number'?room:0
+              this.asked[i]?this.asked[i].copy(p[i]):this.asked[i]=p[i].clone()
+            }
+          }
           p[i].y=Math.max(heights[i],p[i].y)
         }
       }
