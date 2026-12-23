@@ -5,7 +5,9 @@ const N=256u;
 const MASK=255u;
 const D=25u;
 const TAU=6.28318530718;
+fn sqr(x:f32)->f32{return x*x;}
 const lengths=vec4f(387.4,45.13,5.719,.7513);
+// warm: how many layers carry their foam over from the last frame.
 struct Run {time:f32,dt:f32,warm:f32,pad:f32}
 @group(0) @binding(0) var<uniform> run:Run;
 @group(0) @binding(1) var<storage,read> initial:array<vec4f>;
@@ -92,16 +94,29 @@ fn slopes(@builtin(global_invocation_id) cell:vec3u){
   let steep=1.-smoothstep(.635,.811,n.y);
   let fresh=steep*(.72+.28*smoothstep(-.095,.185,value.w));
   let old=history[index]*exp(-run.dt*(.42+f32(l)*.55));
-  let foam=max(fresh,old*run.warm);
+  let foam=max(fresh,select(0.,old,f32(l)<run.warm));
   history[index]=foam;
   textureStore(emitSlope,p,l,vec4f(slope,foam,dot(slope,slope)));
 }
 const foamWeight=array<f32,4>(1.,.573,.039,.039);
-// How white the near sea is on average for the same foam, as in water.wgsl.
-fn froth(x:f32)->f32{return .93*smoothstep(.02,.62,x);}
-fn netCover(amount:f32)->f32{return smoothstep(0.,.75,amount);}
-fn foamTone(amount:f32)->f32{return .72+.28*amount;}
-fn whitecap(x:f32)->f32{return netCover(froth(x))*foamTone(froth(x));}
+// Breaking leaves a round patch of foam in the wave field, because the short crests
+// of a wind sea run many ways. From the air a whitecap is long and thin: white where
+// the crest is breaking now, and drawn out along it. +X downwind as in water.wgsl.
+const crosswind=vec2f(.15126082,-.98849389);
+const reach=5;        // samples to each side along the crest
+const spacing=1.4;    // texels between them
+fn whitecap(p:vec2i,l:i32)->f32{return smoothstep(.12,.5,foamWeight[l]*samplePoint(p,l).z);}
+fn drawnOut(p:vec2i,l:i32)->f32{
+  var white=0.;
+  var sum=0.;
+  for(var k=-reach;k<=reach;k++){
+    let along=f32(k)*spacing*crosswind;
+    let weight=1.-sqr(f32(k)/f32(reach+1));
+    white+=weight*(whitecap(p+vec2i(round(along)),l)+whitecap(p+vec2i(round(along+vec2f(1.))),l));
+    sum+=2.*weight;
+  }
+  return white/sum;
+}
 @compute @workgroup_size(8,8)
 fn level(@builtin(global_invocation_id) cell:vec3u){
   if(any(cell.xy>=textureDimensions(emitSlope))){return;}
@@ -110,11 +125,9 @@ fn level(@builtin(global_invocation_id) cell:vec3u){
   var a=textureLoad(field,p,l,0);var b=textureLoad(field,p+vec2i(0,1),l,0);
   var c=textureLoad(field,p+vec2i(1,0),l,0);var d=textureLoad(field,p+vec2i(1,1),l,0);
   // The finest level keeps the foam left by breaking. Every coarser level holds
-  // the share of the sea that shows white, thresholded as water.wgsl does it,
-  // so that a far view averages whitecaps instead of thinning them away.
-  if(textureDimensions(emitSlope).x==N/2u){
-    let w=foamWeight[l];
-    a.z=whitecap(a.z*w);b.z=whitecap(b.z*w);c.z=whitecap(c.z*w);d.z=whitecap(d.z*w);
-  }
-  textureStore(emitSlope,cell.xy,l,(a+b+c+d)*.25);
+  // the share of the sea that shows white, so that a far view averages whitecaps
+  // instead of thinning them away.
+  var mean=(a+b+c+d)*.25;
+  if(textureDimensions(emitSlope).x==N/2u){mean.z=drawnOut(p,i32(l));}
+  textureStore(emitSlope,cell.xy,l,mean);
 }

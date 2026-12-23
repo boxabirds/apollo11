@@ -126,7 +126,7 @@ export class Water{
     impact.run(enc,w.contact>=0?w.trace:[])
     const depth=count
     if(this.stages!==depth||Math.abs(delta)>.0001){
-      this.d.queue.writeBuffer(clock,0,new Float32Array([real,Math.min(.3,Math.abs(delta)),Number(this.stages===depth&&delta>=0&&delta<.48),0]))
+      this.d.queue.writeBuffer(clock,0,new Float32Array([real,Math.min(.3,Math.abs(delta)),delta>=0&&delta<.48?Math.min(this.stages,depth):0,0]))
       const commands=enc.beginComputePass({label:'Pacific FFT'})
       const run=({p,b}:Kernel,x:number,y:number,z=1)=>{
         commands.setPipeline(p);commands.setBindGroup(0,b);commands.dispatchWorkgroups(x,y,z)

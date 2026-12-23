@@ -28,6 +28,8 @@ fn windFrame(xz:vec2f)->vec2f{
 }
 // Weight of each layer's breaking in the whitecaps (also in waves.wgsl).
 const foamWeight=array<f32,4>(1.,.573,.039,.039);
+// Metres away where the net of foam (lace) gives way to whitecaps as seen from the air.
+const aerial=vec2f(60.,180.);
 fn resolved(footprint:f32,texel:f32)->f32{return 1.-smoothstep(.5,2.,footprint/texel);}
 // Each wave layer is one repeating FFT patch. Seen from a parachute the
 // patch showed as a grid of identical whitecaps. Away from Columbia each cell
@@ -209,9 +211,26 @@ fn cellWall(p:vec2f)->f32{
   }
   return sqrt(second)-sqrt(first);
 }
+// From the air a whitecap is a few torn streaks along the crest that broke. The net
+// below fills the whole patch of breaking water, which from 1,500 feet read as scraps
+// of white paper. waves.wgsl draws each patch out along its crest and keeps the share
+// of the sea that is white. Here the wind tears that share into streaks of the same
+// mean (within .02 up to half cover, over 200 000 samples).
+const streakCells=vec2f(.75,.14); // per metre, along and across the wind (estimates)
+const threadCells=vec2f(2.1,.47);
+const aerialTone=.86; // a thin whitecap shows some water through it (estimate)
+fn streaks(p:vec2f,share:f32,footprint:f32)->f32{
+  let clear=resolved(footprint,1./streakCells.x);
+  if(share<=.004||clear<=0.){return share;}
+  let q=windFrame(p);
+  let bend=grain(q*.11).xz-.5;
+  let broad=grain(q*streakCells+vec2f(2.6*bend.x,0.)).x;
+  let fine=grain(q*threadCells+vec2f(2.*bend.y,0.)).y;
+  let torn=smoothstep(-.22,.22,.635*pow(share,.37)-.68*broad-.32*fine);
+  return mix(share,torn,clear*smoothstep(.004,.03,share));
+}
 // Amount of foam left by breaking, the share of the sea that the net below covers
 // for an amount (fitted to 200 000 samples of it, within .06), and how white it is.
-// waves.wgsl uses the same three for the sea too far away to show the net.
 fn froth(x:f32)->f32{return .93*smoothstep(.02,.62,x);}
 fn netCover(amount:f32)->f32{return smoothstep(0.,.75,amount);}
 fn foamTone(amount:f32)->f32{return .72+.28*amount;}
@@ -287,6 +306,7 @@ fn reflectSea(in:Vertex,inspect:bool)->vec4f{
   var white=0.;
   var covered=0.;
   var rough2=.00036;
+  let afar=smoothstep(aerial.x,aerial.y,range);
   for(var l=0;l<i32(sea.wake.z);l++){
     let L=sea.periods[l];
     let lod=logStep-log2(L);
@@ -299,8 +319,12 @@ fn reflectSea(in:Vertex,inspect:bool)->vec4f{
     // The two long layers switch a little early, where a whitecap spans a
     // pixel or two, since single bright pixels flicker as the view moves.
     let far=sat(lod+select(0.,.8,l<2));
-    white+=foamWeight[l]*s.z*(1.-far);
-    covered+=s.z*far;
+    white+=foamWeight[l]*s.z*(1.-far)*(1.-afar);
+    // From the air only the coarser levels will do: they hold the whitecaps drawn out
+    // along their crests. The shorter layers are at those levels by then.
+    var caps=s.z*far;
+    if(l<2&&lod<1.&&afar>0.){caps=mix(caps,wavesAt(facets,in.param,l,1.).z,afar);}
+    covered+=caps;
   }
   let beaten=rotorWash(p.xz,sea.event.x);
   slope+=beaten.xy*(1.-smoothstep(.25,1.1,footprint));
@@ -322,8 +346,12 @@ fn reflectSea(in:Vertex,inspect:bool)->vec4f{
   let t=sea.event.y;
   let near=1.-smoothstep(50.,190.,range);
   // Noise finer than a pixel would sparkle as the view moves. Fade it to its mean.
-  let ripple=mix(vec4f(.5),grain(in.param*7.36+17.),resolved(footprint,1./7.36));
-  let detail=mix(vec4f(.5),grain(in.param*28.37+vec2f(time*.716,0.)),resolved(footprint,1./28.37));
+  var ripple=vec4f(.5);
+  var detail=vec4f(.5);
+  if(footprint<2./7.36){
+    ripple=mix(ripple,grain(in.param*7.36+17.),resolved(footprint,1./7.36));
+    detail=mix(detail,grain(in.param*28.37+vec2f(time*.716,0.)),resolved(footprint,1./28.37));
+  }
   // Gusts make some stretches whiter than others, over kilometres. The old
   // half-kilometre pattern repeated, so it stays only near Columbia.
   let gust=grain(in.param*.0119);
@@ -403,7 +431,8 @@ fn reflectSea(in:Vertex,inspect:bool)->vec4f{
     }
     foamLight*=.864+.288*sat(.62+scalar*1.642);
   }
-  let foam=lace(in.param,amount,footprint)*foamTone(amount)+covered*variation;
+  let foam=lace(in.param,amount,footprint)*foamTone(amount)+
+    mix(covered,streaks(in.param,sat(covered),footprint)*aerialTone,afar)*variation;
   // Diffuse multiple scattering in the submerged bubble cloud.
   upwell=mix(upwell,vec3f(.023,.138,.146),aeration*(.58+.57*foamBreak));
   // Thin foam shows the water through it and is greyer than a deep raft.
