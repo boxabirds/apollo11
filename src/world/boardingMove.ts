@@ -18,7 +18,7 @@ const men={collins:V(.62,.78,.73),aldrin:V(.01,.78,.73),armstrong:V(-.6,.78,.73)
 type Key={at:number,eye?:Vector3,aim?:Vector3,yaw?:number,pitch?:number,fov?:number}
 // Seconds, cabin coordinates in metres, and the lens in degrees. A turn is
 // measured from the view from the seat. The first and last are the arm and the seat.
-const keys:Key[]=[
+const way:Key[]=[
   {at:0,yaw:0,pitch:0},
   {at:1.35,eye:V(-.05,1.13,1.27),yaw:-26,pitch:-8,fov:66},
   {at:2.4,eye:V(-.24,1.24,.45),yaw:-102,pitch:-6,fov:56},
@@ -32,7 +32,9 @@ const keys:Key[]=[
   {at:10.7,eye:V(-.36,1.06,.55),yaw:-55,pitch:0,fov:54},
   {at:12,yaw:0,pitch:0},
 ]
-export const boardingSeconds=keys[keys.length-1].at
+export const boardingSeconds=way[way.length-1].at
+const sill=1.5      // m along the cabin: a lens nearer than this is in the hatch already
+const within=2      // and needs only the keys from this one on
 /** Seconds into the move at which the eye is inside and the sealed cabin,
  * with its crew, takes over from the open one on the pad. */
 export const throughHatch=1.9
@@ -44,10 +46,11 @@ const lean=(t:number)=>smoother(.5,3.4,t)
 // its own pace, taken up at this many e-foldings a second.
 const briskly=4,quicken=5
 
+const toRight=(turn:number)=>turn>0?turn-2*Math.PI:turn
 const spin=(yaw:number,pitch:number)=>new Quaternion().setFromAxisAngle(V(0,1),yaw)
   .multiply(new Quaternion().setFromAxisAngle(V(1),pitch))
 /** Cubic spline, at rest at both ends, with continuous acceleration between. */
-function spline(at:number[],x:number[]){
+export function spline(at:number[],x:number[]){
   const n=at.length,c=Array<number>(n).fill(0),v=Array<number>(n).fill(0)
   for(let i=1;i<n-1;i++){
     const a=at[i]-at[i-1],b=at[i+1]-at[i],k=1/(2*(a+b)-b*c[i-1])
@@ -65,12 +68,17 @@ function spline(at:number[],x:number[]){
 /** The way in from a view on the arm. The seat it was planned for may move
  * under it: the player's look and the wearer's breath come from the live one. */
 export function boardingPath(from:Sight,seat:Sight){
+  // The Director's shot of the arm ends in the hatch already, with a look towards the couch.
+  const early=from.eye.z<sill,ahead=V(0,0,-1).applyQuaternion(from.orientation)
+  const keys=early?[way[0],...way.slice(within)]:way
+  const upright=early?new Quaternion():from.orientation.clone()
+  const start=early?[toRight(Math.atan2(-ahead.x,-ahead.z)),Math.asin(clamp(ahead.y,-1,1))]:[0,0]
   const level=seat.orientation.clone().invert(),last=keys.length-1
   const points=keys.map(({eye,aim,yaw=0,pitch=0,fov},i)=>{
-    const e=eye??(i?seat:from).eye,look=[yaw*DEG,pitch*DEG]
+    const e=eye??(i?seat:from).eye,look=i?[yaw*DEG,pitch*DEG]:start
     if(aim){
       const d=aim.clone().sub(e).applyQuaternion(level),turn=Math.atan2(-d.x,-d.z)
-      look[0]=turn>0?turn-2*Math.PI:turn // to the right
+      look[0]=toRight(turn)
       look[1]=Math.atan2(d.y,Math.hypot(d.x,d.z))
     }
     return [e.x,e.y,e.z,...look,fov??(i?seat:from).fov]
@@ -81,7 +89,7 @@ export function boardingPath(from:Sight,seat:Sight){
     const settle=smoother(keys[last-1].at,keys[last].at,t)
     return {
       eye:V(x(t),y(t),z(t)).addScaledVector(live.eye.clone().sub(planned),settle),
-      orientation:from.orientation.clone().slerp(live.orientation,lean(t)).multiply(spin(yaw(t),pitch(t))),
+      orientation:upright.clone().slerp(live.orientation,lean(t)).multiply(spin(yaw(t),pitch(t))),
       fov:fov(t)+(live.fov-lens)*settle,near:Math.min(from.near,live.near),range:1
     }
   }

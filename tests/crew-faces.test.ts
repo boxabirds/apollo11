@@ -5,6 +5,7 @@ import {clearance,coverage,faces,inPicture,partsOf,seen,type Part} from './faceV
 import {play,type Run} from './cameraTrace.ts'
 import {World} from '../src/world/world.ts'
 import {boardingSeconds,padCabin,throughHatch} from '../src/world/boardingMove.ts'
+import {facingHim,leavesHim,lookIn,pastHim} from '../src/world/armShot.ts'
 import {sight,type Sight} from '../src/world/windowFlight.ts'
 import {allSeated} from '../src/world/ingressOrder.ts'
 import {seatingTime} from '../src/flight/mission.ts'
@@ -74,6 +75,40 @@ test('on the way to his couch the camera passes all three faces, in one move, cl
   }
   assert(sealed&&behind)
   for(const who of ['Armstrong','Aldrin','Collins'])assert(sum[who]>=2.7,JSON.stringify(sum)) // s
+})
+
+test('on the arm the camera goes from his eyes round to his face, and keeps it to the hatch, in one move',()=>{
+  const most=3.2,face=.12,facing=5.5 // m/s with him and past him; share of the picture; s
+  let n=0,last:Sight|undefined,turn=0,shown=0,seconds=0,left=false,ends:Sight|undefined
+  for(const {t,shot,view} of watch({start:'arm',until:s=>s.phase==='hatch'},p=>p==='arm'||p==='hatch')){
+    const p=state.armPosition
+    if(shot.phase==='hatch'){assert(ends);assert(ends.eye.distanceTo(view.eye)<.02&&ends.orientation.angleTo(view.orientation)<.03,'the boarding move jumps');break}
+    const pose=sight(frame.cam,padCabin.clone().invert());ends=pose
+    if(last&&t>1){
+      const now=last.orientation.angleTo(pose.orientation)*hz*180/Math.PI,go=last.eye.distanceTo(pose.eye)*hz
+      assert(go<most,'speed '+go.toFixed(2)+' at '+t.toFixed(2))
+      assert(now<mostTurn,'turn '+now.toFixed(0)+' at '+t.toFixed(2))
+      assert(Math.abs(now-turn)*hz<mostJolt*2,'jolt '+(Math.abs(now-turn)*hz).toFixed(0)+' at '+t.toFixed(2))
+      turn=now
+    }
+    last=pose
+    if(p<=leavesHim)continue
+    const parts=partsOf(frame),me=parts.filter(q=>q.owner===0)
+    // He is drawn without a head while the camera is in it. Neither may show.
+    if(p>pastHim&&!left){left=true;assert(!me.some(q=>inPicture(q,frame.cam)),'he is in the picture as his head comes back')}
+    if(n++%every)continue
+    if(p>pastHim){
+      const {wall,body}=clearance(frame.cam.eye,parts,.3)
+      assert(wall.distance>room,(100*wall.distance).toFixed(1)+' cm from '+wall.name+' at '+t.toFixed(2)+' p '+p.toFixed(2))
+      assert(body.distance>room,(100*body.distance).toFixed(1)+' cm from '+body.name+' at '+t.toFixed(2)+' p '+p.toFixed(2))
+    }
+    if(p<facingHim||p>lookIn)continue
+    seconds+=every/hz
+    const q=faces(frame,frame.cam,parts).find(q=>q.who==='Armstrong')
+    if(q&&seen(q,face))shown+=every/hz
+  }
+  assert(left)
+  assert(shown>facing&&shown>.85*seconds,`his face is seen for ${shown.toFixed(1)} of ${seconds.toFixed(1)} s`)
 })
 
 test('outside his window the camera drifts by Armstrong at the controls, never stops, and nothing hides him',()=>{

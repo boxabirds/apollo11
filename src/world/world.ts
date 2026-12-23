@@ -37,6 +37,7 @@ import {DPS,descentYaw,landingYaw} from '../flight/eagle.ts'
 import {inCabin, cabinView, drawCabin} from './cabin.ts'
 import {inEagle,lmParallax,lmView} from './lmCabin.ts'
 import {WindowFlight,ownHead,sight} from './windowFlight.ts'
+import {armShot,pastHim} from './armShot.ts'
 import {BoardingMove,padCabin,throughHatch} from './boardingMove.ts'
 import {commandJets} from './commandJets.ts'
 import {shieldLight} from '../flight/shock.ts'
@@ -454,7 +455,7 @@ export class World{
       const walker=WhiteRoomCrew.commander(s.armPosition,suit,gait,this.loose.world)
       f.mode=5;f.shadowAt.set(x-2.3,99,0);f.shadowWidth=17;f.shadowDepth=65
       const yaw=this.yaw+(this.mode===2?Math.PI:0)
-      const dir=V(-1,-.119-.28*fraction,0).applyMatrix4(Z(-this.pitch)).applyMatrix4(Y(yaw))
+      const down=-.119-.28*fraction,dir=V(-1,down,0).applyMatrix4(Z(-this.pitch)).applyMatrix4(Y(yaw))
       if(this.mode===1){
         // Travel backwards through the 1.24 m doorway in front of the
         // crew, then turn into the recess above the starboard worktop.
@@ -464,14 +465,22 @@ export class World{
         this.look(f,V(x+.226*(1-turn),y+.926-.124*fraction,0),eye,52+27*turn-4*steps)
         this.crew[0].render(f,suit,walker)
       }else{
-        this.crew[0].render(f,suit,{...walker,direct:true})
+        const director=!this.mode
+        this.crew[0].render(f,suit,director&&s.armPosition>pastHim?walker:{...walker,direct:true})
         const head=V(0,.174,.083).applyMatrix4(this.crew[0].skeleton!.helmet)
         const bob=clamp(walking/EARTH_WALK)
         // The eyes ride on the head. Reduce high-frequency motion to
         // account for gaze stabilisation. Keep the camera within the hatch.
         cam.eye.set(mix(x-.129,head.x,.49-.28*bob),mix(y+1.711-.797*fraction,head.y,.42-.25*fraction),head.z*.63)
         cam.target.copy(cam.eye).add(dir)
-        cam.fov=2*Math.atan(Math.tan(34*DEG)*clamp(this.zoom,...lensRange))/DEG
+        let lens=34*DEG
+        if(director){
+          const shot=armShot(s.armPosition,{x,y,duck:fraction},{eye:cam.eye.clone(),yaw:0,pitch:Math.atan(down),fov:2*lens/DEG})
+          cam.eye.copy(shot.eye);lens=shot.fov*DEG/2
+          cam.target.set(-Math.cos(shot.pitch),Math.sin(shot.pitch),0)
+            .applyMatrix4(Z(-this.pitch)).applyMatrix4(Y(yaw+shot.yaw)).add(cam.eye)
+        }
+        cam.fov=2*Math.atan(Math.tan(lens)*clamp(this.zoom,...lensRange))/DEG
         cam.near=.022
         cam.build(this.aspect)
       }
