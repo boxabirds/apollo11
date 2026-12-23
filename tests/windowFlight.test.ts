@@ -12,6 +12,8 @@ import {SightMesh} from './sight-line.ts'
 setTerrain(readFileSync('public/assets/world/tranquility.bin').buffer as ArrayBuffer)
 const ports=Object.keys(portals) as Port[]
 const almost=(x:number,y:number,eps=1e-6)=>assert.ok(Math.abs(x-y)<eps,x+' vs '+y)
+/** Armstrong's and Aldrin's windows in Eagle; the others are Columbia's. */
+const inLander=(port:string)=>port==='eagle'||port==='pilot'
 const moving=child(M(),9,5,-27,.96,.438,-.89)
 
 // Use the triangles in the packed models, not the nominal hole boundaries.
@@ -30,7 +32,7 @@ test('the camera axis clears the live hull and intersects both faces of every pa
       })
       return distances.sort((a,b)=>a-b)
     }
-    if(port==='eagle'){
+    if(inLander(port)){
       const deck=child(M(),0,5.318,1.324,0,Math.PI)
       for(const id of ['lmFront','consoleLM','cabinLM','lpd'])assert.deepEqual(hits(id,deck),[],id)
       assert.deepEqual(hits('upper'),[])
@@ -88,7 +90,7 @@ test('smooth dolly through actual glass follows an arbitrary moving reference fr
 test('reversible V views keep pan, pass both live meshes together and reset on seek',()=>{
   const keys=['third','command','instrumentPanel','commandPanes','upper','lmPanes','lmFront']
   for(const port of ports){
-    const lm=port==='eagle'
+    const lm=inLander(port)
     const s=freshGame('easy','us')
     s.phase=lm?'brake':port==='forward'?'sic':'park'
     s.time=lm?369160:port==='forward'?34:741
@@ -105,6 +107,8 @@ test('reversible V views keep pan, pass both live meshes together and reset on s
     }
     w.panX=.037
     const initial=tick()
+    // Only the Director's visit to Armstrong goes in by Aldrin's window.
+    w.windows.visit=port==='pilot'
     w.mode=2;w.panX=.011
     for(let i=0;i<17;i++)tick()
     assert.equal(w.windows.port,port)
@@ -120,8 +124,9 @@ test('reversible V views keep pan, pass both live meshes together and reset on s
     for(let i=0;i<19;i++)tick()
     assert.equal(w.windows.progress,undefined)
     almost(initial.eye.distanceTo(tick().eye),0,.00002)
+    // The visit is over once the camera is outside: the next way in is the ordinary one.
     w.mode=2;tick()
-    assert.equal(w.windows.port,port)
+    assert.equal(w.windows.port,port==='pilot'?'eagle':port)
     w.windows.reset();tick()
     assert.equal(w.windows.progress,undefined)
   }

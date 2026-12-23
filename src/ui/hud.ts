@@ -695,6 +695,8 @@ export class Hud{
     const box=$('#radio')
     if(box){box.hidden=true;delete box.dataset.markup;box.replaceChildren()}
   }
+  /** The camera is inside Eagle to see Armstrong at rest. */
+  visit=false
   refresh(m:Mission,mode:number,dt:number,force=false,frozen=false,group:Group=grouping(m.s),interval=0,subject=mode){
     const s=m.s,e=s.telemetry,p=s.phase
     this.cuffs?.refresh(s,!m.autoPlay&&this.shown?.owner==='player'?s.astronaut.pilotWalk?'pilot':'commander':undefined)
@@ -794,7 +796,7 @@ export class Hud{
     const rate=m.indicatedRate
     const cue=$('.time-cue'),change=this.rateNotice.update(rate,dt)
     const timing=this.timing.update(p==='eva',s.age,s.time,rate,dt)
-    const note=$('.estimate'),estimated=estimateNote(s)
+    const note=$('.estimate'),estimated=estimateNote(s,this.visit)
     if(estimated)put(note,estimated) // the words stay while they fade
     note.classList.toggle('shown',!!estimated)
     if(this.presentation){

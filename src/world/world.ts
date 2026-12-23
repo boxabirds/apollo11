@@ -920,7 +920,7 @@ export class World{
     }
     // Go round Eagle on purpose. The same rule below still holds for the player's turn.
     if(eva&&!helmet&&(!mode||followsOne(mode))&&a.ladder>=1)clearEagle(eye,at,d,1-this.lens.work.amount)
-    if(interior)lmView(f,s,craft,this.crew,this.aspect,this.yaw,this.pitch,this.zoom,this.shake)
+    if(interior)lmView(f,s,craft,this.crew,this.aspect,this.yaw,this.pitch,this.zoom,this.shake,this.windows?.resting(s))
     else this.look(f,at,eye,eva?helmet?mix(79*clamp(this.zoom,...lensRange),lens,f.examine):lens:departure?lens:47,!helmet&&mode!==2)
     if((s.phase==='final'||s.phase==='landed'||departure&&h<36)&&!interior){
       const eye=f.cam.eye

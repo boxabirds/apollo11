@@ -2,7 +2,7 @@ import type {State} from '../flight/state.ts'
 import type {Mission} from '../flight/mission.ts'
 import {transit,fromEarth,fromMoon} from '../flight/journey.ts'
 import {departureSight,portZoom} from './coastAttitude.ts'
-import {coastCrossing,coastWindowHalf} from '../flight/pace.ts'
+import {coastCrossing,coastWindowHalf,leaving,restTime} from '../flight/pace.ts'
 import {smoother,mix} from '../flight/math.ts'
 import type {World} from './world.ts'
 import {insideJob} from './cabinAim.ts'
@@ -10,7 +10,7 @@ import {inCabin} from './cabin.ts'
 import {inEagle} from './lmCabin.ts'
 
 type Lens=Pick<World,'mode'|'yaw'|'pitch'|'zoom'|'panX'|'panY'>
-type Camera=Lens&Pick<World,'reset'>&{windows?:Pick<World['windows'],'portrait'>}
+type Camera=Lens&Pick<World,'reset'>&{windows?:Pick<World['windows'],'portrait'|'visit'>}
 
 export function hasCockpit(s:State){
   return s.phase!=='hatch'&&(inCabin(s,2)||inEagle(s,2)||s.phase==='eva')
@@ -46,6 +46,7 @@ function look(s:State,t:number){
   if(s.phase==='approach'||s.phase==='final'||s.phase==='landed'){
     return frame(mix(-.064,.152,t),mix(-.243,-.157,t),mix(.96,.795,t))
   }
+  if(s.phase==='return'&&restTime(s)<leaving)return frame(0,0,1)
   if(s.phase==='rise'||s.phase==='return'){
     // Follow the landing site as the crew pitch over into orbit.
     return frame(mix(.158,.034,t),mix(-.17,.139,t),mix(.882,.981,t))
@@ -60,6 +61,8 @@ function interval(s:State){
     // takes about nine seconds, and leave two or three to look out from his place.
     case 'approach':return (s.age-8)/80
     case 'rise':return (s.age-6.5)/157
+    // From Aldrin's place, to see Armstrong with his helmet off (restShot.ts).
+    case 'return':return restTime(s)/leaving
     default:return -1
   }
 }
@@ -153,6 +156,7 @@ export class CockpitDirector{
     }
     const entering=!this.last
     if(entering&&!same(w,tracking))return false
+    if(entering&&w.windows&&s.phase==='return')w.windows.visit=true
     const next=look(s,smoother(0,1,t))
     if(this.last)follow(w,this.last,next)
     else Object.assign(w,next)

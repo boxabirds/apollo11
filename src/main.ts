@@ -175,6 +175,7 @@ function command(m:Mission,run:()=>void){
 }
 function syncHud(dt:number,force=false){
   if(!flight||!world)return
+  hud.visit=world.windows.resting(flight.s)!=null
   hud.refresh(flight,world.mode,dt,force,frozen,world.views.group,world.crewDirector.delay,world.fieldView)
   playback.update(flight.s,frozen,!flight.autoPlay&&(!flight.s.running||flight.s.hold)&&!flight.boarding&&!routine(flight))
 }

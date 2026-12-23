@@ -29,6 +29,20 @@ export const windowPass=3.4
 const coastWatch=2.1
 export const coastWindowSeconds=windowPass+coastWatch
 export const coastWindowHalf=coastWindowSeconds*coastWindowRate/2
+// Armstrong in Eagle after the walk, with his helmet off, as Aldrin photographed him
+// (AS11-37-5528). The record has no time for the picture. They took their helmets off to
+// eat, and had finished by 113:17:52. The time here is an estimate.
+const hour=3600,minute=60
+export const restAt=112*hour+30*minute
+const look=11            // s that the camera stays with him
+const settling=1.05      // s on the wall for one ramp of the clock, as on the rest of the stay
+/** The camera goes out again from here, seconds after `restAt`. All of it is in real time. */
+export const leaving=windowPass+look
+export const restSeconds=leaving+windowPass
+/** Seconds into the scene, in the hours between the walk and the ascent. */
+export const restTime=(s:State)=>s.phase==='return'?s.time-restAt:NaN
+/** The clock runs down to real time before the scene, and up again after it. */
+export const restRate=(t:number,limit:number)=>ramp(limit,Math.max(restAt-t,t-restAt-restSeconds),settling)
 // Geometric half-disk crossings from scripts/audit-lighting.mjs.
 // Slant extinction shifts the brightest colour changes several
 // seconds toward the day side. Keep those inside the slower pass.
@@ -158,7 +172,10 @@ function baseRate(s:State,fast:boolean,autoPlay:boolean){
     rate/=Math.hypot(1,turn*rate/((fast?92:55)*DEG))
     return Math.max(1,daylight(s,rate,fast))
   }
-  if(p==='landed'||p==='return')return pass(speed(p==='landed'?8250:11000),age,left,fast?.4:1.05)
+  if(p==='landed'||p==='return'){
+    const rate=pass(speed(p==='landed'?8250:11000),age,left,fast?.4:1.05)
+    return p==='return'&&(easy||autoPlay)&&!fast?restRate(t,rate):rate
+  }
   if(p==='link')return pass(speed(1160),age-.64,left-1,wall)
   if(p==='tei'){
     if(!leg)return pass(speed(10.8),age-(fast?.53:2.4),left-.25,wall)

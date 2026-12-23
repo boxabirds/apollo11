@@ -4,7 +4,7 @@ import {angle,clamp,mix,smoother} from '../flight/math.ts'
 import {between,type State} from '../flight/state.ts'
 import {cabinSeats} from '../flight/clothing.ts'
 import {ESCAPE} from '../flight/saturn.ts'
-import {windowPass as passage} from '../flight/pace.ts'
+import {restTime,windowPass as passage} from '../flight/pace.ts'
 import layout from '../../models/lm-layout.json' with {type:'json'}
 import geometry from '../data/spacecraft.json'
 import type {World} from './world.ts'
@@ -14,7 +14,7 @@ import {neckBase} from './neckRing.ts'
 import {inEagle,lmView} from './lmCabin.ts'
 
 type Lens=Pick<World,'mode'|'yaw'|'pitch'|'zoom'|'panX'|'panY'>
-export type Port='left'|'forward'|'eagle'
+export type Port='left'|'forward'|'eagle'|'pilot'
 export type Sight={eye:Vector3,orientation:Quaternion,fov:number,near:number,range:number}
 type Vehicle='cm'|'lm'
 // onward marks the first half of the trip from Eagle's cabin to Columbia's.
@@ -47,12 +47,16 @@ function gateway(eye:Vector3,point:Vector3,up:Vector3,across:Vector3){
   const outward=point.clone().sub(eye).normalize()
   return {point,outward,up,across:across.normalize(),depth:eye.distanceTo(point)}
 }
+const commanders=gateway(V(-x,y,z),pane(),V(0,1,0),V(-.889,-.48,.04))
+/** The same way in on the other side of Eagle, at Aldrin's window. */
+const across=(v:Vector3)=>V(-v.x,v.y,v.z)
+const pilots={...commanders,point:across(commanders.point),outward:across(commanders.outward),across:across(commanders.across)}
 // Spacecraft coordinates, metres. Before cover jettison the side window
 // is masked. Its neighbour, the #2 rendezvous window, has a round opening.
 export const portals={
   left:gateway(V(-.61,.924,.675),V(-.966,.924,.675),V(0,0,1),V(.063,.91,-.41)),
   forward:gateway(V(-.61,.861,.713),V(-.61,1.242,.857),V(0,0,1),V(.91,-.09,-.57)),
-  eagle:gateway(V(-x,y,z),pane(),V(0,1,0),V(-.889,-.48,.04))
+  eagle:commanders,pilot:pilots
 }
 const orientation=(forward:Vector3,up:Vector3)=>new Quaternion().setFromRotationMatrix(M().lookAt(V(),forward,up))
 export function sight(c:Camera,inverse?:Matrix4):Sight{
@@ -183,6 +187,9 @@ export class WindowFlight{
   bypass=false
   /** Set by the Director for a pass that he makes of his own accord (cockpit.ts). */
   portrait=false
+  /** Set by the Director before he goes in to see Armstrong at rest (restShot.ts). It
+   * lasts until the camera is outside again. */
+  visit=false
   private last?:{vehicle:Vehicle,lens:Lens,state:State}
   private motion?:Passage
   private rendered?:Frame
@@ -190,7 +197,9 @@ export class WindowFlight{
   private tick=0
   get progress(){return this.motion?this.motion.elapsed/this.motion.seconds:undefined}
   get port(){return this.motion?.port}
-  reset(){this.motion=this.last=this.rendered=undefined}
+  reset(){this.motion=this.last=this.rendered=undefined;this.visit=false}
+  /** Seconds into that scene, for the cabin to draw. */
+  resting(s:State){return this.visit&&s.phase==='return'?restTime(s):undefined}
   framed(f:Frame){
     if(this.rendered!==f)return false
     this.rendered=undefined
@@ -217,7 +226,7 @@ export class WindowFlight{
     const current=onboard?{...lens(w),mode:2}:lens(w)
     this.last={vehicle,lens:current,state:s}
     if(!this.motion&&was&&onboard!==(was.mode===2)){
-      const port=vehicle==='lm'?'eagle':s.time<ESCAPE+.56?'forward':'left'
+      const port=vehicle==='lm'?(this.visit?'pilot':'eagle'):s.time<ESCAPE+.56?'forward':'left'
       const seconds=port==='forward'?forwardPassage:passage
       this.motion={port,vehicle,elapsed:onboard?0:seconds,seconds,inside:onboard?current:was,outside:onboard?was:current,
         portrait:port==='eagle'&&onboard&&this.portrait}
@@ -237,7 +246,11 @@ export class WindowFlight{
     move.elapsed+=step*(move.pace??1)*(onboard&&!move.onward?1:-1)
     if(move.onward&&move.elapsed<=0)Object.assign(move,{port:'left',vehicle,elapsed:.001,inside:current,onward:false,longitude:undefined})
     const progress=move.elapsed/move.seconds
-    if(progress<=0||progress>=1){this.motion=undefined;return false}
+    if(progress<=0||progress>=1){
+      this.motion=undefined
+      if(progress<=0)this.visit=false
+      return false
+    }
     try{
       const human=move.inside
       const lm=move.vehicle==='lm',entering=lm?undefined:w.boarding?.progress(f,s)
@@ -261,7 +274,7 @@ export class WindowFlight{
       const outside=sight(out.cam,inverse)
       if(lm){
         Object.assign(w,human)
-        lmView(f,s,pose,w.crew,aspect,human.yaw,human.pitch,human.zoom,w.shake)
+        lmView(f,s,pose,w.crew,aspect,human.yaw,human.pitch,human.zoom,w.shake,this.resting(s))
         w.frameCamera(f,s)
       }
       const inside=sight(f.cam,lm?inverse:undefined)
@@ -276,7 +289,7 @@ export class WindowFlight{
       // the same animated skeleton through the approach. The change to
       // first person happens during the interval in which the entire
       // head is behind the turning camera, before the eye is seated.
-      if(progress<(move.port==='left'?.695:.749)||entering!=null&&w.boarding.outside(entering))ownHead(w,f,s,lm)
+      if(move.port!=='pilot'&&progress<(move.port==='left'?.695:.749)||entering!=null&&w.boarding.outside(entering))ownHead(w,f,s,lm)
       this.rendered=f
     }finally{Object.assign(w,chosen)}
     return true

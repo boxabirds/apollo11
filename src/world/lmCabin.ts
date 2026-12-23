@@ -10,6 +10,7 @@ import {between,type State} from '../flight/state.ts'
 import {ground} from '../flight/terrain.ts'
 import {computerAim} from '../flight/landingRun.ts'
 import type {CrewMember} from './astronaut.ts'
+import {restCamera,restingCommander} from './restShot.ts'
 import panel from '../../models/lm-layout.json' with {type:'json'}
 
 const switches=panel.switches.flatMap(([x,y,spacing,row,type])=>{
@@ -148,7 +149,7 @@ function gaze(value:number,low:number,high:number,span:number){
 // A separate high-detail Sculta cabin takes over from the opaque outer
 // insulation and pressure shell. It shares the rigid transform, the camera
 // and the surface depth buffer, so the sight observes the actual terrain.
-export function lmView(f:Frame,s:State,lm:Matrix4,crew:CrewMember[],aspect:number,yaw:number,pitch:number,zoom:number,shake:boolean){
+export function lmView(f:Frame,s:State,lm:Matrix4,crew:CrewMember[],aspect:number,yaw:number,pitch:number,zoom:number,shake:boolean,rest?:number){
   const r=lmReadings(s),e=s.telemetry,d=s.descent
   const body=child(lm,0,eyeY,eyeZ,0,Math.PI)
   const {cam,clock}=f
@@ -173,7 +174,8 @@ export function lmView(f:Frame,s:State,lm:Matrix4,crew:CrewMember[],aspect:numbe
   const near=Math.max(.642,Math.min(1.296,.592/aspect))*clamp(zoom,...lensRange)
   cam.fov=2*Math.atan(wide+(Math.min(near,1.46)-wide)*down)/DEG
   cam.near=.012
-  cam.build(aspect)
+  if(rest!=null)restCamera(f,body,aspect,rest,yaw,pitch,zoom)
+  else cam.build(aspect)
   f.params.set([r.electric,r.electric*Number(s.power.cabinLight),r.lpd,2],124)
   f.enterRoom('eagle',body,r.electric*Number(s.power.cabinLight),r.electric)
   f.draw('lmFront',body,1,0,false)
@@ -236,6 +238,11 @@ export function lmView(f:Frame,s:State,lm:Matrix4,crew:CrewMember[],aspect:numbe
     f.draw('lmThrottle',controls.left,1,0,false)
     f.draw('lmGimbal',controls.gimbal,1,0,false)
     f.draw('lmStick',controls.stick,1,0,false)
+    if(rest!=null){
+      // Aldrin has the camera, so nobody is drawn in his place.
+      if(!j)restingCommander(f,crew[0],body,rest)
+      continue
+    }
     crew[j].render(f,child(body,x,-1.682,panel.controllers.stanceZ,0,Math.PI),{
       deckLean:panel.controllers.lean,
       direct:j===0,eva:false,move:0,step:0,look:j?-.36-.198*Math.sin(.31*clock):0,variant:.12,
