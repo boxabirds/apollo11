@@ -3,6 +3,7 @@ import {Matrix4,Quaternion,Vector3} from 'three'
 import pieces from '../data/looseColliders.json' with {type:'json'}
 import {MOON_G} from '../flight/dynamics.ts'
 import {EARTH_G} from '../flight/math.ts'
+import {HoseChain,type HoseEnd,type HoseSpec} from './hoseChain.ts'
 import {SectionChain,type Folding} from './sectionChain.ts'
 import {ground} from '../flight/terrain.ts'
 import {lunarSurface} from '../flight/rocks.ts'
@@ -99,7 +100,11 @@ const bootCount=4
 // Only an equipment body can hit an articulated finger. Other pairs
 // (finger vs finger, sleeve or camera) are part of the suit solve.
 // Equipment can still collide with any of them, other equipment and soil.
-const fieldGroups=0x00010004,gloveGroups=0x00020004,hardwareGroups=0x00040007
+const fieldGroups=0x00010004,gloveGroups=0x00020004,hardwareGroups=0x000c0007
+// A new hose hangs still after this long, s.
+const hoseSettle=1.5
+// The front of a man, which only a hose meets.
+const bodyGroups=0x00100004
 // Estimated moving mass per digit segment, pad compliance under load,
 // distance it can catch up after a contact and maximum extension.
 // At full compression restoring force is about 0.95 N per pad.
@@ -189,6 +194,7 @@ export class LooseWorld{
   private bootFrom:(Pose|undefined)[]=[]
   private bootTo:(Pose|undefined)[]=[]
   private chains=new Map<string,SectionChain>()
+  private hoses=new Map<string,HoseChain>()
   private carry=0
   private paused=false
   private observers:((w:LooseWorld)=>void)[]=[]
@@ -259,6 +265,8 @@ export class LooseWorld{
     this.items.clear()
     for(const c of this.chains.values())c.free()
     this.chains.clear()
+    for(const h of this.hoses.values())h.free()
+    this.hoses.clear()
     for(const o of this.barriers.values()){
       this.world.removeRigidBody(o.body)
       if(o.bone)this.world.removeRigidBody(o.bone)
@@ -277,6 +285,7 @@ export class LooseWorld{
     this.carry=Math.min(this.carry+Math.max(0,dt),maxSteps*step)
     for(const item of this.items.values())item.seen=false
     for(const c of this.chains.values())c.seen=false
+    for(const h of this.hoses.values())h.seen=false
   }
   private remove(item:Item){
     if(item.anchor)this.world.removeRigidBody(item.anchor.body)
@@ -386,6 +395,36 @@ export class LooseWorld{
     // not run on alone in the second picture, or the parts shake against the hand.
     if(!this.paused||!c.shown)c.shown={open:c.open(clampShare(this.carry/step)),caught:c.rigid}
     return {...c.shown,clear:()=>c!.clear()}
+  }
+  /** A hose between a man and his load. `shape` is how it hangs if it has just appeared.
+   * It takes no part in the swing of the load. Read it with `hosePoints` after `end`. */
+  trail(key:string,spec:HoseSpec,from:HoseEnd,load:string,socket:HoseEnd,shape:()=>Vector3[],velocity:Vector3){
+    const old=this.hoses.get(key),body=this.items.get(load)?.body
+    if(!body)return
+    if(old?.load===body&&!this.skipped&&old.follow(from,handJump))return
+    old?.free()
+    this.hoses.set(key,new HoseChain(this.world,spec,from,body,socket,shape(),velocity))
+  }
+  hosePoints(key:string,links:number,ends:[Vector3,Vector3]){
+    return this.hoses.get(key)?.points(links,clampShare(this.carry/step),ends)
+  }
+  /** A new hose starts from a calculated curve. Let it hang down before anybody sees it, with
+   * everything else held where it is. */
+  private settleHoses(){
+    const hoses=[...this.hoses.values()],fresh=hoses.filter(h=>h.fresh)
+    if(!fresh.length)return
+    const moving=[...this.items.values()].map(i=>i.body).filter(b=>b.isDynamic()).map(body=>({body,v:body.linvel(),w:body.angvel()}))
+    for(const {body} of moving)body.setBodyType(R.RigidBodyType.Fixed,false)
+    for(let n=0;n<hoseSettle/step;n++){
+      for(const h of hoses)h.lead(1,step)
+      this.world.step()
+      for(const h of hoses)h.read()
+    }
+    for(const {body,v,w} of moving){
+      body.setBodyType(R.RigidBodyType.Dynamic,true)
+      body.setLinvel(v,true);body.setAngvel(w,true)
+    }
+    for(const h of fresh)h.start()
   }
   /** Which way a hanging load is turned now, between the last two steps. */
   turned(key:string){
@@ -623,6 +662,7 @@ export class LooseWorld{
       moving.push({center,reach})
     }
     for(const c of this.chains.values())moving.push({center:c.middle,reach:c.reach})
+    for(const h of this.hoses.values())moving.push({center:h.middle,reach:h.reach})
     let approach=false
     const include=(b:Barrier,finger=false)=>{
       const pad=finger||!!b.cloth
@@ -649,7 +689,7 @@ export class LooseWorld{
         const body=this.world.createRigidBody(type
           .setTranslation(from.center.x,from.center.y,from.center.z).setRotation(from.rotation))
         const desc=new R.ColliderDesc(rigid(to.shape)).setFriction(partFriction)
-        desc.setCollisionGroups(finger?gloveGroups:fieldGroups)
+        desc.setCollisionGroups(finger?gloveGroups:b.hoses?bodyGroups:fieldGroups)
         if(pad)desc.setMass(b.cloth?.mass??padMass)
         this.world.createCollider(desc,body)
         let bone:R.RigidBody|undefined
@@ -724,6 +764,7 @@ export class LooseWorld{
         this.bootFrom[i]=to
       }
     }
+    for(const [key,h] of this.hoses)if(!h.seen){h.free();this.hoses.delete(key)}
     let count=Math.floor(this.carry/step+1e-9)
     this.timing.solver=0
     // Nothing to solve: no body awake and no boot near any object. Keep
@@ -747,6 +788,7 @@ export class LooseWorld{
       if(from&&to&&count)this.bootSpeed[i].copy(to.p).sub(from.p).divideScalar(count*step)
       else this.bootSpeed[i].set(0,0,0)
     }
+    this.settleHoses()
     const p=new Vector3(),q=new Quaternion()
     const previous=new Vector3(),rotation=new Quaternion()
     // On the Moon each frame's motion is spread over its whole steps. A load
@@ -804,9 +846,11 @@ export class LooseWorld{
       for(const item of this.items.values())if(item.anchor?.wrist)this.resist(item)
       // The hand at its own time, as at the pad: a joint would feel anything else as a jerk.
       for(const c of this.chains.values())c.lead(clampShare(1-(behind-(n+1)*step)/this.since),step)
+      for(const h of this.hoses.values())h.lead(u,step)
       const t2=performance.now()
       this.world.step()
       for(const c of this.chains.values())c.read()
+      for(const h of this.hoses.values())h.read()
       this.timing.solver+=performance.now()-t2
       this.steps++
       // Hand over within the step a boot or a live object first meets it.
@@ -837,6 +881,7 @@ export class LooseWorld{
     if(count){
       for(const {anchor} of this.items.values())if(anchor)copyPose(anchor.from,anchor.to)
       for(const c of this.chains.values())c.done()
+      for(const h of this.hoses.values())h.done()
       this.since=0
     }
     this.timing.steps=count

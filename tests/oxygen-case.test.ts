@@ -1,14 +1,13 @@
 import './domShim.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {Matrix4,Quaternion,Vector3} from 'three'
+import {Line3,Matrix4,Quaternion,Vector3} from 'three'
 import {Mission} from '../src/flight/mission.ts'
 import {neutral} from '../src/flight/state.ts'
 import {Frame,type Mesh} from '../src/gpu/geometry.ts'
 import {World} from '../src/world/world.ts'
 import {unitCase} from '../src/data/oxygenUnit.ts'
-import {armLevel} from '../src/world/access.ts'
-import {heldAt,suitHosePaths} from '../src/world/oxygenUnit.ts'
+import {heldAt} from '../src/world/oxygenUnit.ts'
 import type {Skeleton} from '../src/world/body.ts'
 
 // The oxygen units as they are drawn: the real world, the real walk and the real solver.
@@ -16,7 +15,7 @@ if(!globalThis.GPUBufferUsage)Object.assign(globalThis,{GPUBufferUsage:{INDEX:16
 const device={createBuffer:({size}:GPUBufferDescriptor)=>({getMappedRange:()=>new ArrayBuffer(size),unmap(){}})} as unknown as GPUDevice
 const mesh={} as Mesh
 class AnyMesh extends Map<string,Mesh>{override get(){return mesh}}
-type Seen={t:number,dt:number,p:number,units:Matrix4[],rigs:Skeleton[]}
+type Seen={t:number,dt:number,p:number,units:Matrix4[],rigs:Skeleton[],joints:Vector3[]}
 const ahead=new Vector3(-1,0,0),side=new Vector3(0,0,1)
 
 class Walk{
@@ -26,18 +25,25 @@ class Walk{
   t=0
   async ready(){this.world.reset();await this.world.loose.prepare();return this}
   private age=0
+  private own=false
   draw():Seen{
-    const f=this.frame,s=this.mission.s,units:Matrix4[]=[]
+    const f=this.frame,s=this.mission.s,units:Matrix4[]=[],joints:Vector3[]=[]
     // Rates are over the crew's own clock: the walk advances in its steps, not in frames.
     const dt=s.age-this.age
     this.age=s.age
     f.reset();f.clock=this.t
     const draw=f.draw.bind(f)
-    f.draw=((id:string,m:Matrix4,...rest:[])=>{if(id==='airUnit')units.push(m.clone());return draw(id,m,...rest)}) as typeof f.draw
+    f.draw=((id:string,m:Matrix4,...rest:[])=>{if(id==='airUnit')units.push(m.clone());if(id==='hoseJoint'&&this.own)joints.push(bar(m));return draw(id,m,...rest)}) as typeof f.draw
+    // Only the hoses of the men on the arm. Those in the cabin are other hoses.
+    const team=this.world.padCrew as unknown as {draw:(...a:unknown[])=>void}
+    if(!Object.hasOwn(team,'draw')){
+      const all=team.draw.bind(team)
+      team.draw=(...a)=>{this.own=true;all(...a);this.own=false}
+    }
     this.world.draw(f,s,1.6,this.t,1)
     f.draw=draw
     const crew=this.world.padCrew as unknown as Record<'helper'|'suitTech',{skeleton:Skeleton}>
-    return {t:this.t,dt,p:s.armPosition,units,rigs:[this.world.crew[0].skeleton!,this.world.crew[2].skeleton!,crew.suitTech.skeleton,crew.helper.skeleton]}
+    return {t:this.t,dt,p:s.armPosition,units,joints,rigs:[this.world.crew[0].skeleton!,this.world.crew[2].skeleton!,crew.suitTech.skeleton,crew.helper.skeleton]}
   }
   step(dt:number,walk:boolean){
     this.t+=dt
@@ -128,7 +134,7 @@ test('wherever he stops on the way in and sets off again, his knee does not thro
     }
   }
 })
-test('the bar stays in the fist, the case keeps out of the legs, and the hoses go round both',async()=>{
+test('the bar stays in the fist, and the case keeps out of the legs',async()=>{
   const w=await new Walk().ready()
   const cloth=.06,thigh=.128 // m: the give of the layers, and the outside of a leg
   for(const v of [...w.run(1,true),...w.run(2,false),...w.run(12,true)]){
@@ -136,10 +142,6 @@ test('the bar stays in the fist, the case keeps out of the legs, and the hoses g
     for(const [id,k] of [[0,1],[1,-1],[2,-1]]){
       const m=v.units[id],rig=v.rigs[id],inside=m.clone().invert()
       if(v.p<13)assert(heldAt(rig,k).distanceTo(bar(m))<.002,'bar out of the fist of '+id+' at '+v.p)
-      const depth=(p:Vector3)=>{
-        const q=p.clone().applyMatrix4(inside)
-        return Math.min(unitCase.width/2-Math.abs(q.x),unitCase.depth/2-Math.abs(q.z),unitCase.height/2-Math.abs(q.y+unitCase.drop))
-      }
       // True distance from a point to the case, so that a corner counts as far as it is.
       const gap=(p:Vector3)=>{
         const q=p.clone().applyMatrix4(inside)
@@ -151,8 +153,78 @@ test('the bar stays in the fist, the case keeps out of the legs, and the hoses g
         for(const [a,b] of [[hip,knee],[knee,ankle]])for(let t=0;t<=1;t+=.1)
           assert(gap(a.clone().lerp(b,t))>thigh-cloth,'a leg in case '+id+' at '+v.p.toFixed(2)+' '+gap(a.clone().lerp(b,t)).toFixed(3))
       }
-      if(id<2)for(const path of suitHosePaths(rig,m,armLevel))for(const q of path.slice(0,-1))
-        assert(depth(q)<.012,'a hose in case '+id+' at '+v.p.toFixed(2)+' '+depth(q).toFixed(3))
     }
   }
+})
+
+/** Each hose as it is drawn, from the chest to the case. */
+const hosesOf=(v:Seen)=>{
+  const count=v.joints.length/6 // three men with two hoses each
+  return Array.from({length:6},(_,i)=>v.joints.slice(i*count,(i+1)*count))
+}
+test('no part of a hose jumps, along the whole walk and through the hatch',async()=>{
+  const fastest=5 // m/s: a knee comes forward at half of that and throws the slack ahead
+  for(const frame of [1/60,1/30]){
+    const w=await new Walk().ready()
+    let last=w.step(frame,false),worst={v:0,p:0,i:0,j:0}
+    for(const v of [...w.run(26,true,()=>frame),...w.run(1,false,()=>frame)]){
+      if(v.joints.length!==last.joints.length||!v.joints.length){last=v;continue}
+      const before=hosesOf(last)
+      if(v.dt)hosesOf(v).forEach((path,i)=>path.forEach((q,j)=>{const speed=q.distanceTo(before[i][j])/v.dt;if(speed>worst.v)worst={v:speed,p:v.p,i,j}}))
+      last=v
+    }
+    assert(last.p>15.5,'the walk ended at '+last.p)
+    assert(worst.v<fastest,`hose ${worst.i} point ${worst.j} at ${worst.p.toFixed(2)}: ${worst.v.toFixed(1)} m/s`)
+  }
+})
+test('a carried hose lies on the legs and on the case, not in them, and has no kink',async()=>{
+  const thigh=.128,shin=.108,hose=.021,sinks=.05 // m: outside of a leg, of a hose, and the give of the cloth
+  const kink=20 // degrees in a centimetre: tighter than a bend of its own diameter
+  const w=await new Walk().ready()
+  for(const v of [...w.run(1,false),...w.run(24,true)]){
+    if(v.units.length<3||!v.joints.length)continue
+    hosesOf(v).slice(0,4).forEach((path,i)=>{
+      const id=i>>1,where=` hose ${i} at ${v.p.toFixed(2)}`,inside=v.units[id].clone().invert()
+      for(let j=2;j<path.length-2;j++){
+        const q=path[j],a=q.clone().sub(path[j-1]),b=path[j+1].clone().sub(q)
+        const bend=a.angleTo(b)*deg/(100*a.length())
+        assert(bend<kink,`${bend.toFixed(0)} degrees a cm,`+where)
+        for(const {hip,ankle,leg} of v.rigs[id].limbs){
+          const knee=new Vector3().setFromMatrixPosition(leg.lower)
+          for(const [from,to,r] of [[hip,knee,thigh],[knee,ankle,shin]] as const){
+            const gap=new Line3(from,to).closestPointToPoint(q,true,new Vector3()).distanceTo(q)-r-hose
+            assert(gap>-sinks,`${(-gap*1000).toFixed(0)} mm into a leg,`+where)
+          }
+        }
+        const z=q.clone().applyMatrix4(inside)
+        const depth=Math.min(unitCase.width/2-Math.abs(z.x),unitCase.depth/2-Math.abs(z.z),unitCase.height/2-Math.abs(z.y+unitCase.drop))
+        assert(depth<.012,`${(depth*1000).toFixed(0)} mm into the case,`+where)
+      }
+    })
+  }
+})
+test('case and hoses come to rest when he stands, and keep still in the pictures between two ticks',async()=>{
+  const w=await new Walk().ready()
+  w.run(3,true);w.run(8,false)
+  let last=w.step(1/60,false)
+  const most=(a:Vector3[],b:Vector3[])=>Math.max(...a.map((p,i)=>p.distanceTo(b[i])))
+  const carried=(v:Seen)=>[...v.units.slice(0,3).map(m=>new Vector3(0,-.3,0).applyMatrix4(m)),...hosesOf(v).slice(0,4).flat()]
+  for(const v of w.run(2,false)){
+    if(v.dt)assert(most(carried(v),carried(last))/v.dt<.03,'not at rest: '+(1000*most(carried(v),carried(last))/v.dt).toFixed(0)+' mm/s')
+    last=v
+  }
+  let repeated=0
+  // Whenever his pace changes, his whole body eases into it on the clock of the screen. What
+  // he carries goes with him, and a hose moves no more than its two ends on his chest and case.
+  const body=(v:Seen)=>[...v.rigs.flatMap(r=>[bar(r.chest),...r.limbs.map(l=>bar(l.glove))]),...hosesOf(v).slice(0,4).filter(h=>h.length).flatMap(h=>[h[0],h.at(-1)!])]
+  for(const v of w.run(20,true,()=>1/144)){
+    // In the hatch he hands things on, and there are fewer of them.
+    if(!v.dt&&v.joints.length===last.joints.length&&carried(v).length===carried(last).length&&body(v).length===body(last).length){
+      repeated++
+      const own=most(carried(v),carried(last))-most(body(v),body(last))
+      assert(own<.0002,'moves '+(1000*own).toFixed(2)+' mm more than the men on a repeated picture at '+v.p.toFixed(2))
+    }
+    last=v
+  }
+  assert(repeated>300,'the clock did not stand still between ticks')
 })

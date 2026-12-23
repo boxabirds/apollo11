@@ -182,8 +182,8 @@ test('Rapier is fetched only once the moonwalk starts', async ()=>{
   for(const file of files){
     const text=readFileSync('src/'+file,'utf8')
     if(file.endsWith('looseWorld.ts'))continue
-    assert.ok(!/^import(?!\s+type)[^\n]*sectionChain/m.test(text),file+' imports sectionChain statically')
-    if(file.endsWith('sectionChain.ts'))continue
+    assert.ok(!/^import(?!\s+type)[^\n]*(sectionChain|hoseChain)/m.test(text),file+' imports a chain statically')
+    if(/(section|hose)Chain\.ts$/.test(file))continue
     assert.ok(!/@dimforge/.test(text),file+' imports Rapier')
     assert.ok(!/^import(?!\s+type)[^\n]*looseWorld/m.test(text),file+' imports looseWorld statically')
   }

@@ -12,7 +12,9 @@ import type {HandLoad} from './handLoad.ts'
 type Span={centre:Solid['center'],reach:number,count:number}
 export type Barrier={owner:string,name:string,shape:Solid,prior?:Solid,hand?:number,travel:number,inverse:number,span?:Span,detail?:()=>Solid[],
   /** Padded cloth over a limb: the mass that a blow has to move at once, kg, and how far it gives, m. */
-  cloth?:{mass:number,give:number}}
+  cloth?:{mass:number,give:number}
+  /** Only a hose meets it. */
+  hoses?:true}
 type Group={hand?:number,name:string,base:Matrix4,parts:Fixture[],mass?:number}
 // The pressure glove narrows from the disconnect to the finger webs.
 // Section radii from models/gloves.mjs. No rigid bar across the fingers.

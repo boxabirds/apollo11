@@ -13,3 +13,5 @@ export const footDepth=.016
 export const sockets=[[-.034,-.155,.139],[.03,-.245,.139]] as const
 /** Outer radius and length of each of the two hoses. */
 export const hoseRadius=.021,hoseLength=1.55
+/** Estimate, kg for one metre of hose. */
+export const hoseWeight=.4

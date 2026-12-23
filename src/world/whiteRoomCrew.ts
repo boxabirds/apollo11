@@ -6,7 +6,7 @@ import {armLevel} from './access.ts'
 import {CrewMember,type Pose} from './astronaut.ts'
 import type {Skeleton} from './body.ts'
 import {gantryWalk,walker} from './gantryWalk.ts'
-import {barAxis,carryPose,drawOxygen,hang,hangUnit,heldAt,legBarriers,unitFrame,unitTurn} from './oxygenUnit.ts'
+import {barAxis,carryPose,drawOxygen,hang,hangHoses,hangUnit,heldAt,hoseBarriers,legBarriers,unitFrame,unitTurn} from './oxygenUnit.ts'
 import {footDepth,unitCase} from '../data/oxygenUnit.ts'
 import type {LooseScene} from './loose.ts'
 import type {LooseWorld} from './looseWorld.ts'
@@ -136,15 +136,17 @@ export class WhiteRoomCrew{
 
     // The hands are placed. Now each case swings from its hand, against its bearer's legs.
     const held=WhiteRoomCrew.bar(p,axis,rig,this.helper.skeleton!)
-    const load=(key:string,at:Vector3,base:Matrix4,speed=s.armSpeed??0)=>{
-      hangUnit(world,key,at,base,V(0,0,speed).transformDirection(base).multiplyScalar(Math.abs(speed)))
+    const load=(key:string,at:Vector3,base:Matrix4,speed=s.armSpeed??0,wearer?:Skeleton,floor=armLevel)=>{
+      const velocity=V(0,0,speed).transformDirection(base).multiplyScalar(Math.abs(speed))
+      hangUnit(world,key,at,base,velocity)
+      if(wearer)hangHoses(world,key,wearer,unitFrame(at,unitTurn(key,base,world)),floor,velocity)
       return ()=>unitFrame(at,unitTurn(key,base,world))
     }
-    const u=passing(p),own=load(unitOf.commander,held,base,u<taken?s.armSpeed:0)
-    const his=load(unitOf.pilot,heldAt(pilot.skeleton!,-1),second.base),spare=load(unitOf.spare,heldAt(this.suitTech.skeleton!,-1),third.base)
-    loose.end([],[rig,this.helper.skeleton!,pilot.skeleton!,this.suitTech.skeleton!].flatMap((rig,i)=>legBarriers('man '+i,rig)))
-    drawOxygen(f,own(),rig,armLevel+(u?roomFloor:0))
-    drawOxygen(f,his(),pilot.skeleton!,armLevel)
+    const u=passing(p),floor=armLevel+(u?roomFloor:0),own=load(unitOf.commander,held,base,u<taken?s.armSpeed:0,rig,floor)
+    const his=load(unitOf.pilot,heldAt(pilot.skeleton!,-1),second.base,s.armSpeed,pilot.skeleton),spare=load(unitOf.spare,heldAt(this.suitTech.skeleton!,-1),third.base)
+    loose.end([],[rig,this.helper.skeleton!,pilot.skeleton!,this.suitTech.skeleton!].flatMap((rig,i)=>[...legBarriers('man '+i,rig),...hoseBarriers('man '+i,rig)]))
+    drawOxygen(f,own(),rig,floor,unitOf.commander,world)
+    drawOxygen(f,his(),pilot.skeleton!,armLevel,unitOf.pilot,world)
     const coil=spare()
     f.draw('airUnit',coil);f.draw('airCoil',coil)
 

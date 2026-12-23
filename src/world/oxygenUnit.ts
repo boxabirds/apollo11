@@ -2,7 +2,7 @@ import {Quaternion,type Matrix4,type Vector3} from 'three'
 import {M,V,type Frame} from '../gpu/geometry.ts'
 import {clamp,EARTH_G} from '../flight/math.ts'
 import {body as B} from '../flight/locomotion.ts'
-import {footDepth,hoseLength,hoseRadius,sockets,unitCase,unitMass} from '../data/oxygenUnit.ts'
+import {footDepth,hoseLength,hoseRadius,hoseWeight,sockets,unitCase,unitMass} from '../data/oxygenUnit.ts'
 import {ports} from '../data/umbilicals.ts'
 import {fist,type Hook,type Pose,type Skeleton} from './body.ts'
 import {block,locate,tubeBetween} from './contactGeometry.ts'
@@ -143,7 +143,33 @@ export function suitHosePaths(rig:Skeleton,unit:Matrix4,floor:number){
     return hosePath(V(x,y,z+.045).applyMatrix4(rig.chest),V(u,v,w).applyMatrix4(unit),ahead,socket,hoseLength*(1-.07*i),solids,floor,unit)
   })
 }
-export function drawOxygen(f:Frame,unit:Matrix4,rig:Skeleton,floor:number){
+const fittings=[ports.emergency,ports.purge]
+const hoseSpec=(i:number)=>({length:hoseLength*(1-.07*i),radius:hoseRadius,weight:hoseWeight})
+const hoseKey=(key:string,i:number)=>key+' hose '+i
+const chestEnd=(rig:Skeleton,i:number)=>{
+  const [x,y,z]=fittings[i]
+  return {at:V(x,y,z+.045).applyMatrix4(rig.chest),way:V(0,0,1).transformDirection(rig.chest)}
+}
+/** Give the hoses of a carried unit to the solver, after `hangUnit`. */
+export function hangHoses(world:LooseWorld|undefined,key:string,rig:Skeleton,unit:Matrix4,floor:number,velocity:Vector3){
+  let paths:Vector3[][]
+  sockets.forEach(([x,y,z],i)=>world?.trail(hoseKey(key,i),hoseSpec(i),chestEnd(rig,i),key,{at:V(x,y,z),way:V(0,0,-1)},
+    ()=>(paths??=suitHosePaths(rig,unit,floor))[i],velocity))
+}
+/** What a hose hangs against: the legs, the trunk, and the thick cloth that fills the space between
+ * the thighs. */
+export function hoseBarriers(owner:string,rig:Skeleton):Barrier[]{
+  const [a,b]=rig.limbs,knee=({leg}:typeof a)=>V(0,-B.thigh,0).applyMatrix4(leg.upper)
+  const middle=(p:Vector3,q:Vector3)=>p.clone().add(q).multiplyScalar(.5)
+  const part=(name:string,from:Vector3,to:Vector3,r:number):Barrier=>({owner,name:owner+' '+name,travel:0,inverse:0,hoses:true,shape:locate(tubeBetween(from,to,r))})
+  // The cloth of a leg gives way to the case. A hose is far too light to press it in.
+  const legs=rig.limbs.flatMap(v=>[part('front of leg '+v.k,v.hip,knee(v),thigh),part('front of shin '+v.k,knee(v),v.ankle,shin)])
+  return [...legs,part('front',V(0,.02,-.02).applyMatrix4(rig.chest),V(0,.3,-.02).applyMatrix4(rig.chest),trunk),
+    part('lap',middle(a.hip,b.hip),middle(knee(a),knee(b)),thigh)]
+}
+export function drawOxygen(f:Frame,unit:Matrix4,rig:Skeleton,floor:number,key='',world?:LooseWorld){
   f.draw('airUnit',unit)
-  for(const path of suitHosePaths(rig,unit,floor))drawHose(f,path)
+  let paths:Vector3[][]
+  sockets.forEach(([x,y,z],i)=>drawHose(f,world?.hosePoints(hoseKey(key,i),links,[chestEnd(rig,i).at,V(x,y,z).applyMatrix4(unit)])
+    ??(paths??=suitHosePaths(rig,unit,floor))[i]))
 }
