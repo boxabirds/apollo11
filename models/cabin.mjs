@@ -321,8 +321,10 @@ function coverLiner(d) {
     d.add('cabinGrey','box(.552,.774,1.174) | cut(box(.485,.701,1.201)) | move('+(k*.635)+',-.914,.435)'+trim,[0,1.4,0])
     d.add('cabinGrey','box(1.141,.612,.652) | cut(box(1.171,.54,.593)) | move('+(k*1.563)+',-.673,-.487)'+trim,[0,1.4,0])
   }
-  // The hatch frame is one member, with no seams in it.
-  d.add('cabinPaint','box(1.12,.359,1.055) | cut(box(.852,.51,.758))',[0,1.05,1.412],[-28.8,0,0])
+  // The hatch frame is one member, with no seams in it. Its forward corners are cut
+  // back to the inner edges of the round windows (.48 m, ports.ts), which they covered.
+  d.add('cabinPaint','box(1.12,.359,1.055) | cut(box(.852,.51,.758))'+
+    sides.map(k=>' | cut(box(.2,.6,.5) | move('+(k*.575)+',0,.45))').join(''),[0,1.05,1.412],[-28.8,0,0])
   d.pipe('interior',[0,.282,0],1.832,1.661,.055,64)
 }
 // Columbia's painted structure is the grey-green of S75-22747 (a trainer).

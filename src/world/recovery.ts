@@ -4,10 +4,10 @@ import {grid} from '../cloth/grid.ts'
 import {Canopy,goreSteps,inflation,type Contact} from '../cloth/canopy.ts'
 import {FloatBag} from '../cloth/floatBag.ts'
 import {clamp,mix,TAU,smooth,DEG} from '../flight/math.ts'
-import type {State} from '../flight/state.ts'
+import {between,type State} from '../flight/state.ts'
 import {thermalSkin} from './thermalSkin.ts'
 import {bagState,bagAzimuth} from '../flight/flotation.ts'
-import {lineTo} from '../flight/hang.ts'
+import {fittingAt,lineTo,type Hang} from '../flight/hang.ts'
 import {type Chute,mainRiser,drogueRiser,mainLines,mainRadius,riserHeight,riserOffset,pilotHeight} from '../flight/cluster.ts'
 import {lee} from '../flight/sea.ts'
 import {hatch} from './launcher.ts'
@@ -50,6 +50,12 @@ const py=V(0,1,0)
 const anchoring=(cm:Matrix4)=>V(0,riserHeight,riserOffset).applyMatrix4(cm)
 const skirt=(shape:Canopy,i:number,local:Matrix4)=>V().fromArray(shape.p,((shape.h-1)*shape.w+i*goreSteps)*3).applyMatrix4(local)
 
+const behind=.2 // cosine from the middle of the picture, outside any lens we use
+/** A point that the solver gives from the centre of mass. */
+const away=(p:readonly number[],h:Hang,cm:Matrix4)=>{
+  const a=fittingAt(h)
+  return anchoring(cm).add(V(p[0]-a[0],p[1]-a[1],p[2]-a[2]))
+}
 export class Recovery{
   readonly panels=new Map<number,Panel>()
   readonly bags:{shape:FloatBag,mesh:Mesh}[]=[]
@@ -154,21 +160,21 @@ export class Recovery{
   }
   private drogue(f:Frame,s:State,cm:Matrix4,i:number,mesh:boolean){
     const h=s.heat
-    const free=Math.max(0,h.mains)
     const time=h.drogue-.043*i
-    if(time<=0||free>15)return
+    const h0=h.hang
+    if(time<=0||!h0||between(s.phase,'splash','complete'))return
+    const cut=h0.main?h0.cut[i]:undefined
+    if(h0.main&&!cut)return
     const {shape,mesh:cloth}=this.panel(false,i)
     const paid=smooth(0,.58,time)
     const a=(i?1:-1)*22*DEG
     const cup=V(.714*Math.sin(a),2.49,.714*Math.cos(a)).applyMatrix4(cm)
-    const start=cup.lerp(anchoring(cm),smooth(.21,.57,time))
-    // On release the old drogues decelerate in the wake as the CM
-    // drops away. Neither the riser nor the canopy vanishes at cut.
-    const drift=V((i?1:-1)*free*4,49*(free-.44*(1-Math.exp(-free/.44))),-free*2)
-    start.add(drift)
-    const last=h.hang!.main?h.hang!.cut[i]:undefined,r=last?undefined:lineTo(h.hang!,i)
-    if(h.hang!.main&&!last)return
-    const axis=last?V().fromArray(last):V(r!.x,r!.y,r!.z)
+    const start=cut?away(cut.end,h0,cm):cup.lerp(anchoring(cm),smooth(.21,.57,time))
+    // Neither the riser nor the canopy vanishes at the cut: the solver flies them on.
+    const r=cut?undefined:lineTo(h0,i)
+    const axis=cut?away(cut.top,h0,cm).sub(start):V(r!.x,r!.y,r!.z)
+    // High above, they are drawn only while the camera looks their way.
+    if(cut&&start.clone().sub(f.cam.eye).normalize().dot(f.cam.forward)<behind)return
     const end=start.clone().addScaledVector(axis,paid)
     const joint=start.clone().addScaledVector(axis.normalize(),paid*drogueRiser)
     const pose=upright(end,axis).multiply(Y(.8*i)).scale(V(1,paid,1))

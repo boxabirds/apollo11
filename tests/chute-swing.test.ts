@@ -1,13 +1,14 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {Mission,flightStep} from '../src/flight/mission.ts'
-import {attitudeOf,hangAngle,hangStep,lineTo,openness,reachOf,rig,type Hang} from '../src/flight/hang.ts'
+import {attitudeOf,drogueMass,hangAngle,hangStep,lineTo,openness,reachOf,rig,type Hang} from '../src/flight/hang.ts'
 import {cloth,fullSpan,mainRadius,poleLength,spring} from '../src/flight/cluster.ts'
-import {riserState,toePitch} from '../src/flight/flotation.ts'
-import {DEG,G0} from '../src/flight/math.ts'
+import {recoveryYaw,riserState,toePitch} from '../src/flight/flotation.ts'
+import {DEG,G0,angle} from '../src/flight/math.ts'
 import {returnPose} from '../src/world/reentry.ts'
 import {Frame} from '../src/gpu/geometry.ts'
 import {World} from '../src/world/world.ts'
+import {drogueArea,recoveryAir} from '../src/flight/entryMotion.ts'
 import type {State} from '../src/flight/state.ts'
 
 function scene(){
@@ -167,5 +168,64 @@ test('reefed canopies trail side by side, less than half their own width apart',
   for(const f of flight.frames)if(f.p==='mains'&&f.t>5&&f.t<7){
     const wide=2*mainRadius*openness(true,f.t-.166)
     for(const [i,j] of [[0,1],[1,2],[0,2]])assert(gap(f.hang,i,j)<1.5*wide,`${f.t} s: ${gap(f.hang,i,j)} m for a width of ${wide}`)
+  }
+})
+
+const released=()=>flight.frames.filter(f=>f.p==='mains'&&f.hang.cut.length)
+test('the released drogues start where they hung, and then fall by drag, weight and wind',()=>{
+  const last=flight.frames.filter(f=>f.p==='drogue').at(-1)!.hang,first=released()[0].hang
+  first.cut.forEach((d,i)=>{
+    const c=last.chutes[i]
+    assert(Math.hypot(d.top[0]-c.x,d.top[1]-c.y,d.top[2]-c.z)<.5,'no jump in place')
+    const l=lineTo(last,i)
+    assert(Math.hypot(d.top[0]-d.end[0]-l.x,d.top[1]-d.end[1]-l.y,d.top[2]-d.end[2]-l.z)<.5,'no jump in the line')
+  })
+  const at=(t:number)=>released().find(f=>f.t>=t)!
+  // Drag stops them at once in the air that the capsule falls through at 63 m/s.
+  assert(at(.5).hang.cut[0].topV[1]>30)
+  // Their own weight then takes them down at the speed at which drag balances it.
+  for(const t of [8,12]){
+    const f=at(t),rho=recoveryAir(f.h).rho,sink=Math.sqrt(2*drogueMass*G0/(rho*drogueArea/2))
+    for(const d of f.hang.cut){
+      const fall=-(f.hang.air[1]+d.topV[1])
+      assert(Math.abs(fall-sink)<.2*sink,`${t} s: falls at ${fall} m/s, balance at ${sink}`)
+      // The wind has them: no more than its gusts is left between them and the air.
+      assert(Math.hypot(f.hang.air[0]+d.topV[0],f.hang.air[2]+d.topV[2])<3)
+    }
+  }
+})
+test('the lines of the released drogues keep their length, and hang below them',()=>{
+  const long=reachOf(false,1)
+  for(const f of released())for(const d of f.hang.cut){
+    const l=Math.hypot(...d.top.map((x,i)=>x-d.end[i]))
+    assert(l<long+.6&&l>.5*long,`${f.t} s: ${l} m of ${long}`)
+    if(f.t>6)assert(d.top[1]-d.end[1]>.9*l,'the riser hangs down')
+  }
+})
+
+// How the capsule may meet the water, from the record:
+// - The mains "held the command module at 27.5 degrees" (Smithsonian, A19700201000), and
+//   NASA TN D-7081, figure 5, takes 30 degrees as the nominal pitch at the water.
+// - Under two mains the swing was about 5 degrees either way (NASA TN D-7437). Three swing less.
+// - Apollo 11 overturned. By the same figure 5, 18 knots (30.4 ft/s; mission report, 4.20) does
+//   that when the toe points downwind, up to 75 degrees either way.
+const swing=5*DEG,nominal=[27.5*DEG,30*DEG],overturns=75*DEG
+// Splashdown 195:18:35, upright 7 min 40 s later (mission report 4.20). Three bags
+// took "approximately 5 minutes" and at most 12 with a bag or a pump lost (TN D-7081, p. 7, 22).
+const righted=460,rightedWithin=45
+test('at any speed of play the capsule meets the water as the record allows, overturns and is righted',()=>{
+  for(const [name,rate,fast,hz] of [['steps',0,false,0],['1x',1,false,60],['automatic',0,false,60],['fast',0,true,60],['144 Hz',0,false,144]] as const){
+    const m=new Mission('easy')
+    m.s=structuredClone(flight.mains);m.s.running=true;m.rate=rate;m.fast=fast
+    const go=()=>hz?m.advance(1/hz,still):m.step(flightStep(m.s))
+    while(m.s.phase==='mains')go()
+    const b=m.s.sea
+    assert(b.pitch>nominal[0]-swing&&b.pitch<nominal[1]+swing,`${name}: pitch ${b.pitch/DEG}`)
+    assert(Math.abs(b.roll)<swing,`${name}: roll ${b.roll/DEG}`)
+    assert(Math.abs(angle(b.yaw-recoveryYaw))<overturns,`${name}: yaw ${b.yaw/DEG}`)
+    let over=false
+    for(let i=0;i<1e6&&b.stableAt<0;i++){m.step(flightStep(m.s));over||=b.pitch>120*DEG}
+    assert(over,name+': stable II')
+    assert(Math.abs(b.stableTime-righted)<rightedWithin,`${name}: righted after ${b.stableTime} s`)
   }
 })

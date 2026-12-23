@@ -3,14 +3,15 @@ import type {Mission} from '../flight/mission.ts'
 import {transit,fromEarth,fromMoon} from '../flight/journey.ts'
 import {departureSight,portZoom} from './coastAttitude.ts'
 import {coastCrossing,coastWindowHalf,leaving,restTime} from '../flight/pace.ts'
-import {smoother,mix} from '../flight/math.ts'
+import {DEG,clamp,smoother,mix} from '../flight/math.ts'
+import {turned} from '../flight/hang.ts'
 import type {World} from './world.ts'
 import {insideJob} from './cabinAim.ts'
 import {inCabin} from './cabin.ts'
 import {inEagle} from './lmCabin.ts'
 
 type Lens=Pick<World,'mode'|'yaw'|'pitch'|'zoom'|'panX'|'panY'>
-type Camera=Lens&Pick<World,'reset'>&{windows?:Pick<World['windows'],'portrait'|'visit'>}
+type Camera=Lens&Pick<World,'reset'>&{holding?:boolean,windows?:Pick<World['windows'],'portrait'|'visit'>}
 
 export function hasCockpit(s:State){
   return s.phase!=='hatch'&&(inCabin(s,2)||inEagle(s,2)||s.phase==='eva')
@@ -54,6 +55,25 @@ function look(s:State,t:number){
   return frame(0,0,1)
 }
 
+// The crew watched the mains open through the round window in front of the left couch
+// (portals.forward, windowFlight.ts). It lies along the risers of the hanging capsule.
+const fullAt=14.2 // s after the mains are fired: 12.9 for the last to fill, then a moment to see it
+const latest=9 // s, no turn begins for less than the last disreefing
+const worthwhile=4 // s of viewing. Played faster than that, the eye stays on the panel.
+const turning=2.8 // 1/s of three lags in a row: up in about two seconds, with no jerk
+const fine=1/240 // s
+const seatDown=.461,seatRight=.218 // rad, where the seat's own lens looks (cabinView)
+const openingZoom=.68 // the window fills the picture
+const windowUp=22*DEG,windowRight=2*DEG // its middle from the seat
+const following=.5,strays=6*DEG // share of the mains' own movement, and how far from the middle
+const settledDown=1e-4
+function atMains(s:State){
+  const h=s.heat.hang!,[a,b,c,d]=h.q,n=h.chutes.length
+  const [x,y,z]=turned([-a,-b,-c,d],h.chutes.reduce((t,p)=>t+p.x,0)/n,h.chutes.reduce((t,p)=>t+p.y,0)/n,h.chutes.reduce((t,p)=>t+p.z,0)/n,[0,0,0])
+  const toward=(at:number,middle:number)=>middle+clamp(following*(at-middle),-strays,strays)
+  return frame(seatRight-toward(Math.atan2(x,y),windowRight),seatDown+toward(Math.atan2(z,Math.hypot(x,y)),windowUp),openingZoom)
+}
+
 function interval(s:State){
   switch(s.phase){
     case 'park':return s.order?(s.time-coastCrossing+coastWindowHalf)/(2*coastWindowHalf):-1
@@ -78,23 +98,25 @@ export class CockpitDirector{
   // The window shot chosen with V. The player's offsets return to it.
   private chosen?:Lens
   private elapsed=0
+  // The look up at the opening mains: where it began, and three lags for turn, height and zoom.
+  private opening?:{from:Lens,lags:number[][],sight:Lens}
   private restore(w:Camera){
     w.reset()
     // The chosen camera stays. Offsets belong to the picture they were made in.
     if(this.back)w.mode=this.back.mode
-    this.back=this.last=this.glance=this.chosen=undefined
+    this.back=this.last=this.glance=this.chosen=this.opening=undefined
   }
   changePhase(w:Camera){
     if(this.last)this.restore(w)
-    this.back=this.last=this.glance=this.chosen=undefined
+    this.back=this.last=this.glance=this.chosen=this.opening=undefined
     this.declined=false
   }
   /** The director is flying the window view at the moment. */
-  get active(){return !!this.last||!!this.glance}
+  get active(){return !!this.last||!!this.glance||!!this.opening}
   /** The director's sightline from the seat, if it has one. */
-  get sight():Lens|undefined{return this.glance??this.last??this.chosen}
+  get sight():Lens&{rides?:boolean}|undefined{return this.opening?{...this.opening.sight,rides:true}:this.glance??this.last??this.chosen}
   manual(){
-    this.back=this.last=this.glance=this.chosen=undefined
+    this.back=this.last=this.glance=this.chosen=this.opening=undefined
     this.declined=true
   }
   /** L hands the framing of the checklist back to the Director.
@@ -123,7 +145,32 @@ export class CockpitDirector{
     }
     return true
   }
+  private watchMains(w:Camera,m:Mission,dt:number){
+    const s=m.s,t=s.heat.mains
+    if(w.mode!==2||this.glance||this.last){this.opening=undefined;return}
+    const up=s.phase==='mains'&&!!s.heat.hang?.main&&t<fullAt
+    if(!this.opening){
+      if(!up||t>latest||(fullAt-t)/Math.max(.01,m.speedFactor)<worthwhile)return
+      const from=this.chosen??frame(0,0,1),x=[from.yaw,from.pitch,Math.log(from.zoom)]
+      this.opening={from,lags:[x,x.slice(),x.slice()],sight:from}
+    }
+    const o=this.opening,to=up?atMains(s):o.from,goal=[to.yaw,to.pitch,Math.log(to.zoom)]
+    const steps=Math.max(1,Math.ceil(dt/fine-1e-6)),k=1-Math.exp(-turning*dt/steps)
+    for(let n=0;n<steps;n++){
+      let ahead=goal
+      for(const lag of o.lags){lag.forEach((x,i)=>{lag[i]+=k*(ahead[i]-x)});ahead=lag}
+    }
+    const done=!up&&o.lags.every(lag=>lag.every((x,i)=>Math.abs(x-goal[i])<settledDown))
+    const [yaw,pitch,zoom]=o.lags[2],next=done?o.from:frame(yaw,pitch,Math.exp(zoom)),was=o.sight
+    // Only the picture that the player has not touched moves. His own waits for the leash.
+    if(!w.holding&&w.yaw===was.yaw&&w.pitch===was.pitch&&w.zoom===was.zoom&&!w.panX&&!w.panY){
+      w.yaw=next.yaw;w.pitch=next.pitch;w.zoom=next.zoom
+    }
+    o.sight=next
+    if(done)this.opening=undefined
+  }
   update(w:Camera,m:Mission,dt=0){
+    this.watchMains(w,m,dt)
     // Manual cockpit selection stays aboard. After the short window
     // glance, open up the field of view to include the flight panel.
     // Use viewing time here, even when a Medium crew is awaiting a GO.

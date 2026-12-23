@@ -13,6 +13,8 @@ import {recoveryRate} from './recoveryForce.ts'
 export {seaDensity}
 export const landingMass=10873*LB
 export {cg}
+// The mains "held the command module at 27.5 degrees" (Smithsonian, Parachute, Main,
+// Apollo 11, A19700201000). TN D-7081, figure 5, takes 30 as nominal at the water.
 export const toePitch=27.5*DEG
 const inertia=4670*1.355818
 const displace=landingMass/seaDensity
@@ -293,8 +295,9 @@ export function flotationStep(b:RecoveryState,dt:number,automatic:boolean,assist
   const impulse=reaction.torque
   const damping=7830+2946*Math.abs(b.spin)
   // Effective moment is reduced by the compensating shift of the
-  // waterline and the compliant strap geometry. Fit to the nominal
-  // five minute three-bag uprighting trial (TN D-7081, p.22).
+  // waterline and the compliant strap geometry. Fit to "approximately
+  // 5 minutes (nominal)", in which three bags righted the four Block II
+  // spacecraft that overturned (TN D-7081, p.22).
   const moment=torque*.422+tug+impulse+right-damping*b.spin
   b.spin+=dt*moment/(inertia*(1+.389*wet))
   b.pitch+=dt*b.spin

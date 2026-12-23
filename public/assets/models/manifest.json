@@ -4735,8 +4735,8 @@
   },
   "coverLiner": {
     "parts": 7,
-    "verts": 1719,
-    "tris": 1594,
+    "verts": 1711,
+    "tris": 1578,
     "bounds": [
       [
         -1.832,
@@ -4749,7 +4749,7 @@
         1.832
       ]
     ],
-    "bytes": 16015
+    "bytes": 16524
   },
   "couch": {
     "parts": 24,

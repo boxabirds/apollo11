@@ -19,7 +19,8 @@ const inertiaDrogue=[5133,6066,4690].map(x=>x*slugFt2)
 const hullArea=Math.PI*(154*.0254/2)**2 // m^2, as in entryMotion.ts
 const hullSize=154*.0254 // m
 /** From the centre of mass to the fitting that carries all risers. A capsule that
- * hangs still leans by atan(z/y)=26.8 degrees. The design angle was 27.5. */
+ * hangs still leans by atan(z/y)=26.8 degrees. The mains "held the command module at
+ * 27.5 degrees" (Smithsonian, Parachute, Main, Apollo 11, A19700201000). */
 export const fitting={y:riserHeight-cg.y,z:riserOffset-cg.z} as const
 export const hangAngle=Math.atan2(fitting.z,fitting.y)
 
@@ -33,7 +34,10 @@ const sideSlope=.7 // per radian
 const sideMost=.6
 const sideNear=.06 // per radian, inside the free angle (estimate)
 const cable=60000,cableDamp=900 // N/m, N s/m, the drogue risers and lines (estimate)
-const drogueCloth=.5*(90.4*LB) // kg, half of both: table A-I, from vehicleMass()
+/** One drogue with its lines and riser, kg: half of both, table A-I, from vehicleMass(). */
+export const drogueMass=.5*(90.4*LB)
+// Share of the steel riser and its cut end, which trail below a released drogue (estimate).
+const riserShare=.4
 // A canopy that is pushed in resists with its own pressure over its half circumference.
 const pressDamp=.35 // of critical (estimate)
 // Close canopies also drive each other away before they touch: the proximity force
@@ -80,6 +84,8 @@ function blow(x:number,y:number,z:number,strength:number){
 
 /** A canopy: the middle of its skirt from the centre of mass, and its velocity in the falling frame. */
 export interface Hung{x:number,y:number,z:number,vx:number,vy:number,vz:number,tension:number}
+/** A released drogue: its canopy and the cut end of its riser, from the centre of mass, with their speeds. */
+export interface Cut{top:number[],topV:number[],end:number[],endV:number[]}
 export interface Hang{
   main:boolean
   /** Attitude, body to world, x y z w. */
@@ -89,8 +95,8 @@ export interface Hang{
   /** Swing of the centre of mass across the mean path: metres and m/s. */
   x:number,z:number,vx:number,vz:number
   chutes:Hung[]
-  /** The drogues as they were when they were cut, from the fitting. */
-  cut:number[][]
+  /** The drogues since they were cut. */
+  cut:Cut[]
   /** Metres fallen through the eddies. How far the cluster has turned. */
   fallen:number,turned:number
   /** Air velocity of the mean path at the last step. */
@@ -155,7 +161,9 @@ export function attitude(yaw:number,roll:number,pitch:number){
   const cy=Math.cos(yaw),sy=Math.sin(yaw),s=Math.sin(pitch),c=Math.cos(pitch),ct=Math.cos(roll),st=Math.sin(roll)
   return fromAxes([-sy*ct,st,-cy*ct],[-cy*s+sy*st*c,ct*c,sy*s+cy*st*c],[cy*c+sy*st*s,ct*s,-sy*c+cy*st*s])
 }
-/** The hatch ends up facing the wind. How Columbia really faced was not recorded. */
+/** The hatch faces the wind and the toe points downwind. How Columbia faced was not recorded,
+ * but this is the attitude "most sensitive to overturning" (NASA TN D-7081, p. 5): in its
+ * figure 5, 18 knots overturns her when the toe is within about 75 degrees of it. She did. */
 const facing=Math.atan2(-lee.x,-lee.z)
 
 function spread(h:Hang,i:number,up:readonly number[],t:number){
@@ -206,7 +214,7 @@ const steepest=.35 // how upright the fall must be for the harness to have a twi
 
 function micro(s:Falling,h:Hang,dt:number,t:number,rho:number,slowing:readonly number[],strength:number){
   const {main,chutes,q,w,air}=h,k=main?spring:cable,loss=main?damper:cableDamp
-  const n=chutes.length,area=(main?mainsArea:drogueArea)/n,dry=main?cloth:drogueCloth
+  const n=chutes.length,area=(main?mainsArea:drogueArea)/n,dry=main?cloth:drogueMass
   const radius=main?mainRadius:drogueRadius
   turned(q,0,fitting.y,fitting.z,arm)
   const fx=h.vx+w[1]*arm[2]-w[2]*arm[1],fy=w[2]*arm[0]-w[0]*arm[2],fz=h.vz+w[0]*arm[1]-w[1]*arm[0]
@@ -312,17 +320,40 @@ export function rig(s:Falling){
   const h=s.hang??=begin(s)
   if(s.mains<0||h.main)return h
   turned(h.q,0,fitting.y,fitting.z,arm)
-  h.cut=h.chutes.map(c=>[c.x-arm[0],c.y-arm[1],c.z-arm[2]])
+  const [wx,wy,wz]=h.w,[ax,ay,az]=arm
+  h.cut=h.chutes.map(c=>({top:[c.x,c.y,c.z],topV:[c.vx,c.vy,c.vz],
+    end:[ax,ay,az],endV:[h.vx+wy*az-wz*ay,wz*ax-wx*az,h.vz+wx*ay-wy*ax]}))
   h.main=true;h.turned=0;h.chutes=Array.from({length:3},blank)
   const v=Math.max(.01,Math.hypot(...h.air)),up=h.air.map(u=>-u/v)
   for(let i=0;i<3;i++)spread(h,i,up,since(true,i,s.mains))
   return h
 }
+/** The fitting that carries the risers, from the centre of mass. */
+export const fittingAt=(h:Hang)=>turned(h.q,0,fitting.y,fitting.z,[0,0,0])
 /** From the fitting to the skirt of canopy i, as its lines run now. */
 export function lineTo(h:Hang,i:number){
   const c=h.chutes[i]
   turned(h.q,0,fitting.y,fitting.z,arm)
   return {x:c.x-arm[0],y:c.y-arm[1],z:c.z-arm[2]}
+}
+
+/** A released drogue. Its drag stops it in the air while its riser still falls and pulls
+ * the lines tight. Then it sinks upright under its own weight and goes with the wind. */
+function adrift(h:Hang,d:Cut,dt:number,rho:number,slowing:readonly number[],strength:number){
+  const {top,topV,end,endV}=d,x=top[0]-end[0],y=top[1]-end[1],z=top[2]-end[2],l=Math.max(.01,Math.hypot(x,y,z))
+  const stretch=l-reachOf(false,1),rise=((topV[0]-endV[0])*x+(topV[1]-endV[1])*y+(topV[2]-endV[2])*z)/l
+  const pull=stretch>0?Math.max(0,cable*stretch+cableDamp*rise)/l:0
+  blow(h.x+top[0],top[1]-h.fallen,h.z+top[2],strength)
+  const air0=.52*rho*(2*Math.PI/3)*drogueRadius**3,riser=riserShare*drogueMass,canopy=drogueMass-riser+air0
+  const u=h.air[0]+topV[0]-gust[0],v=h.air[1]+topV[1]-gust[1],w=h.air[2]+topV[2]-gust[2]
+  // Implicit in its own speed: at the cut the drag is 60 times the weight.
+  const drag=.5*rho*drogueArea/2*Math.hypot(u,v,w)/canopy,ease=dt/(1+dt*drag)
+  topV[0]-=ease*(drag*u+pull*x/canopy+slowing[0])
+  topV[1]-=ease*(drag*v+pull*y/canopy+slowing[1]+G0*(canopy-air0)/canopy)
+  topV[2]-=ease*(drag*w+pull*z/canopy+slowing[2])
+  endV[0]+=dt*(pull*x/riser-slowing[0]);endV[1]+=dt*(pull*y/riser-slowing[1]-G0);endV[2]+=dt*(pull*z/riser-slowing[2])
+  top[0]+=dt*(topV[0]-h.vx);top[1]+=dt*topV[1];top[2]+=dt*(topV[2]-h.vz)
+  end[0]+=dt*(endV[0]-h.vx);end[1]+=dt*endV[1];end[2]+=dt*(endV[2]-h.vz)
 }
 
 /** Advance the swing by one step of the flight. pace is how much faster than life the
@@ -339,6 +370,7 @@ export function hangStep(s:Falling,dt:number,pace=1){
   for(let i=1;i<=steps;i++){
     for(let j=0;j<3;j++)h.air[j]+=slowing[j]*part
     micro(s,h,own,t-dt+i*part,rho,slowing,strength)
+    for(const d of h.cut)adrift(h,d,own,rho,slowing,strength)
   }
   for(let j=0;j<3;j++)h.air[j]=now[j]
 }

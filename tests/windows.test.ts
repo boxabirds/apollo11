@@ -85,6 +85,21 @@ test('Pressure liner seals the gaps between the left and right windows and hatch
   }
 })
 
+test('nothing of the cabin wall stands in the forward windows from the couch beside them',()=>{
+  // The mains open here. A corner of the hatch frame covered the third canopy.
+  const step=2*DEG,low=-6*DEG,high=38*DEG,side=20*DEG
+  for(const seat of [seats[0],seats[2]]){
+    let clear=0
+    for(let up=low;up<=high;up+=step)for(let right=-side;right<=side;right+=step){
+      const dir=V(Math.tan(right),1,Math.tan(up))
+      if(contacts(seat,dir,['commandPanes']).length!==6||contacts(seat,dir,['portFrames'],true).length)continue
+      clear++
+      assert.deepEqual(contacts(seat,dir,['coverLiner','cabinHull']),[],
+        `${(up/DEG).toFixed(0)} degrees up, ${(right/DEG).toFixed(0)} to the right`)
+    }
+    assert.ok(clear>40,'only '+clear+' clear lines')
+  }
+})
 setTerrain(readFileSync('public/assets/world/tranquility.bin').buffer as ArrayBuffer)
 function scene(){
   const w=new World({} as GPUDevice)

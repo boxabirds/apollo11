@@ -5,7 +5,10 @@ import {keyAfter,keyLead,keyNow,keyStarts,keyTimes,linger,nextKey,returnSeconds,
 /** The player's turn, zoom and pan, as held by the world or by a lens. */
 export interface View{yaw:number;pitch:number;zoom:number;panX:number;panY:number}
 /** What a holder returns to: the director's own picture. */
-export type Held={view:View,rest:View}
+/** A rest that `rides` is itself on the move: a return under way goes along with it,
+ * where it would otherwise trail behind for as long as the director turns. */
+export type Rest=View&{rides?:boolean}
+export type Held={view:View,rest:Rest}
 export const neutral:View={yaw:0,pitch:0,zoom:1,panX:0,panY:0}
 
 // (1+x)e^-x = 1 % at x = 6.64, so 99 % of the offset is gone in returnSeconds.
@@ -38,6 +41,8 @@ export class Leash{
   // The offset belongs to an earlier picture and has to go at once.
   private stale=false
   private speed=new Map<View,number[]>()
+  // Where a moving rest stood when the view was last drawn back towards it.
+  private ridden=new Map<View,View>()
   tension:Tension='quiet'
   /** A key moment is on now, or about to be. */
   key=false
@@ -63,7 +68,7 @@ export class Leash{
   }
   /** Paused, in Learn or waiting for a panel: the view stays where the
    * player left it, and the wait after release starts again on return. */
-  hold(){this.releasedAt=this.wall;this.speed.clear()}
+  hold(){this.releasedAt=this.wall;this.speed.clear();this.ridden.clear()}
   update(held:Held[],s:State,dt:number,rate:number,holding:boolean){
     this.note(s,dt,rate)
     if(holding){this.hold();return}
@@ -71,7 +76,7 @@ export class Leash{
     let left=0
     const e=Math.exp(-omega*dt)
     for(const h of held){
-      const x=offsets(h)
+      const x=offsets({view:h.view,rest:h.rest.rides&&this.ridden.get(h.view)||h.rest})
       const v=this.speed.get(h.view)??[0,0,0,0,0]
       let rest=0
       for(let i=0;i<5;i++){
@@ -85,6 +90,8 @@ export class Leash{
       }
       if(rest<settled){x.fill(0);v.fill(0);rest=0}
       write(h,x)
+      if(rest&&h.rest.rides)this.ridden.set(h.view,{...h.rest})
+      else this.ridden.delete(h.view)
       this.speed.set(h.view,v)
       left+=rest
     }
