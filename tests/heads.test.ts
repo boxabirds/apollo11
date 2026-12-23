@@ -192,3 +192,20 @@ test('each crew place draws its own man, near and far',()=>{
     }
   }
 })
+// The least green and blue, as shares of red, among measured people of each brightness of red:
+// 100 inner forearms from white to dark brown (NIST, Cooksey, Allen and Tsai 2017,
+// doi 10.18434/M38597), as linear sRGB in daylight. A face is redder than a forearm, so a
+// paint at this limit is already generous.
+const measuredSkin=[[.3,.56,.3],[.35,.54,.29],[.4,.56,.32],[.45,.58,.38],[.5,.62,.4]]
+test('no man is painted a more orange skin than any measured one as light as his',()=>{
+  const heads=JSON.parse(readFileSync('models/heads.json','utf8')) as Record<string,{tone?:number[]}>
+  let men=0
+  for(const [name,{tone}] of Object.entries(heads)){
+    if(!tone)continue
+    const [red,green,blue]=tone,[,leastGreen,leastBlue]=measuredSkin.findLast(([from])=>red>=from)!
+    assert(green/red>=leastGreen,`${name}: green is ${(green/red).toFixed(3)} of red, the least measured is ${leastGreen}`)
+    assert(blue/red>=leastBlue,`${name}: blue is ${(blue/red).toFixed(3)} of red, the least measured is ${leastBlue}`)
+    men++
+  }
+  assert.equal(men,table.length)
+})
