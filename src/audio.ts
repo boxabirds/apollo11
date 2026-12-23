@@ -3,7 +3,7 @@ import {Music} from './sound/music.ts'
 import {musicCue} from './sound/score.ts'
 import {withTones} from './sound/quindar.ts'
 import {exchange,jumpReaction,selectCall,type Transmission} from './sound/missionVoices.ts'
-import {cuts,enqueue,fresh,heardOut,overtaken,protectedCall,ruleOf,silences,without} from './sound/radioQueue.ts'
+import {cuts,enqueue,fresh,heardOut,overtaken,protectedCall,ruleOf,silences,spokenTime,without} from './sound/radioQueue.ts'
 import {Variety} from './sound/variants.ts'
 import {prefs} from './ui/kit.ts'
 import type {Line,State} from './flight/state.ts'
@@ -16,7 +16,8 @@ import {RotorSound} from './sound/rotorSound.ts'
 import {Ambience,Contacts,ambienceMix,previewMix,quietMix,type Scene} from './sound/ambience.ts'
 import {defaultAmbience} from './ui/kit.ts'
 
-type Call=Transmission&{offset?:number,asked?:number,prepared?:AudioBuffer,caption:(message:Transmission,seconds:number)=>void}
+type Call=Transmission&{offset?:number,asked?:number,prepared?:AudioBuffer,caption:(message:Transmission,seconds:number,taken?:number)=>void}
+const longestTick=.25 // s of silence that one look at the flight may add, when the page was in the background
 const release=.009,jumpDeadlineMs=400
 // Long enough to judge a scene, short enough to compare all four.
 const ambiencePreviewSeconds=8,previewStride=.95
@@ -40,6 +41,13 @@ export class AudioSystem{
   private lastReaction=-Infinity
   private pendingJump?:Transmission
   private audible=true
+  /** The call whose words are shown while nothing can be heard, and when it is over on the clock of the silence. */
+  private shown?:{call:Call,end:number}
+  /** Seconds of play without sound. It stands still while the flight is paused, as the sound does. */
+  private silence=0
+  private ticked?:number
+  /** Seconds that pass for the viewer. Replace it to inject the clock. */
+  now=()=>performance.now()/1000
   // Built on first use: nothing runs while the setting is off.
   ambience?:Ambience
   private scene=quietMix()
@@ -53,6 +61,11 @@ export class AudioSystem{
   variety=new Variety()
   /** The browser lets the page be heard. */
   get running(){return this.ctx?.state==='running'}
+  /** Nothing can be heard: switched off, or the browser waits for the first click. A sound that only starts late still counts. */
+  get silent(){
+    return !this.ctx||!prefs.audio||!prefs.radio||!prefs.volume||!this.running&&globalThis.navigator?.userActivation?.hasBeenActive===false
+  }
+  private get clock(){return this.silent?this.silence:this.ctx!.currentTime}
   enable(){
     if(!window.AudioContext)return
     if(this.ctx){
@@ -89,7 +102,7 @@ export class AudioSystem{
     if(!audible){
       // Moving the master slider to zero is a mute too. Cancel a pending
       // decode and its badge once, then let silent captions continue.
-      if(this.audible||this.current||this.queue.length)this.clearRadio()
+      if(this.audible||this.current)this.clearRadio()
       this.stopPreview(true,false)
     }
     this.audible=audible
@@ -165,28 +178,59 @@ export class AudioSystem{
     if(!calls.length)return
     if(silences(calls[0]))this.clearRadio()
     if(ruleOf(calls[0]).now)this.pendingJump=undefined
-    if(!this.ctx||!prefs.audio||!prefs.radio||!prefs.volume){
-      caption(calls[0],0)
-      return
-    }
     // The pilot's comment belongs to the second hop. Never leave it
     // behind a long description of the boots or a science call.
     if(line==='jump'){
-      void this.interject(calls[0],caption)
+      if(!this.silent)void this.interject(calls[0],caption)
+      else if(!this.shown&&!this.queue.length)caption(calls[0],0)
       return
     }
     // Who waits, who goes first and who gives way: sound/radioQueue.ts.
-    // Until the browser lets the page be heard, the sound clock stands still and nothing would grow old.
-    if(!this.running)this.queue.length=0
+    // Where the browser does not say that it waits for a click, its clock stands still and nothing would grow old.
+    if(!this.silent&&!this.running)this.queue.length=0
+    const speaking=this.current??this.shown?.call,asked=this.clock
     for(const call of calls){
       this.queue=overtaken(this.queue,call)
-      enqueue(this.queue,{...call,caption,asked:this.ctx.currentTime},this.current)
-      if(call.tape)void this.load(call).catch(()=>undefined)
+      enqueue(this.queue,{...call,caption,asked},speaking)
+      if(call.tape&&!this.silent)void this.load(call).catch(()=>undefined)
     }
-    if(this.current&&cuts(calls[0],this.current))this.cutVoice(release)
+    if(speaking&&cuts(calls[0],speaking)){
+      this.shown=undefined
+      if(this.current)this.cutVoice(release)
+    }
     if(!this.current)void this.playNext()
   }
+  /** The next call without its sound: the words stay as long as the recording would last. */
+  private showNext(){
+    if(this.shown)return
+    this.queue=fresh(this.queue,this.silence)
+    const call=this.queue.shift()
+    if(!call)return
+    const taken=spokenTime(call)-(call.offset??0)
+    this.shown={call,end:this.silence+taken}
+    call.caption(call,0,taken)
+  }
+  /** Moves the silent radio on. Called while the flight plays. */
+  private passSilence(){
+    const now=this.now(),dt=clamp(now-(this.ticked??now),0,longestTick)
+    this.ticked=now
+    if(!this.silent){
+      if(!this.shown)return
+      // The first click: what still waits is heard from here on.
+      this.shown=undefined
+      for(const call of this.queue)call.asked=this.ctx!.currentTime
+      if(!this.current)void this.playNext()
+      return
+    }
+    this.silence+=dt
+    if(this.shown&&this.silence>=this.shown.end){
+      heardOut(this.queue,this.shown.call,this.silence)
+      this.shown=undefined
+    }
+    if(this.queue.length)this.showNext()
+  }
   async playNext(){
+    if(this.silent)return this.showNext()
     if(this.current||this.previewSource)return
     const c=this.ctx
     if(!c)return
@@ -307,6 +351,7 @@ export class AudioSystem{
   }
   clearRadio(){
     this.pendingJump=undefined
+    this.shown=undefined
     this.queue.length=0
     this.cutVoice()
     this.onRadioCleared?.()
@@ -345,7 +390,20 @@ export class AudioSystem{
     this.ambience?.apply(this.quiet)
     this.contacts.reset()
   }
+  // A blocked ground link cannot cut off the cabin intercom. Discard
+  // queued uplinks as well, including while the audio is decoding.
+  private loseLink(){
+    if(this.queue.some(call=>call.remote))this.queue=without(this.queue,call=>call.remote)
+    if((this.current??this.shown?.call)?.remote){
+      const local=this.queue.slice()
+      this.clearRadio()
+      this.queue=local
+      if(local.length)void this.playNext()
+    }
+  }
   tick(s:State,inside=true,distance=0,helicopters:readonly number[]=[]){
+    this.passSilence()
+    if(!s.signal)this.loseLink()
     const c=this.ctx
     if(!c)return
     if(s.phase!=='eva')this.pendingJump=undefined
@@ -354,17 +412,6 @@ export class AudioSystem{
     this.surroundings(s,inside,distance)
     if(prefs.music&&(s.phase==='mains'||s.phase==='final'&&s.descent.h<40))this.music?.prepareLanding()
     this.music?.play(prefs.music?musicCue(s.phase):undefined,!!this.current,s.flags)
-    if(!s.signal){
-      // A blocked ground link cannot cut off the cabin intercom. Discard
-      // queued uplinks as well, including while the audio is decoding.
-      if(this.queue.some(call=>call.remote))this.queue=without(this.queue,call=>call.remote)
-      if(this.current?.remote){
-        const local=this.queue.slice()
-        this.clearRadio()
-        this.queue=local
-        if(local.length)void this.playNext()
-      }
-    }
     // A surface exterior has no air path from Eagle or a suit to the
     // observer. Keep the separate radio and score channels available.
     if(s.phase==='eva'||s.phase==='landed'||s.phase==='return'){

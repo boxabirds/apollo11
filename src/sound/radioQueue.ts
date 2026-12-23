@@ -1,4 +1,5 @@
 import table from '../data/radioRank.json'
+import lengths from '../data/radioLengths.json'
 import type {Line} from '../flight/state.ts'
 
 /* Who speaks next on the radio. Present passes hours in minutes, so calls that were far apart come close together.
@@ -24,6 +25,13 @@ export type Waiting={line:Line,tape?:Line,
   /** Where to go on in a call that was broken off for a remark. */
   offset?:number}
 
+/** Seconds that a caption needs to be read (a choice, not a measurement). */
+export const readingTime=(words:string)=>Math.min(7,Math.max(3.4,words.length*.066))
+/** Seconds that a call takes when nothing can be heard: the length of its recording, or the time to read it. */
+export function spokenTime({file,words}:{file?:string,words:string}){
+  const known=lengths as Record<string,number>
+  return file&&(known[file]??known['radio/'+file.slice(file.lastIndexOf('/')+1)])||readingTime(words)
+}
 const key=(c:Waiting):Line=>c.tape??c.line
 export const ruleOf=(c:Waiting)=>rules[key(c)]
 const rank=(c:Waiting)=>order.indexOf(ruleOf(c).rank)

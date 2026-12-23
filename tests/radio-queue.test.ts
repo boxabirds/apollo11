@@ -5,6 +5,8 @@ import {enqueue,fresh,overtaken,cuts,heardOut,without,patience,type Waiting} fro
 import ranking from '../src/data/radioRank.json'
 import radio from '../src/data/radio.json'
 import archive from '../src/data/archive.json'
+import lengths from '../src/data/radioLengths.json'
+import {measure} from '../scripts/radio-lengths.ts'
 import type {Line} from '../src/flight/state.ts'
 import type {Mission} from '../src/flight/mission.ts'
 
@@ -12,7 +14,8 @@ type Rule={rank:string,why:string,answers?:string,until?:string[],now?:boolean,w
 const ranks=ranking as Record<string,Rule>
 const call=(line:string,asked=0):Waiting=>({line:line as Line,asked})
 const lines=(queue:Waiting[])=>queue.map(c=>c.line)
-const slack=.05 // s, three pictures
+const slack=.1 // s, the mixer looks at the silent clock every four pictures
+const heardFrom=20 // s of viewing: the alarm is on the radio and its answer waits
 
 /** What must hold for any flight at any pace. `blackout`: a call that the loss of the radio link may end. */
 function check(heard:Heard[],blackout=''){
@@ -96,9 +99,21 @@ test('only what belongs to the moment cuts a call, and never a famous one',()=>{
   assert.ok(!cuts(call('terminal'),call('alarm1201')))
   assert.ok(!cuts(call('alarm'),call('radar')))
 })
-test('while the browser keeps the page silent no old calls pile up',async()=>{
-  const {heard,waiting}=await listen('sii',{to:'park',silent:true})
-  assert.ok(heard.length>5)
-  assert.ok(heard.filter(h=>h.from!==undefined).length<=1)
-  assert.ok(waiting<=1,waiting+' calls wait for the first click')
+for(const authentic of [true,false])test('with the sound off the words follow the same rules: none is lost or taken away early, with '+(authentic?'tapes':'game voices'),async()=>{
+  const {heard}=await listen('hatch',{authentic,silent:true})
+  const blackout=authentic?'':'entry'
+  check(heard,blackout)
+  assert.deepEqual(heard.filter(h=>fate(h)!=='heard'&&name(h)!==blackout).map(h=>name(h)+' '+fate(h)),[])
 })
+test('with the sound off the descent shows its calls in the same order as they are heard',async()=>{
+  const order=async(silent:boolean)=>(await listen('pdi',{to:'eva',silent})).heard.sort((a,b)=>a.from!-b.from!).map(name)
+  assert.deepEqual(await order(true),await order(false))
+})
+test('when the sound comes on in the middle, what still waits is heard and nothing old piles up',async()=>{
+  const {heard}=await listen('pdi',{to:'landed',silent:heardFrom})
+  const later=heard.filter(h=>h.from!>=heardFrom)
+  assert.ok(later.length>8)
+  check(later)
+  assert.ok(heard.every(h=>h.from!==undefined&&h.from-h.asked<=patience+1),table(heard))
+})
+test('the lengths on file are those of the recordings',()=>assert.deepEqual(lengths,measure()))

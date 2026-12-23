@@ -56,6 +56,7 @@ import {tvAvailable,tvViewName,viewTip} from '../flight/television.ts'
 import {tvStage} from '../flight/tvDeploy.ts'
 import {learnHintText} from './learnHint.ts'
 import {originLabel,type Transmission} from '../sound/missionVoices.ts'
+import {readingTime} from '../sound/radioQueue.ts'
 import './radio.css'
 import {SurfaceChecklist,checklistButton} from './surfaceChecklist.ts'
 import {approachAt,earthsetAt} from '../flight/journey.ts'
@@ -563,6 +564,9 @@ export class Hud{
     }
     stack.style.setProperty('--x',Math.round(x)+'px')
     stack.style.setProperty('--lift',Math.round(h-top)+'px')
+    const gauges=$('.readouts').getBoundingClientRect(),tall=stack.offsetHeight
+    $('.hud').classList.toggle('crowded',tall>0&&gauges.width>0&&
+      gauges.left<x+width/2&&gauges.right>x-width/2&&gauges.top<top&&gauges.bottom>top-tall)
   }
   /** Who has control, drawn from control.ts. The label and the corners say
    * it in words and shape as well as colour. */
@@ -665,7 +669,8 @@ export class Hud{
     ruler.style.width=pixels.toFixed(2)+'px'
     $('[data-do=lens-light]').setAttribute('aria-pressed',String(light))
   }
-  say(call:Transmission,seconds=0){
+  /** `seconds` of sound, and how long the call takes on the radio, heard or not. */
+  say(call:Transmission,seconds=0,taken=seconds){
     const box=$('#radio')
     if(!box)return
     // The laugh lasts only 726 ms. When a tape resumes, caption it at
@@ -678,8 +683,10 @@ export class Hud{
     box.dataset.audible=String(seconds>0)
     markup(box,'<strong>'+icon('AudioLines',16)+' '+esc(label)+'</strong><span>'+esc(call.words)+'</span>'+prior)
     box.dataset.reaction=call.reaction??''
-    this.captionTime=call.reaction&&this.recent?this.recent.remaining:call.line==='count'?10:Math.max(seconds+.23,clamp(call.words.length*.066,3.4,7))
+    this.captionTime=call.reaction&&this.recent?this.recent.remaining:call.line==='count'?10:Math.max(taken+.23,readingTime(call.words))
     this.captionVisibility()
+    // At once: a wider caption would stand over the gauges for one picture.
+    this.place()
   }
   captionVisibility(){
     const box=$('#radio')

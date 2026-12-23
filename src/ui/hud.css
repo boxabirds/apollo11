@@ -607,6 +607,9 @@ kbd{font:500 11px var(--mono);text-transform:uppercase;background:#0815241a;bord
    hides until it moves. The top bar and pause stay where they are. */
 .readouts,.fuel,.inputs,.route,.order>*,.target,.view-name{transition:opacity .25s}
 .hud.key-moment :is(.readouts,.fuel,.inputs,.route,.target,.view-name,.order>:not(#cue-line)){opacity:0;pointer-events:none;transition:opacity .9s}
+/* On a small phone the column of messages reaches the gauges of the walk. They step back until it is gone.
+   In flight they stay: height and speed matter more than words. */
+.hud.on-moon.crowded .readouts{opacity:0}
 body.hide-pointer,body.hide-pointer *{cursor:none}
 /* A quiet stretch invites a look around: the open hand over the picture. */
 body:has(.hud[data-mode=quiet]) #viewport{cursor:grab}

@@ -12,20 +12,14 @@
 #radio.prior-only .prior-reaction{padding:0;border:0}
 #radio[data-reaction=laugh] strong,#radio:has(.prior-reaction) strong{white-space:normal}
 
-/* The walking controls occupy a separate row on portrait phones.
-   A short screen has room for captions beside the oxygen readout. */
+/* The walking controls occupy a separate row on portrait phones. */
 @media(orientation:portrait) and (max-width:800px){
   .hud.on-moon:not(.fieldwork,.first-print) #radio{
-    left:calc(var(--edge) + var(--safeL));width:max-content;flex-direction:column;gap:4px;
-    max-width:calc(100% - var(--edge)*2 - var(--safeL) - var(--safeR))
+    width:max-content;flex-direction:column;gap:4px
   }
 }
 @media(orientation:portrait) and (max-height:685px){
-  .hud.on-moon:not(.fieldwork,.first-print) #radio{
-    top:var(--under-tools);bottom:auto;left:auto;right:calc(var(--edge) + var(--safeR));
-    max-width:calc(100% - var(--edge)*2 - var(--safeL) - var(--safeR) - 134px);
-    padding:6px 8px
-  }
+  .hud.on-moon:not(.fieldwork,.first-print) #radio{padding:6px 8px}
   .hud.on-moon:not(.fieldwork):has(#radio:not([hidden])) .route{visibility:hidden}
 }
 @media(orientation:landscape) and (max-height:410px) and (pointer:coarse){

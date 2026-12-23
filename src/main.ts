@@ -145,9 +145,9 @@ function message(s:string){
 }
 function radio(line:Line,entry:RadioEntry){
   if(!audible(entry,prefs.authentic))return
-  audio.say(line,flight?.s.flag??prefs.flag,flight?.s.signal!==false,(call,seconds)=>{
+  audio.say(line,flight?.s.flag??prefs.flag,flight?.s.signal!==false,(call,seconds,taken)=>{
     noteDelivery(entry,call,seconds)
-    hud.say(call,seconds)
+    hud.say(call,seconds,taken)
   })
 }
 function latestRadio(m:Mission){

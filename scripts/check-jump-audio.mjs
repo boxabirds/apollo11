@@ -1,11 +1,13 @@
 // Run against a packaged build. The context is offline before the reload
 // that starts the EVA. Use real jumps for the handoff and cached MP3s to
 // reproduce decode races independently of network and processor speed.
+// With LIVE=1 any build will do, and the context stays online.
 import assert from 'node:assert/strict'
 import {chromium} from 'playwright'
 import {directStart} from './flight-start.mjs'
 
-const base=process.argv[2]??'http://127.0.0.1:4197/'
+const base=process.argv[2]??'http://127.0.0.1:4197/',live=!!process.env.LIVE
+const storing=90000 // ms until the whole game is stored for offline use
 const browser=await chromium.launch({channel:'chrome',headless:true})
 async function check(width,height,captions){
   const mobile=width<760
@@ -13,8 +15,8 @@ async function check(width,height,captions){
   const p=await context.newPage(),issues=[]
   p.on('pageerror',e=>issues.push(e.message))
   p.on('console',m=>{if(['error','warning'].includes(m.type()))issues.push(m.text().slice(0,220))})
-  const wait=fn=>p.waitForFunction(fn,null,{timeout:25000})
-  const ready=()=>wait(()=>window.r?.ready&&document.documentElement.dataset.offline==='ready')
+  const wait=(fn,value,timeout=25000)=>p.waitForFunction(fn,value,{timeout})
+  const ready=()=>wait(live=>window.r?.ready&&(live||document.documentElement.dataset.offline==='ready'),live,storing)
   const act=name=>p.locator('button[data-do="'+name+'"]').first().click()
   const grounded=()=>wait(()=>flight.s.astronaut.landedAgo>.3&&!flight.s.astronaut.h)
   const silent=()=>p.evaluate(()=>!mixer.pendingJump&&!mixer.current&&!mixer.playing&&!mixer.queue.length&&document.querySelector('#radio').hidden)
@@ -22,15 +24,24 @@ async function check(width,height,captions){
   try{
     await directStart(p,{captions,jumpLaugh:true})
     await p.goto(new URL('?diagnostics&eva=contingency',base).href)
-    await ready()
-    await context.setOffline(true)
+    await wait(()=>window.r?.ready)
+    if(!live){
+      // Offline play is the player's choice, and off at first.
+      await act('settings')
+      await act('offline')
+      await ready()
+      await context.setOffline(true)
+    }
     await p.reload()
     await ready()
     if(mobile){
       await act('sound')
-      assert.match(await p.locator('.sound .voice-note').innerText(),/Tape replay.+first jump.+AI voices/i)
-      assert(await p.locator('.sound .panel-main').evaluate(panel=>
-        panel.clientWidth>=panel.scrollWidth&&panel.clientHeight+2>=panel.scrollHeight))
+      assert.match(await p.locator('#game-voices .voice-note').innerText(),/Tape replay.+hatch.+AI voices/i)
+      // The settings are longer than a phone. They scroll to the last one, and never sideways.
+      assert(await p.locator('.sound .panel-main').evaluate(panel=>{
+        panel.scrollTop=panel.scrollHeight
+        return panel.clientWidth>=panel.scrollWidth&&panel.lastElementChild.getBoundingClientRect().bottom<=panel.getBoundingClientRect().bottom+2
+      }))
       await act('close')
     }
     await act('start')
@@ -66,7 +77,7 @@ async function check(width,height,captions){
       const radio=document.querySelector('#radio'),rect=radio.getBoundingClientRect()
       const blocked=[...document.querySelectorAll('.readouts,.jump,#steer,.hud-foot .order')].some(node=>{
         const b=node.getBoundingClientRect()
-        return b.width>0&&b.height>0&&b.left<rect.right&&b.right>rect.left&&b.top<rect.bottom&&b.bottom>rect.top
+        return b.width>0&&b.height>0&&getComputedStyle(node).opacity!=='0'&&b.left<rect.right&&b.right>rect.left&&b.top<rect.bottom&&b.bottom>rect.top
       })
       return {
         radio:radio.innerText,held:radio.querySelector('.prior-reaction')?.innerText,
