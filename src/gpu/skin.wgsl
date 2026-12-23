@@ -6,6 +6,12 @@
 // colour, a normal and a gloss, and adds what light does inside skin.
 const headSkin=140;const headEye=141;const headFine=142;const headHair=143;
 const skinDetailLayer=6;const skinColourLayer=7;const skinLinesLayer=8; // of detailMap, see earth.ts
+// Light spreads under the skin, so the matte light shows little of a pore, blue the most. Shares of a
+// slope 0.14 mm wide left by the two narrowest Gaussians of the skin profile of d'Eon and Luebke (GPU Gems 3, ch. 14).
+const poreShows=vec3f(.21,.44,.59);
+// In folds, at the nostrils and at the tip of the nose the map is squeezed together. Drawn with it, the
+// relief would be a crack there: 95% of a face has less than this. Map units per metre.
+const skinDense=4.;
 const skinSlope=.35;       // m of height per unit of the map at full red or green (heads_maps.py)
 const skinHeadroom=3.;     // brightest colour in the map, over the cheek
 const skinMapSpan=.40;     // m of skin across the face's part of the map
@@ -28,7 +34,9 @@ const cornerFlesh=.0025;               // m off the ball at which the corner of 
 const wetRim=vec2f(.0004,.0009);       // m off the ball: the edge of a lid is wet, its skin is not
 const lidDims=.55;                      // light left under the upper lid (from the portraits)
 const cornerFloor=.75;                 // least sky a corner of the eye keeps: light comes to it through the lids
-const lidFollows=vec3f(.25,1.,.62); // share of the eye's turn up or down: lower lid, upper lid going down, upper lid going up (estimates)
+const lidFollows=vec2f(.25,.62);       // share of the eye's turn up or down: lower lid, and upper lid going up (estimates)
+const lidRests=.1;                      // share an upper lid is shut in an open eye (estimate): quite open, its folds cross
+const lidTravel=.62;                    // radians the edge of an upper lid turns in a blink: 0.5 to 0.75 in the six heads
 const glintSize=.19;                   // width of the lamp's picture in the tear film
 const eyeWater=1./1.336;   // refractive index of the aqueous humour
 const gazeSpan=vec2f(.6,.45); // radians either way that the instance can hold
@@ -58,13 +66,19 @@ fn headEyeAt(place:i32,x:f32)->vec4f{
   let h=heads[place];
   return select(h.right,h.left,x>0.);
 }
+// How far the upper lid is shut. As the eye looks down the lid goes with it, on the way it goes in a blink:
+// any other way, its folded inner side comes through the outer one.
+fn lidShut(sight:vec3f)->f32{return max(max(sight.x,lidRests),sat(-sight.z/lidTravel));}
 // Lids turn about the eye. The cornea stands out of the ball where it looks,
 // so the ball's own shading by the lids stays put as the eye turns.
 fn headSkinning(pos:vec3f,packed:vec4f,base:vec4f,kind:i32,code:f32)->mat2x3f{
   let nor=packed.xyz;let lift=packed.w*headLiftRange;
   let turn=(base.r*255.-128.)/127.*headLidRange;
-  if(kind==headHair||(kind!=headEye&&abs(turn)<.006&&abs(packed.w)<.012)){return mat2x3f(pos,nor);}
+  if(kind==headHair){return mat2x3f(pos,nor);}
   let eye=headEyeAt(headPlace(base),pos.x);
+  // Skin that no lid turns stays, but for what lies on the eye: as he looks down, the cornea lifts the lower lid.
+  let still=kind!=headEye&&abs(turn)<.006&&abs(packed.w)<.012;
+  if(still&&distance(pos,eye.xyz)>lidRides.y*eye.w){return mat2x3f(pos,nor);}
   let sight=headSight(code,pos.x);
   let r=pos-eye.xyz;
   if(kind==headEye){
@@ -76,20 +90,22 @@ fn headSkinning(pos:vec3f,packed:vec4f,base:vec4f,kind:i32,code:f32)->mat2x3f{
     return mat2x3f(eye.xyz+d*(eye.w*reach),d);
   }
   // The upper lid also rides on the cornea as the eye looks up or down.
-  let follow=select(lidFollows.x,select(lidFollows.z,lidFollows.y,sight.z<0.),turn<0.)*sight.z*smoothstep(.0,.35,abs(turn));
-  let a=turn*sight.x+follow*(1.-sight.x);
+  let upper=turn<0.;
+  let shut=select(sight.x,lidShut(sight),upper);
+  let follow=select(lidFollows.x*sight.z,lidFollows.y*max(sight.z,0.),upper)*smoothstep(.0,.35,abs(turn));
+  let a=turn*shut+follow*(1.-shut);
   let s=sin(a);let q=cos(a);
   // Shut, each point stands off the eye as Head.unroll in scripts/heads.py has it. Half shut, the lid clears the cornea.
-  let off=1.+lift*sight.x+.05*sight.x*(1.-sight.x)*smoothstep(0.,.35,abs(turn));
+  let off=1.+lift*shut+.05*shut*(1.-shut)*smoothstep(0.,.35,abs(turn));
   var w=vec3f(r.x,off*vec2f(r.y*q+r.z*s,r.z*q-r.y*s));
   // A lid rides over the bulge of the cornea.
   let far=length(w);let c=dot(w/far,gazeAxis(sight));let k=corneaOf(eye.w);
   if(c>k.z){w*=mix(1.,k.y*c+sqrt(k.x*k.x-k.y*k.y*(1.-c*c)),smoothstep(lidRides.y,lidRides.x,far/eye.w));}
   // A shut lid is stretched over the ball and faces as the ball does.
   let turned=vec3f(nor.x,nor.y*q+nor.z*s,nor.z*q-nor.y*s);
-  return mat2x3f(eye.xyz+w,mix(turned,normalize(w),lidRound*sight.x*smoothstep(lidFolds.x,lidFolds.y,-turn)*step(base.g,.9985)));
+  return mat2x3f(eye.xyz+w,mix(turned,normalize(w),lidRound*shut*smoothstep(lidFolds.x,lidFolds.y,-turn)*step(base.g,.9985)));
 }
-struct HeadFinish{albedo:vec3f,normal:vec3f,soft:vec3f,strand:vec3f,rough:f32,gloss:f32,sheen:f32,spec:f32,ao:f32,through:f32}
+struct HeadFinish{albedo:vec3f,normal:vec3f,soft:vec3f,broad:vec3f,strand:vec3f,rough:f32,gloss:f32,sheen:f32,spec:f32,ao:f32,through:f32}
 // The crew have a quarter of the map each, from their own photographs. The
 // last quarter is split again between four skins that the other men share.
 const ownSkins=3.;
@@ -135,15 +151,9 @@ fn browHair(ax:f32,y:f32,z:f32,h:Head)->f32{
   return parted*exp(-sqr((y-h.left.y-arch)/thick))*smoothstep(-.1,.12,t)*smoothstep(1.12,.75,t);
 }
 @diagnostic(off,derivative_uniformity)
-fn skinFinish(local:vec3f,n:vec3f,pos:vec3f,uv:vec2f,base:vec4f,facing:f32,px:f32,place:i32,blink:f32)->HeadFinish{
+fn skinFinish(local:vec3f,n:vec3f,pos:vec3f,uv:vec2f,base:vec4f,facing:f32,px:f32,place:i32,blink:f32,inner:bool)->HeadFinish{
   let h=heads[place];
   let size=f32(textureDimensions(detailMap).x);
-  let foot=px/sqrt(max(.12,facing));
-  let q=skinCell(uv,h.iris.w);let part=select(.25,.5,h.iris.w<ownSkins);
-  let fine=textureSampleLevel(detailMap,linearS,uv,skinDetailLayer,headLevel(size,foot,1.));
-  let photo=textureSampleLevel(detailMap,linearS,q,skinColourLayer,headLevel(size,foot,part)).rgb;
-  let line=textureSampleLevel(detailMap,linearS,q,skinLinesLayer,headLevel(size,foot,part));
-  let loaded=step(.004,photo.g); // the layers are empty until the files arrive
   // World gradient of the map's own axes, so a height in metres tilts the
   // normal by its true slope however the skin is unwrapped.
   let dx=dpdx(pos);let dy=dpdy(pos);
@@ -153,14 +163,25 @@ fn skinFinish(local:vec3f,n:vec3f,pos:vec3f,uv:vec2f,base:vec4f,facing:f32,px:f3
   let inv=sign(det)/max(abs(det),1.e-14);
   let across=(r1*du.x+r2*dv.x)*inv;
   let along=(r1*du.y+r2*dv.y)*inv;
-  let slope=((fine.rg-.502)*2.+(line.rg-.502)*2.*h.brow.w)*skinSlope*loaded;
-  var tilt=across*slope.x+along*slope.y;
+  let dense=max(vec2f(1.),vec2f(length(across),length(along))/skinDense);
+  let foot=px/sqrt(max(.12,facing))*max(dense.x,dense.y);
+  let q=skinCell(uv,h.iris.w);let part=select(.25,.5,h.iris.w<ownSkins);
+  let fine=textureSampleLevel(detailMap,linearS,uv,skinDetailLayer,headLevel(size,foot,1.));
+  let photo=textureSampleLevel(detailMap,linearS,q,skinColourLayer,headLevel(size,foot,part)).rgb;
+  let line=textureSampleLevel(detailMap,linearS,q,skinLinesLayer,headLevel(size,foot,part));
+  let loaded=step(.004,photo.g); // the layers are empty until the files arrive
+  let pores=(fine.rg-.502)*2.*skinSlope*loaded/dense;
+  let lines=(line.rg-.502)*2.*h.brow.w*skinSlope*loaded/dense;
+  var tilt=across*(pores.x+lines.x)+along*(pores.y+lines.y);
   tilt*=min(1.,.7/max(length(tilt),.0001));
+  var folds=across*lines.x+along*lines.y;
+  folds*=min(1.,.7/max(length(folds),.0001));
   let ax=abs(local.x);
   let y=local.y;
   var f:HeadFinish;
   f.soft=n;
   f.normal=normalize(n-tilt);
+  f.broad=normalize(n-folds);
   // Colour from the photographs, about the tone of this man's cheek.
   let own=h.arch.w; // 1 where the map is this man's own photographs
   var c=h.skin.rgb*mix(vec3f(1.),pow(skinHeadroom*photo*photo,vec3f(mix(min(1.15,.4+.65*h.brow.w),1.,own))),loaded);
@@ -210,6 +231,7 @@ fn skinFinish(local:vec3f,n:vec3f,pos:vec3f,uv:vec2f,base:vec4f,facing:f32,px:f3
     f.albedo=mix(f.albedo,strand,speckled);
     f.rough=mix(f.rough,.62,hair);f.sheen*=1.-.8*hair;
     f.normal=normalize(f.normal+(roots.xyz-.5)*.5*hair*(1.-smoothstep(.0004,.0016,px)));
+    f.broad=normalize(mix(f.broad,f.normal,hair));
     f.soft=normalize(mix(f.soft,f.normal,hair)); // hair does not scatter as skin does
   }
   // The edge of the lid and the corner of the eye are wet.
@@ -226,11 +248,12 @@ fn skinFinish(local:vec3f,n:vec3f,pos:vec3f,uv:vec2f,base:vec4f,facing:f32,px:f3
   // The strip behind the lid's edge (lining in scripts/heads.py, the only
   // skin packed with full sky) carries the white on, and turns pink at
   // the inner corner. Metres from the middle of the eye toward the nose.
-  if(base.g>.9985){
+  if(base.g>.9985||inner){
     let off=length(local-eye.xyz)-eye.w;
-    let flesh=max(smoothstep(-.0002,cornerFlesh,off),.85*smoothstep(.62,.97,abs(local.x-eye.x)/eye.w)); // as the ball itself has it
+    var flesh=max(smoothstep(-.0002,cornerFlesh,off),.85*smoothstep(.62,.97,abs(local.x-eye.x)/eye.w)); // as the ball itself has it
+    if(inner){flesh=1.;}
     f.albedo=mix(scleraWarm,h.skin.rgb*vec3f(1.05,.74,.68),flesh);
-    f.normal=n;f.soft=n;f.rough=.25;f.sheen=.8;f.gloss=.2;f.ao=.72;f.through=0.;
+    f.normal=n;f.soft=n;f.broad=n;f.rough=.25;f.sheen=.8;f.gloss=.2;f.ao=.72;f.through=0.;
     return f;
   }
   // What the head hides from the sky, less in red: light also arrives through the skin.
@@ -328,11 +351,13 @@ fn hairFinish(local:vec3f,n:vec3f,pos:vec3f,uv:vec2f,v:vec3f,base:vec4f,k:i32,pl
   f.ao=select(base.g,.8,lash);f.through=0.;
   return f;
 }
-fn headFinish(local:vec3f,n:vec3f,pos:vec3f,uv:vec2f,world:mat4x4f,v:vec3f,base:vec4f,k:i32,code:f32,px:f32)->HeadFinish{
+fn headFinish(local:vec3f,n:vec3f,pos:vec3f,uv:vec2f,world:mat4x4f,v:vec3f,base:vec4f,k:i32,code:f32,px:f32,front:bool)->HeadFinish{
   let place=headPlace(base);
   if(k==headEye){return eyeFinish(local,mat3x3f(normalize(world[0].xyz),normalize(world[1].xyz),normalize(world[2].xyz)),v,base,code,px,place);}
   if(k==headSkin){
-    return skinFinish(local,n,pos,uv,base,abs(dot(n,v)),px,place,headSight(code,local.x).x);
+    // The inner side of a lid shows only at the corner of an eye, and there it is wet flesh as the lining is.
+    let inner=!front&&base.r*255.<127.5;
+    return skinFinish(local,n,pos,uv,base,abs(dot(n,v)),px,place,lidShut(headSight(code,local.x)),inner);
   }
   return hairFinish(local,select(-n,n,dot(n,v)>0.),pos,uv,v,base,k,place,px);
 }
@@ -408,7 +433,8 @@ fn skinScatter(f:HeadFinish,l:vec3f,nl:f32,sunlit:f32,around:f32)->vec3f{
   let s=dot(f.soft,l);
   let round_=sat3((vec3f(s)+skinWrap)/(1.+skinWrap));
   let eased=round_*mix(sat3(round_/(2.*skinWrap)),vec3f(1.),.35); // the light dies away, it does not stop
-  let flat_=mix(eased,vec3f(nl),vec3f(.6,.82,.9)); // share that leaves where it entered, and so shows pores and lines
+  let near=mix(vec3f(sat(dot(f.broad,l))),vec3f(nl),poreShows);
+  let flat_=mix(eased,near,vec3f(.6,.82,.9)); // share that leaves where it entered, and so shows lines, and pores a little
   let open=skinOpen(s,sunlit,around);
   let shade=vec3f(mix(open,sqrt(open),.15),open,open);
   let glow=vec3f(.42,.075,.03)*f.through*sat(-s)*.6*around;

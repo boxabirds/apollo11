@@ -1995,7 +1995,7 @@ fn plaque(p:vec3f,obj:mat4x4f,n0:vec3f,px:f32)->LmFinish{
     let fine=grain(p.xy*638.);
     rough=.6+fine.x*.081;
   }else if(faces&&isHead(k)){
-    head=headFinish(p,n,pos,in.uv,objects[in.instance].world,v,in.base,k,in.prop.z,px);
+    head=headFinish(p,n,pos,in.uv,objects[in.instance].world,v,in.base,k,in.prop.z,px,front);
     n=head.normal;rough=head.rough;spec=head.spec;
   }else if(!crewGear&&(k>=30&&k<=33)){
     let uv=vec2f(pos.x+.761*pos.z,pos.y+.54*pos.z);
@@ -2111,10 +2111,12 @@ fn plaque(p:vec3f,obj:mat4x4f,n0:vec3f,px:f32)->LmFinish{
     let slant=inverseSqrt(1.-(1.-nv*nv)/(kaptonIndex*kaptonIndex));
     albedo=pow(filmTint,vec3f(slant));
   }
+  var matte=Matte(n,vec3f(1.));
+  if(faces&&k==headSkin){matte=Matte(head.broad,poreShows);}
   // Deep inside a room none of the light from outside is needed.
   if(!openAir&&(cabinOnly||indoor>=1.)){
     let f0=mix(vec3f(spec),albedo,metallic);
-    var room=roomShade(in,n,v,k,scene,(1.-metallic)*(1.-f0)*albedo,f0,rough);
+    var room=roomShade(in,n,matte,v,k,scene,(1.-metallic)*(1.-f0)*albedo,f0,rough);
     if(faces&&isHead(k)){room[0]*=browShade(p,normalize(in.nor),in.toward/max(.01,in.indoor.w),objects[in.instance].world,in.base);}
     if(k==7&&scene!=5.){emit*=g.systems.y;}
     veil=room[0]*ao;
@@ -2325,7 +2327,7 @@ fn plaque(p:vec3f,obj:mat4x4f,n0:vec3f,px:f32)->LmFinish{
     radiance+=vec3f(1.,.278,.104)*g.effects.x*(.067+sqr(1.-nv)*.437);
   }
   if(!openAir&&indoor>0.){
-    var room=roomShade(in,n,v,k,scene,diffuse,f0,rough);
+    var room=roomShade(in,n,matte,v,k,scene,diffuse,f0,rough);
     if(faces&&isHead(k)){room[0]*=browShade(p,normalize(in.nor),in.toward/max(.01,in.indoor.w),objects[in.instance].world,in.base);}
     if(k==7&&scene!=5.){emit*=g.systems.y;}
     veil=mix(veil,room[0],indoor);

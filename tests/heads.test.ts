@@ -159,6 +159,62 @@ test('shut lids cover the ball of every eye, and are skin in the light, not a da
     }
   }
 })
+test('no upper lid turns its folded inner side out as a man looks down',()=>{
+  // The lines of headSkinning in skin.wgsl that turn a lid, run as they stand in the shader.
+  const wgsl=readFileSync('src/gpu/skin.wgsl','utf8'),shader=wgsl.slice(wgsl.indexOf('fn headSkinning'))
+  const js=(code:string)=>code.replace(/\/\/.*/g,'').replace(/\blet /g,'var ').replace(/vec[23]f\(([^)]*)\)/g,(_,v)=>'(([x,y,z])=>({x,y,z}))(['+v+'])').replace(/:(vec3f|f32)/g,'').replace(/->f32/g,'').replace(/\bfn /g,'function ')
+  const constants=[...wgsl.matchAll(/^const lid(?:Follows|Rests|Travel)=[^;]+;/gm)].map(m=>js(m[0])).join('\n')
+  const lines=shader.slice(shader.indexOf('// The upper lid also rides'),shader.indexOf('var w=vec3f'))
+  const maths={abs:Math.abs,max:Math.max,sin:Math.sin,cos:Math.cos,sat:(x:number)=>Math.min(1,Math.max(0,x)),select:(no:unknown,yes:unknown,if_:boolean)=>if_?yes:no,
+    smoothstep:(a:number,b:number,x:number)=>{const t=Math.min(1,Math.max(0,(x-a)/(b-a)));return t*t*(3-2*t)}}
+  const lid=new Function(...Object.keys(maths),'sight','turn','lift',constants+'\n'+js(wgsl.match(/^fn lidShut.*$/m)?.[0]??'')+'\n'+js(lines)+'\nreturn [s,q,off]').bind(null,...Object.values(maths)) as (sight:{x:number,y:number,z:number},turn:number,lift:number)=>number[]
+  const range=1.1,liftRange=.4,skin=140,ball=141,lining=255,step=.0005,corner=.010,most=2 // metres; hits of a grid of rays
+  for(const name of crew){
+    const b=gunzipSync(readFileSync('public/assets/models/'+headParts.get(name)!.near+'.mesh')),count=b.readUInt32LE(4),indices=b.readUInt32LE(8),rows=16
+    const [x,y,z]=eyes(name)[1],near:number[][]=[],a=V(),c=V(),n=V(),hit=V()
+    for(let i=0;i<indices;i+=3){
+      const t=[0,1,2].map(k=>b.readUInt32LE(rows+24*count+4*(i+k)))
+      if(t.every(k=>(b[rows+24*k+19]===skin||b[rows+24*k+19]===ball)&&Math.hypot(b.readFloatLE(rows+24*k)-x,b.readFloatLE(rows+24*k+4)-y)<.024&&b.readFloatLE(rows+24*k+8)>z-.012))near.push(t)
+    }
+    for(const pitch of [0,-.1,-.2,-.3]){
+      const at=new Map<number,Vector3>()
+      for(const k of new Set(near.flat())){
+        const o=rows+24*k,v=V(b.readFloatLE(o),b.readFloatLE(o+4),b.readFloatLE(o+8)),turn=(b[o+16]-128)/127*range,lift=b.readInt8(o+15)/127*liftRange
+        if(b[o+19]===skin&&(Math.abs(turn)>=.006||Math.abs(lift)>=.012)){
+          const [s,q,off]=lid({x:0,y:0,z:pitch},turn,lift),ry=v.y-y,rz=v.z-z
+          v.set(v.x,y+off*(ry*q+rz*s),z+off*(rz*q-ry*s))
+        }
+        at.set(k,v)
+      }
+      let inner=0
+      // From the outer corner to short of the inner one, where flesh shows in every eye.
+      for(let dx=-.013;dx<corner;dx+=step)for(let dy=-.004;dy<.012;dy+=step){
+        const ray=new Ray(V(x+dx,y+dy,.4),V(0,0,-1));let best=Infinity,back=false
+        for(const t of near){
+          const [p,r,u]=t.map(k=>at.get(k)!)
+          if(!ray.intersectTriangle(p,r,u,false,hit)||.4-hit.z>=best)continue
+          best=.4-hit.z;n.crossVectors(a.subVectors(r,p),c.subVectors(u,p))
+          back=n.z<0&&t.every(k=>b[rows+24*k+19]===skin&&b[rows+24*k+16]<128&&b[rows+24*k+17]<lining)
+        }
+        if(back)inner++
+      }
+      assert(inner<=most,name+' shows the inner side of a lid at '+inner+' points, looking '+-pitch+' rad down')
+    }
+  }
+})
+test('the cornea lifts the skin of a lower lid that lies on it, and does not come through',()=>{
+  const front=1.086 // of the ball's radius, how far the top of the cornea stands from its middle (corneaOf in skin.wgsl)
+  const lies=headNames.filter(name=>{
+    const b=gunzipSync(readFileSync('public/assets/models/'+headParts.get(name)!.near+'.mesh')),count=b.readUInt32LE(4)
+    return eyes(name).some(([x,y,z,r])=>[...Array(count).keys()].some(i=>{
+      const o=16+24*i,d=V(b.readFloatLE(o)-x,b.readFloatLE(o+4)-y,b.readFloatLE(o+8)-z)
+      return b[o+19]===140&&b[o+16]===128&&Math.abs(b.readInt8(o+15)/127*.4)<.012&&d.y<0&&d.z>.7*r&&d.length()<front*r
+    }))
+  })
+  assert(lies.length>0) // or this test guards nothing
+  const wgsl=readFileSync('src/gpu/skin.wgsl','utf8'),turn=wgsl.slice(wgsl.indexOf('fn headSkinning'),wgsl.indexOf('// The upper lid also rides'))
+  for(const [line] of turn.matchAll(/.*return mat2x3f\(pos,nor\).*/g))assert(/if\(kind==headHair\)|lidRides\.y\*eye\.w/.test(line),'skin on the cornea of '+lies+' is left where it is: '+line.trim())
+})
 test('the communications cap and the cloth cap leave every eye clear',()=>{
   for(const [names,worn] of [[crew,''],[crew,'headset'],[team,'padCap']] as const)for(const name of names)for(const cap of [worn||capMesh(name)])for(const [x,y,z,r] of eyes(name)){
     for(const dx of [-.009,0,.009])for(const dy of [-.005,0,.004])for(const yaw of [-.35,0,.35]){
@@ -253,6 +309,33 @@ test('skin in the shade of a helmet has no red line where it turns from the sun,
   for(let s=-.17;s<=0;s+=.01)assert.equal(open(s,0,1,mix,smoothstep),1)
   assert.equal(open(.5,1,1,mix,smoothstep),1)
   assert.match(surface,/around=shadow\(\(g\.lightVP\*vec4f\(in\.pos\+head\.soft\*skinClear\.x\+l\*skinClear\.y,1\.\)\)\.xyz,1\.\)/)
+})
+test('pores hardly show in matte light, in a room as in the sun, and no relief is steeper where the skin map is squeezed',()=>{
+  const read=(name:string)=>readFileSync('src/gpu/'+name+'.wgsl','utf8'),skin=read('skin'),light=read('light'),surface=read('surface')
+  const shows=skin.match(/const poreShows=vec3f\(([^)]+)\)/)?.[1].split(',').map(Number)??[1,1,1],least=.35,slope=.27 // cosine to the lamps that indoorShade divides by, and the steepest side of a pore 0.085 mm deep
+  // The change of green light across a pore lit from the side: over a third, it is a pit.
+  assert(shows[1]*slope/least<.35,'a pore changes the light of a cabin lamp by '+(100*shows[1]*slope/least).toFixed(0)+'%')
+  assert.match(light,/let grain=mix\(vec3f\(dot\(matte\.broad,l\)\),vec3f\(dot\(n,l\)\),matte\.keeps\)/)
+  assert.match(skin,/let near=mix\(vec3f\(sat\(dot\(f\.broad,l\)\)\),vec3f\(nl\),poreShows\)/)
+  // Deep in a room and in a doorway the light takes two ways through surface.wgsl. Both have the skin's own.
+  const chosen=surface.indexOf('matte=Matte(head.broad,poreShows)'),calls=[...surface.matchAll(/roomShade\(in,n,(\w+)/g)]
+  assert.equal(calls.length,2);for(const call of calls)assert(call[1]==='matte'&&chosen>0&&chosen<call.index,'a room lights skin by its pores')
+  // On every head some skin that shows has the map squeezed past what the relief is drawn for.
+  const dense=Number(skin.match(/const skinDense=([\d.]+)/)?.[1]??Infinity)
+  for(const name of headNames){
+    const b=gunzipSync(readFileSync('public/assets/models/'+headParts.get(name)!.near+'.mesh')),count=b.readUInt32LE(4),size=b.readUInt32LE(8);let all=0,squeezed=0
+    for(let i=0;i<size;i+=3){
+      const o=[0,1,2].map(k=>16+24*b.readUInt32LE(16+24*count+4*(i+k)));if(o.some(k=>b[k+19]!==140||b[k+17]>=254))continue
+      const [p,q,r]=o.map(k=>V(b.readFloatLE(k),b.readFloatLE(k+4),b.readFloatLE(k+8))),[s,t,w]=o.map(k=>[b.readUInt16LE(k+20)/65535,b.readUInt16LE(k+22)/65535])
+      if(p.z<.05||p.y<.09||p.y>.24)continue
+      q.sub(p);r.sub(p);const area=V().crossVectors(q,r).length();if(area<1e-10)continue
+      const n=V().crossVectors(q,r).divideScalar(area),across=V().crossVectors(r,n),along=V().crossVectors(n,q)
+      const steep=Math.max(...[0,1].map(k=>V().addScaledVector(across,t[k]-s[k]).addScaledVector(along,w[k]-s[k]).length()/area))
+      all+=area;if(steep>dense)squeezed+=area
+    }
+    assert(squeezed/all>.005&&squeezed/all<.12,name+' has '+(100*squeezed/all).toFixed(1)+'% of the skin of his face squeezed in the map')
+  }
+  assert.match(skin,/let pores=\(fine\.rg-\.502\)\*2\.\*skinSlope\*loaded\/dense;/);assert.match(skin,/let lines=.*\*loaded\/dense;/)
 })
 test('a strand of hair only a pixel or two wide is drawn flat, so that its round side does not sparkle',()=>{
   const wgsl=readFileSync('src/gpu/skin.wgsl','utf8'),hair=wgsl.slice(wgsl.indexOf('fn hairFinish'),wgsl.indexOf('fn headFinish'))

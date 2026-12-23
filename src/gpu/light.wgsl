@@ -176,15 +176,18 @@ fn indoors(id:u32,vid:u32,p:vec3f,n:vec3f)->Indoor{
   return res;
 }
 
+// How a finish turns matte light: by `broad`, and by its finest grain only as far as each colour keeps it.
+struct Matte{broad:vec3f,keeps:vec3f}
 // Shade a surface from the room's light. n0 is the surface as it was baked, n the same
 // with the grain of its finish: the part that comes from the lamps follows n.
-fn indoorShade(light:vec3f,toward:vec3f,n:vec3f,n0:vec3f,v:vec3f,diffuse:vec3f,f0:vec3f,rough:f32,ray:vec3f)->vec3f{
+fn indoorShade(light:vec3f,toward:vec3f,n:vec3f,n0:vec3f,matte:Matte,v:vec3f,diffuse:vec3f,f0:vec3f,rough:f32,ray:vec3f)->vec3f{
   let share=length(toward);
   let l=toward/max(.0001,share);
   // The baked light already holds the angle of the smooth surface. Add only what the grain
   // changes, which stays small where the surface is edge-on to the lamps or turned away.
   let facing=max(.35,dot(n0,l));
-  let lobe=clamp(1.+share*(dot(n,l)-dot(n0,l))/facing,0.,1.8);
+  let grain=mix(vec3f(dot(matte.broad,l)),vec3f(dot(n,l)),matte.keeps);
+  let lobe=clamp(1.+share*(grain-dot(n0,l))/facing,vec3f(0.),vec3f(1.8));
   let nv=max(.02,abs(dot(n,v)));
   let nl=sat(dot(n,l));
   // A lamp is a long tube close by: its image is never sharper than this.
@@ -225,10 +228,10 @@ fn roomMirror(pos:vec3f,ray:vec3f,rough:f32,light:vec3f)->vec3f{
 }
 
 // Light from the room, then direct sunlight through Columbia's windows.
-fn roomShade(in:Varyings,n:vec3f,v:vec3f,k:i32,scene:f32,diffuse:vec3f,f0:vec3f,rough:f32)->mat2x3f{
+fn roomShade(in:Varyings,n:vec3f,matte:Matte,v:vec3f,k:i32,scene:f32,diffuse:vec3f,f0:vec3f,rough:f32)->mat2x3f{
   let weight=max(.01,in.indoor.w);
   let light=in.indoor.rgb/weight;
-  let room=indoorShade(light,in.toward/weight,n,normalize(in.nor),v,diffuse,f0,rough,roomMirror(in.pos,reflect(-v,n),rough,light));
+  let room=indoorShade(light,in.toward/weight,n,normalize(in.nor),matte,v,diffuse,f0,rough,roomMirror(in.pos,reflect(-v,n),rough,light));
   if(scene!=6.){return mat2x3f(room,vec3f(0.));}
   var sun=cabinSun(in.pos,n,v,diffuse,f0,rough);
   if(k==72){sun+=vec3f(.58,.37,.064)*(.21+.58*g.systems.y+.21*g.sun.w);} // the lit edge of the sight
