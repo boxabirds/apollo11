@@ -247,6 +247,14 @@ export function fieldCamera(f:Frame,s:State,view:Tracking,aspect:number,actor:Ac
       f.shadowWidth=mix(f.shadowWidth,5.67,q)
     }
   }
+  // The way in and out of a close-up under the shelf of the table. The posts of
+  // the blanket roll stand beside it: come out towards the open side first, and
+  // rise after that. `q` is the share of the close-up.
+  function roundPost(q:number){
+    if(manual||q<=0||q>=1)return
+    const out=pos(station.table,...pastPost).sub(origin(station.table))
+    view.eye.addScaledVector(out,q**4*(1-q)/mostPast)
+  }
   function table(q:number){
     const side=isCore(id)||id===job.station?-1:1
     const aim=pos(station.table,side*.359,.299,-.302)
@@ -502,11 +510,12 @@ export function fieldCamera(f:Frame,s:State,view:Tracking,aspect:number,actor:Ac
     const cap=now(t,24.314,26.447,30.81,31.888)
     stage(pos(core.tube,0,.042,0),station.table,-.121,.279,.108,46,cap)
     const leave=32.013
-    const packed=smooth(29.782,31.243,t)*(1-sweep(t,leave,duration,.217))
-    stage(pos(station.box,0,.164,.03),station.table,-.084,.47,-.035,53,packed,1)
+    const packed=smooth(29.93,31.42,t)*(1-sweep(t,leave,duration,.217))
+    stage(pos(station.box,0,.164,.03),station.table,-.084,.46,-.12,53,packed,1)
     if(!manual&&t>leave){
       const clear=pos(station.table,-.476,.438,.051).sub(origin(station.table))
       view.eye.addScaledVector(clear,4*packed*(1-packed))
+      roundPost(packed)
     }
     f.shadowAt.lerp(view.at,focus)
     f.shadowWidth=mix(24,4.62,focus)
@@ -897,14 +906,16 @@ export function fieldCamera(f:Frame,s:State,view:Tracking,aspect:number,actor:Ac
       // side of both the tongs handle and the weigh bag hoop.
       const handoff=sweep(t,1.57,3.476,.22)
       const aim=pos(sample.holder,0,.581,0).lerp(pos(sample.rim,.11,.023,0),handoff)
-      const camera=pos(frame,.198+.037*handoff,.634+.085*handoff,-.059-.019*handoff)
+      const camera=pos(frame,.198+.037*handoff,.634+.01*handoff,-.13-.019*handoff)
       if(!manual){
         // The rising bag can pass opposite the walking shot. Keep the
         // turn on one side of the rack as its bearing crosses 180°.
         const rackBearing=2.5 // radians from +Z, over the rack
         composeView(view,aim,camera.sub(aim),48*widen,focus,rackBearing)
-        const clear=pos(frame,-1.114,.765,.081).sub(origin(frame))
+        // Going, it stays low until it is past the bar under the blanket.
+        const clear=pos(frame,-1.114,handoff?.35:.765,.081).sub(origin(frame))
         view.eye.addScaledVector(clear,4*focus*(1-focus))
+        roundPost(focus)
       }
     }else if(id===job.seal){
       if(t<1.895){
@@ -922,7 +933,7 @@ export function fieldCamera(f:Frame,s:State,view:Tracking,aspect:number,actor:Ac
       // Approach the case from the same side as the hoop. Crossing
       // straight above the aim point would spin the camera about its
       // optical axis just as the operator lowers the bag.
-      stage(aim,frame,-.096+.021*latches,.516-.018*latches,-.023-.013*latches,54,q,1)
+      stage(aim,frame,-.096+.021*latches,.491-.013*latches,-.023-.013*latches,54,q,1)
       // Track the moving hoop through the space below the blanket
       // rail. A radial swing between these two views crosses the
       // pull bar, so slide the eye along the front of the open bay.
@@ -964,6 +975,7 @@ export function fieldCamera(f:Frame,s:State,view:Tracking,aspect:number,actor:Ac
     const yaw=mix(mix(mix(-.397,1.32,leave),2.31,join),1.45,back)
     const distance=(3.14+.446*join+.535*back)*widen
     composeView(view,center,V(Math.sin(yaw)*distance,.91+.52*back,Math.cos(yaw)*distance),46,follow)
+    roundPost(1-follow)
     stage(pos(station.table,.731,-.269,-.383),station.table,1.429,.121,.218,49,low)
     stage(pos(pilot,-.053,1.118,.403),Y(0),-.462,.662,-.59,44,pull)
     // Look along the opening from outside the pilot’s left leg. The
@@ -1005,6 +1017,9 @@ export function fieldCamera(f:Frame,s:State,view:Tracking,aspect:number,actor:Ac
 // See the photographer and his subject between the pilot's close-ups.
 // The intervals with a pin, ring, handle or alignment in play retain
 // their own lens, including the hold at each release.
+/** From the lens under the shelf, in the frame of the table, m; and the greatest
+ * value of q^4(1-q), at four fifths of the close-up. */
+const pastPost=[-.16,-.42,-.4] as const,mostPast=.8**4*.2
 const man=(actor:Actor)=>({at:origin(actor.frame),facing:facing(actor)})
 /** On a picture wider than it is high the readouts take the left side: move the
  * men this share of half the width to the right, fully from this aspect on. */

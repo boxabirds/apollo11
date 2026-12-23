@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {gunzipSync} from 'node:zlib'
-import {Box3,Ray,type Matrix4,type Vector3} from 'three'
+import {Box3,Ray,Triangle,type Matrix4,type Vector3} from 'three'
 import {V,VERTEX_BYTES} from '../src/gpu/geometry.ts'
 
 // Intersect both sides of the triangles actually submitted to WebGPU.
@@ -27,6 +27,7 @@ export class SightMesh{
     shape.refit()
     return shape
   }
+  within(at:Vector3){return this.bounds.containsPoint(at)}
   refit(){this.bounds.setFromPoints(this.points)}
   forEachFace(visit:(a:Vector3,b:Vector3,c:Vector3)=>void){
     for(let i=0;i<this.mesh.length;i+=3)visit(this.mesh[i],this.mesh[i+1],this.mesh[i+2])
@@ -64,6 +65,7 @@ export function sightLine(name:string){
   return shape.obstruction.bind(shape)
 }
 
+const sides=[V(1),V(-1),V(0,1),V(0,-1),V(0,0,1),V(0,0,-1)]
 type Face={a:Vector3,b:Vector3,c:Vector3,box:Box3}
 type Tree={box:Box3,faces:Face[]}|{box:Box3,left:Tree,right:Tree}
 function divide(faces:Face[]):Tree{
@@ -105,6 +107,13 @@ export function hull(s:SightMesh){
     if(!('faces' in node))return sees(node.left,reach)||sees(node.right,reach)
     return node.faces.some(({a,b,c})=>ray.intersectTriangle(a,b,c,false,hit)&&hit.distanceTo(ray.origin)<reach)
   }
+  const flat=new Triangle()
+  function reach(at:Vector3,node:Tree,most:number):number{
+    if(node.box.distanceToPoint(at)>=most)return most
+    if(!('faces' in node))return reach(at,node.right,reach(at,node.left,most))
+    for(const {a,b,c} of node.faces)most=Math.min(most,flat.set(a,b,c).closestPointToPoint(at,hit).distanceTo(at))
+    return most
+  }
   function clear(model:SightMesh,pose:Matrix4){
     const a=V(),b=V(),c=V()
     model.forEachFace((x,y,z)=>{
@@ -114,5 +123,10 @@ export function hull(s:SightMesh){
         assert.fail(model.name+' crosses '+s.name+' at '+hit.toArray().map(v=>v.toFixed(4)))
     })
   }
-  return {shape:s,clear,blocks(eye:Vector3,direction:Vector3,reach=Infinity){ray.set(eye,direction);return sees(tree,reach)}}
+  return {shape:s,clear,
+    /** From a point to the nearest face, or `most` if there is none so near. */
+    distance:(at:Vector3,most:number)=>reach(at,tree,most),
+    /** A point with faces all round it is inside: deep in a thing no face is near. */
+    holds:(at:Vector3)=>s.within(at)&&sides.every(d=>{ray.set(at,d);return sees(tree,Infinity)}),
+    blocks(eye:Vector3,direction:Vector3,reach=Infinity){ray.set(eye,direction);return sees(tree,reach)}}
 }

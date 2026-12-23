@@ -56,7 +56,7 @@ test('behind a composed shot that has the whole picture, the walking shot comes 
     const shot=i*Math.PI/8
     chase.within(shot,s.descent)
     const swing=Math.abs(angle(bearingOf(chase.turn!)-shot))
-    assert(swing<1.21||eagleBetween(new Vector3(20,0,0),shot,5,s.descent)||eagleBetween(new Vector3(20,0,0),shot+1.2,5,s.descent)||eagleBetween(new Vector3(20,0,0),shot-1.2,5,s.descent),'bearing '+i+': '+swing)
+    assert(swing<1.51||eagleBetween(new Vector3(20,0,0),shot,5,s.descent)||eagleBetween(new Vector3(20,0,0),shot+1.5,5,s.descent)||eagleBetween(new Vector3(20,0,0),shot-1.5,5,s.descent),'bearing '+i+': '+swing)
   }
 })
 test('as he arrives the lens ends its move: it neither stops dead nor sets out again',()=>{

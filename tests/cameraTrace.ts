@@ -1,7 +1,7 @@
 import './domShim.ts'
 import {readFileSync} from 'node:fs'
 import {Box3,Matrix4,Quaternion,Ray,Triangle,Vector3} from 'three'
-import {Mission} from '../src/flight/mission.ts'
+import {Mission,type FieldStart} from '../src/flight/mission.ts'
 import {neutral,sequence,type Phase,type State} from '../src/flight/state.ts'
 import {setTerrain} from '../src/flight/terrain.ts'
 import {trial} from '../src/flight/trueClock.ts'
@@ -46,6 +46,10 @@ export type Shot={
   /** On the walk: the nearest loose thing to the camera, by the box round its mesh,
    * and by the mesh itself inside or close to that box. */
   near?:{name:string,distance:number}
+  /** With `touch`: the nearest face of anything with a mesh, the men and Eagle as well, if it is within
+   * this many metres of the lens. `composed`: from where the shot itself would stand,
+   * before the operator's lag. `local`: the lens in the frame of that thing. */
+  touch?:{name:string,distance:number,composed:number,local:Vector3}
   /** What the shot asked for, before the player's own turn and any smoothing. */
   asked?:{at:Vector3,from:Vector3,fov:number}
   /** With `cover`: the men the shot is about. */
@@ -154,12 +158,33 @@ function cover(f:Frame,men:{helmet:Matrix4,chest:Matrix4}[],aim:Vector3,from:Vec
   })
   return out
 }
+function touching(f:Frame,eye:Vector3,most:number){
+  let name='',distance=most
+  const place=V()
+  for(let k=0;k<f.count;k++){
+    const id=f.names[k]
+    if(!id)continue
+    const box=boxOf(id)
+    if(!box)continue
+    pose.fromArray(f.instances,k*24)
+    const scale=pose.getMaxScaleOnAxis()
+    if(!scale||box.distanceToPoint(local.copy(eye).applyMatrix4(pose.invert()))*scale>=distance)continue
+    const solid=solidOf(id)!,d=solid.holds(local)?0:solid.distance(local,distance/scale)*scale
+    if(d<distance){distance=d;name=id;place.copy(local)}
+  }
+  return name?{name,distance,place}:undefined
+}
+function touched(f:Frame,eye:Vector3,from:Vector3|undefined,most:number){
+  const t=touching(f,eye,most)
+  return t&&{name:t.name,distance:t.distance,local:t.place,composed:from&&touching(f,from,most)?.distance||most}
+}
 /** Something large covers his helmet or most of his body. */
 export const covered=(c:Cover)=>c.head>.5||c.body>.5
-export type Run={start:Phase|'bulk',cover?:boolean,trueClock?:boolean,until?:(s:State)=>boolean,hz?:number,aspect?:number,seconds?:number}
-export function* play({cover:covers=false,start,trueClock=false,until,hz=60,aspect=16/10,seconds=7200}:Run):Generator<Shot,void,void>{
+/** `at`: begin at this job of the walk. */
+export type Run={start:Phase|'bulk',at?:FieldStart,cover?:boolean,touch?:number,trueClock?:boolean,until?:(s:State)=>boolean,hz?:number,aspect?:number,seconds?:number}
+export function* play({at,cover:covers=false,touch,start,trueClock=false,until,hz=60,aspect=16/10,seconds=7200}:Run):Generator<Shot,void,void>{
   trial.on=trueClock
-  const m=start==='bulk'?Mission.field('bulk','easy'):Mission.start(start,'easy')
+  const m=at?Mission.field(at,'easy'):start==='bulk'?Mission.field('bulk','easy'):Mission.start(start,'easy')
   m.setAutoPlay(true)
   const w=new World(device),f=new Frame(new AnyMesh()),chart=new FlightChart(),leash=new Leash(),cockpit=new CockpitDirector()
   w.shake=false;w.livePhysics=false
@@ -202,7 +227,8 @@ export function* play({cover:covers=false,start,trueClock=false,until,hz=60,aspe
       tangent:Math.tan(c.fov*DEG/2),distance:c.eye.distanceTo(c.target),
       columbia:pad?padCabin:(f as unknown as {cabinPose?:Matrix4}).cabinPose?.clone()??find('command','recovered')??onStack(find('third')),eagle:find('upper'),
       people:eva?w.crew.slice(0,2).flatMap(q=>q.skeleton?[V().setFromMatrixPosition(q.skeleton.chest)]:[]):[],
-      facing:eva?w.crew.slice(0,2).flatMap(q=>q.skeleton?[V(0,0,1).transformDirection(q.skeleton.chest)]:[]):[],asked,near:eva&&!covers?nearest(f,c.eye):undefined,
+      facing:eva?w.crew.slice(0,2).flatMap(q=>q.skeleton?[V(0,0,1).transformDirection(q.skeleton.chest)]:[]):[],asked,near:eva&&!covers&&!touch?nearest(f,c.eye):undefined,
+      touch:touch&&eva&&!inside&&!map?touched(f,c.eye,(asked as Shot['asked'])?.from,touch):undefined,
       cover:covers&&eva&&!inside&&!map&&asked?cover(f,w.crew.slice(0,2).flatMap(q=>q.skeleton?[q.skeleton]:[]),(asked as NonNullable<Shot['asked']>).at,(asked as NonNullable<Shot['asked']>).from,(asked as NonNullable<Shot['asked']>).fov):undefined}
     if(s.failure||s.phase==='complete'||until?.(s))return
   }

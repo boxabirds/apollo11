@@ -25,7 +25,7 @@ const swing=1.6
 // Ignore the sway of a planted stance, m/s.
 const still=.05
 const longestFrame=.1 // s
-const mostSwing=1.2 // rad, between a composed shot and the walking shot
+const mostSwing=1.5 // rad, between a composed shot and the walking shot
 export class Chase{
   /** The turn applied to walkOffset, rad. */
   turn?:number
@@ -34,14 +34,21 @@ export class Chase{
   private readonly man={at:V(),facing:0}
   private nominal?:number
   private ending=false
+  // The turn before a composed shot drew it nearer, and whether that shot
+  // still has the picture.
+  private own?:number
+  private hidden=false
   /** While a composed shot at this bearing, rad, has the whole picture: come
-   * near enough that the way back does not lead across the men. */
+   * near enough that the way back does not lead across the men, and no nearer.
+   * The shot goes round them too, so this is measured afresh from the start. */
   within(bearing:number,lm:{x:number,z:number}){
     if(this.turn===undefined)return
-    const own=this.turn+offsetBearing,off=angle(own-bearing)
-    if(Math.abs(off)<=mostSwing)return
+    this.hidden=true
+    const turn=this.own??this.turn,off=angle(turn+offsetBearing-bearing)
+    if(Math.abs(off)<=mostSwing){this.turn=turn;return}
     const next=bearing+Math.sign(off)*mostSwing
     if(eagleBetween(this.man.at,next,range,lm))return
+    this.own=turn
     this.turn=angle(next-offsetBearing)
     this.front.reset();this.nominal=undefined;this.ending=false
   }
@@ -49,6 +56,8 @@ export class Chase{
   follow(s:State,clock:number,boots?:Vector3){
     const a=s.astronaut,dt=clamp(clock-this.last,0,longestFrame)
     this.last=clock
+    if(!this.hidden||a.move&&!a.work)this.own=undefined
+    this.hidden=false
     if(s.phase!=='eva'||a.ladder<1||this.turn===undefined){this.turn=landingYaw;return this.turn}
     const speed=Math.hypot(a.dx,a.dz)
     if(boots)this.man.at.copy(boots)
