@@ -8,6 +8,7 @@ import {clamp,mix} from '../flight/math.ts'
 import {drawHand} from './glove.ts'
 import {PressureCover} from '../cloth/cover.ts'
 import {PocketBinding} from '../cloth/pocketBinding.ts'
+import {plainCover} from '../cloth/suitPattern.ts'
 import {SuitPatches,drawTeamBadge,emblem} from './suitPatches.ts'
 import {easeOf,solvePose,type Pose,type Skeleton} from './body.ts'
 import {pressSleeves} from './cameraContact.ts'
@@ -182,7 +183,8 @@ export class CrewMember{
       }
       if(flown)(this.patches??=new SuitPatches()).draw(f,chest,fabric,this.name)
       const start=f.count
-      f.cloth(mesh,chest,fabric,1,Number(!!pose.pocketFrame))
+      // Collins's cover had none of what the backpack needed (NASA TN D-8093, pp. 13 and 17).
+      f.cloth(mesh,chest,fabric,1,this.name===emblem.collins?plainCover:Number(!!pose.pocketFrame))
       if(f.count>start){
         const at=start*24
         if(soil&&pose.eva){

@@ -6,6 +6,8 @@ import {TAU} from '../flight/math.ts'
 // saddle. A garment has just five boundaries (neck, wrists and ankles).
 export const columns=40,waist=25,seat=35,armRows=28,legRows=36,arches=8
 export const hipWidth=columns/2+arches
+/** How the cloth is drawn for a man who never wears the backpack, `plainCover` in surface.wgsl. */
+export const plainCover=2
 export const shoulderRow=8,shoulderW=4,shoulderH=5
 export type Ring=number[]
 type Side=-1|1

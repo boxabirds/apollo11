@@ -161,7 +161,8 @@ fn settleChip(pos:vec3f,rise:f32)->f32{
     dir=coverNormal(u32(obj.more.x),in.pos,in.nor.xy,in.uv);
     let panel=(u32(in.pos.z)>>4u)&15u;
     prop.y=-10.-f32(panel);
-    if(panel==3u&&obj.props.y>.5){prop.y=-15.;} // external sample pouch
+    if(panel==3u&&obj.props.y==1.){prop.y=-15.;} // external sample pouch
+    if(panel==0u&&obj.props.y==plainCover){prop.y=-16.;}
     prop.z=select(0.,obj.props.z,panel==3u)+select(0.,obj.props.w,panel==4u);
   }else if(obj.more.y>0.){
     let a=vec4i(obj.more);
@@ -306,6 +307,34 @@ fn fabricBox(p:vec2f,b:vec2f)->f32{
   let d=abs(p)-b;
   return max(d.x,d.y);
 }
+// The back of the A7L, from NASA's photographs of Aldrin's flown suit (Aldrinsuit17, 24, 25). With the
+// flap over the zip closed, one patch of woven steel lies right across the back. Collins had none.
+// Edges on the pattern: share of the way round from the middle of the back, and down from the collar.
+const plainCover:f32=2.;
+const steelSide:f32=.0888;
+const steelTop:f32=.268;
+const steelFoot:f32=.51;
+const coatFall:f32=.742; // m from collar to seat, on the pattern
+const flapEdge:f32=.044; // m from the middle of the back
+// The cloth's threads are not evenly spaced round the back (coverShape.ts). Metres from its middle.
+fn backAcross(back:f32)->f32{
+  let c=back*40.;
+  return .061*min(c,1.)+.04*clamp(c-1.,0.,1.)+.033*clamp(c-2.,0.,1.)+.028*clamp(c-3.,0.,1.)+.02*max(c-4.,0.);
+}
+// How far inside the patch, then metres to the wearer's left and down.
+fn steelPatch(uv:vec2f)->vec3f{
+  let at=vec2f(backAcross(.5-abs(.5-uv.x))*select(1.,-1.,uv.x<.5),coatFall*uv.y);
+  let middle=vec2f(0.,.5*coatFall*(steelTop+steelFoot));
+  let size=vec2f(backAcross(steelSide),.5*coatFall*(steelFoot-steelTop));
+  let uneven=.004*(noise(vec3f(at*31.,2.))-.5);
+  return vec3f(uneven-fabricBox(at-middle,size),at);
+}
+// An overcast edge: a thread laid over it, over and over.
+fn overcast(across:f32,along:f32,px:f32)->f32{
+  let wide=.0042;
+  let turns=.72+.28*sin(along*2600.+across*700.)*(1.-smoothstep(.0004,.0014,px));
+  return (1.-smoothstep(wide*.5-.0004,wide*.5+.0004+px,abs(across)))*turns;
+}
 fn stitchedBeta(tint:vec3f,uv:vec2f,section:f32,px:f32)->vec3f{
   var color=tint;
   let u=uv.x;
@@ -317,19 +346,30 @@ fn stitchedBeta(tint:vec3f,uv:vec2f,section:f32,px:f32)->vec3f{
   var s=0.;
   var tape=0.;
   var insert=0.;
-  if(section==0.){
-    // Torso entry slide, two abrasion patches behind the pack and
+  if(section==0.||section==6.){
+    // Torso entry slide, the abrasion patch behind the pack and
     // diagonally cut reinforcements either side of the front flap.
-    v=.717*y;s=1.34*u;
+    // The pattern of the threads starts afresh at the free edge of the flap, where a new piece begins.
+    v=.717*y;s=1.34*(u+select(0.,1.,u<flapEdge/(.061*40.)));
     let end=smoothstep(.2,.62,y);
-    let closure=1.34*min(back,front);
-    tape=abs(closure-(.039-.008*y));
+    let behind=back<front;
+    let closure=select(1.34*front,backAcross(back),behind);
+    tape=abs(closure-select(.039-.008*y,flapEdge,behind));
     insert=(1.-smoothstep(.038,.045,closure))*end;
     let broad=smoothstep(.55,.93,y);
     contrast*=mix(1.,seamThread(1.34*front-(.216-.131*broad),v,px),smoothstep(.27,.54,y));
     contrast*=seamThread(v-.024,s,px);
-    let wear=fabricBox(vec2f(back-.089,y-.345)*vec2f(1.34,.717),vec2f(.074,.107));
-    color=mix(color,vec3f(.597,.612,.581),1.-smoothstep(-.001,.001+px,wear));
+    let steel=steelPatch(uv);
+    if(section==0.){
+      color=mix(color,vec3f(.45,.425,.395),smoothstep(-.001,.001+px,steel.x));
+      // It is sewn on all round, and once more down the free edge of the flap, on his right.
+      let free=select(0.,overcast(steel.y+flapEdge,steel.z,px),steel.x>0.);
+      color=mix(color,vec3f(.6,.565,.5),max(free,overcast(steel.x-.001,steel.y+steel.z,px)));
+    }
+    for(var i=0;i<2;i++){ // the snaps of the flap
+      let snap=distance(steel.yz,vec2f(-.03,select(.098,.473,i==1)));
+      color=mix(color,vec3f(.62,.61,.59)*(1.1-.3*smoothstep(.002,.007,snap)),1.-smoothstep(.0068,.0075+px,snap));
+    }
   }else if(section<=2.){
     v=.5392*y;s=.651*u;
     let outer=select(.25,.75,section==1.);
@@ -1773,6 +1813,24 @@ fn plaque(p:vec3f,obj:mat4x4f,n0:vec3f,px:f32)->LmFinish{
     if(k==17&&in.prop.y<= -10.){
       color=stitchedBeta(color,in.uv,-10.-in.prop.y,px);
       rough=.89;spec=.023;
+      var steel=vec3f(-1.);
+      if(in.prop.y==-10.){steel=steelPatch(in.uv);}
+      if(steel.x>0.){
+        // Woven steel holds its creases: broad soft facets, and thin lines between them, most of
+        // them up and down, that catch the light. Close to, the weave glints.
+        let near=1.-smoothstep(.0007,.0038,filmSpan);
+        let bent=steel.yz+.016*(vec2f(noise(vec3f(steel.yz*24.,1.)),noise(vec3f(steel.yz*24.,8.)))-.5);
+        let fold=crinkle(vec3f(bent*vec2f(41.,19.),3.7));
+        let crease=crinkle(vec3f(bent*vec2f(97.,88.)+fold.xy*.7,1.3));
+        let line=1.-smoothstep(0.,.1,abs(noise(vec3f(bent*vec2f(58.,25.),5.))-.5));
+        let glint=grain(steel.yz*1500.).x-.5;
+        color*=.8+.42*noise(vec3f(bent*vec2f(23.,12.),9.))+.17*line+.14*near*crease.x+.3*glint*(1.-smoothstep(.0004,.0016,filmSpan));
+        let relief=fold.xyz*vec3f(.3,.24,.2)+crease.xyz*(.26*near);
+        let turned=(objects[in.instance].world*vec4f(relief,0.)).xyz;
+        n=normalize(n+turned-n*dot(turned,n));
+        rough=.5;metallic=.3;
+        ao*=.86+.4*fold.w+.3*near*crease.w;
+      }
     }
     if(k==17&&in.prop.y>0.){
       color=national(color,vec2f(.5+(in.uv.x-.70)*4.9,(in.uv.y-.124)*5.94),px*7.);

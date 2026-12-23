@@ -46,13 +46,14 @@ function torso(d,pad=false){
   d.loft('cloth',[[.016,.164,.104],[.059,.202,.132],[.117,.223,.157],[.208,.228,.172]].map(([y,w,h])=>
     [y,arc(24,t=>[w*Math.sin(2*Math.PI*t),h*Math.cos(2*Math.PI*t)]).slice(0,-1)]))
   // Apollo 11 flown A7L, Apollo Lunar Surface Journal, views 67–69.
-  // Zipper flap between the steel-cloth PLSS abrasion patches.
-  d.box('blanket',[0,.337,-.181],[.084,.485,.021],.008)
-  for(const k of sides){
-    d.box('titanium',[k*.109,.351,-.18],[.122,.186,.014],.005)
-    d.rod('chalk',[k*.041,.102,-.19],[k*.041,.556,-.19],.004,6)
-    for(const y of [.148,.472,.546])d.cyl('steel',[k*.029,y,-.196],.008,.007,8,[90,0,0])
-  }
+  // The flap over the zip, and the steel cloth that saves the back from the PLSS (Aldrinsuit17, 24, 25).
+  // Only the Learn view shows them. A worn suit has its cloth over them, which moves and must stay
+  // clear (tests/suitBack.test.ts), with its own flap and patch, in stitchedBeta of surface.wgsl.
+  const flap=-.141 // m, the middle of its thickness
+  d.box('blanket',[0,.31,flap],[.088,.41,.012],.004)
+  d.box('chromel',[0,.339,flap-.001],[.3,.18,.012],.002)
+  for(const k of sides)d.rod('chalk',[k*.044,.11,flap-.005],[k*.044,.51,flap-.005],.002,6)
+  for(const y of [.155,.49])d.cyl('steel',[-.03,y,flap-.007],.0075,.004,12,[90,0,0])
   d.box('cloth',[0,.317,-.003],[.406,.501,.263],.113,undefined,4)
   d.box('blanket',[0,.228,0],[.412,.082,.285],.039)
   const sunk=pad?.045:0 // m, or the ends of the straps stand out of the shoulders beside the leaning ring
@@ -63,7 +64,7 @@ function torso(d,pad=false){
     d.rod('blanket',[k*.131,.589-sunk,.011],[k*.174,.402,.171],.027)
     d.tube('chalk',[[k*.162,.578,.082],[k*.191,.525,.15],[k*.177,.421,.187],[k*.178,.288,.19],[k*.185,.206,.176],[k*.189,.085,.121]],.011,9)
     for(let j=0;j<4;j++)d.box('blanket',[k*.179,.462-.071*j,.18],[.039,.017,.031],.006)
-    d.rod('blanket',[k*.149,.579-sunk,-.047],[k*.19,.377,-.16],.032)
+    d.rod('blanket',[k*.149,.579-sunk,-.047],[k*.165,.395,-.105],.032)
     d.box('steel',[k*.19,.324,.178],[.046,.054,.02],.006)
     d.rod('betaTape',[k*.158,.246,.177],[k*.151,.08,.147],.01,8)
     for(const y of [.111,.184,.285]){
