@@ -69,7 +69,9 @@ test('the camera stays on the webbing without passing it through magazine S',()=
     const inverse=backs[0].clone().invert()
     const bend=V(...cameraHook).add(V(0,0,magazineBehind))
     let distance=Infinity
-    for(const matrix of pieces){
+    // The last piece is not loaded: it goes from the hatch in to the pulley.
+    assert.equal(pieces.length,7)
+    for(const matrix of pieces.slice(0,-1)){
       const part=inverse.clone().multiply(matrix)
       const edge=V(1,0,0).transformDirection(part)
       assert(Math.abs(edge.x)>.995,'twisted webbing at the clip '+edge.x)

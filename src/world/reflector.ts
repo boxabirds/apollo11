@@ -14,7 +14,8 @@ import {hardware} from './loose.ts'
 import type {LooseWorld} from './looseWorld.ts'
 
 const eye=V(-.088,.026,.21)
-const web=.061,radius=.038,span=.051
+export const web=.061 // m
+const radius=.038,span=.051
 const bar={point:V(0,radius),axis:V(1),half:0,span,radius:.005}
 const plate=[block(.2415,.0095,.239)]
 // The curved ends leave the centre open to the fingers. An enclosing

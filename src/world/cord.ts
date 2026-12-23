@@ -2,10 +2,13 @@ import type {Vector3} from 'three'
 import {V} from '../gpu/geometry.ts'
 import {MOON_G} from '../flight/dynamics.ts'
 import {ground} from '../flight/terrain.ts'
-import type {HandSpace} from './handSpace.ts'
 
 export type Pin={index:number,where:Vector3,hand?:number}
 const diff=V()
+/** What a cord rests against: moves a point of this radius out of it. */
+export type Surface={project(point:Vector3,radius:number,hand?:number):unknown}
+/** How much of a bend a pass over the cord undoes. */
+const unbend=.14
 
 /** A slack span of lead between two supports. Links carry tension only.
  * The velocities are in m/s so changing frame rate, a tug and a release
@@ -16,7 +19,9 @@ export class Cord{
   private old:Vector3[]=[]
   private heights:number[]=[]
   private stepLength:number
-  constructor(a:Vector3,b:Vector3,last:number,readonly radius:number,length:number){
+  /** `bend`: the shortest chord over two links, as a share of their length. Zero is a cord
+   * with no stiffness, whose links may also fold up. `loss`: how fast its swing dies, 1/s. */
+  constructor(a:Vector3,b:Vector3,last:number,readonly radius:number,length:number,private bend=0,private loss=.36){
     for(let i=0;i<=last;i++){
       this.p.push(a.clone().lerp(b,i/last))
       this.v.push(V())
@@ -51,21 +56,23 @@ export class Cord{
   get length(){return this.stepLength*this.last}
   set length(length:number){this.stepLength=length/this.last}
 
-  step(dt:number,a:Vector3,b:Vector3,space:HandSpace,pin?:Pin,terrain=ground){
-    const {p,v,last,old,heights,radius}=this
+  /** Without a `b` its lower end hangs free. */
+  step(dt:number,a:Vector3,b:Vector3|undefined,space:Surface,pin?:Pin,terrain=ground){
+    const {p,v,last,old,heights,radius,bend}=this
+    const free=b?last:last+1 // one past the last node that can move
     const n=Math.ceil(dt*90-1e-8)
     if(n<=0)return
     const h=dt/n
     const here=p[0].clone(),there=p[last].clone()
     const held=pin&&p[pin.index].clone(),index=pin?.index??-1
-    const limit=Math.max(this.stepLength,a.distanceTo(b)/last)
+    const limit=b?Math.max(this.stepLength,a.distanceTo(b)/last):this.stepLength
     const left=pin?Math.max(limit,a.distanceTo(pin.where)/index):limit
-    const right=pin?Math.max(limit,b.distanceTo(pin.where)/(last-index)):limit
+    const right=pin&&b&&index<last?Math.max(limit,b.distanceTo(pin.where)/(last-index)):limit
     for(let step=1;step<=n;step++){
       const q=step/n
       p[0].lerpVectors(here,a,q)
-      p[last].lerpVectors(there,b,q)
-      for(let i=1;i<last;i++){
+      if(b)p[last].lerpVectors(there,b,q)
+      for(let i=1;i<free;i++){
         old[i].copy(p[i])
         if(pin&&held&&i===index){
           p[i].lerpVectors(held,pin.where,q)
@@ -76,23 +83,33 @@ export class Cord{
         heights[i]=terrain(p[i].x,p[i].z)+radius
       }
       for(let pass=0;pass<14;pass++){
+        if(bend&&pass<12&&pass%2===0)for(let i=1;i<last;i++){
+          const u=p[i-1],w=p[i+1],least=bend*((i<=index?left:right)+(i<index?left:right))
+          const d=diff.subVectors(w,u).lengthSq()
+          if(d>=least*least||d<1e-12)continue
+          const start=i>1&&i-1!==index,end=i+1<free&&i+1!==index
+          if(!start&&!end)continue
+          diff.multiplyScalar(unbend*(least/Math.sqrt(d)-1)*(start&&end?.5:1))
+          if(start)u.sub(diff)
+          if(end)w.add(diff)
+        }
         for(let j=0;j<last;j++){
           const i=pass%2?last-j-1:j
           const u=p[i],w=p[i+1]
           const slack=i<index?left:right
           const d=diff.subVectors(w,u).lengthSq()
-          if(d<=slack*slack)continue
-          const start=i>0&&i!==index,end=i+1!==last&&i+1!==index
+          if(!bend&&d<=slack*slack||d<1e-12)continue
+          const start=i>0&&i!==index,end=i+1<free&&i+1!==index
           diff.multiplyScalar((1-slack/Math.sqrt(d))*(start&&end?.5:1))
           if(start)u.add(diff)
           if(end)w.sub(diff)
         }
-        for(let i=1;i<last;i++)if(i!==index){
+        for(let i=1;i<free;i++)if(i!==index){
           if(pass===5||pass===13)space.project(p[i],radius,Math.abs(i-index)<3?pin?.hand:undefined)
           p[i].y=Math.max(heights[i],p[i].y)
         }
       }
-      for(let i=1;i<last;i++){
+      for(let i=1;i<free;i++){
         const x=p[i]
         const vel=v[i].subVectors(x,old[i]).divideScalar(h)
         if(i===index)continue
@@ -104,7 +121,7 @@ export class Cord{
           vel.x*=f
           vel.z*=f
         }
-        vel.multiplyScalar(Math.exp(-.36*h)).clampLength(0,2.5)
+        vel.multiplyScalar(Math.exp(-this.loss*h)).clampLength(0,2.5)
       }
     }
   }

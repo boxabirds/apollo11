@@ -4140,9 +4140,9 @@
     "bytes": 202
   },
   "seqStripe": {
-    "parts": 9,
-    "verts": 216,
-    "tris": 108,
+    "parts": 2,
+    "verts": 48,
+    "tris": 24,
     "bounds": [
       [
         -0.011,
@@ -4155,7 +4155,7 @@
         0.002
       ]
     ],
-    "bytes": 1174
+    "bytes": 346
   },
   "foilSleeve": {
     "parts": 11,

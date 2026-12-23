@@ -13,7 +13,9 @@ import {lowerStage,surfaceFrame} from './lander.ts'
 import type {State} from '../flight/state.ts'
 import type {LooseSpec,Scripted} from './loose.ts'
 import {heel,type Barrier} from './handSpace.ts'
-import {transportAxis,locate,type ContactQuery,type Shape,type Solid} from './contactGeometry.ts'
+import access from '../data/egress.json' with {type:'json'}
+import {Slack} from './slack.ts'
+import {transportAxis,locate,proximity,type ContactQuery,type Shape,type Solid} from './contactGeometry.ts'
 
 /** How a closed hand resists a load that hangs from it. The hand lets the load
  * swing, but friction in the grip takes the swing out, and the hand turns it to
@@ -154,6 +156,8 @@ type Item={tether?:R.ImpulseJoint,anchor?:Anchor,fall?:number,reach:number,key:s
   kicked:boolean}
 type Patch={x:number,z:number,heights:Float32Array,filled:number,body?:R.RigidBody,used:number}
 
+const porchThick=.17 // m, models/landingGear.mjs
+const surfaceNormal=new Vector3()
 const clampShare=(u:number)=>Math.max(0,Math.min(1,u))
 const pose=():Pose=>({p:new Vector3(),q:new Quaternion()})
 const read=(m:Matrix4,to:Pose)=>{to.p.setFromMatrixPosition(m);to.q.setFromRotationMatrix(m);return to}
@@ -197,6 +201,10 @@ export class LooseWorld{
   private bootTo:(Pose|undefined)[]=[]
   private chains=new Map<string,SectionChain>()
   private hoses=new Map<string,HoseChain>()
+  /** The slack cords, tapes and straps. */
+  readonly slack=new Slack({project:(p,r)=>this.offEagle(p,r)})
+  private shells:{collider:R.Collider,middle:Vector3,reach:number}[]=[]
+  private porch?:Solid
   private carry=0
   private paused=false
   private observers:((w:LooseWorld)=>void)[]=[]
@@ -250,7 +258,33 @@ export class LooseWorld{
     for(const {id,m} of drawn)for(const name of parts[id]??[]){
       const p=read(m,pose()),points=pieces[name]
       const desc=hullDesc(points,millimetres)
-      if(desc)this.world.createCollider(desc.setTranslation(p.p.x,p.p.y,p.p.z).setRotation(p.q).setFriction(partFriction).setCollisionGroups(fieldGroups),body)
+      if(!desc)continue
+      const collider=this.world.createCollider(desc.setTranslation(p.p.x,p.p.y,p.p.z).setRotation(p.q).setFriction(partFriction).setCollisionGroups(fieldGroups),body)
+      const middle=new Vector3(),corner=new Vector3()
+      for(let i=0;i<points.length;i+=3)middle.add(corner.fromArray(points,i))
+      middle.multiplyScalar(3/points.length)
+      let reach=0
+      for(let i=0;i<points.length;i+=3)reach=Math.max(reach,corner.fromArray(points,i).distanceTo(middle))
+      this.shells.push({collider,middle:middle.multiplyScalar(millimetres).applyMatrix4(m),reach:reach*millimetres})
+    }
+    const {porchWidth:w,porchDepth:l,porchY:y,porchZ:z}=access
+    // Take the engine's first query now, while the moonwalk loads.
+    this.offEagle(new Vector3(d.x,d.floor+1,d.z),.01)
+    this.porch=locate({shape:{kind:'box',x:w/2,y:porchThick/2,z:l/2},at:new Matrix4().makeTranslation(0,y-porchThick/2,z-l/2)},surfaceFrame(d.x,d.floor,d.z))
+  }
+  /** Moves a point of a cord out of Eagle's lower stage. The collider has no openings. */
+  private offEagle(at:Vector3,radius:number){
+    for(const {collider,middle,reach} of this.shells){
+      if(at.distanceToSquared(middle)>(reach+radius)**2)continue
+      const hit=collider.projectPoint(at,false)
+      if(!hit)continue
+      const out=surfaceNormal.set(at.x-hit.point.x,at.y-hit.point.y,at.z-hit.point.z),gap=out.length()
+      if(gap<1e-7||!hit.isInside&&gap>=radius)continue
+      at.addScaledVector(out,hit.isInside?-(1+radius/gap):(radius-gap)/gap)
+    }
+    if(this.porch){
+      const gap=proximity(at,this.porch,surfaceNormal)
+      if(gap<radius)at.addScaledVector(surfaceNormal,radius-gap)
     }
   }
   free(){this.world.free()}
@@ -274,6 +308,7 @@ export class LooseWorld{
       if(o.bone)this.world.removeRigidBody(o.bone)
     }
     this.barriers.clear()
+    this.slack.clear()
     this.carry=this.since=0
     this.bootFrom.fill(undefined);this.bootTo.fill(undefined)
   }
@@ -283,6 +318,7 @@ export class LooseWorld{
     this.paused=dt===0
     this.spent=0
     this.skipped=dt>maxSteps*step
+    this.slack.begin(Math.min(dt,maxSteps*step))
     this.since+=Math.max(0,dt)
     this.carry=Math.min(this.carry+Math.max(0,dt),maxSteps*step)
     for(const item of this.items.values())item.seen=false

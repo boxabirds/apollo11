@@ -16,6 +16,8 @@ import {body as B,footWidth} from '../flight/locomotion.ts'
 import {surfaceFrame,hatchFrames,padContact,type HatchPose} from './lander.ts'
 import type {Pose} from './body.ts'
 import type {Actor} from './fieldKit.ts'
+import {hang,ribbon,type SlackSpec} from './slack.ts'
+import {pulley} from './tether.ts'
 
 // ALSJ 109:41:28 and 111:27:23–111:39:13. The pilot eases the door
 // partway shut after egress, leaving it unlatched. On return the pilot
@@ -365,12 +367,16 @@ export function transferBox(s:State,t:number,carry?:Matrix4,first=false){
 // Straight webbing spans plus a short slack loop at the lower end. The
 // two gloves pull in alternation. Rigid clips, webbing and lid all take
 // their endpoints from the same box transform, including its small swing.
+// What hangs between his hands, and what is spare on the side that goes back up, m. Estimates.
+const loopSlack=.34,returnSlack=.05
+const leastSlack=.04 // m; with less than this it is drawn taut
+const slackWeb:SlackSpec={links:14,radius:.006,bend:.85,loss:1.2}
 export function conveyor(f:Frame,s:State,box:Matrix4,commander?:Actor,pilot?:Actor){
   const a=s.astronaut
   if(a.work!==job.board||a.staging)return
   const t=a.workAt-liftAt(a.workAt,a.legacyTransfer)
   const cabin=orient(s)
-  const top=point(cabin,.103,4.526,1.937)
+  const top=point(cabin,...pulley)
   // Apollo 11 Final Lunar Surface Procedures pp. 54 and 70. The
   // lower end marked L fastens to the left front bracket, the upper
   // end marked R to the right rear. The two gated clips remain on
@@ -386,13 +392,21 @@ export function conveyor(f:Frame,s:State,box:Matrix4,commander?:Actor,pilot?:Act
     return point(hook,.007,.104,0)
   }
   const anchor=attach(-1),lowEnd=attach(1)
-  if(t< -1.312||t>6.772)return
   function span(u:Vector3,v:Vector3,width=.008){
     const offset=v.clone().sub(u),length=offset.length()
     if(length<.0001)return
     const turn=new Quaternion().setFromUnitVectors(V(0,1,0),offset.normalize())
     const center=u.clone().lerp(v,.5)
     f.draw('cable',M().makeRotationFromQuaternion(turn).setPosition(center).scale(V(width,length,width)))
+  }
+  // Between the boxes both hooks hang in the hatch on the ends of the strap.
+  if(t< -1.312||t>6.772){span(top,anchor);span(top,lowEnd);return}
+  /** A run with no load on it hangs, with this much more webbing than the way it goes, m. */
+  function slack(key:string,u:Vector3,v:Vector3,more:number){
+    if(more<leastSlack){span(u,v);return}
+    const reach=u.distanceTo(v)
+    const across=V(1,0,0).transformDirection(cabin)
+    ribbon(f,'cable',hang('conveyor '+key,u,v,reach+more,slackWeb),across,V(.008,1,.008),true)
   }
   const toward=point(cabin,.171,4.438,2.183)
   const lower=lowEnd.clone()
@@ -417,14 +431,11 @@ export function conveyor(f:Frame,s:State,box:Matrix4,commander?:Actor,pilot?:Act
   const handle=commander?.pose
   const left=lower.clone().lerp(handle?.left??lower,weight)
   const right=lower.clone().lerp(handle?.right??lower,weight)
-  const bend=left.clone().lerp(right,.5)
-  bend.y-=.213*weight
   span(top,anchor)
   span(lowEnd,right)
-  span(right,bend)
-  span(bend,left)
+  slack('loop',right,left,loopSlack*weight)
   const guide=toward.lerp(top,1-present*(1-retract))
-  span(left,guide)
+  slack('return',left,guide,returnSlack*weight)
   if(!pilot?.pose.crawl){span(guide,top);return}
   const {pose}=pilot
   const chest=pose.crawl!.chest

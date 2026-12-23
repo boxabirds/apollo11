@@ -52,7 +52,6 @@ const boxes=/^(rockBox|rockLid|rockCam|srcBail|bulkRim|bulkHook|bulkBase)(#\d)?$
 export const faults:Known[]=[
   {part:1,where:/^ladder 0\.2/,what:/^jettBag$/,kind:'hangs',seconds:.2,metres:.11,why:'the jettison bag bounces with nothing under it'},
   {part:1,where:/^ladder 0\.2/,what:/^jettBag$/,kind:'moves',seconds:.4,metres:.15,why:'and slides to a halt'},
-  {part:1,where:/^walk after 0/,what:/^cable#\d+$/,kind:'hangs',seconds:1.3,metres:2.07,why:'the end of the conveyor strap, before it is on the cabin'},
   {part:1,where:/^job 2 at 4/,what:/^tvTripodLeg/,kind:'moves',seconds:.6,metres:.4,why:'the legs of the TV tripod open by themselves'},
   {part:1,where:/^job 2 at 12/,what:/^mesaRack$/,kind:'moves',seconds:.9,metres:.36,why:'the rack in the MESA slides out by itself'},
   {part:1,where:/^job 2 at 19/,what:/^swcRack$/,kind:'moves',seconds:1,metres:.25,why:'the saddle of the wind collector opens by itself'},
@@ -60,6 +59,5 @@ export const faults:Known[]=[
   {part:2,where:/^job 4 at 43/,what:/^bulkPan$/,kind:'moves',seconds:.5,metres:.23,why:'the scoop slips 3 cm on its handle'},
   {part:3,where:/^job 7 at 1[67]/,what:/^(seqCarrier|reflector|laser\w+|science\w+)/,kind:'moves',seconds:.3,metres:.27,why:'the reflector comes down faster than it falls'},
   {part:4,where:/^walk after 10/,what:/^(wind\w+|swcPivot)/,kind:'moves',seconds:1.5,metres:1.01,why:'the pole of the wind collector slides on with no hand on it'},
-  {part:4,where:/^job 13/,what:/^lecHook/,kind:'hangs',seconds:20.2,metres:.03,why:'the hooks of the conveyor, away from their strap'},
   {part:4,where:/^job 13 at 31/,what:boxes,kind:'moves',seconds:.3,metres:.41,why:'the rock box starts up before the strap pulls'},
 ]

@@ -141,7 +141,7 @@ test('both loads stay attached through release and every spring, strap and pin r
     // Both runs remain joined to the stitched ends, even while the
     // lanyard unrolls, changes hands or falls back against the leg.
     const spans=parts.get('seqStripe')!.length
-    assert(spans>=3&&spans<=4)
+    assert(spans>=12,'enough links to hang as a tape')
     for(const k of [-1,1]){
       const id=k<0?'seqStripe':'seqTape'
       let tip=pos(field.tape,.084*k,0,0)

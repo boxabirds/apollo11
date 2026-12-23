@@ -4,7 +4,7 @@ import {AimingHandle} from './aimingHandle.ts'
 import {Retainers} from './retainers.ts'
 import {SetDown,telescope,socketAt,lowAngle} from './setDown.ts'
 import {Carrier} from './carrier.ts'
-import {DustCover} from './reflector.ts'
+import {DustCover,web as webLength} from './reflector.ts'
 import {setPart,type Hands,type Bench} from './handling.ts'
 import type {HandSpace} from './handSpace.ts'
 import {toolGrip} from './toolGrip.ts'
@@ -25,6 +25,8 @@ import {hardware,loose,type LooseSpec} from './loose.ts'
 import {panel,rodPanel,ringPanel} from './gloveContact.ts'
 import {scienceBay,seqDoors,bayMotion,palletMotion,sideDoor,sideHandle,sideLanyard} from './seq.ts'
 import {between,grasp,origin,phase,place,pos,poseAt,type Actor} from './fieldKit.ts'
+import type {Surface} from './cord.ts'
+import {along,droop,hang,ribbon,type SlackSpec} from './slack.ts'
 
 const half=Math.PI/2
 const hold=(t:number,a:number,b:number,c:number,d:number)=>smooth(a,b,t)*(1-smooth(c,d,t))
@@ -46,38 +48,14 @@ function span(f:Frame,id:string,a:Vector3,b:Vector3,r=1){
   const d=a.distanceTo(b)
   if(d>.0001)f.draw(id,link(a,b).scale(V(r,d,r)))
 }
-// Follow each fabric run from the folded grip to its fairlead. Start
-// a little wider than the knuckles before allowing the tapes to
-// converge. Project the width onto each new span so a vertical tape
-// never spins around its long axis at the up / down singularity.
-function lanyard(f:Frame,end:Matrix4,start:Vector3,guide:Vector3,k:number,clear:number,sag:number,ease:number){
-  const axis=handle().transformDirection(end),tip=pos(end,k*.084,0,0)
-  const toward=start.clone().sub(tip)
-  const up=toward.addScaledVector(axis,-axis.dot(toward))
-  const fold=tip.clone().addScaledVector(axis,.021*clear*k)
-    .addScaledVector(up,Math.min(.55,.147/Math.max(.001,up.length())))
-  const middle=fold.clone().lerp(start,.48)
-  middle.y-=sag
-  // Take both loose runs to the outside while stowed on the jamb.
-  // They must leave the reflector carry grip unobstructed.
-  middle.addScaledVector(axis,.139*ease)
-  const id=k<0?'seqStripe':'seqTape'
-  const width=axis.clone(),y=V(),normal=V()
-  function run(a:Vector3,b:Vector3){
-    y.subVectors(b,a)
-    const length=y.length()
-    if(length<.0001)return
-    y.divideScalar(length)
-    normal.crossVectors(width,y)
-    if(normal.lengthSq()<1e-8)normal.crossVectors(V(0,0,1).transformDirection(end),y)
-    normal.normalize()
-    width.crossVectors(y,normal)
-    f.draw(id,M().makeBasis(width,y,normal).setPosition(a).scale(V(1,length,1)))
-  }
-  run(tip,fold)
-  run(fold,middle)
-  run(middle,start)
-  run(start,guide)
+// Inch-wide tapes. How fast their swing dies is an estimate.
+const doorTape:SlackSpec={links:28,radius:.004,bend:.9,loss:1.4}
+/** One run of the door lanyard: it hangs from a cuff of the loop up to its fairlead, with this
+ * much more tape out than the way it goes, m. */
+function lanyard(f:Frame,end:Matrix4,guide:Vector3,k:number,more:number){
+  const tip=pos(end,k*.084,0,0)
+  const line=hang('door lanyard '+k,tip,guide,guide.distanceTo(tip)+more,doorTape)
+  ribbon(f,k<0?'seqStripe':'seqTape',line,handle().transformDirection(end))
 }
 
 // Once both latches catch the astronaut releases the loop and keeps
@@ -133,6 +111,7 @@ function insulation(bay:Matrix4,t:number,u:number){
 }
 // The white branch raises the folding leaves and the striped one
 // closes them. Once the latch catches, leave both tails on the soil.
+const tapeSlack={rest:.012,idle:.16,dropped:.1} as const // m, estimates
 function bayTapes(s:State,f:Frame,bay:Matrix4,time:number,pilot?:Actor){
   const {clock:t,cover:peel,unlock,side,door}=bayMotion(time)
   // After letting go, measure free flight in crew seconds. Slowing an
@@ -229,9 +208,9 @@ function bayTapes(s:State,f:Frame,bay:Matrix4,time:number,pilot?:Actor){
   }
   for(const k of [-1,1]){
     const guide=pos(bay,.874+k*.014,2.267,3.114)
-    const start=pos(bay,.748+k*.014,1.594,3.092).lerp(guide,pull)
-    const slack=(k<0?.122:.011)*pull*(1-release)+(k<0?.012:.123)*take*(1-drop)+.063*drop
-    lanyard(f,end,start,guide,k,freed,slack,release*(1-take))
+    // The tape that works is taut and the other one is slack: white to open, striped to shut.
+    const more=tapeSlack.rest+(k<0?1:0)*tapeSlack.idle*pull*(1-release)+(k<0?0:1)*tapeSlack.idle*take*(1-drop)+tapeSlack.dropped*drop
+    lanyard(f,end,guide,k,more)
   }
   span(f,'seqTape',...sideLanyard(bay,side))
   return {end,strip}
@@ -243,6 +222,51 @@ const hookEye=[.086,-.05,0] as const,pinEye=[.125,-.05,0] as const
 // powered hoist. Pull the package partway out, remove the hook, then
 // pull the pip pin. On the second load the wire loop springs loose.
 // The hook and both lines remain attached to the upper traveller.
+// The two lines of a package. Lengths are what reaches the places his hand takes them to, m.
+const hookTape={above:.32,below:.14} as const,pinTape=.25
+const packageTape:SlackSpec={links:16,radius:.004,bend:.88,loss:2.2}
+const hookFree=1.245,clipLost=2.283 // the instants he lets the ring go, and the clip fails
+const turnTime=.3 // in which a loop he let go of turns to hang
+const hookEyelet=.042,loopTop=.046 // m, models/seq.mjs
+const packageFace=.043 // m before the head of the package: nothing hangs further in
+/** Keeps a line in front of the package that it hangs before. */
+function packageFront(head:Matrix4):Surface{
+  const inverse=head.clone().invert()
+  return {project(p){
+    p.applyMatrix4(inverse)
+    if(p.y<0)p.z=Math.max(p.z,packageFace)
+    p.applyMatrix4(head)
+  }}
+}
+/** Where a loop hangs on two tapes of these lengths. */
+function lowest(a:Vector3,b:Vector3,above:number,below:number,front:Surface){
+  const way=b.clone().sub(a),d=way.length()
+  way.divideScalar(d)
+  const u=(above*above-below*below+d*d)/(2*d),h=Math.sqrt(Math.max(0,above*above-u*u))
+  const down=V(0,-1,0).addScaledVector(way,way.y).normalize()
+  const p=a.clone().addScaledVector(way,u).addScaledVector(down,h)
+  front.project(p,0)
+  return p
+}
+/** The pose of a thing sewn to a line at a node: its top points up the line. */
+function onLine(line:readonly Vector3[],node:number,head:Matrix4){
+  const y=line[node-1].clone().sub(line[node]).normalize(),x=handle().transformDirection(head)
+  const z=x.clone().cross(y).normalize()
+  return M().makeBasis(y.clone().cross(z),y,z).setPosition(line[node])
+}
+/** The tape above and below a loop, up to its top and from its middle. */
+function looped(f:Frame,line:readonly Vector3[],node:number,loop:Matrix4){
+  const top=pos(loop,0,loopTop,0),across=handle().transformDirection(loop)
+  let last=node-1
+  while(last>0&&line[last].distanceTo(line[node])<loopTop)last--
+  ribbon(f,'seqTape',[...line.slice(0,last+1),top],across)
+  ribbon(f,'seqTape',line.slice(node),across)
+}
+// The line that turns the antenna mast up: what has paid out, and when his glove holds it.
+const stationTape:SlackSpec={links:20,radius:.003,bend:.88,loss:1.8}
+const loopOut=.42 // m
+const loopTaken=24.3,loopFreed=25.7 // s of the job
+const coverWeb:SlackSpec={links:6,radius:.003,bend:.85,loss:3}
 function suspension(f:Frame,bay:Matrix4,pse:boolean,time:number,pilot?:Actor){
   const motion=palletMotion(time,pse)
   const {age:u,crack,unhook,tug,failed,manual,out,lift,retract}=motion
@@ -256,27 +280,45 @@ function suspension(f:Frame,bay:Matrix4,pse:boolean,time:number,pilot?:Actor){
   span(f,'scienceTube',pos(guide,0,0,.087*crack*(1-retract)),origin(carriage),1.116)
   const pin=child(head,pse?out:-out,0,0,0,pse?0:Math.PI)
   f.draw('seqPin',pin)
-  // The first few centimetres disengage the spring gate before
-  // the weight of the line carries it to the right of the opening.
-  const release=smooth(1.114,1.941,u)
-  const loose=child(head,.177,-.093,.043)
-  const hook=between(child(head,.018,-.111+.048*unhook,.046+.156*unhook),loose,release,.046)
-  const ring=child(hook,.126*(1-release),.042,.036)
+  const front=packageFront(head)
+  // The hook sits on the package until he lifts it off by its ring and lets go.
+  const free=u>=hookFree
+  const seat=child(head,.018,-.111+.048*unhook,.046+.156*unhook)
+  const hookTop=pos(seat,0,hookEyelet,0),eye=pos(carriage,...hookEye)
+  const drawn=child(seat,.126,.042,.036)
+  const ringRest=lowest(eye,hookTop,hookTape.above,hookTape.below,front)
+  const ringHeld=origin(drawn).lerp(ringRest,1-smooth(.649,.8,u))
+  const hookLine=hang('hook line '+pse,eye,free?undefined:hookTop,hookTape.above+hookTape.below,{...packageTape,against:front},
+    free?undefined:{share:hookTape.above/(hookTape.above+hookTape.below),where:ringHeld})
+  const ringNode=Math.round(packageTape.links*hookTape.above/(hookTape.above+hookTape.below))
+  const loosened=smooth(hookFree,hookFree+turnTime,u)
+  const ring=between(seat.clone().setPosition(hookLine[ringNode]),onLine(hookLine,ringNode,head),loosened)
+  const end=onLine(hookLine,packageTape.links,head)
+  const hook=between(seat,end.clone().setPosition(pos(end,0,-hookEyelet,0)),loosened)
+  if(free)hook.setPosition(hookLine[packageTape.links].clone().addScaledVector(V(0,1,0).transformDirection(hook),-hookEyelet))
   f.draw('seqHook',hook)
   f.draw('seqLoop',ring)
-  span(f,'seqTape',pos(hook,0,.042,0),origin(ring))
-  span(f,'seqTape',pos(carriage,...hookEye),pos(ring,0,.046,0))
+  looped(f,hookLine,ringNode,ring)
+  // The line of the pin: from the other eye through his loop to a clip on the pin. On the
+  // reflector the clip comes off, and hangs from the loop.
   const spring=child(pin,.049,0,.014)
-  const detached=child(head,.016,.051,.173-.11*lift)
-  const clip=between(spring,detached,failed)
+  const lost=!pse&&u>=clipLost
+  const letGoAt=pse?3.74:2.579
+  const below=pse?.21:.24,length=pinTape+below
+  const pinTop=pos(carriage,...pinEye)
+  const pulled=child(head,.141,.043,.206)
+  const taken=between(pulled,child(head,.169,.107,.111),smooth(2.546,3.307,u))
+  const pullHeld=lowest(pinTop,origin(spring),pinTape,below,front).lerp(origin(taken),tug)
+  const inHand=u<letGoAt
+  const pullLine=hang('pin line '+pse,pinTop,lost?undefined:origin(spring),length,{...packageTape,against:front},
+    inHand?{share:pinTape/length,where:pullHeld}:undefined)
+  const pullNode=Math.round(packageTape.links*pinTape/length)
+  const pull=between(head.clone().setPosition(pullLine[pullNode]),onLine(pullLine,pullNode,head),inHand?0:smooth(letGoAt,letGoAt+turnTime,u))
+  const hanging=onLine(pullLine,packageTape.links,head)
+  const clip=lost?between(spring.clone().setPosition(origin(hanging)),hanging,failed):spring
   f.draw('seqClip',clip)
-  // Keep the disconnected end visible against the top bracket.
-  const crease=smooth(2.546,3.307,u)
-  const pull=between(child(head,.075+.066*tug,.043,.109+.097*tug),
-    child(head,.169,.107,.111),crease)
   const thumb=child(pin,-.086,-.012,-.094)
-  span(f,'seqTape',origin(clip),origin(pull))
-  span(f,'seqTape',origin(pull),pos(carriage,...pinEye))
+  looped(f,pullLine,pullNode,pull)
   f.draw('seqLoop',pull)
   if(pilot){
     const early=hold(u,.042,.616,1.245,1.774)
@@ -953,7 +995,8 @@ export function instrumentWork(bench:Bench,f:Frame,science:Science,hands:Hands,s
     cover.copy(dust.frame)
     f.draw('laserCover',cover)
     f.draw('laserRing',dust.ring.frame)
-    span(f,'seqTape',dust.seat,dust.end,.63)
+    const web=hang('cover web',dust.seat,dust.end,webLength,coverWeb)
+    ribbon(f,'seqTape',web,handle().transformDirection(dust.ring.frame),V(.63,1,.63))
     if(origin(cover).distanceToSquared(pos(panel,0,.061,-.216))>.000001){
       for(let i=0;i<10;i++)for(let j=0;j<10;j++){
         f.draw('laserCube',child(panel,(i-4.5)*.0453,.042,-.216+(j-4.5)*.0453),1,0,false)
@@ -1078,12 +1121,17 @@ function deploySeismic(s:State,f:Frame,pallet:Matrix4,t:number,pilot?:Actor,down
     // crossbar. It pays out as the handle reaches its working length.
     const side=V(1,0,0).transformDirection(grip)
     const payout=smooth(18.717,21.221,t)
-    const knot=pos(grip,.222+.043*up,-.104+.226*up,.125-.109*up).lerp(lock,1-payout)
+    // Until he takes it, and once he lets go, what has paid out hangs from the handle.
+    const sheave=pos(pallet,-.177,.333,.116)
+    const lifted=pos(grip,.265,.122,.016),more=loopOut*payout
+    const direct=sheave.distanceTo(lock),length=direct+more
+    const share=clamp((direct+more/2)/length)
+    const knot=along(droop(sheave,lock,length,stationTape),share).lerp(lifted,up*payout)
     const tapA=knot.clone().addScaledVector(side,-.051*payout)
     const tapB=knot.clone().addScaledVector(side,.051*payout)
     // The antenna line runs round the sensor to the foot of the
     // lever. Routing it straight to the hand crosses the gnomon.
-    return {side,knot,tapA,tapB,lock}
+    return {side,knot,tapA,tapB,lock,sheave,length,share,payout}
   }
   const draw=()=>{
     f.draw('seismic',pallet)
@@ -1104,15 +1152,15 @@ function deploySeismic(s:State,f:Frame,pallet:Matrix4,t:number,pilot?:Actor,down
     const latch=child(pallet,.221,.477,-.271,0,0,-1.259*smooth(28.4,28.766,t))
     f.draw('seismoCatch',latch)
     f.draw('seismoCatch',child(pallet,-.221,.477,-.271,0,Math.PI,-1.259*smooth(24.97,25.251,t)))
-    const {tapA,tapB,lock}=cable()
+    const {knot,lock,sheave,length,share,payout}=cable()
     const hinge=pos(pallet,.164,.287,.242)
     const guide=pos(pallet,-.162,.243,.181)
-    const sheave=pos(pallet,-.177,.333,.116)
     span(f,'seqTape',hinge,guide,.4)
     span(f,'seqTape',guide,sheave,.4)
-    span(f,'seqTape',sheave,tapA,.4)
-    span(f,'seqTape',tapA,tapB,.48)
-    span(f,'seqTape',tapB,lock,.4)
+    const held=t>loopTaken&&t<loopFreed
+    if(!payout)span(f,'seqTape',sheave,lock,.4)
+    else ribbon(f,'seqTape',hang('station line',sheave,lock,length,stationTape,held?{share,where:knot}:undefined),
+      handle().transformDirection(grip),V(.4,1,.4))
   }
   if(down&&pilot&&c){
     const carrier=c.bench.get<Carrier>('seismic carrier')

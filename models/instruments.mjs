@@ -379,7 +379,8 @@ function seqTape(d){
 }
 function seqStripe(d){
   d.box('cream',[0,.5,0],[.022,1,.003])
-  for(let i=0;i<8;i++)d.box('gap',[0,(i+.25)*.125,0],[.022,.0625,.004])
+  // One dark mark on each link: slack.ts draws a line in many short ones.
+  d.box('gap',[0,.25,0],[.022,.5,.004])
 }
 function foilSleeve(d){
   // A hollow PTFE pouch with sealed seams and a reinforced open mouth.
