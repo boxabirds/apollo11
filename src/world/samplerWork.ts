@@ -1,16 +1,17 @@
-import type {Matrix4} from 'three'
+import type {Matrix4,Vector3} from 'three'
 import {M,V,X,child,type Frame} from '../gpu/geometry.ts'
 import {pocketDimensions as p} from '../data/pocket.ts'
-import {MOON_G} from '../flight/dynamics.ts'
 import {earlyMass,sweepCenters} from '../flight/fieldwork.ts'
 import {clamp} from '../flight/math.ts'
 import type {State} from '../flight/state.ts'
 import {ground} from '../flight/terrain.ts'
 import type {Pocket} from './thighPocket.ts'
 import {folded,headroom} from './thighPocket.ts'
-import {type contingency,buried,droppedRing,toss,ringSpec,hoopParts,fallen,handleSpec,loosen,shaftTip,stick} from './contingency.ts'
+import {type contingency,letGo,buried,droppedRing,toss,ringSpec,hoopParts,fallen,handleSpec,loosen,shaftTip,stick} from './contingency.ts'
 import {pos,origin} from './fieldKit.ts'
-import {loose,release} from './loose.ts'
+import {hardware,loose,release} from './loose.ts'
+import type {Folding} from './sectionChain.ts'
+import {pressurePoint} from './gripJoint.ts'
 import {Guide} from './guide.ts'
 import {assemble,rodMass,boxMass} from './handLoad.ts'
 import {tubeBetween,drum} from './contactGeometry.ts'
@@ -32,12 +33,12 @@ const teeth=tubeBetween(V(-.054),V(.054),.009)
 const spine=tubeBetween(V(),V(0,-.193),.0086)
 const touching=(m:Matrix4)=>m.elements[13]-ground(m.elements[12],m.elements[14])
 
-function links(first:number,spread:number,hoop:boolean){
+function links(open:readonly number[],hoop:boolean){
   const parts=[teeth,spine]
   let a=M(0,-.193)
   for(let i=0;i<4;i++){
     const k=i%2?-1:1,h=k*p.foldRadius
-    const b=child(a,0,0,h,-k*Math.PI*(1-(i===0?first:spread))).multiply(M(0,i===3?-.076:-.208,-h))
+    const b=child(a,0,0,h,-k*Math.PI*(1-open[i])).multiply(M(0,i===3?-.076:-.208,-h))
     if(i<3)parts.push(tubeBetween(origin(a),origin(b),.009))
     a=b
   }
@@ -45,34 +46,31 @@ function links(first:number,spread:number,hoop:boolean){
   return parts
 }
 
-// A moving joint under a bounded opening moment. The first pin allows
-// the T to rotate out of the stack. The remaining clevises open together
-// only once the other glove has taken the T. Weight acts about each pin.
-class Knuckle{
-  speed=0
-  private prior?:number
-  constructor(public q:number){}
-  turn(dt:number,aim:number,held:boolean,gravity:number,limit:number){
-    if(dt<=0||this.q>=1)return
-    const start=this.prior??aim
-    const v=(aim-start)/dt
-    this.prior=aim
-    const n=Math.ceil(dt*120),h=dt/n
-    for(let i=0;i<n;i++){
-      const target=start+v*i*h
-      const effort=held?clamp(1700*(target-this.q)+69*(v-this.speed),-65,65):0
-      this.speed+=h*(gravity+effort-1.41*this.speed)
-      this.q+=h*this.speed
-      if(this.q<=0||this.q>=limit){this.q=clamp(this.q,0,limit);this.speed=0}
-      if(held&&target>=limit-.001&&this.q>limit-.011){this.q=limit;this.speed=0}
-    }
-  }
-}
+// S68-54939 shows four tubes and the ring, each with a plug that seats in the next, and a cord
+// through them to the T. No source found says how the joints locked. Here each joint is a pin
+// that turns freely and catches when it comes straight. All the numbers are estimates.
+const tube=.07,ring=.03+.052 // kg, one tube, and the ring with the empty bag
+const stem=.208,collar=.076 // m, as drawn by stick() in contingency.ts
+export const folding:Folding={offset:p.foldRadius,wear:{dry:.0015,drag:.0015,catches:.05},sections:[
+  ...Array.from({length:3},()=>({length:stem,radius:.0086,mass:tube})),{length:collar,radius:.009,mass:ring,ring:[.0035,.054]}
+]}
+const hanging=assemble(top,boxMass(3*tube+ring,.02,.02,.02,V(0,-.193)))
+const lower=(grip:Matrix4)=>child(grip,0,-.193,0)
+// The hand that let go is clear of the parts at this distance, m.
+const clearOfHand=.16
+// Where the left glove holds the bundle, about the first joint.
+const inGlove={y:.063+.193,z:.035-p.foldRadius}
+/** How far the first joint is open when the bundle is at this place, seen from the grip. */
+const openedTo=(at:Vector3)=>clamp((Math.atan2(at.z-p.foldRadius,at.y+.193)-Math.atan2(inGlove.z,inGlove.y))/Math.PI)
 
 export class Sampler{
   readonly rail:Guide
-  readonly first:Knuckle
-  readonly spread:Knuckle
+  /** How far each joint has opened, from the grip down: 0 folded, 1 straight. */
+  open:number[]
+  private earlier?:{top:Matrix4,open:number[],dt:number}
+  private falling=false
+  /** Each glove has its own part: the left the bundle, the right the grip. */
+  private shared=false
   payload?:number
   exposed:boolean
   separated:boolean
@@ -83,8 +81,7 @@ export class Sampler{
     const {elapsed,bay,first,unfold,grip}=plan
     const h=origin(grip).applyMatrix4(bay.pocket.clone().invert()).y
     this.rail=new Guide(clamp(h,.099,.361))
-    this.first=new Knuckle(first)
-    this.spread=new Knuckle(unfold)
+    this.open=elapsed>=letGo?[1,1,1,1]:[first,unfold,unfold,unfold]
     this.exposed=elapsed>=3.192
     this.separated=plan.t>=17.863
     if(plan.t>=19.801)this.planted=plan.grip
@@ -103,7 +100,7 @@ export class Sampler{
       const m=sleeve(bay,this.rail.q)
       if(!clear||!this.rail.active.length)return m
       this.exposed=true
-      this.body=bench.run({name:'folding sampler',mass:foldedMass,parts:links(0,0,true)},
+      this.body=bench.run({name:'folding sampler',mass:foldedMass,parts:links([0,0,0,0],true)},
         {aim:m,hands:[tab]},space)
       return this.body.frame
     }
@@ -114,23 +111,42 @@ export class Sampler{
       return loose({key:'samplerHandle',spec:handleSpec,age:s.age-a.knockedAt,
         frame:u=>loosen(stake,u),from:fallen})
     }
-    const prior=this.body,first=this.first,spread=this.spread
+    const prior=this.body
     const held=(i:number)=>prior?.active.some(g=>g.id===i)??false
-    const hinge=prior?.frame??plan.grip
-    const gravity=1.5*MOON_G*hinge.elements[9]/Math.PI
-    if(elapsed>=4.53&&(first.q>0||held(1)))first.turn(dt,plan.first,held(0)||held(1),gravity/.193,held(0)||first.q>.595?1:.595)
-    if(t>=3.319&&first.q>.79&&(spread.q>0||held(0)))spread.turn(dt,plan.unfold,held(0),-gravity/.632,1)
+    const straight=()=>this.open.every(q=>q===1)
+    if(prior&&!straight()){
+      const at=lower(prior.frame),world=hardware()
+      const left=rigs[0]?.limbs[1]
+      if(!this.falling&&held(0)&&left&&elapsed<letGo&&left.curl>.43)this.shared=true
+      else if(this.shared){this.shared=false;this.falling=!!world}
+      if((held(1)||this.shared)&&!this.falling){
+        // The left glove has the bundle. Its thumb starts the grip off the stack.
+        if(!this.shared)this.spread(at,plan.first,dt)
+      }else if(!world){
+        this.open=[plan.first,plan.unfold,plan.unfold,plan.unfold].map((q,i)=>Math.max(q,this.open[i]))
+      }else{
+        const state=world.dangle('folding sampler',folding,at,()=>({open:this.open,earlier:this.earlier??{top:at,open:this.open,dt:0}}))
+        this.falling=true
+        if(!state||state.caught)this.open=[1,1,1,1]
+        else{
+          this.open=[...state.open]
+          if(!left||origin(left.glove).distanceTo(origin(at))>clearOfHand)state.clear()
+        }
+      }
+    }
     const hoop=!this.separated
-    const parts=links(first.q,spread.q,hoop)
+    // While they hang free the solver has the lower parts, and they meet things there.
+    const loosely=this.falling&&!straight()
+    const parts=loosely||this.shared?[teeth,spine]:links(this.open,hoop)
     const hands=[]
-    if(elapsed<5.952)hands.push({...hook(rigs),attachment:flip(first.q),play:.025})
-    if(elapsed>=5.29&&t<20.77)hands.push({...pickup(rigs,0,V(0,-.079),y,.0086),torque:9,play:.001})
+    if(elapsed<letGo&&!this.falling&&!this.shared)hands.push({...hook(rigs),attachment:flip(this.open[0]),play:.025})
+    if(elapsed>=4.9&&t<20.77)hands.push({...pickup(rigs,0,V(0,-.079),y,.0086),torque:9,play:.001})
     const fill=this.payload??this.cuts.size/sweepCenters.length
-    const short=spread.q<.86
+    const short=!straight()
     if(!short&&hoop&&fill&&!held(0)&&prior){
       parts.push(tubeBetween(V(0,-.893,-.053),V(0,-.893,-.118),.046))
     }
-    const mass=short?(first.q<.05?foldedMass:assemble(top,boxMass(.34,.1,.22,.12,pos(flip(first.q),0,-.09,.032)))):hoop?charges[Math.round(fill*100)]:handleMass
+    const mass=short?(this.shared?top:loosely?hanging:this.open[0]<.05?foldedMass:assemble(top,boxMass(.34,.1,.22,.12,pos(flip(this.open[0]),0,-.09,.032)))):hoop?charges[Math.round(fill*100)]:handleMass
     const planting=this.separated&&t>=18.4&&t<20.77
     const resistance=planting?buried+.009:hoop&&held(0)?.017:0
     const body=bench.run({name:'folding sampler',mass,parts},{
@@ -138,18 +154,29 @@ export class Sampler{
       ground:(x,z)=>ground(x,z)-resistance,
     },space)
     this.body=body
+    const bundle=rigs[0]?.limbs[1]
+    if(this.shared&&prior&&bundle){
+      // Now the right glove has the grip, and the joint is as far open as the two gloves
+      // hold it: from the grip as it is in this frame, or the bundle would lag and shake.
+      this.spread(lower(prior.frame),openedTo(pressurePoint(bundle).applyMatrix4(body.frame.clone().invert())),dt)
+    }
     if(planting&&held(0)){
       const point=child(body.frame,0,-shaftTip,0)
       if(touching(point)< -buried+.002&&point.elements[5]>.988)this.planted=body.frame
     }
     return body.frame
   }
+  /** The first joint in the hands, and how it was before, which gives the parts their speed. */
+  private spread(before:Matrix4,first:number,dt:number){
+    if(dt>0)this.earlier={top:before,open:this.open,dt}
+    this.open=[first,0,0,0]
+  }
   draw(f:Frame,plan:Plan,frame:Matrix4){
     const aim=plan.handle
     plan.grip=frame
-    plan.first=this.first.q
-    plan.unfold=this.spread.q
-    plan.handle=stick(f,frame,plan.unfold,plan.first)
+    plan.first=this.open[0]
+    plan.unfold=(this.open[1]+this.open[2]+this.open[3])/3
+    plan.handle=stick(f,frame,this.open)
     if(!this.separated){
       plan.ring=plan.handle
       plan.pouch=plan.ring

@@ -3,6 +3,7 @@ import {Matrix4,Quaternion,Vector3} from 'three'
 import pieces from '../data/looseColliders.json' with {type:'json'}
 import {MOON_G} from '../flight/dynamics.ts'
 import {EARTH_G} from '../flight/math.ts'
+import {SectionChain,type Folding} from './sectionChain.ts'
 import {ground} from '../flight/terrain.ts'
 import {lunarSurface} from '../flight/rocks.ts'
 import {facets} from '../flight/staticSurface.ts'
@@ -187,6 +188,7 @@ export class LooseWorld{
   private bootSpeed=Array.from({length:bootCount},()=>new Vector3())
   private bootFrom:(Pose|undefined)[]=[]
   private bootTo:(Pose|undefined)[]=[]
+  private chains=new Map<string,SectionChain>()
   private carry=0
   private paused=false
   private observers:((w:LooseWorld)=>void)[]=[]
@@ -255,6 +257,8 @@ export class LooseWorld{
   reset(){
     for(const item of this.items.values())this.remove(item)
     this.items.clear()
+    for(const c of this.chains.values())c.free()
+    this.chains.clear()
     for(const o of this.barriers.values()){
       this.world.removeRigidBody(o.body)
       if(o.bone)this.world.removeRigidBody(o.bone)
@@ -272,6 +276,7 @@ export class LooseWorld{
     this.since+=Math.max(0,dt)
     this.carry=Math.min(this.carry+Math.max(0,dt),maxSteps*step)
     for(const item of this.items.values())item.seen=false
+    for(const c of this.chains.values())c.seen=false
   }
   private remove(item:Item){
     if(item.anchor)this.world.removeRigidBody(item.anchor.body)
@@ -363,6 +368,24 @@ export class LooseWorld{
     this.world.createImpulseJoint(R.JointData.spherical(zero,zero),palm,item.body,true)
     item.body.setAdditionalSolverIterations(6)
     item.anchor={hand:0,from:copyPose(pose(),to),to,body:palm,wrist}
+  }
+  /** The free parts of a folding handle that hangs from `top`, the lower end of the part in
+   * the hand. `start` is how it is when the other hand lets go. Returns how far each joint
+   * has opened, or nothing if the hand has jumped, as after a jump in time. */
+  dangle(key:string,spec:Folding,top:Matrix4,start:()=>{open:readonly number[],earlier:{top:Matrix4,open:readonly number[],dt:number}}){
+    let c=this.chains.get(key)
+    if(c&&(this.skipped||!c.follow(top,handJump))){
+      c.free();this.chains.delete(key)
+      return
+    }
+    if(!c){
+      const {open,earlier}=start()
+      this.chains.set(key,c=new SectionChain(this.world,spec,top,open,earlier))
+    }
+    // A screen faster than the crew's clock draws some of their steps twice. The joints must
+    // not run on alone in the second picture, or the parts shake against the hand.
+    if(!this.paused||!c.shown)c.shown={open:c.open(clampShare(this.carry/step)),caught:c.rigid}
+    return {...c.shown,clear:()=>c!.clear()}
   }
   /** Which way a hanging load is turned now, between the last two steps. */
   turned(key:string){
@@ -599,6 +622,7 @@ export class LooseWorld{
       const reach=item.reach+.083+Math.min(.4,Math.hypot(velocity.x,velocity.y,velocity.z)*this.carry)
       moving.push({center,reach})
     }
+    for(const c of this.chains.values())moving.push({center:c.middle,reach:c.reach})
     let approach=false
     const include=(b:Barrier,finger=false)=>{
       const pad=finger||!!b.cloth
@@ -675,6 +699,11 @@ export class LooseWorld{
       const p=item.body.translation()
       this.need(new Vector3(p.x,p.y,p.z))
     }
+    for(const [key,c] of this.chains){
+      if(!c.seen){c.free();this.chains.delete(key);continue}
+      const p=c.end
+      this.need(new Vector3(p.x,p.y,p.z))
+    }
     const t1=performance.now()
     const building=this.patches.find(p=>p.filled<patchSamples)
     if(building)this.fill(building,rowsPerFrame)
@@ -700,7 +729,7 @@ export class LooseWorld{
     // Nothing to solve: no body awake and no boot near any object. Keep
     // the clock and the poses, skip the solver. This is most frames.
     const moving=this.workspace(parts)
-    if(count&&!moving&&!this.busy()){
+    if(count&&!moving&&!this.chains.size&&!this.busy()){
       for(let i=0;i<bootCount;i++){
         const to=this.bootTo[i]
         if(to){this.boots[i].setTranslation(to.p,false);this.boots[i].setRotation(to.q,false)}
@@ -773,8 +802,11 @@ export class LooseWorld{
         else item.fall=undefined
       }
       for(const item of this.items.values())if(item.anchor?.wrist)this.resist(item)
+      // The hand at its own time, as at the pad: a joint would feel anything else as a jerk.
+      for(const c of this.chains.values())c.lead(clampShare(1-(behind-(n+1)*step)/this.since),step)
       const t2=performance.now()
       this.world.step()
+      for(const c of this.chains.values())c.read()
       this.timing.solver+=performance.now()-t2
       this.steps++
       // Hand over within the step a boot or a live object first meets it.
@@ -804,6 +836,7 @@ export class LooseWorld{
     this.carry-=count*step
     if(count){
       for(const {anchor} of this.items.values())if(anchor)copyPose(anchor.from,anchor.to)
+      for(const c of this.chains.values())c.done()
       this.since=0
     }
     this.timing.steps=count

@@ -176,11 +176,14 @@ test('Rapier is fetched only once the moonwalk starts', async ()=>{
   scene.begin(s);scene.end([])
   assert.equal(s.phase,'eva')
   assert.equal(loads,1)
-  // Only the scene names the Rapier module, and only as a dynamic import.
+  // Only the scene names the Rapier module, and only as a dynamic import. The chain of
+  // sections is a part of that module: nothing else may import it either.
   const files=readdirSync('src',{recursive:true}).map(String).filter(f=>/\.ts$/.test(f))
   for(const file of files){
     const text=readFileSync('src/'+file,'utf8')
     if(file.endsWith('looseWorld.ts'))continue
+    assert.ok(!/^import(?!\s+type)[^\n]*sectionChain/m.test(text),file+' imports sectionChain statically')
+    if(file.endsWith('sectionChain.ts'))continue
     assert.ok(!/@dimforge/.test(text),file+' imports Rapier')
     assert.ok(!/^import(?!\s+type)[^\n]*looseWorld/m.test(text),file+' imports looseWorld statically')
   }

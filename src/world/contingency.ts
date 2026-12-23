@@ -19,6 +19,13 @@ import {thighPocket,fittedThigh,liftSampler,stowBag,holdTab,pocketGuards,pullWei
 import {pocketDimensions} from '../data/pocket.ts'
 import {neck,type Pouch} from '../cloth/pouch.ts'
 
+/** The left glove opens and the folded parts are free, on the clock of this job. */
+export const letGo=5.88
+// How much further out he holds the bundle to clear the camera on his chest, m. An estimate.
+const cameraRoom=.035
+// Then he shakes the handle to and fro, so that joints that hang a little bent come straight:
+// from when to when on the same clock, how often, and how far, rad. Estimates.
+const shake={from:6.7,to:8,turns:1.5,far:.3}
 const sweepX=-.223
 const sweepZ=.652
 const reachFor=(t:number,x:number,y:number,z:number,w:number)=>
@@ -35,7 +42,8 @@ function contact(s:State,at:number){
   return p
 }
 // From the T down, three folding sections and a quick-release collar.
-export function stick(f:Frame|undefined,grip:Matrix4,unfold:number,first:number){
+/** `open` is how far each joint has opened, from the grip down: 0 folded, 1 straight. */
+export function stick(f:Frame|undefined,grip:Matrix4,open:readonly number[]){
   let pivot=child(grip,0,-.193,0)
   f?.draw('fieldGrip',pivot)
   for(let i=0;i<4;i++){
@@ -44,7 +52,7 @@ export function stick(f:Frame|undefined,grip:Matrix4,unfold:number,first:number)
     f?.draw('clevis',hinge)
     // Both segments share a pin. Opposite hinge offsets leave a full
     // tube diameter between each pair of nested sections.
-    pivot=hinge.multiply(X(-k*Math.PI*(1-(i===0?first:unfold)))).multiply(M(0,i===3?-.076:-.208,-h))
+    pivot=hinge.multiply(X(-k*Math.PI*(1-open[i]))).multiply(M(0,i===3?-.076:-.208,-h))
     if(i!==3)f?.draw('fieldStem',pivot)
   }
   return pivot
@@ -218,11 +226,13 @@ export function contingency(s:State,f:Frame,actor?:Actor,pouch?:Pouch,live=false
   const home=groundFrame(s,samplerTime)
   const frame=active?actor.frame:home
   const unfold=smooth(3.319,4.033,t)
-  const first=.595*smooth(4.53,5.446,elapsed)+.405*smooth(6.063,6.948,elapsed)
+  // The left thumb starts the grip off the stack, and the right glove swings it out. Then
+  // the left lets go. After that this is only a rehearsal of the fall (samplerWork.ts).
+  const first=.095*smooth(4.4,4.9,elapsed)+.5*smooth(5.29,5.86,elapsed)+.405*smooth(letGo,6.9,elapsed)
   // Hand-off. The left glove supports the folded clevis. Open only
   // the first hinge to expose enough shaft for the right glove.
-  const approach=smooth(4.891,5.416,elapsed)
-  const handed=smooth(5.632,5.747,elapsed)
+  const approach=smooth(4.35,4.95,elapsed)
+  const handed=smooth(5.17,5.28,elapsed)
   const sweep=sweepCenters.reduce((largest,c)=>Math.max(largest,reachFor(t,c-1.03,c-.377,c+.329,c+.997)),0)
   const carry=reachFor(t,3.7,4.14,16.26,17.581)
   const lay=reachFor(t,18.405,19.762,20.114,20.584)
@@ -261,10 +271,16 @@ export function contingency(s:State,f:Frame,actor?:Actor,pouch?:Pouch,live=false
   // Between scoops the sampler is simply carried in the right hand.
   const operating=active?withBody(actor,child(frame,-.318,1.083,.403,-.284,.025,.008),-1):child(frame,-.318,1.083,.403,-.284,.025,.008)
   const folded=liftSampler(bay,frame,elapsed)
+  // He holds the bundle out while the grip swings up, so that the T passes clear of the
+  // camera on his chest.
+  const out=cameraRoom*reachFor(elapsed,4.6,5.4,5.9,6.9)
+  if(out>0)folded.setPosition(origin(folded).addScaledVector(V(0,0,1).transformDirection(frame),out))
   const h=pocketDimensions.foldRadius
   let grip=child(folded,0,-.193,h,-Math.PI*Math.min(first,.595)).multiply(M(0,.193,-h))
   grip=between(grip,child(frame,-.295,1.13,.51,-.04,.026,.017),smooth(2.956,3.593,t))
   grip=between(grip,operating,smooth(3.59,4.012,t))
+  const wave=clamp((elapsed-shake.from)/(shake.to-shake.from))
+  grip=child(grip,0,0,0,shake.far*Math.sin(2*Math.PI*shake.turns*wave)*Math.sin(Math.PI*wave)**2)
   const motion=survey(s,t,frame,grip)
   const {rocks,stake,present}=motion
   grip=motion.grip
@@ -272,7 +288,7 @@ export function contingency(s:State,f:Frame,actor?:Actor,pouch?:Pouch,live=false
     const elapsed=a.done>=job.board?2:s.age-a.knockedAt
     if(elapsed>=0)grip=loose({key:'samplerHandle',spec:handleSpec,age:elapsed,frame:u=>loosen(stake,u),from:fallen})
   }
-  const handle=actor||t>0?stick(live?undefined:f,grip,unfold,first):grip
+  const handle=actor||t>0?stick(live?undefined:f,grip,[first,unfold,unfold,unfold]):grip
   let {ring,bag}=receivingPouch(frame,t,handle,present)
   const pouchFrame=stowBag(bay,frame,bag,t)
   const closing=smooth(21.418,22.788,t)
@@ -289,7 +305,7 @@ export function contingency(s:State,f:Frame,actor?:Actor,pouch?:Pouch,live=false
     if(t>3.934&&t<4.13)actor.pose.handArc={x:0,z:0}
     grasp(actor,false,folded,[0,.068-.011*smooth(2.19,2.69,elapsed),.032+.011*(1-smooth(2.224,2.64,elapsed))],V(1,0,0),left,.009)
     if(elapsed>1.88&&elapsed<5.98){
-      const hook=reachFor(elapsed,2.026,2.145,5.834,5.915)
+      const hook=reachFor(elapsed,2.026,2.145,letGo-.08,letGo)
       if(elapsed>1.965&&elapsed<=2.55){
         actor.pose.signedLeft=true
         actor.pose.axisWeightLeft=41
@@ -309,11 +325,11 @@ export function contingency(s:State,f:Frame,actor?:Actor,pouch?:Pouch,live=false
       actor.pose.signedRight=true
       actor.pose.axisWeight=21
       actor.pose.palmRight=V(1,0,-.18).transformDirection(grip)
-      const open=1-reachFor(elapsed,5.632,5.747,23.79,23.986)
+      const open=1-reachFor(elapsed,5.17,5.28,23.79,23.986)
       // Open before withdrawing. Clear the transverse T before lifting
       // the open palm towards the ring. The opposed thumb comes off last.
       const clearT=smooth(24.09,24.27,elapsed)
-      const gap=.118*(1-reachFor(elapsed,5.416,5.653,23.813,24.081))+.181*clearT
+      const gap=.118*(1-reachFor(elapsed,4.95,5.17,23.813,24.081))+.181*clearT
       const retreat=(t<16?.18:.005)*gap+.052*smooth(24.017,24.202,elapsed)
       actor.pose.gripRight=1-open*.88
       grasp(actor,true,grip,[-gap,-.079+.143*clearT,retreat],V(0,-1,0),right,.008)
