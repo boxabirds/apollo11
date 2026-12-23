@@ -14,17 +14,18 @@ import {siteEarth,ascentEarth,arrivalEarth,moonEclipse,lunarEarth,returnEarth} f
 import {SuitContact} from './clothContact.ts'
 import {FlagLiner} from '../cloth/flagLiner.ts'
 import {clearEagle,fieldCamera,SurveyLens} from './fieldCamera.ts'
-import {afterFirstPrint,eyeLevel,type Man} from './eyeLevel.ts'
-import {ClearView} from './clearView.ts'
+import {afterFirstPrint,eyeLevel,Onset,type Man} from './eyeLevel.ts'
+import {blocked,ClearView,type Solids} from './clearView.ts'
 import type {Actor} from './fieldKit.ts'
 import {unveiling} from '../flight/plaque.ts'
+import {inLine} from './frontSide.ts'
 import {Chase,dolly,panReach,softPan,standClear,walkOffset} from './chase.ts'
 import {job,inMacro,secondPorch} from '../flight/fieldwork.ts'
 import {meanDepth} from '../flight/bulk.ts'
 import {crawlTime} from '../flight/ladder.ts'
 import {footSite} from '../flight/firstStep.ts'
 import {footWidth} from '../flight/locomotion.ts'
-import {stepCamera,composeView} from './firstCamera.ts'
+import {stepCamera,composeView,type Tracking} from './firstCamera.ts'
 import g from '../data/spacecraft.json'
 import {orbitalJets,descentJets} from './rcs.ts'
 import {coupler,booster,ships,stowedAntenna,splitAt,discardedRing,serviceJets,serviceView} from './vehicles.ts'
@@ -127,6 +128,7 @@ const pallets=(f:Frame)=>['seismic','reflector'].flatMap(name=>{
   const k=f.names.indexOf(name)
   return k>=0&&k<f.count?[new Matrix4().fromArray(f.instances,k*24)]:[]
 })
+const withHim=4,chestUp=1.2 // m: the pilot is in the walking shot too, and his chest above his boots
 const helmetNear=2.5 // m from the boots: farther off it is from another time
 const shadowRoom=5,widestShadow=46
 export class World{
@@ -151,6 +153,7 @@ export class World{
   private readonly followSuit=new FollowSuit()
   private readonly pairSide=new PairSide()
   private readonly clearView=new ClearView()
+  private readonly levelling=new Onset()
   private filmed?:State
   /** The player is dragging, pinching or scrolling the camera. */
   holding=false
@@ -234,7 +237,7 @@ export class World{
     this.visorHeading=undefined
     this.helmetAim?.reset();this.sunward?.reset()
     if(full){this.mode=0;this.views?.reset();this.moonMove?.reset();this.crewDirector?.reset()}
-    this.followSuit?.reset();this.pairSide?.reset();this.clearView?.reset()
+    this.followSuit?.reset();this.pairSide?.reset();this.clearView?.reset();this.levelling?.reset()
   }
   changeMoonView(mode:number,f:Frame){
     this.moonMove.begin(f.cam,f.cameraClock??f.clock)
@@ -761,10 +764,28 @@ export class World{
       f.tracks.detail=detailed?{x,z,cut:{x,z,yaw:site.heading,progress:-sweep}}:undefined
     }
     if(actor){
+      if(s!==this.filmed){
+        // A seek lands on the shot itself, with no move left over.
+        this.filmed=s;this.seenMen=undefined
+        this.clearView?.reset();this.levelling?.reset()
+        this.lens.front?.reset();this.lens.pair?.reset()
+      }
       const center=V().setFromMatrixPosition(actor.frame)
       at=center.clone().add(V(0,1.03-.49*a.h,0))
+      // What may stand between the lens and a man.
+      const solids=():Solids=>({eagle:craft,flag:field&&a.done>=job.flag?this.sheet(field.flag.pivot):undefined,pallets:pallets(f)})
+      let now:Solids|undefined,toEagle:Matrix4,toPallets:Matrix4[]|undefined
+      const covers=(from:Vector3,to:Vector3)=>{
+        if(!now){now=solids();toEagle=now.eagle.clone().invert();toPallets=now.pallets?.map(m=>m.clone().invert())}
+        return blocked(from,to,now.flag,toEagle,toPallets)
+      }
+      // The walking shot follows the commander. The pilot may be in front of him.
+      const pilotAt=field?.buddy&&V().setFromMatrixPosition(field.buddy.frame)
+      const pilotChest=pilotAt&&pilotAt.distanceTo(center)<withHim?pilotAt.clone().add(V(0,chestUp,0)):undefined
+      if(this.chase)this.chase.front.covers=(from,to)=>!!pilotAt&&inLine(from,to,pilotAt)||covers(from,to)||!!pilotChest&&covers(from,pilotChest)
+      if(this.lens.front)this.lens.front.covers=covers
       // From a rear quarter, swinging in behind him as he walks (chase.ts).
-      eye=at.clone().add(V(walkOffset.x,walkOffset.y,walkOffset.z).applyMatrix4(Y(this.chase?.follow(s,f.clock)??landingYaw)))
+      eye=at.clone().add(V(walkOffset.x,walkOffset.y,walkOffset.z).applyMatrix4(Y(this.chase?.follow(s,f.clock,center)??landingYaw)))
       if(!mode&&a.ladder>=1)this.body=center.clone().add(V(0,1.03-.49*a.h,0))
       // The over-shoulder shot returns to the walking view as the flag
       // photographer turns. Release the hand offset before that move.
@@ -832,7 +853,7 @@ export class World{
         f.shadowAt.copy(pair.front).lerp(at,Math.min(1,(f.shadowWidth-2*shadowRoom)/pair.gap))
       }
       if(!mode||inMacro(s)&&this.views?.group==='solo'){
-        const shot={at,eye,fov:lens}
+        const shot:Tracking={at,eye,fov:lens}
         if(!mode){
           stepCamera(f,s,shot,this.aspect,center)
           if(a.ladder<1)bayView(shot,craft,a.exitTime,this.aspect)
@@ -840,12 +861,11 @@ export class World{
         if(field)fieldCamera(f,s,shot,this.aspect,actor,field,this.lens,mode!==0,this.playback)
         if(!mode&&onTrueClock(a))this.shots.apply(f,s,shot,this.aspect,actor,field?.buddy)
         if(!mode&&field)boardingCamera(f,s,shot,this.aspect,actor,field.buddy,field.station.activeBox,field.station.film?.back)
+        // The walking shot has no share of the picture: move it within reach.
+        if(!mode&&a.ladder>=1&&shot.full!==undefined)this.chase?.within(shot.full,d)
         // The plaque is read over the commander's shoulder, from above.
         if(!mode&&a.ladder>=1&&!unveiling(a)){
-          // A seek lands on the shot itself, with no move left over.
-          if(s!==this.filmed){this.clearView?.reset();this.seenMen=undefined}
-          this.filmed=s
-          eyeLevel(shot,this.men(center,field?.buddy,f.clock),afterFirstPrint(s),this.clearView,()=>({eagle:craft,flag:field&&a.done>=job.flag?this.sheet(field.flag.pivot):undefined,pallets:pallets(f)}),f.clock)
+          eyeLevel(shot,this.men(center,field?.buddy,f.clock),afterFirstPrint(s),this.clearView,solids,f.clock,this.levelling)
         }
         lens=shot.fov
       }

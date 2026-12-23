@@ -1,16 +1,21 @@
-import type {Vector3} from 'three'
 import {angle,clamp,smooth} from '../flight/math.ts'
 import {EVA_WALK} from '../flight/locomotion.ts'
 import {landingYaw} from '../flight/eagle.ts'
 import type {State} from '../flight/state.ts'
+import type {Vector3} from 'three'
 import {nearest} from './lensLimits.ts'
+import {FrontSide} from './frontSide.ts'
+import {eagleBetween} from './crewCamera.ts'
+import {V} from '../gpu/geometry.ts'
 
 /** The director's walking shot on the Moon: the commander from a rear
  * quarter. While he walks the camera swings in behind him, at a pace that
  * grows with his speed. Standing still it stays where it is, so turning on
- * the spot or a look round never drags it. Only the picture depends on it. */
+ * the spot or a look round never drags it. When nobody steers him, the lens
+ * goes ahead of him instead and shows his face. Only the picture depends on it. */
 // The walking shot's offset from the subject before any turn (world.ts), m.
 export const walkOffset={x:-2.48,y:1.23,z:4.59}
+const range=Math.hypot(walkOffset.x,walkOffset.z)
 const offsetBearing=Math.atan2(walkOffset.x,walkOffset.z)
 // Off his back by this much, so he does not hide the way ahead, rad.
 const quarter=.3
@@ -20,16 +25,49 @@ const swing=1.6
 // Ignore the sway of a planted stance, m/s.
 const still=.05
 const longestFrame=.1 // s
+const mostSwing=1.2 // rad, between a composed shot and the walking shot
 export class Chase{
   /** The turn applied to walkOffset, rad. */
   turn?:number
   private last=-1
-  /** The turn for this frame. `clock` is wall-clock seconds. */
-  follow(s:State,clock:number){
+  readonly front=new FrontSide()
+  private readonly man={at:V(),facing:0}
+  private nominal?:number
+  private ending=false
+  /** While a composed shot at this bearing, rad, has the whole picture: come
+   * near enough that the way back does not lead across the men. */
+  within(bearing:number,lm:{x:number,z:number}){
+    if(this.turn===undefined)return
+    const own=this.turn+offsetBearing,off=angle(own-bearing)
+    if(Math.abs(off)<=mostSwing)return
+    const next=bearing+Math.sign(off)*mostSwing
+    if(eagleBetween(this.man.at,next,range,lm))return
+    this.turn=angle(next-offsetBearing)
+    this.front.reset();this.nominal=undefined;this.ending=false
+  }
+  /** The turn for this frame. `clock` is wall-clock seconds, `boots` where he stands in the scene. */
+  follow(s:State,clock:number,boots?:Vector3){
     const a=s.astronaut,dt=clamp(clock-this.last,0,longestFrame)
     this.last=clock
     if(s.phase!=='eva'||a.ladder<1||this.turn===undefined){this.turn=landingYaw;return this.turn}
     const speed=Math.hypot(a.dx,a.dz)
+    if(boots)this.man.at.copy(boots)
+    else this.man.at.set(s.descent.x+a.x,0,s.descent.z+a.z)
+    if(a.move&&!a.work){
+      // He finds his own way: round to where he can be seen from in front.
+      if(this.ending){this.front.reset();this.nominal=undefined;this.ending=false}
+      this.man.facing=a.heading
+      this.nominal??=this.turn+offsetBearing
+      this.turn=angle(this.nominal+this.front.turn('walk',this.nominal,this.man.at,range,[this.man],s.descent,clock,true)-offsetBearing)
+      return this.turn
+    }
+    if(this.nominal!==undefined&&(a.work||speed<still)){
+      // He has arrived: the lens ends its move and does not stop dead.
+      this.ending=true
+      this.turn=angle(this.nominal+this.front.finish(clock)-offsetBearing)
+      return this.turn
+    }
+    this.front.reset();this.nominal=undefined;this.ending=false
     if(a.work||speed<still)return this.turn
     const behind=a.heading+Math.PI+quarter-offsetBearing
     const k=1-Math.exp(-swing*dt*clamp(speed/EVA_WALK,0,1))

@@ -32,12 +32,29 @@ const lookingDown=.15
 /** The top of a helmet above the middle of it, m, and how far up the picture
  * it may reach, in half heights. The lens tilts up for the rest, but only so
  * far that what the shot is about stays in it. */
-const crown=.19,highest=.92,softTilt=.1
-// A helmet farther out than this belongs to a shot that closes in on his hands.
+const crown=.19,highest=.88,softTilt=.1
+// A helmet farther out than this belongs to a shot that closes in on his hands,
+// unless the shot is wide enough to be of the man.
 const cutOff=.3,outside=.9 // half heights beyond the edge
+const handsTall=1.8,bodyTall=2.3 // m of the scene
 const helmetTall=2.4 // m of the scene from which the whole of the tilt counts
 const standing=1.75 // m, the middle of the helmet of a man who stands
 const groundTall=5,groundWide=1.4 // m
+// Between two quick shots the lens has no time to come down and rise again.
+const onset=.5,longestGap=1 // s
+/** The rule takes hold gradually and lets go at once: a close shot of a tool
+ * must not start from below. */
+export class Onset{
+  private last=-1
+  private q=0
+  reset(){this.last=-1}
+  follow(q:number,clock:number){
+    const dt=clock-this.last,fresh=this.last<0||dt<0||dt>longestGap
+    this.last=clock
+    this.q=fresh?q:Math.min(q,this.q+(q-this.q)*(1-Math.exp(-dt/onset)))
+    return this.q
+  }
+}
 /** A man in the shot: his boots, and the middle of his helmet once it is known. */
 export type Man={at:Vector3,helmet?:Vector3}
 const mostSeen=6 // three points on each of the two men
@@ -45,10 +62,10 @@ const spot=V(),targets=Array.from({length:mostSeen+3},V),sight:Vector3[]=[]
 /** Bring the lens down on its own bearing and at its own distance, as far as
  * the men stay in clear sight. `amount` is less than 1 while a shot that
  * means to look down has a share of the view. */
-export function eyeLevel(view:Tracking,men:readonly Man[],amount=1,clear?:ClearView,solids?:()=>Solids,clock=0){
+export function eyeLevel(view:Tracking,men:readonly Man[],amount=1,clear?:ClearView,solids?:()=>Solids,clock=0,ease?:Onset){
   const {at,eye}=view,dx=eye.x-at.x,dy=eye.y-at.y,dz=eye.z-at.z
   const distance=Math.hypot(dx,dy,dz),flat=Math.hypot(dx,dz),half=view.fov*DEG/2
-  if(flat<1e-3)return
+  if(flat<1e-3){ease?.reset();return}
   const down=Math.atan2(dy,flat),level=Math.min(down,Math.atan(horizon*Math.tan(half))),bearing=Math.atan2(dx,dz)
   const tall=2*distance*Math.tan(half)
   let near=Infinity,first:Man|undefined
@@ -69,7 +86,8 @@ export function eyeLevel(view:Tracking,men:readonly Man[],amount=1,clear?:ClearV
     const p=targets[sight.length].set(at.x+side*groundWide*Math.cos(bearing),at.y+middle,at.z-side*groundWide*Math.sin(bearing))
     sight.push(p)
   }
-  const shot=amount*smooth(toolTall,manTall,tall)*(1-smooth(within,beyond,near/tall))
+  const asked=amount*smooth(toolTall,manTall,tall)*(1-smooth(within,beyond,near/tall))
+  const shot=ease?ease.follow(asked,clock):asked
   const place=(low:number,turn:number,out:{x:number,y:number,z:number})=>{
     const to=mix(down,level,low),r=distance*Math.cos(to)
     out.x=at.x+Math.sin(bearing+turn)*r;out.y=at.y+distance*Math.sin(to);out.z=at.z+Math.cos(bearing+turn)*r
@@ -88,6 +106,6 @@ export function eyeLevel(view:Tracking,men:readonly Man[],amount=1,clear?:ClearV
   const top=(first.helmet?.y??first.at.y+standing)+crown,x=first.helmet?.x??first.at.x,z=first.helmet?.z??first.at.z
   const over=(Math.atan2(top-eye.y,Math.hypot(x-eye.x,z-eye.z))-Math.atan2(at.y-eye.y,Math.hypot(at.x-eye.x,at.z-eye.z)))/half-highest
   const reach=over<=-softTilt?0:over<softTilt?(over+softTilt)**2/(4*softTilt):over
-  const tilt=shot*smooth(toolTall,helmetTall,tall)*(1-smooth(cutOff,outside,over))*reach
+  const tilt=shot*smooth(toolTall,helmetTall,tall)*(1-smooth(cutOff,outside,over)*(1-smooth(handsTall,bodyTall,tall)))*reach
   if(tilt>0)at.y+=distance*Math.tan(tilt*half)
 }

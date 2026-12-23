@@ -12,11 +12,12 @@ const shot=(tall:number,down:number,aside=0)=>{
 const down=(v:ReturnType<typeof shot>)=>Math.asin((v.eye.y-v.at.y)/v.distance)
 test('a shot of a man comes down to head height at its own distance, and a shot of a tool or of the ground stays',()=>{
   const men=[{at:new Vector3()}]
-  const man=shot(2.6,65*DEG)
+  const man=shot(2.6,65*DEG),aim=man.at.clone()
   eyeLevel(man,men)
   assert(down(man)<man.fov*DEG/2*.6,'the horizon is in the picture')
   assert(man.eye.y>1.5&&man.eye.y<2.1,'at head height: '+man.eye.y)
-  assert(Math.abs(man.eye.distanceTo(man.at)-man.distance)<1e-9)
+  // The aim itself may rise a little, for the whole of his helmet.
+  assert(Math.abs(man.eye.distanceTo(aim)-man.distance)<1e-9)
   for(const other of [shot(.6,65*DEG),shot(2.6,65*DEG,9),shot(2.6,5*DEG)]){
     const eye=other.eye.clone()
     eyeLevel(other,men)

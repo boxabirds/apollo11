@@ -32,7 +32,8 @@ import {ladderLeg,plaqueFrame,surfaceFrame} from './lander.ts'
 import {tvSite} from '../flight/television.ts'
 import {aimHeading,along,carried,deployingTv,tv,tvSeconds,tvTime} from '../flight/tvDeploy.ts'
 import {lastRig} from './tvDeploy.ts'
-import {PairSide} from './crewCamera.ts'
+import {bearing as facing,PairSide} from './crewCamera.ts'
+import {FrontSide} from './frontSide.ts'
 
 // Walking can leave the camera many turns around the astronaut. A
 // director's view uses its own orbit and pan. Dragging it never changes
@@ -79,6 +80,8 @@ export class SurveyLens{
   readonly work=new WorkLens()
   /** The Director's own shot of both men, apart from the player's Together view. */
   readonly pair=new PairSide()
+  /** Walks a composed shot round to the front of the men. */
+  readonly front=new FrontSide()
   wide=0
   last=-1
   pitch=0
@@ -251,7 +254,7 @@ export function fieldCamera(f:Frame,s:State,view:Tracking,aspect:number,actor:Ac
   }
   const mobility=atWork(s.astronaut)
   if(mobility&&buddy&&!manual){
-    trialCamera(s,f,view,actor,buddy,aspect,mobility)
+    trialCamera(s,f,view,actor,buddy,aspect,mobility,lens.front)
     return
   }
   if(firstMinutes(s)&&!manual){
@@ -271,7 +274,9 @@ export function fieldCamera(f:Frame,s:State,view:Tracking,aspect:number,actor:Ac
     const aim=p.lerp(other,.58)
     const scale=clamp(.91/aspect,1,1.65)
     const turn=.17+.28*climb+.67*up
-    const offset=V(Math.cos(turn),.19-.18*climb,Math.sin(turn)).multiplyScalar((3.38+.84*separation)*scale)
+    const range=(3.38+.84*separation)*scale,own=Math.PI/2-turn
+    const round=buddy?own+(1-climb)*lens.front.turn('outside',own,aim,range,[man(actor),man(buddy)],d,f.clock):own
+    const offset=V(Math.sin(round),.19-.18*climb,Math.cos(round)).multiplyScalar(range)
     composeView(view,aim,offset,50,now(u,-walkOut,-walkOut+2.74,meetingEnd-2.13,meetingEnd))
     return
   }
@@ -287,11 +292,15 @@ export function fieldCamera(f:Frame,s:State,view:Tracking,aspect:number,actor:Ac
     const plaque=now(t,1,6,12,16)
     const aim=lead.clone().lerp(pilot,.5+.35*plaque-.39*hood-.26*tableSide+.045*pan)
     const radial=aim.clone().sub(V(s.descent.x,aim.y,s.descent.z)).normalize()
-    const bearing=Math.atan2(radial.x,radial.z)+.55*tableSide-.59*plaque-.73*hood-.92*pan
+    const own=Math.atan2(radial.x,radial.z)+.55*tableSide-.59*plaque-.73*hood-.92*pan
     const gap=lead.distanceTo(pilot)
     const margin=1-.91*hood-.76*plaque-.57*tableSide
     const scale=clamp(.88/aspect,1,1.56)
     const range=(2.48+Math.max(0,gap-1)*(.91*margin+.2*pan)-.44*pass+.31*hood)*scale
+    // On the way round Eagle, see them come. At the table, the plaque and
+    // the cameras the shot has its own side.
+    const free=1-clamp(tableSide+plaque+hood+pan+pass)
+    const bearing=own+free*lens.front.turn('inspection',own,aim,range,[man(actor),man(buddy)],s.descent,f.clock)
     const offset=V(Math.sin(bearing),.32+.13*margin-.27*pass,Math.cos(bearing)).multiplyScalar(range)
     aim.y+=1.01+.055*pass-.44*hood-.31*pan
     composeView(view,aim,offset,49,focus)
@@ -989,6 +998,7 @@ export function fieldCamera(f:Frame,s:State,view:Tracking,aspect:number,actor:Ac
 // See the photographer and his subject between the pilot's close-ups.
 // The intervals with a pin, ring, handle or alignment in play retain
 // their own lens, including the hold at each release.
+const man=(actor:Actor)=>({at:origin(actor.frame),facing:facing(actor)})
 /** On a picture wider than it is high the readouts take the left side: move the
  * men this share of half the width to the right, fully from this aspect on. */
 const readoutShare=.18,readoutsFrom=1.3
@@ -1094,7 +1104,7 @@ function tvShots(s:State,view:Tracking,actor:Actor,widen:number){
 // The gait trial runs while the scoop is still on the equipment table.
 // Start and finish on the ordinary walking view. The bearing stays fixed
 // through the pilot's changes of direction so the ground does not spin.
-function trialCamera(s:State,f:Frame,view:Tracking,actor:Actor,buddy:Actor,aspect:number,m:Mobility){
+function trialCamera(s:State,f:Frame,view:Tracking,actor:Actor,buddy:Actor,aspect:number,m:Mobility,front:FrontSide){
   const a=s.astronaut
   const scale=clamp(.99/aspect,1,2)
   const lead=pos(actor.frame,0,1.04,0),pilot=pos(buddy.frame,0,.98,0)
@@ -1111,6 +1121,13 @@ function trialCamera(s:State,f:Frame,view:Tracking,actor:Actor,buddy:Actor,aspec
   const close=V(1.72,.93,-1.37),run=V(4.25,1.85,3.52)
   const offset=close.lerp(run,transfer)
   offset.y+=4*transfer*(1-transfer)*4.5
+  if(m.stage==='trial'||m.stage==='call'&&call<1){
+    // See the pilot come as well as go. The commander may be far away.
+    // The walk to the television camera's side takes over from where this is.
+    const own=Math.atan2(offset.x,offset.z),range=Math.hypot(offset.x,offset.z)
+    const u=transfer*front.turn('trial',own,target,range*scale,[man(buddy)],s.descent,f.clock)
+    offset.set(Math.sin(own+u)*range,offset.y,Math.cos(own+u)*range)
+  }
   if(call){
     const pair=lead.clone().lerp(pilot,.5)
     const tv=place(s.descent,tvSite).sub(pair).setY(0).normalize()

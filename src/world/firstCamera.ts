@@ -5,7 +5,8 @@ import type {State} from '../flight/state.ts'
 import {ground} from '../flight/terrain.ts'
 import type {Vector3} from 'three'
 
-export interface Tracking {at:Vector3,eye:Vector3,fov:number}
+/** `full`: the bearing of the last composed shot that had the whole picture, rad. */
+export interface Tracking {at:Vector3,eye:Vector3,fov:number,full?:number}
 // Interpolate angular bearing and the logarithm of the range. Keep a
 // positive camera radius, even between opposite ends of an orbit.
 export function composeView(view:Tracking,goal:Vector3,offset:Vector3,lens:number,q:number,via?:number){
@@ -23,6 +24,7 @@ export function composeView(view:Tracking,goal:Vector3,offset:Vector3,lens:numbe
   view.at.lerp(goal,q)
   view.eye.set(Math.sin(az)*Math.cos(el),Math.sin(el),Math.cos(az)*Math.cos(el)).multiplyScalar(r).add(view.at)
   view.fov=mix(view.fov,lens,q)
+  if(q>=1)view.full=end
 }
 
 export function stepCamera(f:Frame,s:State,view:Tracking,aspect:number,center:Vector3){
