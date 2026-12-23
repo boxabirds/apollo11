@@ -18,7 +18,11 @@ export const leavesHim=4.6
 export const pastHim=5.9
 /** From here to `lookIn` the camera is in front of him and he is in the picture. */
 export const facingHim=9.6
-export const lookIn=14.8 // higher up the steps his head is above the lamps
+export const lookIn=14.3
+/** By here he is out of the picture: higher up the steps his head is above the lamps, and his face is dark. */
+export const awayFrom=14.85
+const nearlyIn=15.2,quick=.85 // most of the way to his couch is behind the camera here, and it goes on slowly to the hatch
+const steps=14.8
 const turned=[5.4,facingHim] as const
 // Its way: metres walked, metres towards the hatch from him, height above the arm, metres to his right.
 const way=[
@@ -28,7 +32,7 @@ const way=[
   {at:facingHim,ahead:2.25,up:1.66,side:.12},
   {at:12.6,ahead:2.45,up:1.72,side:.1},
   {at:14.3,ahead:2.14,up:1.7,side:.02},
-  {at:lookIn,ahead:1.62,up:1.68,side:.02},
+  {at:steps,ahead:1.62,up:1.68,side:.02},
   {at:hatchDistance,ahead:1.6,up:1.65,side:.1},
 ]
 const key=(k:'ahead'|'side')=>spline(way.map(w=>w.at),way.map(w=>w[k]))
@@ -47,7 +51,7 @@ export type ArmView={eye:Vector3,yaw:number,pitch:number,fov:number}
 /** `eyes` is the view from his own head. Yaw is to the left of the way to the hatch. */
 export function armShot(p:number,him:{x:number,y:number,duck:number},eyes:ArmView):ArmView{
   if(p<=leavesHim)return eyes
-  const own=smoother(leavesHim,facingHim,p),half=smoother(...turned,p),inwards=smoother(lookIn,hatchDistance,p)
+  const own=smoother(leavesHim,facingHim,p),half=smoother(...turned,p),inwards=mix(smoother(lookIn,hatchDistance,p),smoother(lookIn,nearlyIn,p),quick)
   const eye=V(mix(eyes.eye.x,him.x,own)-ahead(p),mix(eyes.eye.y,armLevel+height(p),own),mix(eyes.eye.z,0,own)-side(p))
   // Round by his right, which is a turn to the left as he walks.
   const dx=Math.max(least,him.x-eye.x),dy=him.y+stand-bend*him.duck-eye.y

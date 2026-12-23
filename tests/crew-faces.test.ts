@@ -5,7 +5,7 @@ import {clearance,coverage,faces,inPicture,partsOf,seen,type Part} from './faceV
 import {play,type Run} from './cameraTrace.ts'
 import {World} from '../src/world/world.ts'
 import {boardingSeconds,padCabin,throughHatch} from '../src/world/boardingMove.ts'
-import {facingHim,leavesHim,lookIn,pastHim} from '../src/world/armShot.ts'
+import {awayFrom,facingHim,leavesHim,lookIn,pastHim} from '../src/world/armShot.ts'
 import {armLevel,armPivot} from '../src/world/access.ts'
 import {sight,type Sight} from '../src/world/windowFlight.ts'
 import {allSeated} from '../src/world/ingressOrder.ts'
@@ -91,7 +91,8 @@ function walkwayShare({eye,forward,right,up,fov,aspect}:Frame['cam']){
 }
 test('on the arm the camera goes from his eyes round to his face, and keeps it to the hatch, in one move',()=>{
   const most=3.2,face=.12,facing=5.5 // m/s with him and past him; share of the picture; s
-  let n=0,last:Sight|undefined,turn=0,shown=0,seconds=0,left=false,ends:Sight|undefined
+  const clear=14.5 // m walked, to where the lamps still light his face
+  let n=0,last:Sight|undefined,turn=0,shown=0,before=0,seconds=0,left=false,ends:Sight|undefined
   for(const {t,shot,view} of watch({start:'arm',until:s=>s.phase==='hatch'},p=>p==='arm'||p==='hatch')){
     const p=state.armPosition
     if(shot.phase==='hatch'){assert(ends);assert(ends.eye.distanceTo(view.eye)<.02&&ends.orientation.angleTo(view.orientation)<.03,'the boarding move jumps');break}
@@ -119,13 +120,17 @@ test('on the arm the camera goes from his eyes round to his face, and keeps it t
       assert(wall.distance>room,(100*wall.distance).toFixed(1)+' cm from '+wall.name+' at '+t.toFixed(2)+' p '+p.toFixed(2))
       assert(body.distance>room,(100*body.distance).toFixed(1)+' cm from '+body.name+' at '+t.toFixed(2)+' p '+p.toFixed(2))
     }
-    if(p<facingHim||p>lookIn)continue
-    seconds+=every/hz
+    if(p<facingHim)continue
     const q=faces(frame,frame.cam,parts).find(q=>q.who==='Armstrong')
+    if(p>awayFrom&&p<awayFrom+.3)assert(!q?.framed,'his face is still in the picture where no lamp lights it, at '+p.toFixed(2))
+    if(p>lookIn&&p<clear)assert(q&&seen(q,face)&&Math.abs(q.x)<.5,'the camera leaves his face while it is in the light, at '+p.toFixed(2))
     if(q&&seen(q,face))shown+=every/hz
+    if(p>lookIn)continue
+    seconds+=every/hz
+    if(q&&seen(q,face))before+=every/hz
   }
   assert(left)
-  assert(shown>facing&&shown>.85*seconds,`his face is seen for ${shown.toFixed(1)} of ${seconds.toFixed(1)} s`)
+  assert(shown>facing&&before>.85*seconds,`his face is seen for ${shown.toFixed(1)} s, and for ${before.toFixed(1)} of the ${seconds.toFixed(1)} s before the camera looks round`)
 })
 
 test('outside his window the camera drifts by Armstrong at the controls, never stops, and nothing hides him',()=>{
