@@ -5271,7 +5271,7 @@
         0.1284
       ]
     ],
-    "bytes": 522906
+    "bytes": 522827
   },
   "headCommanderFar": {
     "parts": 5,
@@ -5289,7 +5289,7 @@
         0.1284
       ]
     ],
-    "bytes": 115494
+    "bytes": 115511
   },
   "hairCommander": {
     "parts": 3,
@@ -5343,7 +5343,7 @@
         0.1269
       ]
     ],
-    "bytes": 538562
+    "bytes": 538314
   },
   "headPilotFar": {
     "parts": 5,
@@ -5361,7 +5361,7 @@
         0.1269
       ]
     ],
-    "bytes": 116785
+    "bytes": 116786
   },
   "hairPilot": {
     "parts": 3,
@@ -5415,7 +5415,7 @@
         0.1324
       ]
     ],
-    "bytes": 542682
+    "bytes": 542638
   },
   "headLanderFar": {
     "parts": 5,

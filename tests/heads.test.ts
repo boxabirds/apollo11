@@ -215,6 +215,35 @@ test('the cornea lifts the skin of a lower lid that lies on it, and does not com
   const wgsl=readFileSync('src/gpu/skin.wgsl','utf8'),turn=wgsl.slice(wgsl.indexOf('fn headSkinning'),wgsl.indexOf('// The upper lid also rides'))
   for(const [line] of turn.matchAll(/.*return mat2x3f\(pos,nor\).*/g))assert(/if\(kind==headHair\)|lidRides\.y\*eye\.w/.test(line),'skin on the cornea of '+lies+' is left where it is: '+line.trim())
 })
+test('the hairs of a brow stand on the brow in the man\'s own photographs, and are no lighter than it',()=>{
+  // Read off the skin map, seen from the front: m outward from the middle of the eye, and above it, on his left and right.
+  const painted:Record<string,[number,number,number][]>={commander:[[-.004,.0168,.0162],[.004,.0179,.0171],[.012,.0204,.0184]],pilot:[[-.004,.0166,.0161],[.004,.0169,.0162],[.012,.018,.0165]],lander:[[-.004,.0145,.0161],[.004,.0174,.0175],[.012,.0179,.0183]]}
+  const core:Record<string,number>={commander:.118,pilot:.108,lander:.17},about=.0015,off=.0016 // green of the paint's dark core; m
+  for(const name of crew){
+    const b=gunzipSync(readFileSync('public/assets/models/'+headParts.get(name)!.near+'.mesh')),count=b.readUInt32LE(4),index=headNames.indexOf(name)
+    const hairs:Vector3[]=[];for(let i=0;i<count;i++){const o=16+24*i;if(b[o+19]===142&&Math.abs(b[o+16]-128)<1)hairs.push(V(b.readFloatLE(o),b.readFloatLE(o+4),b.readFloatLE(o+8)))}
+    for(const [k,[x,y]] of eyes(name).entries())for(const [out,...up] of painted[name]){
+      const here=hairs.filter(p=>Math.abs((k?-1:1)*(p.x-x)-out)<about&&p.y>y+.004&&p.y<y+.03).map(p=>p.y-y)
+      assert(here.length>5,name+' has no brow at '+out*1000)
+      const at=here.reduce((a,v)=>a+v,0)/here.length
+      assert(Math.abs(at-up[k])<off,`${name}'s ${k?'right':'left'} brow has its hairs ${((at-up[k])*1000).toFixed(1)} mm above the paint, ${out*1000} mm out`)
+    }
+    // By the nose the paint ends 8 to 12 mm in from the middle of the eye. Hairs on the bare skin there stand alone.
+    for(const [k,[x,y]] of eyes(name).entries()){const lone=hairs.filter(p=>p.x*x>0&&(k?-1:1)*(p.x-x)<-(name==='pilot'?.0115:.014)&&p.y>y+.004&&p.y<y+.035).length;assert(lone<4,name+' has '+lone+' points of brow hair on the bare skin by his nose')}
+    const row=readFileSync('src/gpu/heads.wgsl','utf8').split('\n').filter(l=>l.startsWith('  Head('))[index],colour=[...row.matchAll(/vec4f\(([^)]+)\)/g)][4][1].split(',').map(Number)
+    assert(colour[1]<=core[name],name+' has brow hairs of '+colour[1]+' green, lighter than the paint')
+  }
+})
+test('the white of an eye and the lining behind the lid share colour, sky and the way they face, so that no edge shows',()=>{
+  const wgsl=readFileSync('src/gpu/skin.wgsl','utf8'),part=(from:string,to:string)=>wgsl.slice(wgsl.indexOf(from),wgsl.indexOf(to))
+  const lining=part('if(base.g>.9985||inner)','// What the head hides from the sky'),ball=part('fn eyeFinish','const strandPixels')
+  for(const [name,code] of [['lining',lining],['ball',ball]]){
+    assert.match(code,/eyeWhite\(abs\(d\.x\),h\.skin\.rgb,/,'the '+name+' has a white of its own')
+    assert.match(code,/f\.ao=.*cornerSky/,'the '+name+' has a sky of its own at the corner')
+  }
+  // The light of a room is looked up by the normal of the vertex, so there the lining faces as the ball does.
+  assert.match(part('fn headSkinning','fn skinFinish'),/1\.-smoothstep\(0\.,cornerFlesh,length\(w\)-eye\.w\),base\.g>\.9985\)/)
+})
 test('the communications cap and the cloth cap leave every eye clear',()=>{
   for(const [names,worn] of [[crew,''],[crew,'headset'],[team,'padCap']] as const)for(const name of names)for(const cap of [worn||capMesh(name)])for(const [x,y,z,r] of eyes(name)){
     for(const dx of [-.009,0,.009])for(const dy of [-.005,0,.004])for(const yaw of [-.35,0,.35]){

@@ -6,9 +6,10 @@
 // colour, a normal and a gloss, and adds what light does inside skin.
 const headSkin=140;const headEye=141;const headFine=142;const headHair=143;
 const skinDetailLayer=6;const skinColourLayer=7;const skinLinesLayer=8; // of detailMap, see earth.ts
-// Light spreads under the skin, so the matte light shows little of a pore, blue the most. Shares of a
-// slope 0.14 mm wide left by the two narrowest Gaussians of the skin profile of d'Eon and Luebke (GPU Gems 3, ch. 14).
-const poreShows=vec3f(.21,.44,.59);
+// Light spreads under the skin, so the matte light shows little of a pore, blue the most: the share of
+// its slope that is left, for a pore 0.2 mm in radius, by the six Gaussians of d'Eon and Luebke's
+// three-layer skin (GPU Gems 3, ch. 14, fig. 14-13; each keeps (s/(s+v))^1.5, s the pore's own variance).
+const poreShows=vec3f(0.17,0.36,0.48);
 // In folds, at the nostrils and at the tip of the nose the map is squeezed together. Drawn with it, the
 // relief would be a crack there: 95% of a face has less than this. Map units per metre.
 const skinDense=4.;
@@ -30,10 +31,17 @@ const lidLeast=.94;                    // and never darker than this share of th
 const lidEdge=vec3f(.50,.40,.36);      // of the skin's colour, at the roots of dark lashes (estimate)
 const lidEdgeWide=.0065;               // m off the ball at which that has faded
 const lashSolid=.5;                    // share of a lash that hides the skin behind it (estimate)
+const cornerNears=vec2f(.35,.55);      // of the ball's radius to the side: where its white takes the light of the corner, before the lining begins
+const cornerSky=.72;                   // share of the sky seen from the corner of an eye (estimate)
+// The white, redder toward the corners, and pink flesh in them. Ball and lining both have it, so no edge shows.
+fn eyeWhite(aside:f32,skin:vec3f,vessels:f32)->vec3f{
+  let red=smoothstep(.35,.95,aside)*.5+vessels;
+  let white=scleraWarm*mix(vec3f(1.),vec3f(.86,.52,.45),red);
+  return mix(white,skin*vec3f(1.05,.74,.68),.85*smoothstep(.62,.97,aside));
+}
 const cornerFlesh=.0025;               // m off the ball at which the corner of an eye is all pink
 const wetRim=vec2f(.0004,.0009);       // m off the ball: the edge of a lid is wet, its skin is not
 const lidDims=.55;                      // light left under the upper lid (from the portraits)
-const cornerFloor=.75;                 // least sky a corner of the eye keeps: light comes to it through the lids
 const lidFollows=vec2f(.25,.62);       // share of the eye's turn up or down: lower lid, and upper lid going up (estimates)
 const lidRests=.1;                      // share an upper lid is shut in an open eye (estimate): quite open, its folds cross
 const lidTravel=.62;                    // radians the edge of an upper lid turns in a blink: 0.5 to 0.75 in the six heads
@@ -103,7 +111,9 @@ fn headSkinning(pos:vec3f,packed:vec4f,base:vec4f,kind:i32,code:f32)->mat2x3f{
   if(c>k.z){w*=mix(1.,k.y*c+sqrt(k.x*k.x-k.y*k.y*(1.-c*c)),smoothstep(lidRides.y,lidRides.x,far/eye.w));}
   // A shut lid is stretched over the ball and faces as the ball does.
   let turned=vec3f(nor.x,nor.y*q+nor.z*s,nor.z*q-nor.y*s);
-  return mat2x3f(eye.xyz+w,mix(turned,normalize(w),lidRound*shut*smoothstep(lidFolds.x,lidFolds.y,-turn)*step(base.g,.9985)));
+  // So does the lining where it leaves the ball, or the light would break there.
+  let round_=select(lidRound*shut*smoothstep(lidFolds.x,lidFolds.y,-turn),1.-smoothstep(0.,cornerFlesh,length(w)-eye.w),base.g>.9985);
+  return mat2x3f(eye.xyz+w,mix(turned,normalize(w),round_));
 }
 struct HeadFinish{albedo:vec3f,normal:vec3f,soft:vec3f,broad:vec3f,strand:vec3f,rough:f32,gloss:f32,sheen:f32,spec:f32,ao:f32,through:f32}
 // The crew have a quarter of the map each, from their own photographs. The
@@ -250,10 +260,12 @@ fn skinFinish(local:vec3f,n:vec3f,pos:vec3f,uv:vec2f,base:vec4f,facing:f32,px:f3
   // the inner corner. Metres from the middle of the eye toward the nose.
   if(base.g>.9985||inner){
     let off=length(local-eye.xyz)-eye.w;
-    var flesh=max(smoothstep(-.0002,cornerFlesh,off),.85*smoothstep(.62,.97,abs(local.x-eye.x)/eye.w)); // as the ball itself has it
-    if(inner){flesh=1.;}
-    f.albedo=mix(scleraWarm,h.skin.rgb*vec3f(1.05,.74,.68),flesh);
-    f.normal=n;f.soft=n;f.broad=n;f.rough=.25;f.sheen=.8;f.gloss=.2;f.ao=.72;f.through=0.;
+    // Where it leaves the ball it is lit and coloured as the ball is.
+    let flesh=select(smoothstep(0.,cornerFlesh,off),1.,inner);
+    let d=(local-eye.xyz)/length(local-eye.xyz);
+    f.albedo=mix(eyeWhite(abs(d.x),h.skin.rgb,0.),h.skin.rgb*vec3f(1.05,.74,.68),flesh);
+    f.normal=n;f.soft=n;f.broad=n;
+    f.rough=mix(.34,.25,flesh);f.sheen=mix(.3,.8,flesh);f.gloss=mix(.34,.2,flesh);f.ao=cornerSky;f.through=0.;
     return f;
   }
   // What the head hides from the sky, less in red: light also arrives through the skin.
@@ -294,21 +306,18 @@ fn eyeFinish(local:vec3f,world:mat3x3f,v:vec3f,base:vec4f,code:f32,px:f32,place:
   iris=mix(iris*vec3f(1.35,1.12,.72),iris,smoothstep(.42,.62,r+.12*(fibre-.5))); // warmer round the pupil
   iris*=1.-irisRim*smoothstep(.58,1.05,r); // dark rim
   iris*=smoothstep(pupilRadius-aa-.05,pupilRadius+.10+aa,r);
-  let away=abs(d.x-g0.x);
   let vein=grain(d.xy*vec2f(61.,37.)+f32(place)*11.).x;
-  let red=smoothstep(.35,.95,away)*.5+.1*smoothstep(.62,.8,vein)*detail;
-  let corner=smoothstep(.62,.97,abs(d.x));
-  var white=scleraWarm*mix(vec3f(1.),vec3f(.86,.52,.45),red);
-  white=mix(white,h.skin.rgb*vec3f(1.05,.74,.68),.85*corner); // pink flesh in the corners
+  let corner=smoothstep(cornerNears.x,cornerNears.y,abs(d.x));
+  let white=eyeWhite(abs(d.x),h.skin.rgb,.1*smoothstep(.62,.8,vein)*detail*(1.-corner));
   let edge=smoothstep(limbusWide.x-aa,limbusWide.y+aa,out);
   f.albedo=mix(iris,white,edge);
   // The upper lid stands before the light. The lower lid hides little.
   let lid=smoothstep(lidShade.x,lidShade.y,base.g);
-  let above=smoothstep(-.12,.12,d.y)*(1.-corner);
+  let above=smoothstep(-.12,.12,d.y);
   // In the portraits the upper third of an iris is about a stop darker than the lower.
-  f.albedo*=mix(mix(1.,.35,above),1.,lid)*mix(1.12,lidDims,smoothstep(-.2,.28,d.y)*(1.-corner));
+  f.albedo*=mix(mix(1.,.35,above),1.,max(lid,corner*edge))*mix(mix(1.12,lidDims,smoothstep(-.2,.28,d.y)),1.,corner*edge);
   f.rough=mix(.24,.34,edge);f.gloss=mix(glintSize,.34,edge);f.sheen=mix(1.,.3,edge);f.spec=.024;
-  f.ao=max(base.g,cornerFloor*corner);
+  f.ao=mix(base.g,cornerSky,corner);
   f.through=edge;                      // for eyeScatter: how much of this is white
   f.strand=world*(side*p.x+up*p.y)*(1.-edge); // and where on the iris it lies
   return f;

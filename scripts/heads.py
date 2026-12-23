@@ -639,6 +639,7 @@ class Scalp:
 CAP_RIM=.214;CAP=(.0895,.1235) # m, the cloth cap of models/closeout.mjs
 LASH_FROM=.12       # radians the edge of a lid turns in a blink, where lashes begin
 LASHES=(90,.0046,.00009) # how many on an upper lid, and m long and wide (estimates, for fair men)
+BY_NOSE=.45         # how far the hairs by the nose stand up on such a brow, of upright (from the photographs, by eye)
 PHOTO_BROW=.3      # share of the brow's hairs that stand on a brow already in the photograph
 BROW_AT=.0335 # m from the middle to an eye whose brow is 39.5 mm long
 def face_hair(h,pack,rng,near):
@@ -648,6 +649,9 @@ def face_hair(h,pack,rng,near):
     for side,(c,r) in zip((1,-1),h.eyes):
         m=int(count*b['weight']*(PHOTO_BROW if 'photo' in h.p else 1));t=rng.beta(1.15,1.25,m)
         x=c[0]+side*(-.0175+.0395*t)*abs(c[0])/BROW_AT;arch=.0205+b['rise']+.0036*np.sin(np.clip(.28+t*.97,0,1)*math.pi*.62)-.0035*smooth(.6,1,t)-.002*smooth(.35,0,t)
+        # The skin of the crew is from photographs, with their brows in it: the hairs stand on those, from end to end.
+        own='line' in b
+        if own:line=np.array(b['line'][0 if side==1 else 1])/1000;out=line[0,0]+(line[-1,0]-line[0,0])*t;x=c[0]+side*out;arch=np.interp(out,*line.T)
         # Two rows grow into each other: the lower one up and out, the upper one down
         # and out. By the nose the hairs stand upright. Tufts part a little, and the
         # border is of short fine hairs, so that the brow has no outline.
@@ -656,8 +660,9 @@ def face_hair(h,pack,rng,near):
         gap=smooth(.2,1,-np.cos(phase))*(.3+.45*smooth(.45,.05,t));rim=smooth(.5,1.05,abs(row))
         keep=rng.random(m)>np.maximum(gap,.45*rim);t,x,arch,thick,row,phase,rim=[q[keep] for q in (t,x,arch,thick,row,phase,rim)];m=len(t)
         y=c[1]+arch+row*thick
-        i=np.nonzero(front)[0][tree.query(np.c_[x,y])[1]];root_=p[i];up=smooth(.34,.0,t);stray=rng.random(m)<.06
+        i=np.nonzero(front)[0][tree.query(np.c_[x,y])[1]];root_=p[i];up=smooth(.34,.0,t)*(BY_NOSE if own else 1);stray=rng.random(m)<.06
         lay=1.25*up+(1-up)*(.08-.5*row-.42*smooth(.55,1,t))+.12*np.sin(phase)+rng.normal(0,.12,m)*np.where(stray,2.6,1) # radians above level, outward
+        if own:out=side*(x-c[0]);lay+=np.arctan((np.interp(out+.003,*line.T)-np.interp(out-.003,*line.T))/.006) # they lie along the brow
         d=np.c_[side*np.cos(lay),np.sin(lay),np.full(m,-.1)];d=unit(d-n[i]*(d*n[i]).sum(1)[:,None])
         length=(.0072-.0014*t)*rng.uniform(.65,1.1,m)*(1-.55*rim);s=np.linspace(0,1,points);fine=1-.45*rim
         bow=np.cross(n[i],d)*(rng.normal(0,.09,m)-side*.16*np.sign(row)*(1-up))[:,None]
