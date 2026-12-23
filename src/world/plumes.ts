@@ -1,5 +1,5 @@
 import type {Matrix4,Vector3} from 'three'
-import {Frame,V} from '../gpu/geometry.ts'
+import {Frame,V,leastSprite} from '../gpu/geometry.ts'
 import {clamp, mix, TAU, DEG, smooth, random, wrap} from '../flight/math.ts'
 import {SEP1,SEP2} from '../flight/saturn.ts'
 import {exhaust} from '../flight/launchExhaust.ts'
@@ -25,7 +25,7 @@ export function plumeLight(pressure:number){
 const rng=random(56789)
 const seeds=Array.from({length:512},()=>[rng(),rng(),rng(),rng(),rng()])
 export function puff(f:Frame,point:Vector3,w:number,h:number,type:number,rgb:number[],opacity:number,seed:number,a=0,b=0){
-  if(opacity<=.001)return
+  if(opacity<=leastSprite)return
   const c=f.cam
   if(point.clone().sub(c.eye).dot(c.forward)<-w)return
   f.effect(point,c.right.clone().multiplyScalar(w),c.up.clone().multiplyScalar(h),rgb,type,opacity,seed,a,b)
@@ -269,11 +269,14 @@ export function retroRockets(f:Frame,stage:Matrix4,which:keyof typeof retros,sin
 // that keeps expanding in the thin air for a few seconds (S69-39957,
 // S69-39958). Its growth is an estimate. Second separation is in vacuum,
 // where nothing holds the exhaust together: it gets the jets alone.
-const retroCloud=3.2
+const retroCloud=4.2
 export function retroSmoke(f:Frame,stage:Matrix4,since:number){
   const r=retros.first
   if(since<=0||since>=r.burn+retroCloud)return
-  const fade=smooth(0,.12,since)*(1-smooth(r.burn,r.burn+retroCloud,since))
+  // Against the black sky a tenth of the smoke still shows a third as bright as all of it, so it has to
+  // thin ever more slowly towards the end to be seen thinning at all.
+  const left=clamp((r.burn+retroCloud-since)/retroCloud)
+  const fade=smooth(0,.12,since)*smooth(0,1,left)*left
   for(let i=0;i<r.count*3;i++){
     const [a,b,c]=seeds[(i+470)%512]
     const angle=TAU/8+i*TAU/(r.count*3)+a

@@ -1130,6 +1130,8 @@ fn lunarBounce(horizon:f32,y:f32)->vec3f{
 }
 const padGlow=11.;       // gain over a point source of the same power
 const padGlowReach=30.;  // metres, softens the falloff near the column
+// The trench burns for some three seconds before the engines have any thrust. Its light must not wait for theirs.
+fn flamesLit()->bool{return g.fire.w!=0.||(launchSite&&g.geo.x==0.&&g.regolith.w>=8.);}
 fn exhaustGlow(pos:vec3f,n:vec3f,diffuse:vec3f,albedo:vec3f)->vec3f{
   let delta=g.fire.xyz-pos;
   var glow=abs(g.fire.w)/(1.+dot(delta,delta));
@@ -2374,7 +2376,7 @@ fn plaque(p:vec3f,obj:mat4x4f,n0:vec3f,px:f32)->LmFinish{
       radiance+=glow*fresnel;veil+=reflectionShade*glow*fresnel;
     }
   }
-  if(g.fire.w!=0.){
+  if(flamesLit()){
     radiance+=exhaustGlow(pos,n,diffuse,albedo);
   }
   if(scene==1.&&g.fire.w==0.&&g.env.z<12.){

@@ -10,7 +10,7 @@ import { Matrix4, Vector3, WebGPUCoordinateSystem } from 'three'
 import type {Print} from '../flight/state.ts'
 import {skyColumns,skyColumnSize} from '../flight/skyColumns.ts'
 import {solarRadius} from '../flight/solar.ts'
-import { DEG } from '../flight/math.ts'
+import { DEG, smooth } from '../flight/math.ts'
 import {assetResponse} from '../offline.ts'
 
 export const VERTEX_BYTES=24
@@ -184,6 +184,9 @@ export const exhaustBytes=32*16*4
 // meanDepth in metres is positive for the blade and negative for
 // the circular hoop's maximum bite.
 export type Cut={x:number,z:number,yaw:number,progress:number,meanDepth?:number,time?:number}
+/** Opacity below which a sprite is not drawn, and below which it is taken down to nothing on the way there. */
+export const leastSprite=.0002
+const faintSprite=.001
 export class Frame {
   cam=new Camera()
   sun=V(.72,.58,.48).normalize()
@@ -384,8 +387,10 @@ export class Frame {
     this.texels+=grid.w*grid.h
   }
   effect(pos:Vector3,u:Vector3,v:Vector3,rgb:number[],type:number,alpha:number,seed:number,a=0,b=0) {
-    if(this.particles>=MAX_EFFECTS||alpha<=.001)return
-    this.effects.set([pos.x,pos.y,pos.z,alpha,u.x,u.y,u.z,type,v.x,v.y,v.z,seed,rgb[0],rgb[1],rgb[2],a,b,0,0,0],this.particles*20)
+    if(this.particles>=MAX_EFFECTS||alpha<=leastSprite)return
+    // Sprites that fade together are dropped together: each has to reach nothing at the limit, not just come near it.
+    const shown=alpha*smooth(leastSprite,faintSprite,alpha)
+    this.effects.set([pos.x,pos.y,pos.z,shown,u.x,u.y,u.z,type,v.x,v.y,v.z,seed,rgb[0],rgb[1],rgb[2],a,b,0,0,0],this.particles*20)
     this.particles++
   }
   probe(position:Vector3){

@@ -170,7 +170,7 @@ fn capeSurface(in:Varyings,k:i32)->vec4f{
     radiance=albedo*capeLit(l,sat(dot(n,g.sun.xyz))/max(.05,g.sun.y),sunlit,.6+.4*n.y);
     radiance+=albedo*l.level*.09*(1.-abs(n.y));
   }
-  if(g.fire.w!=0.){radiance+=exhaustGlow(in.pos,n,albedo,albedo);}
+  if(flamesLit()){radiance+=exhaustGlow(in.pos,n,albedo,albedo);}
   // The same air and weather as the ground the sky pass draws beyond.
   let ground=max(.04,g.eye.y-(m*vec4f(p.x,-padBase,p.z,1.)).y);
   radiance=capeAir(radiance,-v,dist,max(ground,1.),max(.0,v.y),localHorizon(smoothstep(1263.,21600.,ground)));
