@@ -1192,6 +1192,8 @@ function draw(now:number){
           })
         }
       }
+      // Nobody who flies has to sit through the way to the couch.
+      if(!m.autoPlay&&(controls.pressed||m.fast))w.boarding.carryOn()
       w.syncMoonView(m.s,f,leash.key||controls.steering)
       if(cockpitDirector.update(w,m,dt)){
         exteriorMove.reset()

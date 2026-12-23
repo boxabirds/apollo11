@@ -15,7 +15,7 @@ import {faceUp,P64,TAKEOVER} from './eagle.ts'
 // factor. A change from 100x to 1x looks as even at its end as at its start.
 // The integrator continues to run its normal fixed powered-flight steps.
 export const gentleness=2.2 // e-foldings in one nominal ramp time
-const ramp=(limit:number,seconds:number,wall=1.6,base=1)=>
+export const ramp=(limit:number,seconds:number,wall=1.6,base=1)=>
   Math.min(limit,base+gentleness*Math.max(0,seconds)/wall)
 const pass=(limit:number,since:number,left:number,wall=1.65,base=1)=>
   ramp(limit,Math.min(since,left),wall,base)
@@ -23,7 +23,12 @@ const pass=(limit:number,since:number,left:number,wall=1.65,base=1)=>
 // Keep this nominal GET cue independent of the chosen camera.
 export const coastCrossing=1226
 export const coastWindowRate=8
-export const coastWindowHalf=4*coastWindowRate/2
+/** Screen seconds for the camera to go through a spacecraft window. */
+export const windowPass=3.4
+// Screen seconds looking out from the seat, between the passes in and out.
+const coastWatch=2.1
+export const coastWindowSeconds=windowPass+coastWatch
+export const coastWindowHalf=coastWindowSeconds*coastWindowRate/2
 // Geometric half-disk crossings from scripts/audit-lighting.mjs.
 // Slant extinction shifts the brightest colour changes several
 // seconds toward the day side. Keep those inside the slower pass.
@@ -158,7 +163,7 @@ function baseRate(s:State,fast:boolean,autoPlay:boolean){
   if(p==='tei'){
     if(!leg)return pass(speed(10.8),age-(fast?.53:2.4),left-.25,wall)
     if(leg===1)return pass(speed(388),age-releaseTime-.12,left-1,wall)
-    if(leg===2)return fast?3.17:easy?2.22:1.46
+    if(leg===2)return pass(fast?3.17:easy?2.22:1.46,t-GET.finalSep,left,wall)
     const top=speed(4740)
     const rate=Math.min(pass(top,t-GET.finalSep-8.6,left-.94,wall),ramp(top,left-815,.91,speed(431)))
     return left<1600?daylight(s,rate,fast):rate

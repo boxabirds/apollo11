@@ -31,7 +31,7 @@ import {burnBank,burnPitch,leveling} from '../flight/guidance.ts'
 import {DPS,descentYaw,landingYaw} from '../flight/eagle.ts'
 import {inCabin, cabinView, drawCabin} from './cabin.ts'
 import {inEagle,lmParallax,lmView} from './lmCabin.ts'
-import {WindowFlight,sight} from './windowFlight.ts'
+import {WindowFlight,ownHead,sight} from './windowFlight.ts'
 import {BoardingMove,padCabin,throughHatch} from './boardingMove.ts'
 import {commandJets} from './commandJets.ts'
 import {shieldLight} from '../flight/shock.ts'
@@ -352,7 +352,8 @@ export class World{
     if(this.windows?.draw(this,f,s,aspect))return
     const entering=s.phase==='hatch'&&!this.mode?this.boarding?.progress(f,s):undefined
     if(inCabin(s,this.mode)){
-      cabinView(f,s,this.crew,aspect,this.yaw,this.pitch,this.zoom,this.shake,this.boardingNow(f,s))
+      cabinView(f,s,this.crew,aspect,this.yaw,this.pitch,this.zoom,this.shake,this.boardingNow(f,s),
+        entering!=null&&entering>=throughHatch?()=>this.boarding.place(f.cam,sight(f.cam),entering,aspect):undefined)
       // Geometry behind the glazing follows the very same moving origin
       // and attitude used in the tracking shot. Keep the panel, crew and
       // onboard camera in pressure-vessel coordinates, in metres.
@@ -388,12 +389,11 @@ export class World{
   // Both scenes are lit for their own camera. Change over while the
   // frame is filled by the cabin, which is common to both of them.
   private enter(f:Frame,s:State,progress:number){
-    const seat=sight(f.cam)
     if(progress>=throughHatch){
-      this.boarding.place(f.cam,seat,progress,this.aspect)
-      f.syncOutside()
+      if(this.boarding.outside(progress))ownHead(this,f,s)
       return
     }
+    const seat=sight(f.cam)
     f.reset()
     this.launch(f,s,false,true)
     this.boarding.place(f.cam,seat,progress,this.aspect,padCabin)

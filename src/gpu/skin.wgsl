@@ -359,6 +359,35 @@ fn eyeScatter(f:HeadFinish,l:vec3f,nl:f32,sunlit:f32)->vec3f{
   let white=(round_*mix(sunlit,sqrt(sunlit),.5)-vec3f(nl*sunlit))*f.through*.7;
   return f.albedo*(white+irisGather*sat(-dot(f.strand,l))*sunlit);
 }
+// The brow keeps light from above off the lids. The baked sky of the skin (head.ao)
+// knows no direction, and the light of a room comes as one direction for the whole head.
+// Where the brow's edge is, from the middle of the eye, measured on the three heads that
+// use this: metres up, metres forward, and how it falls back toward the temple.
+const browUp=.018;const browOut=.0255;const browBack=.3;
+const browSoft=.34;                    // tangent of the half width of a lamp, as lampSpread in light.wgsl
+const browLeast=.0015;                 // m, the roundness of the edge itself
+const browSky=.5;                      // of the light from all round: a level surface under the edge sees half of what is above it
+const browHalf=vec2f(.016,.026);       // m to either side of the eye, over which the shade fades
+// The share of room light that is left. The crew's own maps are photographs, which hold
+// the shade of their brows already: they are left as they are.
+fn browShade(p:vec3f,n:vec3f,toward:vec3f,world:mat4x4f,base:vec4f)->f32{
+  let place=headPlace(base);
+  let share=length(toward);
+  if(heads[place].arch.w>.5||share<.001){return 1.;}
+  let l=normalize(vec3f(dot(world[0].xyz,toward),dot(world[1].xyz,toward),dot(world[2].xyz,toward)));
+  let eye=headEyeAt(place,p.x);
+  let r=p-eye.xyz;
+  let side=(abs(p.x)-abs(eye.x));
+  let rise=browUp-r.y;
+  if(l.y<=.05||rise<=0.||abs(side)>browHalf.y){return 1.;}
+  let edge=browOut-browBack*side;
+  let soft=max(browLeast,rise*browSoft);
+  let hidden=smoothstep(soft,-soft,r.z+rise*l.z/l.y-edge)*smoothstep(browHalf.y,browHalf.x,abs(side));
+  // Of the light on this point, the part that comes from the lamps (roomLight in light.wgsl).
+  let up=max(0.,dot(n,normalize(toward)));
+  let lamps=2.*share*up;
+  return (1.-hidden*lamps/(1.+lamps))*(1.-hidden*browSky*up);
+}
 // Light that enters skin leaves a few millimetres on, red the farthest. It
 // carries past the edge of a shadow and of the lit side, and through an ear.
 const skinWrap=vec3f(.17,.065,.04);

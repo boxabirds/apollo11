@@ -2,6 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {gunzipSync} from 'node:zlib'
 import {readFileSync} from 'node:fs'
+import {rooms,gridSize} from '../src/gpu/rooms.ts'
+import {headNames} from '../src/world/headMeshes.ts'
 import {M,V} from '../src/gpu/geometry.ts'
 import {hatchDistance} from '../src/flight/state.ts'
 import {seatingTime} from '../src/flight/mission.ts'
@@ -102,6 +104,36 @@ test('the closeout crew stand clear of the steps and of the men boarding, and fo
     const want=face.clone().sub(eye).setY(0).normalize()
     assert(look.setY(0).normalize().dot(want)>.6,'gaze at '+p)
   }
+})
+
+// The baked light of the room on a point that faces n, from the nearest place of the
+// grid, as light.wgsl works it out.
+const grid=(()=>{const b=gunzipSync(readFileSync('public/assets/light/whiteRoom.grid'));return new Uint32Array(b.buffer.slice(b.byteOffset,b.byteOffset+b.byteLength) as ArrayBuffer).subarray(6)})()
+const roomFrom={x:18.4,y:97.726} // the place of the room's own frame in the scene (seen in Frame.rooms)
+function lightOn(p:ReturnType<typeof V>,n:ReturnType<typeof V>){
+  const room=rooms.find(r=>r.id==='whiteRoom')!,size=gridSize(room),q=[p.x-roomFrom.x,p.y-roomFrom.y,p.z]
+  const [x,y,z]=q.map((v,i)=>Math.round((v-room.min[i])/room.cell)),at=3*(x+size[0]*(y+size[1]*z)),a=grid[at],b=grid[at+1]
+  const dx=(b&255)/127.5-1,dy=(b>>8&255)/127.5-1,dz=1-Math.abs(dx)-Math.abs(dy),t=Math.max(-dz,0)
+  const from=V(dx-t*Math.sign(dx),dy-t*Math.sign(dy),dz).normalize()
+  return 2**((a&65535)/65535*16-12)*Math.max(.06,1+2*(b>>16&255)/255*from.dot(n))
+}
+test('the lamps light the faces of both men by the hatch while they look out along the arm',()=>{
+  // The helper stood past the ends of the lamps: his cheek had a quarter of the leader's light.
+  const least=.37 // of the leader's light: between the .26 of then and the .41 of now, each at its darkest
+  const cheek=({base,pose}:{base:ReturnType<typeof M>,pose:Pose},p:number)=>{
+    const {helmet}=solvePose(base,pose,p)
+    return lightOn(V(.035,.14,.08).applyMatrix4(helmet),V(.35,0,.94).transformDirection(helmet))
+  }
+  for(let p=0;p<=13;p+=.5){
+    const {rig,helper}=scene(p),face=V(0,.17,.05).applyMatrix4(rig.helmet)
+    const his=cheek(helper,p),leaders=cheek(leaderPose(p,face,p),p)
+    assert(his>least*leaders,'helper '+his.toFixed(2)+' leader '+leaders.toFixed(2)+' at '+p)
+  }
+})
+test('the shade of a brow is worked out only for the men whose skin is not from their own photographs',()=>{
+  const own=[...readFileSync('src/gpu/heads.wgsl','utf8').matchAll(/^  Head\(.*,([01])\)\),$/gm)].map(m=>+m[1])
+  assert.deepEqual(headNames.filter((_,i)=>own[i]),['commander','pilot','lander'])
+  assert.match(readFileSync('src/gpu/skin.wgsl','utf8'),/if\(heads\[place\]\.arch\.w>\.5\|\|share<\.001\)\{return 1\.;\}/)
 })
 
 test('Aldrin sits by the lift with both boots down, and Haise is inside below the couches',()=>{

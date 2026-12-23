@@ -4,6 +4,7 @@ import {angle,clamp,mix,smoother} from '../flight/math.ts'
 import {between,type State} from '../flight/state.ts'
 import {cabinSeats,columbiaClothes} from '../flight/clothing.ts'
 import {ESCAPE} from '../flight/saturn.ts'
+import {windowPass as passage} from '../flight/pace.ts'
 import layout from '../../models/lm-layout.json' with {type:'json'}
 import geometry from '../data/spacecraft.json'
 import type {World} from './world.ts'
@@ -16,8 +17,19 @@ export type Port='left'|'forward'|'eagle'
 export type Sight={eye:Vector3,orientation:Quaternion,fov:number,near:number,range:number}
 type Vehicle='cm'|'lm'
 // onward marks the first half of the trip from Eagle's cabin to Columbia's.
-type Passage={port:Port,elapsed:number,seconds:number,inside:Lens,outside:Lens,longitude?:number,vehicle:Vehicle,onward?:boolean}
-const passage=2.2
+type Passage={port:Port,elapsed:number,seconds:number,inside:Lens,outside:Lens,longitude?:number,vehicle:Vehicle,onward?:boolean,
+  /** This pass shows the commander's face, at this share of its full pace. */
+  portrait?:boolean,pace?:number}
+// The way past the launch escape tower to the round window is longer.
+const forwardPassage=4.4
+// The Director's way in at the commander's pane slows almost to a drift where his
+// face fills the most of the picture before the glass, and flows on.
+// Shares of the pass, its pace there and the lens (degrees).
+const nearing=[.34,.43] as const,leaving=[.46,.56] as const
+const drift=.06,portraitLens=36
+const lingering=(u:number)=>smoother(...nearing,u)*(1-smoother(...leaving,u))
+// How quickly the pace may change when the player calls the camera on, e-foldings a second.
+const callOn=5
 const tracking=():Lens=>({mode:0,yaw:0,pitch:0,zoom:1,panX:0,panY:0})
 const apertureAt=.62
 const pane=()=>{
@@ -70,7 +82,7 @@ const direction=(az:number,el:number)=>new Quaternion().setFromRotationMatrix(Y(
 // A dolly first orbits outside the stack, then runs along the sight
 // through the chosen glass. Only after clearing the inboard frame does
 // the camera move off this axis to meet the current head/strafe offset.
-export function crossWindow(port:Port,outer:Sight,inner:Sight,progress:number,history?:{longitude?:number}):Sight{
+export function crossWindow(port:Port,outer:Sight,inner:Sight,progress:number,history?:{longitude?:number,portrait?:boolean}):Sight{
   if(progress<=0)return outer
   if(progress>=1)return inner
   const u=progress,g=portals[port],n=g.outward
@@ -114,7 +126,8 @@ export function crossWindow(port:Port,outer:Sight,inner:Sight,progress:number,hi
   q.slerp(traverse,smoother(.486,.754,u))
   q.slerp(inner.orientation,smoother(.654,.988,u))
   const aperture=smoother(.176,.548,u),settle=smoother(.636,.985,u)
-  const fov=mix(mix(outer.fov,78,aperture),inner.fov,settle)
+  const opened=mix(outer.fov,78,aperture),portrait=history?.portrait?smoother(.2,nearing[1],u)*(1-smoother(leaving[0],.62,u)):0
+  const fov=mix(mix(opened,portraitLens,portrait),inner.fov,settle)
   const near=mix(mix(outer.near,.006,aperture),inner.near,settle)
   const range=mix(Math.max(.01,outer.range)*Math.max(.01,offset/initial),inner.range,smoother(.15,.55,u))
   return {eye,orientation:q,fov,near,range}
@@ -145,10 +158,28 @@ function exterior(w:World,f:Frame,s:State){
   w.frameCamera(f,s)
 }
 
+/** The head of the man whose eyes are the view from the seat, on the
+ * same animated skeleton, for as long as the camera is outside it. */
+export function ownHead(w:World,f:Frame,s:State,lm=false){
+  const role=lm||!cabinSeats(s).pilot?0:2
+  const crew=w.crew[role]?.skeleton
+  const suit=lm?'sealed':columbiaClothes(s.time,role)
+  if(!crew)return
+  const {helmet,chest}=crew
+  const ring=child(chest,0,.624,0)
+  if(suit==='sealed'){
+    if(!lm)f.draw('pressureHelmet',ring)
+    f.draw('bubble',ring,1,0,false)
+  }
+  drawHead(f,w.crew[role].head,helmet,suit==='coveralls')
+  f.draw(suit==='coveralls'?(role?'headsetClip':'headset'):'carrier',helmet)
+}
 const aboard=(s:State,mode:number)=>mode===2||s.phase==='hatch'&&!mode
 
 export class WindowFlight{
   bypass=false
+  /** Set by the Director for a pass that he makes of his own accord (cockpit.ts). */
+  portrait=false
   private last?:{vehicle:Vehicle,lens:Lens,state:State}
   private motion?:Passage
   private rendered?:Frame
@@ -184,8 +215,9 @@ export class WindowFlight{
     this.last={vehicle,lens:current,state:s}
     if(!this.motion&&was&&onboard!==(was.mode===2)){
       const port=vehicle==='lm'?'eagle':s.time<ESCAPE+.56?'forward':'left'
-      const seconds=port==='forward'?2.86:s.phase==='park'?1.93:passage
-      this.motion={port,vehicle,elapsed:onboard?0:seconds,seconds,inside:onboard?current:was,outside:onboard?was:current}
+      const seconds=port==='forward'?forwardPassage:passage
+      this.motion={port,vehicle,elapsed:onboard?0:seconds,seconds,inside:onboard?current:was,outside:onboard?was:current,
+        portrait:port==='eagle'&&onboard&&this.portrait}
     }
     const move=this.motion
     if(!move)return false
@@ -194,16 +226,23 @@ export class WindowFlight{
       if(onboard)move.inside=current
       else move.outside=current
     }
-    move.elapsed+=clamp(dt,0,.12)*(onboard&&!move.onward?1:-1)
+    const step=clamp(dt,0,.12)
+    if(move.portrait){
+      const from=move.pace??1,asked=this.portrait&&onboard?drift**lingering(move.elapsed/move.seconds):1
+      move.pace=clamp(asked,from*Math.exp(-callOn*step),from*Math.exp(callOn*step))
+    }
+    move.elapsed+=step*(move.pace??1)*(onboard&&!move.onward?1:-1)
     if(move.onward&&move.elapsed<=0)Object.assign(move,{port:'left',vehicle,elapsed:.001,inside:current,onward:false,longitude:undefined})
     const progress=move.elapsed/move.seconds
     if(progress<=0||progress>=1){this.motion=undefined;return false}
     try{
       const human=move.inside
-      const lm=move.vehicle==='lm'
+      const lm=move.vehicle==='lm',entering=lm?undefined:w.boarding?.progress(f,s)
       if(!lm){
         Object.assign(w,human)
-        cabinView(f,s,w.crew,aspect,human.yaw,human.pitch,human.zoom,w.shake,w.boardingNow(f,s))
+        cabinView(f,s,w.crew,aspect,human.yaw,human.pitch,human.zoom,w.shake,w.boardingNow(f,s),
+          // Called away before the eye had reached the couch.
+          entering!=null?()=>w.boarding.place(f.cam,sight(f.cam),entering,aspect):undefined)
         w.frameCamera(f,s)
       }
       const out=lm?f:f.beginOutside(),first=out.count
@@ -234,21 +273,7 @@ export class WindowFlight{
       // the same animated skeleton through the approach. The change to
       // first person happens during the interval in which the entire
       // head is behind the turning camera, before the eye is seated.
-      if(progress<(move.port==='left'?.695:.749)){
-        const role=lm||!cabinSeats(s).pilot?0:2
-        const crew=w.crew[role]?.skeleton
-        const suit=lm?'sealed':columbiaClothes(s.time,role)
-        if(crew){
-          const {helmet,chest}=crew
-          const ring=child(chest,0,.624,0)
-          if(suit==='sealed'){
-            if(!lm)f.draw('pressureHelmet',ring)
-            f.draw('bubble',ring,1,0,false)
-          }
-          drawHead(f,w.crew[role].head,helmet,suit==='coveralls')
-          f.draw(suit==='coveralls'?(role?'headsetClip':'headset'):'carrier',helmet)
-        }
-      }
+      if(progress<(move.port==='left'?.695:.749)||entering!=null&&w.boarding.outside(entering))ownHead(w,f,s,lm)
       this.rendered=f
     }finally{Object.assign(w,chosen)}
     return true

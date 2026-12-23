@@ -10,8 +10,10 @@ const minute=60
 export const aboard=[-158*minute,-145*minute,-152*minute] // by seat role: CDR, LMP, CMP
 export const backupLeaves=-(130*minute+42)
 // The clock stands still while the player checks the cabin. The other two
-// then climb in one after the other in view. These seconds are invented.
-const arrival=[0,5.2,2.4],climb=2.6
+// then climb in one after the other, while the camera is on the commander
+// (boardingMove.ts). Collins has moved across to his couch when Aldrin comes
+// over the sill. These seconds are invented.
+const arrival=[0,4.1,2.1],climb=2.6
 /** Seconds from the commander's entry until the last man is in his couch. */
 export const allSeated=arrival[1]+climb
 export const helping=(phase:Phase,time:number)=>phase==='arm'||phase==='hatch'&&time<backupLeaves

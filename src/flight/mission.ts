@@ -32,7 +32,7 @@ import { groundTrack } from './geography.ts'
 import { EI, beginEntry, entryBank, bankStep, entryStep, recoveryEvent, updateMass } from './entry.ts'
 import { DEG, G0, approach, clamp, TAU, smooth, mix } from './math.ts'
 import {transferReady,transit,projectPath,travelEnd,clearanceSeconds} from './journey.ts'
-import {adaptive,lastSunset,orbitWindow} from './pace.ts'
+import {adaptive,lastSunset,orbitWindow,ramp} from './pace.ts'
 import { APS, DPS, P64, TAKEOVER, SURFACE_V } from './eagle.ts'
 import { padPressure } from './launchAir.ts'
 import { ascent, ESCAPE, RING, SEP1, SEP2, SECO, stack, TLI, TLI_END, pitchProgram } from './saturn.ts'
@@ -115,6 +115,12 @@ const plannedCorrection=1.5
 const crewTurnRate=4,lastHandover=15
 // How fast it runs while the crew finishes a burn that the player was offered.
 const crewFinish=1.5
+/** Nominal ramp time around a moment that is watched slowly (ramp in pace.ts). */
+const slowing=1.72,hurriedSlowing=.7
+/** The entry computer rolls Columbia when it sees fit, and the clock follows
+ * the roll. It cannot slow down ahead of that, so it changes by no more than
+ * this many e-foldings a screen second. The ramps to known events are gentler. */
+const entryEase=5
 const seconds=(v:number)=>Math.abs(v).toFixed(1)+' s '
 const endAt:Partial<Record<Phase,number>>={
   count:0,sic:SEP1,sii:SEP2,sivb:SECO,park:TLI,tli:TLI_END,separate:GET.csm,extract:GET.extract,
@@ -447,7 +453,22 @@ export class Mission {
   get indicatedRate(){
     return this.speedFactor*(this.s.phase==='splash'?clockRatio(this.s.sea,this.compressRecovery):1)
   }
-  get speedFactor() {
+  // What the last frame of an entry left the clock at. Any other state, after
+  // a seek or a choice of speed, starts on the rate it asks for.
+  private eased={state:undefined as State|undefined,time:0,fast:false,rate:0}
+  private ease(from:number,wall:number){
+    const e=this.eased,goal=this.askedRate
+    e.state=goal&&!this.rate&&this.s.phase==='entry'?this.s:undefined
+    e.time=this.s.time;e.fast=this.fast
+    const most=Math.exp(entryEase*wall)
+    e.rate=clamp(goal,from/most,from*most)
+  }
+  /** Flight seconds per second on the wall: what the clock runs at, and shows. */
+  get speedFactor(){
+    const e=this.eased,goal=this.askedRate
+    return goal&&!this.rate&&e.state===this.s&&e.time===this.s.time&&e.fast===this.fast&&this.s.phase==='entry'?e.rate:goal
+  }
+  private get askedRate() {
     const s=this.s,p=s.phase
     if(!s.running||s.hold||s.failure)return 0
     // The ten seconds of the count are heard as recorded. Liftoff clears the
@@ -480,11 +501,12 @@ export class Mission {
       const before=open?standby:p==='return'&&!hurried?armFrom+1:0
       if(before)rate=Math.min(rate,Math.max(1,(untilMoment(s)-before)*decisionPace))
       // The crew has just taken it over. Do not rush past the moment that was on offer.
-      if(s.hands==='crew'&&isCutoff(p)&&!hurried&&untilMoment(s)<standby)rate=Math.min(rate,crewFinish)
+      // Slow down before it. Until then only a crew that flies by itself is sure to take it.
+      if((s.hands==='crew'||this.autoPlay)&&isCutoff(p)&&!hurried)rate=Math.min(rate,ramp(rate,untilMoment(s)-standby,slowing,crewFinish))
     }
     // The interstage ring and then the escape tower with its cover fly off here.
     // At a faster clock they are gone in a frame or two, so they are watched in real time.
-    if(p==='sii'&&s.time>=RING-stagingLead&&s.time<ESCAPE+towerWatch)rate=Math.min(rate,1)
+    if(p==='sii')rate=Math.min(rate,ramp(rate,Math.max(RING-stagingLead-s.time,s.time-ESCAPE-towerWatch),hurried?hurriedSlowing:slowing))
     if(p==='orient'&&s.turn)rate=Math.min(rate,!s.shield?1:Math.abs(s.turn.off)>1?crewTurnRate:Infinity)
     const h=s.orbit.r-EARTH.radius
     if(selected&&!this.hard&&((p==='entry'&&h<9500&&!s.order)||(p==='drogue'&&h<3900&&!s.order)||(p==='mains'&&h<55)))rate=Math.min(rate,1)
@@ -609,6 +631,7 @@ export class Mission {
     // This epoch travels with a save or rewind. The automatic ramp
     // depends on the speed choice, never on which camera is displayed.
     if(this.rate&&orbitWindow(s))s.lastFixedOrbit=s.time
+    if(p==='entry')this.ease(rate,wall)
   }
   clock(t:number){
     if(t>this.s.time){

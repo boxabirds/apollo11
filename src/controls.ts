@@ -22,6 +22,9 @@ export class Controls{
   points=new Map<number,{x:number,y:number}>()
   touches=new Map<number,string>()
   jumpPulse=false
+  /** A new key, touch, click or scroll since the last change of scene. A key still
+   * down from the scene before, and repeating, is not one. */
+  pressed=false
   // Keys pressed since the last step. A tap can be shorter than a slow frame.
   private taps=new Set<string>()
   stick={id:-1,x:0,z:0}
@@ -50,7 +53,7 @@ export class Controls{
   }
   /** Any key that walks, or the stick: the commander is being walked. */
   private get walking(){return walkKeys.some(k=>this.held.has(k))||this.stick.id!==-1}
-  touch(){this.touchedAt=performance.now()}
+  touch(){this.touchedAt=performance.now();this.pressed=true}
   consume(){this.jumpPulse=false;this.taps.clear()}
   get steering(){return this.held.size>0||this.touches.size>0||this.stick.id!==-1}
   cabinKey?:(e:KeyboardEvent)=>boolean
@@ -66,6 +69,7 @@ export class Controls{
     }
     window.addEventListener('keydown',e=>{
       if(e.metaKey||e.ctrlKey||e.altKey)return
+      if(!e.repeat)this.pressed=true
       const hud=document.getElementById('app')
       if(eva()&&canFrame()&&!hud?.inert&&!hud?.classList.contains('bare')){
         const list=document.getElementById('cuff-picker'),views=document.getElementById('crew-picker')
@@ -139,6 +143,7 @@ export class Controls{
     },{passive:true})
     document.addEventListener('pointerdown',e=>{
       const t=e.target as HTMLElement
+      this.pressed=true
       if(t===canvas&&canFrame()){
         canvas.setPointerCapture(e.pointerId)
         this.points.set(e.pointerId,{x:e.clientX,y:e.clientY})
@@ -218,7 +223,7 @@ export class Controls{
   }
   /** Let go of every key. A drag of the camera survives a change of scene. */
   clear(camera=true){
-    this.consume();this.center();this.held.clear();this.touches.clear()
+    this.consume();this.center();this.held.clear();this.touches.clear();this.pressed=false
     if(camera)this.points.clear()
     this.pointer.reset(camera);this.showPointer()
     document.querySelectorAll('.held').forEach(x=>x.classList.remove('held'))

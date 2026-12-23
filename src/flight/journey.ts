@@ -1,8 +1,8 @@
-import {clamp,smoother} from './math.ts'
+import {clamp,smooth,smoother} from './math.ts'
 import type {State} from './state.ts'
 import {GET,moonAt,type VectorState} from './transfer.ts'
 import {dot,magnitude,unit,velocity,times,plus,cross} from './ephemeris.ts'
-import {mapTurn,orbitWindow,shadowStart,shadowEnd,shadowRate,shadowSeconds,closingSeconds} from './pace.ts'
+import {mapTurn,orbitWindow,shadowStart,shadowEnd,shadowRate,shadowSeconds,closingSeconds,windowPass} from './pace.ts'
 
 export const transitSeconds=5.85
 export const clearanceSeconds=7.2
@@ -23,18 +23,52 @@ export const approachSeconds=toLimb+toBurn
 const limbRate=39
 const mapExitRate=2*(earthsetAt-approachAt)/toLimb-limbRate
 
-// Quintic Hermite in elapsed real seconds. The value is GET, its slope
-// is the displayed rate, and both ends have zero acceleration. The mean
-// rate fixes the remaining coefficient. Adjacent shots share both rates.
-function leg(start:number,end:number,seconds:number,a:number,b:number){
-  const bump=30*((end-start)/seconds-(a+b)*.5)
-  function elapsed(u:number,initial:number,final:number){
-    return u*(initial+u*u*((final-initial)*(1-.5*u)+bump*(1/3-u*(.5-u/5))))
+// A stretch of the clock with a set start, end and screen time. The value
+// is GET, its slope is the displayed rate, and both ends have zero
+// acceleration. Adjacent shots share both rates. The rate rises to a level
+// and falls again by an even factor a second, as in pace.ts: a polynomial
+// from 1x to thousands did nearly all of its change in the first few frames.
+// The level is the one that covers the distance in the time.
+const steepest=4 // e-foldings a second, if the time allows it
+const panels=240
+const gauss=[[.5-Math.sqrt(.15),5/18],[.5,4/9],[.5+Math.sqrt(.15),5/18]] as const
+const smoothPeak=1.5 // the steepest slope of smooth(0,1,u)
+function makeLeg(start:number,end:number,seconds:number,a:number,b:number){
+  const la=Math.log(a),lb=Math.log(b),mean=(end-start)/seconds
+  let level=la,up=0,down=0
+  function shape(l:number){
+    level=l
+    up=smoothPeak*Math.abs(l-la)/steepest/seconds;down=smoothPeak*Math.abs(l-lb)/steepest/seconds
+    const crowd=Math.max(1,up+down)
+    up/=crowd;down/=crowd
   }
-  // Evaluate from the nearer end to avoid loss of precision on final
-  // approach, where even a single frame of clock error would be visible.
-  const time=(u:number)=>u<.5?start+seconds*elapsed(u,a,b):end-seconds*elapsed(1-u,b,a)
-  const rate=(u:number)=>a+(b-a)*u*u*(3-2*u)+bump*u*u*(1-u)*(1-u)
+  const rate=(u:number)=>Math.exp(u<up?la+(level-la)*smooth(0,1,u/up):1-u<down?lb+(level-lb)*smooth(0,1,(1-u)/down):level)
+  const panel=(i:number)=>{let sum=0;for(const [x,w] of gauss)sum+=w*rate((i+x)/panels);return sum/panels}
+  const average=()=>{let sum=0;for(let i=0;i<panels;i++)sum+=panel(i);return sum}
+  if(a!==b||Math.abs(mean/a-1)>1e-9){
+    let lo=Math.log(Math.min(a,b,mean))-3,hi=Math.log(Math.max(a,b,mean))+9
+    for(let i=0;i<52;i++){
+      const mid=(lo+hi)*.5
+      shape(mid)
+      if(average()<mean)lo=mid
+      else hi=mid
+    }
+    shape((lo+hi)*.5)
+  }
+  // Seconds of flight from the start and to the end, at each panel. Reading
+  // from the nearer end keeps the precision on final approach, where even a
+  // single frame of clock error would be visible.
+  const since=new Float64Array(panels+1),left=new Float64Array(panels+1)
+  const exact=mean/average()
+  for(let i=0;i<panels;i++)since[i+1]=since[i]+panel(i)*seconds*exact
+  for(let i=panels;i--;)left[i]=left[i+1]+panel(i)*seconds*exact
+  const h=seconds/panels
+  function time(u:number){
+    const i=Math.min(panels-1,Math.floor(u*panels)),t=u*panels-i,r=1-t
+    const early=u<.5,from=early?since[i]:-left[i],to=early?since[i+1]:-left[i+1]
+    const v=from+(to-from)*t*t*(3-2*t)+h*t*r*(rate(i/panels)*r-rate((i+1)/panels)*t)
+    return (early?start:end)+v
+  }
   function position(t:number){
     if(t<=start)return 0
     if(t>=end)return 1
@@ -46,7 +80,16 @@ function leg(start:number,end:number,seconds:number,a:number,b:number){
     }
     return (lo+hi)*.5
   }
-  return {time,rate,position,seconds,end}
+  return {time,rate,position,seconds,end,start,a,b}
+}
+// A flight keeps to the same few legs, and transit() asks for them every frame.
+const legs:ReturnType<typeof makeLeg>[]=[],mostLegs=24
+function leg(start:number,end:number,seconds:number,a:number,b:number){
+  for(const l of legs)if(l.start===start&&l.end===end&&l.seconds===seconds&&l.a===a&&l.b===b)return l
+  if(legs.length>=mostLegs)legs.shift()
+  const made=makeLeg(start,end,seconds,a,b)
+  legs.push(made)
+  return made
 }
 const closing=leg(approachAt,earthsetAt,toLimb,mapExitRate,limbRate)
 const approach=leg(earthsetAt,GET.loi,toBurn,limbRate,1)
@@ -70,7 +113,7 @@ const portrait=leg(portraitStart,portraitEnd,portraitSeconds,portraitRate,portra
 
 // Stay at 1× until the eye is safely inside, then accelerate into
 // each pre-roll interval. The last two seconds pass through the port.
-const enterSeconds=1.92,rampSeconds=1.18,watchSeconds=5.4
+const enterSeconds=windowPass,rampSeconds=2.8,watchSeconds=5.4
 export const departureSeconds=enterSeconds+rampSeconds+watchSeconds
 function departure(start:number,end:number,rate:number){
   return {start,end,rate,view:leg(start,end,watchSeconds,rate,rate)}
@@ -79,7 +122,8 @@ export const fromEarth=departure(5*3600+6*60,10*3600+43*60,2870)
 export const fromMoon=departure(136*3600+17*60,137*3600+34*60,690)
 const follow=leg(fromEarth.end,portraitStart,lookBackSeconds,fromEarth.rate,portraitRate)
 const wideSeconds=transitSeconds
-export const pullbackSeconds=3.3,returnSeconds=4.25
+// On the way home the first part of this is the pass out through the window.
+export const pullbackSeconds=windowPass+1.1,returnSeconds=4.25
 export const navigationSeconds=pullbackSeconds+wideSeconds+returnSeconds
 
 export function transit(s:State,wall=0,fast=false){

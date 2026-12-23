@@ -1,4 +1,5 @@
 import { drogueAlt, mainSwitch, pressureAltitude } from './entry.ts'
+import { releaseDelay, drogueDelay } from './entryMotion.ts'
 import { gentleness } from './pace.ts'
 import type { State } from './state.ts'
 
@@ -33,7 +34,8 @@ export function entryPace(s:State,fast=false){
     if(h.switchAt>=0){
       // A real 0.4 s delay precedes cover release. The drogues have
       // their own mortars 1.6 s later. Keep both events visible.
-      return ramp(fast?1.35:.87,h.elapsed-h.switchAt-1.09,.51,opening)
+      const since=h.elapsed-h.switchAt
+      return ramp(fast?1.35:.87,Math.min(since-1.09,releaseDelay+drogueDelay-since),.51,opening)
     }
     const top=32*scale
     const close=(pressureAltitude(alt)-drogueAlt)/(.948*sink)

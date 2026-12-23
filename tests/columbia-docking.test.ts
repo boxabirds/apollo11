@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import {windowPass} from '../src/flight/pace.ts'
 import {test} from 'node:test'
 import type {Matrix4,Vector3} from 'three'
 import g from '../src/data/spacecraft.json' with {type:'json'}
@@ -177,7 +178,9 @@ test('from Eagle’s cabin the camera travels out, across and into Columbia with
   w.mode=2
   // Compare in Eagle's frame, which both phases share.
   let previous:Vector3|undefined,outside=0
-  for(let i=0;i<360;i++){
+  // Out of one window and in at the other, with a second at each end. It was
+  // six seconds in all while each pass took 2.2 s.
+  for(let i=0;i<(2*windowPass+2)*60;i++){
     m.step(1/60)
     f.reset();f.clock+=1/60
     w.draw(f,s,1.6,1);w.frameCamera(f,s)

@@ -1,7 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {Mission} from '../src/flight/mission.ts'
-import {coastCrossing} from '../src/flight/pace.ts'
+import {coastCrossing,coastWindowHalf,coastWindowSeconds} from '../src/flight/pace.ts'
 import {type Phase} from '../src/flight/state.ts'
 import {CockpitDirector,hasCockpit} from '../src/world/cockpit.ts'
 
@@ -41,7 +41,7 @@ test('cockpit switch restores the chosen exterior camera and is absent where the
   }
 })
 test('three window passes ease continuously and leave the flight state untouched',()=>{
-  for(const [phase,start,length] of [['park',coastCrossing-16,32],['approach',34,54],['rise',6.5,48]] as const){
+  for(const [phase,start,length] of [['park',coastCrossing-coastWindowHalf,2*coastWindowHalf],['approach',8,80],['rise',6.5,157]] as const){
     const {m,w,director}=create(phase)
     const state=structuredClone(m.s)
     for(let i=-1;i<=240;i++){
@@ -119,7 +119,11 @@ test('a manual parking-orbit glance widens to the panel on Medium, with or witho
     assert.deepEqual(w,{...neutral,reset:w.reset})
   }
 })
-test('coast-crossing automatic shot occupies four seconds at the adaptive rate',()=>{
+// Changed on 22 December from four seconds. The pass in through the window is
+// part of the shot. It took 1.9 s and whipped round, and now takes 3.4 s. The
+// shot is longer by as much, so the time to look out stays the same.
+test('coast-crossing automatic shot leaves two seconds to look out after the pass in, at the adaptive rate',()=>{
+  assert.equal(coastWindowSeconds,5.5)
   for(const hz of [30,60,120]){
     const {m,w,director}=create('park')
     m.s.time=coastCrossing-110
@@ -132,6 +136,6 @@ test('coast-crossing automatic shot occupies four seconds at the adaptive rate',
       assert(step>0)
       m.s.time+=step;m.s.age+=step
     }
-    assert(Math.abs(frames/hz-4)<=1.5/hz)
+    assert(Math.abs(frames/hz-coastWindowSeconds)<=1.5/hz)
   }
 })

@@ -416,7 +416,9 @@ export function drawCabin(f:Frame,s:State,m:Matrix4,crew?:CrewMember[],boarding?
 }
 
 const sightField=.44 // half the view angle at the docking sight, in radians
-export function cabinView(f:Frame,s:State,crew:CrewMember[],aspect:number,yaw:number,pitch:number,zoom:number,shake:boolean,boarding?:Boarding){
+export function cabinView(f:Frame,s:State,crew:CrewMember[],aspect:number,yaw:number,pitch:number,zoom:number,shake:boolean,boarding?:Boarding,
+  /** Moves the camera away from the seat before the crew are drawn: their heads and visors are made for it. */
+  away?:()=>void){
   f.air=0; f.mode=6; f.light=0
   f.sun.set(.15,-.61,.77).normalize()
   f.shadowAt.set(0,1,0);f.shadowWidth=3.5;f.shadowDepth=6
@@ -445,6 +447,7 @@ export function cabinView(f:Frame,s:State,crew:CrewMember[],aspect:number,yaw:nu
   if(s.cabin&&s.cabin.stage!=='done')aimCabin(cam,s.cabin,clock,aspect,yaw,pitch,zoom)
   cam.near=.012
   cam.build(aspect)
+  away?.()
   drawCabin(f,s,M(),crew,boarding)
 }
 

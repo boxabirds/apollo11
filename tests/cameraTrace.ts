@@ -1,6 +1,6 @@
 import './domShim.ts'
 import {readFileSync} from 'node:fs'
-import {Matrix4,Quaternion,Vector3} from 'three'
+import {Box3,Matrix4,Quaternion,Triangle,Vector3} from 'three'
 import {Mission} from '../src/flight/mission.ts'
 import {neutral,sequence,type Phase,type State} from '../src/flight/state.ts'
 import {setTerrain} from '../src/flight/terrain.ts'
@@ -15,6 +15,7 @@ import {CockpitDirector} from '../src/world/cockpit.ts'
 import {Leash} from '../src/world/leash.ts'
 import {World} from '../src/world/world.ts'
 import {padCabin} from '../src/world/boardingMove.ts'
+import {SightMesh} from './sight-line.ts'
 
 // The whole mission as Present plays it, without a player or a GPU, frame by
 // frame in screen time. It repeats the camera's part of draw() in main.ts:
@@ -40,6 +41,9 @@ export type Shot={
   /** Where Columbia, or the launch stack, and Eagle's cabin stand. */
   columbia?:Matrix4,eagle?:Matrix4,
   people:Vector3[]
+  /** On the walk: the nearest loose thing to the camera, by the box round its mesh,
+   * and by the mesh itself inside or close to that box. */
+  near?:{name:string,distance:number}
   /** What the shot asked for, before the player's own turn and any smoothing. */
   asked?:{at:Vector3,from:Vector3,fov:number}
 }
@@ -47,6 +51,43 @@ export type Shot={
 const onStack=(third?:Matrix4)=>third&&child(third,0,spacecraft.commandDatum,0,0,Math.PI/2)
 const mesh={} as Mesh
 class AnyMesh extends Map<string,Mesh>{override get(){return mesh}}
+// Rocks, tools, the flagpole and the experiments. Eagle and the men are too
+// large and hollow for a box: `eagle` and `people` are there for them.
+const largest=3 // m
+const closeBy=.05 // m
+const boxes=new Map<string,Box3|undefined>(),meshes=new Map<string,SightMesh>()
+function boxOf(name:string){
+  if(!boxes.has(name)){
+    let box:Box3|undefined
+    try{const shape=SightMesh.read(name);box=new Box3().setFromPoints(shape.points);meshes.set(name,shape)}catch{/* generated at run time */}
+    boxes.set(name,box)
+  }
+  return boxes.get(name)
+}
+const pose=new Matrix4(),local=new Vector3(),size=new Vector3(),face=new Triangle(),spot=new Vector3()
+function toMesh(name:string){
+  let d=Infinity
+  meshes.get(name)!.forEachFace((a,b,c)=>{face.set(a,b,c).closestPointToPoint(local,spot);d=Math.min(d,spot.distanceTo(local))})
+  return d
+}
+const worn=/^(head|hair|helmet|bubble|carrier|torso|lifeSupport|glove|hand|boot|bootie|rcu|lens|visor|suit|pocket|flap|harness|hose|petal|cover$)/i
+function nearest(f:Frame,eye:Vector3){
+  let name='',distance=Infinity
+  for(let k=0;k<f.count;k++){
+    const id=f.names[k]
+    if(!id||worn.test(id))continue
+    const box=boxOf(id)
+    if(!box)continue
+    pose.fromArray(f.instances,k*24)
+    const scale=pose.getMaxScaleOnAxis()
+    if(!scale||box.getSize(size).length()*scale>largest)continue
+    let d=box.distanceToPoint(local.copy(eye).applyMatrix4(pose.invert()))*scale
+    if(d>=distance)continue
+    if(d<closeBy)d=toMesh(id)*scale
+    if(d<distance){distance=d;name=id}
+  }
+  return name?{name,distance}:undefined
+}
 export type Run={start:Phase|'bulk',trueClock?:boolean,until?:(s:State)=>boolean,hz?:number,aspect?:number,seconds?:number}
 export function* play({start,trueClock=false,until,hz=60,aspect=16/10,seconds=7200}:Run):Generator<Shot,void,void>{
   trial.on=trueClock
@@ -92,7 +133,7 @@ export function* play({start,trueClock=false,until,hz=60,aspect=16/10,seconds=72
       eye:c.eye.clone(),turn:new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(c.right,c.up,c.forward.clone().negate())),
       tangent:Math.tan(c.fov*DEG/2),distance:c.eye.distanceTo(c.target),
       columbia:pad?padCabin:(f as unknown as {cabinPose?:Matrix4}).cabinPose?.clone()??find('command','recovered')??onStack(find('third')),eagle:find('upper'),
-      people:eva?w.crew.slice(0,2).flatMap(q=>q.skeleton?[V().setFromMatrixPosition(q.skeleton.chest)]:[]):[],asked}
+      people:eva?w.crew.slice(0,2).flatMap(q=>q.skeleton?[V().setFromMatrixPosition(q.skeleton.chest)]:[]):[],asked,near:eva?nearest(f,c.eye):undefined}
     if(s.failure||s.phase==='complete'||until?.(s))return
   }
 }

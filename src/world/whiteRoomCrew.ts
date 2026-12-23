@@ -15,14 +15,16 @@ import {helping} from './ingressOrder.ts'
 // shoes, white cloth caps and a pale yellow cap for the pad leader. Their faces
 // are of nobody in particular. Places and gestures are invented.
 const roomFloor=.1345 // top of the White Room floor beside the steps, m above the arm
-const leaderAt={x:2.95,z:-1,heading:.5},helperAt={x:3.76,z:-.75,heading:.42}
+// The two ceiling lamps end 4.1 m from the hatch. A man who looks out along the arm from
+// under their ends has the light behind him, so both stand farther in.
+const leaderAt={x:2.8,z:-1,heading:.5},helperAt={x:3.5,z:-.75,heading:.42}
 // Aldrin's chair beside the lift door (Flight Journal T−2:40).
 const chairAt={x:21.35,z:1.5,heading:-Math.PI/2}
 /** Part of the walk in which the commander's unit passes to the technician. */
-export const handover=[13.2,14.1] as const
+export const handover=[13.46,14.36] as const
 const released=.56,taken=.44
 // Within reach of the commander's left arm and the technician's left arm.
-const meeting=V(4.02,armLevel+1.1,-.32)
+const meeting=V(3.76,armLevel+1.1,-.32)
 
 export const standing=(at:{x:number,z:number,heading:number},floor=roomFloor)=>child(M(),at.x,armLevel+floor,at.z,0,at.heading)
 const feet=(base:Matrix4,wide=.115)=>[-1,1].map(k=>child(base,k*wide,0,k*.035,0,k*.14))

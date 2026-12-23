@@ -6,8 +6,8 @@ import {MotionMeter} from '../tests/cameraMotion.ts'
 const matrix=e=>e?new Matrix4().fromArray(e):undefined
 export async function* load(file){
   for await(const line of createInterface({input:createReadStream(file)})){
-    const [wall,time,phase,label,rate,inside,map,eye,turn,tangent,distance,c,e,people,asked]=JSON.parse(line)
-    yield {wall,time,phase,label,rate,inside:!!inside,map:!!map,eye:new Vector3(...eye),turn:new Quaternion(...turn),tangent,distance,columbia:matrix(c),eagle:matrix(e),people:people.map(p=>new Vector3(...p)),asked:asked||undefined}
+    const [wall,time,phase,label,rate,inside,map,eye,turn,tangent,distance,c,e,people,asked,near]=JSON.parse(line)
+    yield {wall,time,phase,label,rate,inside:!!inside,map:!!map,eye:new Vector3(...eye),turn:new Quaternion(...turn),tangent,distance,columbia:matrix(c),eagle:matrix(e),people:people.map(p=>new Vector3(...p)),asked:asked||undefined,near:near?{name:near[0],distance:near[1]}:undefined}
   }
 }
 const get=t=>(t<0?'-':'')+[Math.abs(t)/3600,Math.abs(t)/60%60,Math.abs(t)%60].map((x,i)=>String(Math.floor(x)).padStart(i?2:3,'0')).join(':')

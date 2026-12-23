@@ -10,7 +10,7 @@ import {inCabin} from './cabin.ts'
 import {inEagle} from './lmCabin.ts'
 
 type Lens=Pick<World,'mode'|'yaw'|'pitch'|'zoom'|'panX'|'panY'>
-type Camera=Lens&Pick<World,'reset'>
+type Camera=Lens&Pick<World,'reset'>&{windows?:Pick<World['windows'],'portrait'>}
 
 export function hasCockpit(s:State){
   return s.phase!=='hatch'&&(inCabin(s,2)||inEagle(s,2)||s.phase==='eva')
@@ -56,8 +56,10 @@ function look(s:State,t:number){
 function interval(s:State){
   switch(s.phase){
     case 'park':return s.order?(s.time-coastCrossing+coastWindowHalf)/(2*coastWindowHalf):-1
-    case 'approach':return (s.age-34)/54
-    case 'rise':return (s.age-6.5)/48
+    // Both begin with the slow pass by the commander's face (windowFlight.ts), which
+    // takes about nine seconds, and leave two or three to look out from his place.
+    case 'approach':return (s.age-8)/80
+    case 'rise':return (s.age-6.5)/157
     default:return -1
   }
 }
@@ -134,6 +136,7 @@ export class CockpitDirector{
         if(t>=1)this.glance=undefined
       }
     }
+    if(w.windows)w.windows.portrait=!this.declined
     if(this.declined)return false
     const s=m.s
     if(s.cabin&&insideJob(s.cabin)){

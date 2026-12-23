@@ -527,6 +527,9 @@ test('the actual lunar overview retains the subsolar point, pole, and spacecraft
   }
 })
 
+// Frames at 60 Hz, only to end a crossing that hangs. Raised from 1900 on
+// 22 December by the 4.3 s that the longer window passes and ramps take.
+const longest=1900+258
 test('both transfer arcs keep the departure in view, keep the ship on arrival, and avoid orientation flips',()=>{
   const w=testWorld()
   const f=new Frame(new Map());f.draw=()=>{};f.cloth=()=>{}
@@ -542,7 +545,7 @@ test('both transfer arcs keep the departure in view, keep the ship on arrival, a
     let count=0
     // The map hands over to the ship at the Moon's shadow. A fast crossing goes on to the approach.
     const handover=out?fast?approachAt:shadowStart:Infinity
-    while(s.phase===phase&&s.time<handover&&count++<1900){
+    while(s.phase===phase&&s.time<handover&&count++<longest){
       const q=transit(s,0,fast)
       if(q.departure===undefined)for(const aspect of aspects){
         f.reset()
@@ -597,7 +600,7 @@ test('both transfer arcs keep the departure in view, keep the ship on arrival, a
       }
       m.advance(1/60,neutral())
     }
-    assert(count<1900&&previous.size===aspects.length)
+    assert(count<longest&&previous.size===aspects.length)
     if(out&&!fast)assert.equal(cleared.size,aspects.length)
   }
 })
