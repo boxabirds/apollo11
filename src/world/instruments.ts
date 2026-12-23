@@ -112,6 +112,9 @@ function insulation(bay:Matrix4,t:number,u:number){
 // The white branch raises the folding leaves and the striped one
 // closes them. Once the latch catches, leave both tails on the soil.
 const tapeSlack={rest:.012,idle:.16,dropped:.1} as const // m, estimates
+// He lets go of the loop, and it swings back by its own weight: a quarter of a swing on 1.2 m of tape
+// takes 1.35 s on the Moon.
+const letLoop=5.49,loopBack=6.95
 function bayTapes(s:State,f:Frame,bay:Matrix4,time:number,pilot?:Actor){
   const {clock:t,cover:peel,unlock,side,door}=bayMotion(time)
   // After letting go, measure free flight in crew seconds. Slowing an
@@ -119,7 +122,7 @@ function bayTapes(s:State,f:Frame,bay:Matrix4,time:number,pilot?:Actor){
   const releaseClock=(at:number)=>s.astronaut.survey?at+bayElapsed(time)-bayElapsed(unloadTime(at)):t
   const {grip:catching,cover}=insulation(bay,t>2.78?releaseClock(2.78):t,peel)
   seqDoors(f,bay,side,door,cover,unlock)
-  const pull=smooth(3.304,3.667,t),release=smooth(5.49,6.28,t)
+  const pull=smooth(3.304,3.667,t),release=smooth(letLoop,loopBack,t)
   const take=smooth(23.564,23.895,t)
   // The folded loop rests flat behind the insulation until the flap clears.
   // The astronaut faces the bay, so match the two frames before slerp.
@@ -128,7 +131,7 @@ function bayTapes(s:State,f:Frame,bay:Matrix4,time:number,pilot?:Actor){
   const tight=child(bay,.904,1.157,4.058)
   // The top fairlead takes up the slack. Once let go the lower loop
   // settles against the jamb, remaining reachable from the right side.
-  const released=Math.max(0,t-6.28)
+  const released=Math.max(0,t-loopBack)
   const swing=.096*Math.exp(-1.934*released)*Math.sin(4.643*released)*smooth(0,.083,released)
   const rest=child(bay,1.021,.986,3.266-swing,0,-.202,.063)
   const strip=child(cover,-.106,-.108,.137)

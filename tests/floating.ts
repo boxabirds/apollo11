@@ -16,7 +16,7 @@ import {Frame,type Mesh} from '../src/gpu/geometry.ts'
 import {World} from '../src/world/world.ts'
 import {handBones} from '../src/world/glove.ts'
 import {bend,clothIndices,extent,shipped,Surface,type Shape,type Where} from './drawnContact.ts'
-import {driven,eagle,faults as known,kickable,scenery,soft,tieOf,worn} from './floatingParts.ts'
+import {driven,eagle,faults as known,gapOf,kickable,line,scenery,soft,tieOf,worn} from './floatingParts.ts'
 
 // Nothing floats. On every picture, a thing moves only if
 //  - the skin of a glove touches it, or a suit carries it,
@@ -70,7 +70,7 @@ type Thing={
   soil?:{turn:number,yes:boolean}
   /** Of a cloth or a glove, whose own corners move. */
   data?:Float32Array,points?:Float64Array,stale?:boolean
-  touching:Map<Thing,{rel:Float64Array,a:number,b:number,turn:number,hit:boolean,where:Where}>
+  touching:Map<Thing,{rel:Float64Array,a:number,b:number,turn:number,hit:boolean,most:number,where:Where}>
 }
 export type Fault={key:string,kind:'moves'|'hangs',label:string,from:number,to:number,path:number,gap:number,nearest:string,glove:number}
 
@@ -118,22 +118,47 @@ export class Watch{
       else if(this.falls(t,dt))accept(t,'falls')
       else{const body=isLive(t);if(body)accept(t,'body '+body)}
     }
+    // The lines in his gloves, piece by piece from the one he holds, and how fast he draws them.
+    const drawn=new Set([...gripped].filter(u=>line.test(u.name)))
+    const pull=Math.max(0,...[...drawn].map(u=>u.moved),...gloves.filter(g=>[...drawn].some(u=>this.touch(u,g,gloveTouch))).map(g=>g.moved))
+    this.spread([...drawn],loose.filter(t=>line.test(t.name)&&!drawn.has(t)),(t,u)=>{
+      if(!this.joined(t,u,tieOf(t.name,u.name)??tieOf(u.name,t.name)))return false
+      drawn.add(t);return true
+    })
     // From touch to touch. The suits last: they are large, and few things hang on them.
     this.spread([...mayMove].filter(t=>!t.soft||gripped.has(t)),moving.filter(t=>!mayMove.has(t)||t.soft&&!gripped.has(t)),(t,u)=>{
       const tie=tieOf(t.name,u.name)
       // What falls on its hinge does not take along what it hangs on.
       if(tieOf(u.name,t.name)==='hinge'&&this.why.get(u.key)?.startsWith('swings'))return false
-      if(tie==='worked'&&gripped.has(u)&&u.moved>limit||tie==='squeezed'&&gripped.has(u)){accept(t,'worked by '+u.key);return true}
+      if(tie==='worked'){
+        // What turns on a hinge of its own goes round faster than the line is drawn in.
+        const turns=()=>all.some(v=>v!==u&&!line.test(v.name)&&tieOf(t.name,v.name)==='hinge'&&this.joined(t,v,'hinge'))
+        if(!drawn.has(u)||!this.joined(t,u,tie)||t.moved>pull*(1+lag)+limit&&!turns())return false
+        accept(t,'worked by '+u.key);return true
+      }
+      if(tie==='squeezed'&&gripped.has(u)){accept(t,'worked by '+u.key);return true}
       if(tie==='led'){
         if(!gripped.has(u)||u.moved<=limit||!this.led(t,u))return false
         accept(t,'led by '+u.key);return true
       }
       if(tie==='strut'&&this.grounded(t)&&near(t,u,tieReach)){accept(t,'stands on its foot');return true}
-      if(tie==='rail'&&near(t,u,tieReach)&&this.allowed.has(t)&&t.moved<=t.last*slowing){accept(t,'runs on along '+u.key);return true}
-      if(tie==='hinge'?!near(t,u,tieReach)||u.moved<=limit&&!this.swings(t):this.against(t,u)>limit+(live.has(u)?lag*t.moved:0)||!this.joined(t,u,tie))return false
+      if(tie==='rail'&&this.joined(t,u,tie)&&this.allowed.has(t)&&t.moved<=t.last*slowing){accept(t,'runs on along '+u.key);return true}
+      if(!tie&&this.outruns(t,u,limit))return false
+      if(tie==='hinge'?!this.joined(t,u,tie)||u.moved<=limit&&!this.swings(t):this.against(t,u)>limit+(live.has(u)?lag*t.moved:0)||!this.joined(t,u,tie))return false
       accept(t,(tie==='hinge'?'swings on ':'with ')+u.key)
       return true
     },[...loose.filter(t=>t.moved<=limit),...suits])
+    // The end of a tape or a line that nobody draws swings or falls with it, but gains nothing by itself.
+    const lines=loose.filter(u=>line.test(u.name)),ends=moving.filter(t=>!mayMove.has(t)&&!t.soft&&this.coasts(t,dt)).filter(t=>{
+      const u=lines.find(u=>['hinge','worked'].includes(tieOf(t.name,u.name)!)&&this.joined(t,u,tieOf(t.name,u.name)))
+      if(u)accept(t,'swings on '+u.key)
+      return !!u
+    })
+    this.spread(ends,moving.filter(t=>!mayMove.has(t)),(t,u)=>{
+      if(this.against(t,u)>limit||!this.joined(t,u,tieOf(t.name,u.name)))return false
+      accept(t,'with '+u.key)
+      return true
+    })
     // Support. What stands as it stood, on things that stand as they stood, needs no new look.
     const loosened=loose.filter(t=>!this.stands(t))
     const roots=loosened.filter(t=>{
@@ -189,9 +214,13 @@ export class Watch{
     return true
   }
   private joined(t:Thing,u:Thing,tie?:string){
-    return tie==='in'?within(t,u):tie?near(t,u,tieReach):this.touch(t,u,partTouch)
+    const gap=gapOf(t.name,u.name)??gapOf(u.name,t.name)
+    return tie==='in'?within(t,u):gap?this.touch(t,u,gap):tie?near(t,u,tieReach):this.touch(t,u,partTouch)
   }
   private against(t:Thing,u:Thing){return t.soft||u.soft?0:u.prior?shift(t,u.at,u.prior):Infinity}
+  /** Webbing and cloth give way by themselves, but carry nothing that goes faster than they do, nor take
+   * along what goes faster than the thing they touch. */
+  private outruns(t:Thing,u:Thing,limit:number){return (t.soft||u.soft)&&t.moved>u.moved*(1+lag)+limit}
   private body(t:Thing,bodies:Picture['bodies'],limit:number){
     for(const {key,at} of bodies){
       const was=this.bodies.get(key)
@@ -221,6 +250,12 @@ export class Watch{
     if(!prior||!before||!t.corners.length)return false
     const [a,b,c]=[at,prior,before].map(m=>heart(t,m)),[x,y,z]=[0,1,2].map(k=>(a[k]-2*b[k]+c[k])/dt**2)
     return Math.abs(y+moonGravity)<fallError&&Math.hypot(x,z)<driftError
+  }
+  /** Its height and its speed together do not grow: it rises only as it slows, and drops no faster than it falls. */
+  private coasts(t:Thing,dt:number){
+    if(!t.prior||!t.before)return false
+    const [a,b,c]=[t.at,t.prior,t.before].map(m=>heart(t,m)),speed=(p:Float64Array,q:Float64Array)=>Math.hypot(p[0]-q[0],p[1]-q[1],p[2]-q[2])/dt
+    return (speed(a,b)**2-speed(b,c)**2)/2+moonGravity*(a[1]-c[1])/2<moonGravity*slow*dt
   }
   /** Without a push it goes down, or it goes no faster than it went. */
   private swings(t:Thing){
@@ -310,12 +345,12 @@ export class Watch{
     if(!near(t,u,most))return false
     if(t.key>u.key)[t,u]=[u,t]
     let old=t.touching.get(u)
-    if(!old)t.touching.set(u,old={rel:new Float64Array(12),a:-1,b:-1,turn:-1,hit:false,where:{i:-1,j:-1}})
+    if(!old)t.touching.set(u,old={rel:new Float64Array(12),a:-1,b:-1,turn:-1,hit:false,most,where:{i:-1,j:-1}})
     const turn=t.turn+u.turn
-    if(old.a!==t.version||old.b!==u.version||old.turn!==turn){
+    if(old.a!==t.version||old.b!==u.version||old.turn!==turn||old.most!==most){
       const rel=relative(t.at,u.at)
-      if(old.a!==t.version||old.b!==u.version||!alike(rel,old.rel)){old.hit=this.meets(t,u,most,old.where);old.rel=rel}
-      old.a=t.version;old.b=u.version;old.turn=turn
+      if(old.a!==t.version||old.b!==u.version||old.most!==most||!alike(rel,old.rel)){old.hit=this.meets(t,u,most,old.where);old.rel=rel}
+      old.a=t.version;old.b=u.version;old.turn=turn;old.most=most
     }
     return old.hit
   }

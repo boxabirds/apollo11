@@ -17,7 +17,7 @@ import {PocketBinding} from '../src/cloth/pocketBinding.ts'
 import {PressureCover} from '../src/cloth/cover.ts'
 import {assistant,lead,equipment} from '../src/world/moonwalk.ts'
 import {hatchFrames,surfaceFrame} from '../src/world/lander.ts'
-import {ingressHatch} from '../src/world/boarding.ts'
+import {ingressHatch,stowed} from '../src/world/boarding.ts'
 import {handMatrices} from '../src/world/glove.ts'
 import {ankleSwing,tuckAnkles} from '../src/world/overshoe.ts'
 import {skinBoot} from './skinBoot.ts'
@@ -159,7 +159,10 @@ test('separate SRC loads take both handles, pass the sill and stay stowed in the
       }
       if(t>=4.994&&t<=5.007)for(const l of pilot.limbs)near(l.arm.end.distanceTo(point(box,-l.k*.081,.243,-.008)),0,.001)
       if(p.z>2.06&&p.z<2.203)assert(p.y>3.736&&p.y+.306<4.5488)
-      if(t>6.3)assert(p.z<.74&&p.y>3.71)
+      if(t>=stowed)assert(p.z<.74&&p.y>3.71)
+      // From the sill to its place one glove is on the bar of the box.
+      const holds=pilot.limbs.find(l=>l.k===(index?-1:1))!
+      if(t>5.01&&t<stowed)assert(holds.arm.end.distanceTo(point(box,-holds.k*.081,.243,-.008))<.015,'the box goes ahead of his hand at '+t)
       const cargo=index?['bulkRim','bulkBase']:['coreTube','sample10072','bagBase','foilSleeve']
       for(const id of cargo)for(const model of draws.get(id)!)
         assert(point(model).distanceTo(point(box))<.326,id+' lost at '+time)

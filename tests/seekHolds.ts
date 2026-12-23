@@ -7,6 +7,8 @@ import {neutral,type State} from '../src/flight/state.ts'
 import {installRehearsal} from '../src/flight/rehearsal.ts'
 import {Frame} from '../src/gpu/geometry.ts'
 import {World} from '../src/world/world.ts'
+import {Workpiece} from '../src/world/workpiece.ts'
+import {palmPoint} from '../src/world/gripJoint.ts'
 
 // Who holds what on the moonwalk, in a run without a break and after a jump into its middle.
 const hz=60
@@ -18,6 +20,18 @@ const pause=1 // s, more than CrewMember.prepare() bridges
 const watched=1 // s after the jump
 /** So far from its place in the unbroken run an object is lost, m. */
 const lost=.05
+
+/** So far from the palm that holds it a load may be in the first picture, m. */
+const inHand=.03
+const measured=[2,5,8,9,12,13]
+// How far each load was from the palms that hold it, when it was last moved, m.
+const gaps=new Map<string,number>(),advance=Workpiece.prototype.advance
+Workpiece.prototype.advance=function(dt,work,space){
+  advance.call(this,dt,work,space)
+  const open=work.hands.filter(h=>h.hand&&this.active.some(g=>g.id===h.id)).map(({hand,point,attachment})=>
+    palmPoint(hand!).distanceTo((attachment?point.clone().applyMatrix4(attachment):point.clone()).applyMatrix4(this.frame)))
+  gaps.set(this.material.name,this.stand?0:Math.max(0,...open))
+}
 
 class Buffers extends Map<string,never>{override get(){return {} as never}}
 const device={createBuffer:({size}:{size:number})=>({getMappedRange:()=>new ArrayBuffer(size),unmap(){}})} as never
@@ -69,7 +83,7 @@ export async function drops(job:number,every:number,offset=0,limit=Infinity,span
     if(m.s.age>=next-1e-6&&m.s.age-first>=span[0]&&m.s.age-first<=span[1]&&entries.length<limit){entries.push({n,s:structuredClone(m.s)});next+=every}
   }
   cost=(performance.now()-cost)/track.length
-  const window=Math.round(settled*hz),out:Drop[]=[],slow:number[]=[]
+  const window=Math.round(settled*hz),out:Drop[]=[],apart:string[]=[],slow:number[]=[]
   const sure=(n:number,name:string)=>{
     const seen=track.slice(Math.max(0,n-window),n+window+1).map(t=>t.get(name))
     return [0,1,2,3].filter(h=>seen.every(s=>s?.hands.includes(h)))
@@ -79,7 +93,9 @@ export async function drops(job:number,every:number,offset=0,limit=Infinity,span
     // As a link into the middle: after such a pause no arm starts from where it was last drawn.
     stage.wall+=pause
     const run=play(s),t0=performance.now()
+    gaps.clear()
     let now=stage.show(run)
+    for(const [name,gap] of gaps)if(gap>inHand)apart.push(`${name}, ${(s.age-first).toFixed(1)} s into the job, ${(100*gap).toFixed(1)} cm from the palm`)
     slow.push(performance.now()-t0)
     const check=(n:number,when:Drop['when'])=>{
       for(const [name,truth] of track[n]??[])for(const h of sure(n,name)){
@@ -98,16 +114,17 @@ export async function drops(job:number,every:number,offset=0,limit=Infinity,span
     check(n+steps,'later')
   }
   slow.sort((a,b)=>a-b)
-  return {out,entries:entries.length,cost,middle:slow[slow.length>>1]??0,worst:slow.at(-1)??0}
+  return {out,apart,entries:entries.length,cost,middle:slow[slow.length>>1]??0,worst:slow.at(-1)??0}
 }
 
 /** One test for each job. The long ones are entered less often, or this would take all day,
  * and `until` ends a job that only repeats itself, s. */
 export function keepsHolds(...jobs:[job:number,every:number,until?:number][]){
   for(const [job,every,until=Infinity] of jobs)test(`a jump into job ${job} of the moonwalk drops nothing`,async()=>{
-    const {out,entries}=await drops(job,every,0,Infinity,[-1,until])
+    const {out,apart,entries}=await drops(job,every,0,Infinity,[-1,until])
     assert.ok(entries>0,'the job was never entered')
     const wrong=out.filter(d=>d.free)
     assert.deepEqual(wrong.map(d=>`${d.name}, ${d.hand}, ${d.age.toFixed(1)} s into the job, ${d.when}`),[])
+    if(measured.includes(job))assert.deepEqual(apart,[],'not in the glove in the first picture')
   })
 }

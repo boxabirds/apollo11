@@ -4,7 +4,7 @@ import {bailLift,bailFrame,drawBails,barHeight,barRadius} from './srcBail.ts'
 import {firstBoxX,lockFilm,liftAt,secondLift} from '../flight/closeout.ts'
 import {brace,supportedBox} from './carried.ts'
 import {filmTransfer} from './film.ts'
-import {conveyor,transferBox} from './boarding.ts'
+import {conveyor,stowed,transferBox} from './boarding.ts'
 import {Quaternion,type Matrix4,type Vector3} from 'three'
 import type {State} from '../flight/state.ts'
 import {job,tasks,stationSite,tableYaw,secondExit,pilotInside} from '../flight/fieldwork.ts'
@@ -236,7 +236,7 @@ export function workBox(s:State,actor?:Actor){
   function loaded(first:boolean){
     const mount=child(table,first?firstBoxX:.232,.049,-.081)
     const tau=u-(legacy?liftAt(u,true):first?pilotInside:secondLift)
-    if(tau>=6.212)return transferBox(s,tau,undefined,first)
+    if(tau>=stowed)return transferBox(s,tau,undefined,first)
     const time=first?t-12.88:legacy?t-8.86:u-lockFilm-1.91
     if(time<-.786||!actor)return mount
     const off=smooth(0,1.791,time),overhead=smooth(-.64,.52,tau)
