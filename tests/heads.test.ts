@@ -222,3 +222,14 @@ test('no man is painted a more orange skin than any measured one as light as his
   }
   assert.equal(men,table.length)
 })
+test('skin in the shade of a helmet has no red line where it turns from the sun, and in the open the light still wraps',()=>{
+  const wgsl=readFileSync('src/gpu/skin.wgsl','utf8'),surface=readFileSync('src/gpu/surface.wgsl','utf8')
+  const old='mix(1.,sunlit,smoothstep(0.,.12,s))',body=wgsl.match(/fn skinOpen\(s:f32,sunlit:f32,around:f32\)->f32\{return ([^;]*);\}/)?.[1]??old
+  const smoothstep=(a:number,b:number,x:number)=>{const t=Math.min(1,Math.max(0,(x-a)/(b-a)));return t*t*(3-2*t)},mix=(a:number,b:number,t:number)=>a+(b-a)*t
+  const open=new Function('s','sunlit','around','mix','smoothstep','const skinTurns=.12;return '+body) as (s:number,sunlit:number,around:number,m:typeof mix,k:typeof smoothstep)=>number
+  // The sun's map is not asked about a surface that faces away, so there it says 1 even in the shade.
+  for(let s=-.17;s<=1;s+=.01)assert(open(s,s>0?0:1,0,mix,smoothstep)<.001,'lit in the shade at '+s.toFixed(2))
+  for(let s=-.17;s<=0;s+=.01)assert.equal(open(s,0,1,mix,smoothstep),1)
+  assert.equal(open(.5,1,1,mix,smoothstep),1)
+  assert.match(surface,/around=shadow\(\(g\.lightVP\*vec4f\(in\.pos\+head\.soft\*skinClear\.x\+l\*skinClear\.y,1\.\)\)\.xyz,1\.\)/)
+})

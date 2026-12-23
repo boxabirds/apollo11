@@ -2151,7 +2151,11 @@ fn plaque(p:vec3f,obj:mat4x4f,n0:vec3f,px:f32)->LmFinish{
   if(!crewGear&&(k==19||k==25)){
     radiance=lunarDirect(albedo,nl,nv,v,l,sunlit);
   }
-  if(faces&&isHead(k)){radiance+=sunColor*headScatter(head,k,l,v,nl,sunlit);}
+  if(faces&&isHead(k)){
+    var around=1.;
+    if(k==headSkin&&indoor<1.&&dot(head.soft,l)<skinTurns){around=shadow((g.lightVP*vec4f(in.pos+head.soft*skinClear.x+l*skinClear.y,1.)).xyz,1.);}
+    radiance+=sunColor*headScatter(head,k,l,v,nl,sunlit,around);
+  }
   let direct=radiance.g;
   var hemi=mix(vec3f(.063,.051,.045),vec3f(.009,.013,.018),n.y*.5+.5);
   if(scene==2.||scene==3.){hemi=lunarFill(n);}

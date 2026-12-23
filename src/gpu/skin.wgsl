@@ -347,8 +347,8 @@ fn strandLight(f:HeadFinish,l:vec3f,v:vec3f,sunlit:f32)->vec3f{
   let reach=smoothstep(-.3,.6,dot(f.soft,l))*sunlit*dressed*f.ao;
   return (vec3f(across.x*strandWhite.z)+sqrt(max(f.albedo,vec3f(0.)))*across.y*strandOwn.z*.35)*reach;
 }
-fn headScatter(f:HeadFinish,k:i32,l:vec3f,v:vec3f,nl:f32,sunlit:f32)->vec3f{
-  if(k==headSkin){return skinScatter(f,l,nl,sunlit);}
+fn headScatter(f:HeadFinish,k:i32,l:vec3f,v:vec3f,nl:f32,sunlit:f32,around:f32)->vec3f{
+  if(k==headSkin){return skinScatter(f,l,nl,sunlit,around);}
   if(k==headHair){return strandLight(f,l,v,sunlit);}
   if(k==headEye){return eyeScatter(f,l,nl,sunlit);}
   return vec3f(0.);
@@ -395,15 +395,19 @@ fn browShade(p:vec3f,n:vec3f,toward:vec3f,world:mat4x4f,base:vec4f)->f32{
 // Light that enters skin leaves a few millimetres on, red the farthest. It
 // carries past the edge of a shadow and of the lit side, and through an ear.
 const skinWrap=vec3f(.17,.065,.04);
-fn skinScatter(f:HeadFinish,l:vec3f,nl:f32,sunlit:f32)->vec3f{
+// The sun's map cannot say whether skin that faces away from the sun is in shade: it is always in
+// its own. So ask a little way off the skin, which only something else can shade: a helmet, a cap.
+const skinClear=vec2f(.012,.02);  // m off the skin, and m toward the sun, which is past an ear
+const skinTurns=.12;              // cosine to the sun, below which that point answers instead of the skin
+fn skinOpen(s:f32,sunlit:f32,around:f32)->f32{return mix(around,sunlit,smoothstep(0.,skinTurns,s));}
+fn skinScatter(f:HeadFinish,l:vec3f,nl:f32,sunlit:f32,around:f32)->vec3f{
   let s=dot(f.soft,l);
   let round_=sat3((vec3f(s)+skinWrap)/(1.+skinWrap));
   let eased=round_*mix(sat3(round_/(2.*skinWrap)),vec3f(1.),.35); // the light dies away, it does not stop
   let flat_=mix(eased,vec3f(nl),vec3f(.6,.82,.9)); // share that leaves where it entered, and so shows pores and lines
-  // Behind the terminator nothing is in shadow, so fade the shadow's say there.
-  let open=mix(1.,sunlit,smoothstep(0.,.12,s));
+  let open=skinOpen(s,sunlit,around);
   let shade=vec3f(mix(open,sqrt(open),.15),open,open);
-  let glow=vec3f(.42,.075,.03)*f.through*sat(-s)*.6;
+  let glow=vec3f(.42,.075,.03)*f.through*sat(-s)*.6*around;
   return f.albedo*(flat_*shade-vec3f(nl*sunlit)+glow);
 }
 fn sat3(x:vec3f)->vec3f{return clamp(x,vec3f(0.),vec3f(1.));}
