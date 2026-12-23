@@ -236,6 +236,18 @@ function harness(d){
   d.cyl('aluminium',[0,.981,.082],.032,.018,16)
   d.box('red',[0,.996,.074],[.074,.014,.029],.006)
 }
+// Undone, the four straps of the harness hang by themselves (couchLines.ts): one metre of webbing,
+// which is stretched over each piece, the adjuster of a shoulder strap and the release.
+function strapPiece(d){d.box('webbing',[0,0,0],[1,1,1])}
+function strapAdjuster(d){
+  d.box('aluminium',[0,0,0],[.061,.027,.016],.002)
+  d.box('iron',[0,0,.009],[.041,.013,.011],.003)
+}
+function strapRelease(d){
+  d.box('darkMetal',[0,0,0],[.104,.071,.026],.006)
+  d.cyl('aluminium',[0,0,.014],.032,.018,16,[90,0,0])
+  d.box('red',[0,.008,.029],[.074,.029,.014],.006)
+}
 function cabinHull(d){
   d.cyl('dark',[0,.248,0],1.74,.04,48)
   d.cyl('interior',[0,.283,0],1.685,.034,48)
@@ -334,4 +346,4 @@ const seat={...columbia,cabinCloth:'armalon',interior:'upholstery',consoleRim:'u
 // Its large faces are sheets screwed to the frame behind them.
 const walls={...columbia,interior:'cabinPanel',consoleRim:'greyPanel'}
 export const cabin={...lmCabin,...dressed(columbia,{portFrames,hatchDoor,cabinHatch}),...dressed(walls,{cabinHull,coverLiner}),
-  ...dressed(seat,{couch,headrestPad,armrests,harness}),commandPanes,boostMasks,toggle,guard,selector,flightBall,meterNeedle,instrumentPanel,cmToggle,cmCentre,cmCover,cmStripedCover,cmKnob,cmNeedle,cmPointer,lens,dskyDigit,warningLight}
+  ...dressed(seat,{couch,headrestPad,armrests,harness,strapPiece,strapAdjuster,strapRelease}),commandPanes,boostMasks,toggle,guard,selector,flightBall,meterNeedle,instrumentPanel,cmToggle,cmCentre,cmCover,cmStripedCover,cmKnob,cmNeedle,cmPointer,lens,dskyDigit,warningLight}

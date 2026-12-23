@@ -25,7 +25,7 @@ import geometry from '../data/spacecraft.json'
 import type {CrewMember} from './astronaut.ts'
 import {CoastCrew,couchX as seats} from './coastCrew.ts'
 import {Wardrobe,bagAt} from './wardrobe.ts'
-import {chestLine,drawHose} from './oxygenUnit.ts'
+import {CouchLines} from './couchLines.ts'
 import {cabinGas,ports} from '../data/umbilicals.ts'
 import {climbIn,seated} from './ingressOrder.ts'
 import {hatchClose} from '../flight/missionTime.ts'
@@ -224,11 +224,11 @@ const scaleSpan=.9 // printed part of a vertical scale
 const coastCrew=new CoastCrew()
 /** What the three are seen to wear in Columbia. It can lag behind the flight (wardrobe.ts). */
 export const wardrobe=new Wardrobe()
-const couchTop=.545,looseStrap=.08 // metres above the couch datum, and the height left in a loose strap
+export const couchLines=new CouchLines()
 // Where each man's hoses and cable leave the couch, from the seat centre, metres: off the
 // outer edge of the side couches and the right side of the centre one, lying on the couch
 // top (lineFloor) rather than through it. Not from a drawing.
-const lineAnchor=[[-.42,.7,.45],[.3,.7,.2],[.42,.7,.45]],lineFloor=.62,hoseSlack=1.3,commRadius=.007,commOffset=.12
+const lineAnchor=[[-.42,.7,.45],[.3,.7,.2],[.42,.7,.45]],lineFloor=.62,commRadius=.007,commOffset=.12
 const lineFrom=(m:Matrix4,seat:number)=>V(seats[seat]+lineAnchor[seat][0],lineAnchor[seat][1],lineAnchor[seat][2]).applyMatrix4(m)
 /** How far the pilot has leaned up to the docking sight: during the last of
  * the turn toward Eagle, for the whole lunar docking, and until the latches. */
@@ -383,6 +383,7 @@ export function drawCabin(f:Frame,s:State,m:Matrix4,crew?:CrewMember[],boarding?
   f.draw('hatchDoor',open?child(door,-.445,0,.061,0,hatchSwing).multiply(M(.445,0,-.061)):door,1,0,false)
   boarding?.crew.inside(f,s,m,V(0,1,1.2).applyMatrix4(m))
   coastCrew.update(s,f.clock)
+  couchLines.begin(f.clock,s.telemetry.g)
   // The forward hatch, in its ring or stowed while the tunnel is open.
   f.draw('cabinHatch',child(m,...coastCrew.hatchOffset().toArray()),1,0,false)
   const seatOf=(role:Seat)=>coastCrew.roles.indexOf(role)
@@ -395,8 +396,7 @@ export function drawCabin(f:Frame,s:State,m:Matrix4,crew?:CrewMember[],boarding?
     // Through the tunnel in Eagle (cabinActivity.ts): he left by moving there, and
     // his straps lie slack on the empty couch.
     if(coastCrew.away(i)){
-      const empty=child(m,seats[i],0,0)
-      f.draw('harness',empty.clone().premultiply(child(empty,0,couchTop,0).scale(V(1,looseStrap,1)).multiply(empty.clone().invert())),1,0,false)
+      couchLines.straps(f,i,child(m,seats[i],0,0),child(m,seats[i],0,0),0)
       continue
     }
     const clothing=wardrobe.men[role].clothing
@@ -407,20 +407,19 @@ export function drawCabin(f:Frame,s:State,m:Matrix4,crew?:CrewMember[],boarding?
     // Take up the slack over the much thinner flight clothing.
     const belt=light?child(seat,0,.086,0).scale(V(.871,.861,1)):seat.clone() // a copy: the slack straps must not move the man
     const held=coastCrew.belts(i),drift=coastCrew.drift(i)
-    // Undone straps settle on the couch.
-    if(held<1)belt.premultiply(child(seat,0,couchTop*(1-held),0).scale(V(1,mix(looseStrap,1,held),1)).multiply(seat.clone().invert()))
-    if(entry===1)f.draw('harness',belt,1,0,false)
+    if(entry===1&&held===1)f.draw('harness',belt,1,0,false)
     crew[role].render(f,seat,{
       direct:coastCrew.direct(i),seated:true,headrest,drift,centerSeat:i===1,clothing,clipMic:role===2,
       variant:coastCrew.variant(i),step:0,move:0,eva:false,phase:role*2.3
     })
     // A suited man in his couch is on the cabin's suit circuit: supply and return hoses
-    // and the communication cable (Flight Journal, launch). Fixed shapes, no arm movement.
+    // and the communication cable (Flight Journal, launch).
     const rig=crew[role].skeleton
+    if(entry===1&&held<1)couchLines.straps(f,i,child(m,seats[i],0,0),belt,held,rig)
     if(clothing!=='coveralls'&&entry===1&&!drift&&rig){
       const anchor=lineFrom(m,i),floor=V(0,lineFloor,0).applyMatrix4(m).y
-      for(const port of cabinGas(role===2))drawHose(f,chestLine(rig,port,anchor,hoseSlack,floor))
-      drawHose(f,chestLine(rig,ports.electrical,anchor.clone().add(V(0,0,commOffset).transformDirection(m)),hoseSlack,floor),commRadius)
+      cabinGas(role===2).forEach((port,k)=>couchLines.hose(f,`${role} gas ${k}`,rig,port,anchor,floor))
+      couchLines.hose(f,role+' comms',rig,ports.electrical,anchor.clone().add(V(0,0,commOffset).transformDirection(m)),floor,commRadius)
     }
   }
 }

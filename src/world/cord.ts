@@ -24,6 +24,14 @@ export class Cord{
   private asked:Vector3[]=[]
   private clear:number[]=[]
   private stepLength:number
+  private rubbing=new Set<number>()
+  /** What draws it down, m/s2: the Moon, or in Columbia the load of the flight. */
+  pull=MOON_G
+  /** How much of a bend a pass over it undoes. Less is a softer hose, which its weight can bend. */
+  spring=unbend
+  /** Share of its speed that a point keeps in a step in which it rubs on the surface. Below 1 the
+   * surface must say when it touches, and may not be `fixed`. */
+  slides=1
   /** `bend`: the shortest chord over two links, as a share of their length. Zero is a cord
    * with no stiffness, whose links may also fold up. `loss`: how fast its swing dies, 1/s. */
   constructor(a:Vector3,b:Vector3,last:number,readonly radius:number,length:number,private bend=0,private loss=.36){
@@ -63,7 +71,7 @@ export class Cord{
 
   /** Without a `b` its lower end hangs free. `most`: into how many steps to divide the time at most. */
   step(dt:number,a:Vector3,b:Vector3|undefined,space:Surface,pin?:Pin,terrain=ground,most=Infinity){
-    const {p,v,last,old,heights,radius,bend}=this
+    const {p,v,last,old,heights,radius,bend,pull,spring,slides}=this,rubs=this.rubbing
     const free=b?last:last+1 // one past the last node that can move
     const n=Math.min(most,Math.ceil(dt*90-1e-8))
     if(n<=0)return
@@ -84,9 +92,10 @@ export class Cord{
           continue
         }
         p[i].addScaledVector(v[i],h)
-        p[i].y-=MOON_G*h*h/2
+        p[i].y-=pull*h*h/2
         heights[i]=terrain(p[i].x,p[i].z)+radius
       }
+      rubs.clear()
       for(let pass=0;pass<14;pass++){
         if(bend&&pass<12&&pass%2===0)for(let i=1;i<last;i++){
           const u=p[i-1],w=p[i+1],least=bend*((i<=index?left:right)+(i<index?left:right))
@@ -94,7 +103,7 @@ export class Cord{
           if(d>=least*least||d<1e-12)continue
           const start=i>1&&i-1!==index,end=i+1<free&&i+1!==index
           if(!start&&!end)continue
-          diff.multiplyScalar(unbend*(least/Math.sqrt(d)-1)*(start&&end?.5:1))
+          diff.multiplyScalar(spring*(least/Math.sqrt(d)-1)*(start&&end?.5:1))
           if(start)u.sub(diff)
           if(end)w.add(diff)
         }
@@ -112,6 +121,7 @@ export class Cord{
         for(let i=1;i<free;i++)if(i!==index){
           if((pass===5||pass===13)&&!(space.fixed&&this.clear[i]>0&&p[i].distanceToSquared(this.asked[i])<this.clear[i]**2)){
             const room=space.project(p[i],radius,Math.abs(i-index)<3?pin?.hand:undefined)
+            if(slides<1&&room)rubs.add(i)
             if(space.fixed){
               this.clear[i]=typeof room==='number'?room:0
               this.asked[i]?this.asked[i].copy(p[i]):this.asked[i]=p[i].clone()
@@ -124,15 +134,15 @@ export class Cord{
         const x=p[i]
         const vel=v[i].subVectors(x,old[i]).divideScalar(h)
         if(i===index)continue
-        vel.y-=MOON_G*h/2
+        vel.y-=pull*h/2
         if(x.y<=heights[i]+.0001){
           vel.y=Math.max(0,vel.y)
           const speed=Math.hypot(vel.x,vel.z)
-          const f=Math.max(0,1-.69*MOON_G*h/Math.max(1e-8,speed))
+          const f=Math.max(0,1-.69*pull*h/Math.max(1e-8,speed))
           vel.x*=f
           vel.z*=f
         }
-        vel.multiplyScalar(Math.exp(-this.loss*h)).clampLength(0,2.5)
+        vel.multiplyScalar(Math.exp(-this.loss*h)*(rubs.has(i)?slides:1)).clampLength(0,2.5)
       }
     }
   }

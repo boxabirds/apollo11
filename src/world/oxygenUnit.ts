@@ -65,12 +65,12 @@ export function legBarriers(owner:string,rig:Skeleton):Barrier[]{
 }
 
 const up=V(0,1,0)
-type Capsule={a:Vector3,b:Vector3,r:number}
+export type Capsule={a:Vector3,b:Vector3,r:number}
 const links=22
 // A hose is stiff. It goes round the foot of the case in a bend this deep, m, and evens out in this many rounds.
 const turnRoom=.14,rounds=6
 const thigh=.128,shin=.108,trunk=.2 // outer garment, m
-function capsules(rig:Skeleton):Capsule[]{
+export function capsules(rig:Skeleton):Capsule[]{
   const list=rig.limbs.flatMap(({leg,hip,ankle})=>{
     const knee=V(0,-B.thigh,0).applyMatrix4(leg.upper)
     return [{a:hip,b:knee,r:thigh+hoseRadius},{a:knee,b:ankle,r:shin+hoseRadius}]
