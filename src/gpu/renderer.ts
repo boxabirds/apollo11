@@ -6,6 +6,7 @@ import scourShader from './scour.wgsl?raw'
 import {ErosionPass} from './erosion.ts'
 import sheet from './erosion.wgsl?raw'
 import {trackingExposure} from './exposure.ts'
+import {LightMeter} from './lightMeter.ts'
 import {padModels,rest} from './assemblies.ts'
 import {Weather} from './weather.ts'
 import {RecoveryClouds} from './recoveryClouds.ts'
@@ -273,6 +274,7 @@ export class Renderer {
   ready=false
   fault?:(message:string)=>void
   tracks:Tracks
+  readonly meter:LightMeter
   readonly room:RoomLight
   readonly roomCube:RoomCube
   probeEagle!:GPUBindGroup
@@ -296,6 +298,7 @@ export class Renderer {
     this.recoveryClouds=new RecoveryClouds(d,this.samples===1?1024:2048)
     this.cloud=new LaunchCloud(d,this.samples===1,this.samples>1)
     this.tracks=new Tracks(d)
+    this.meter=new LightMeter(d)
     this.room=new RoomLight(d)
     this.detail=new EarthDetail(d)
     this.scour=new ScourPass(d)
@@ -775,7 +778,7 @@ export class Renderer {
     if(world.grainCount)q.writeBuffer(this.grains,0,world.grains,0,world.grainCount*8)
     if(world.jetCount)q.writeBuffer(this.volumes,0,world.jets,0,world.jetCount*16)
     if(f.particles)q.writeBuffer(this.fx,0,f.effects,0,f.particles*20)
-    const gain=f.exposure*this.exposure*trackingExposure(f)
+    const gain=this.meter.expose(f)*this.exposure*trackingExposure(f)
     q.writeBuffer(t.final,0,new Float32Array([this.width,this.height,this.samples===4?0:this.quality,gain]))
     const enc=d.createCommandEncoder()
     const smoke=this.cloud.update(world,t.width,t.height,this.quality)
@@ -912,7 +915,9 @@ export class Renderer {
       filter(pass.texture,i?this.blur:this.down,pass.group)
     }
     filter(this.context.getCurrentTexture(),this.toScreen,t.present,'Present')
+    this.meter.count(enc,f,t.hdr)
     q.submit([enc.finish()])
+    this.meter.read()
     // While the launch cloud is drawn, its quality follows the frame's GPU time.
     if(smoke)this.cloud.measure(q)
   }

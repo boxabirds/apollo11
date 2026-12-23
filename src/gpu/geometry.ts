@@ -227,6 +227,8 @@ export class Frame {
   visorUp=0
   /** Share of the slow-scan television look, and whether the picture is received upside down. */
   television=0;televisionInverted=false
+  /** The light meter may close the lens for sunlit parts of this picture (metering.ts). */
+  metered=false
   menu=false
   insignia=missionMarkings('us')
   // Last two vectors carry physical direct irradiance (one at 1 AU)
@@ -349,7 +351,7 @@ export class Frame {
     this.retired.length=0
     this.scour=undefined;this.erosion=undefined;this.water=undefined;this.cloud=undefined;this.site=undefined;this.tracks=undefined;this.examine=0;this.macroFocus=0
     this.visor=undefined;this.visorUp=0;this.cameraClock=undefined
-    this.television=0;this.televisionInverted=false
+    this.television=0;this.televisionInverted=false;this.metered=false
     this.basis=undefined;this.weatherTime=0
     this.params.fill(-1,112,116)
     this.params.fill(0,120,128)

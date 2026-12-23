@@ -982,6 +982,7 @@ export class World{
       // The television camera set its own gain, which its picture has already.
       const facing=this.sunward.follow(f.clock,facingSun(f.cam.eye,f.cam.target,f.sun))
       f.exposure=opened(f.exposure,facing*(1-smooth(60,240,h))*(1-f.television))
+      f.metered=eva&&!f.television
     }
     if(h<240){
       if(!interior)television(f,s,ascent?undefined:craft)
