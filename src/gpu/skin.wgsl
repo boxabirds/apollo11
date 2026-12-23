@@ -129,6 +129,7 @@ fn headLevel(size:f32,foot:f32,part:f32)->f32{return clamp(log2(max(foot*size*pa
 // of scripts/heads.py have it. Heights by bearing round the head, metres and radians.
 const hairBearings=array<f32,13>(0.,.3,.6,.9,1.1,1.24,1.36,1.5,1.9,2.12,2.35,2.7,3.15);
 const hairLows=array<f32,8>(.158,.152,.192,.192,.150,.118,.106,.104); // from the sideburn to the nape
+const hairFoot=.088;const hairFront=.005; // m, the lowest root, and how far forward the hair of the nape can reach
 const hairSoft=vec2f(.007,.013); // m below and above the line in which the hair thickens
 fn hairLow(h:Head,k:i32)->f32{
   if(k<4){return h.line[k];}
@@ -136,7 +137,8 @@ fn hairLow(h:Head,k:i32)->f32{
   return hairLows[k-5];
 }
 fn scalpHair(local:vec3f,n:vec3f,h:Head,broken:f32)->f32{
-  if(local.y<.1||local.y+hairSoft.x*2.<min(.15,h.crown.x)){return 0.;}
+  // No hair grows under the nape, nor lower than the sideburns in front of the ears.
+  if(local.y<hairFoot||(local.z>hairFront&&local.y+hairSoft.x*2.<min(hairLows[1],h.crown.x))){return 0.;}
   let b=atan2(abs(local.x),local.z+.004);
   var k=0;
   while(k<11&&b>hairBearings[k+1]){k++;}

@@ -12,6 +12,7 @@ import type {WornCamera} from './dataCamera.ts'
 import {ankleHeight,releasedSole,swingOverSurface} from './overshoe.ts'
 import {armFloor} from './access.ts'
 import {adrift,type Drift} from './float.ts'
+import {headFollows} from './heads.ts'
 import {supportLimit} from '../flight/soleSupport.ts'
 import {ground} from '../flight/terrain.ts'
 import {body as B,limits,mass,legPhase,markers,footWidth,EARTH_WALK,EVA_WALK} from '../flight/locomotion.ts'
@@ -42,6 +43,7 @@ const kept=(ease:Ease):{ease?:Ease}=>({ease})
 export const easeOf=(body?:object):Ease|undefined=>body&&'ease' in body?body.ease as Ease:undefined
 /** The parts of a pose that are his own posture, and how fast each can change
  * (its own unit in a second). The scripts ask for no smooth move so fast. */
+const neckTurn=1.2 // rad to either side that a neck turns at most, an estimate
 const postureRate={crouch:4,reach:5,trunkYaw:3,shift:1,neckPitch:4}
 type Posture={[k in keyof typeof postureRate]:number}
 const postures=Object.keys(postureRate) as (keyof Posture)[]
@@ -523,9 +525,13 @@ export function solveTrunk(base:Matrix4,asked:Pose,time:number,held=false){
   const headPitch=(pose.neckPitch??0)-lean*.68+.014*inhale+reach*.41+.022*Math.sin(1.17*idle)
   // Flex at the upper neck inside the bubble. Rotating a cranial shell
   // from the neck ring sweeps the cap out through the shell when ducking.
-  const helmet=eva?child(chest,0,.624,0):pose.deck?
-    child(chest,0,.755,0,clamp(headPitch,-.524,.47),gaze-twist*.64,-sway*.83).multiply(M(0,-.131,0)):
-    child(chest,0,.624,0,headPitch,gaze-twist*.64,-sway*.83)
+  const nod=(yaw:number)=>pose.deck?
+    child(chest,0,.755,0,clamp(headPitch,-.524,.47),yaw,-sway*.83).multiply(M(0,-.131,0)):
+    child(chest,0,.624,0,headPitch,yaw,-sway*.83)
+  const turned=gaze-twist*.64
+  let helmet=eva?child(chest,0,.624,0):nod(turned)
+  // What would be too far to the side for his eyes, his neck turns to.
+  if(pose.gaze&&!eva)helmet=nod(clamp(turned+headFollows(helmet,pose.gaze),-neckTurn,neckTurn))
   const lowerBody=()=>boots.map(({ankle,k})=>{
     const hip=link(pelvis,k*B.hip,0,0)
     const pole=V(k*.142,0,1).transformDirection(pelvis)

@@ -375,3 +375,26 @@ test('a strand of hair only a pixel or two wide is drawn flat, so that its round
   assert.match(hair,/smoothstep\(strandPixels\.x,strandPixels\.y,fwidth\(locks\)\)/)
   assert.match(hair,/f\.normal=normalize\(n\+across\*\(\(id-\.5\)\*1\.1\*drawn\+/)
 })
+test('the solid layer under a capped man\'s hair ends inside his hairline, so that the painted roots make its edge',()=>{
+  const list=(name:string)=>readFileSync('src/gpu/skin.wgsl','utf8').match(new RegExp('const '+name+'=array<f32,\\d+>\\(([^)]+)\\)'))![1].split(',').map(Number)
+  const bearings=list('hairBearings').slice(5),lows=list('hairLows'),solid=140,out=.2,inside=.005 // byte of open sky that only this layer has; m
+  const foot=+readFileSync('src/gpu/skin.wgsl','utf8').match(/const hairFoot=([.\d]+)/)![1],soft=.013 // m the painted roots thin out over, ragged edge and all
+  assert(foot<=Math.min(...lows)-soft,'the painted roots are cut off')
+  const low=(b:number)=>{let k=0;while(k<bearings.length-2&&b>bearings[k+1])k++;return lows[k]+(lows[k+1]-lows[k])*(b-bearings[k])/(bearings[k+1]-bearings[k])}
+  for(const name of team){
+    const b=gunzipSync(readFileSync('public/assets/models/'+headParts.get(name)!.hair+'.mesh')),n=b.readUInt32LE(4),m=b.readUInt32LE(8),faces:Vector3[][]=[]
+    for(let i=0;i<m;i+=3){
+      const o=[0,1,2].map(k=>16+24*b.readUInt32LE(16+24*n+4*(i+k)))
+      if(o.every(o=>b[o+17]===solid))faces.push(o.map(o=>V(b.readFloatLE(o),b.readFloatLE(o+4),b.readFloatLE(o+8))))
+    }
+    assert(faces.length>200,name+' has none')
+    const hit=V();let seen=0
+    for(let a=2.35;a<3.1;a+=.03)for(const side of [-1,1])for(let up=-.012;up<.03;up+=.0015){
+      const y=low(a)+up,way=V(side*Math.sin(a),0,Math.cos(a)),ray=new Ray(V(0,y,-.004).addScaledVector(way,out),way.clone().negate())
+      const skin=near(name).firstHit(ray),far=skin?skin.distanceTo(ray.origin):Infinity
+      if(!faces.some(([p,q,r])=>ray.intersectTriangle(p,q,r,false,hit)&&hit.distanceTo(ray.origin)<far))continue
+      seen++;assert(up>inside,`${name} shows a hard edge ${(1000*up).toFixed(1)} mm from the hairline at bearing ${a.toFixed(2)}`)
+    }
+    assert(seen>100,name+' has no hair there')
+  }
+})

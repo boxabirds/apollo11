@@ -10,12 +10,13 @@ import type {CrewMember} from './astronaut.ts'
 // at x<0, forward at z<0. Where he stands and what he does are read off that picture and
 // its neighbours by eye.
 const floor=-1.682
-const stands={x:-.56,z:.16,turn:133*DEG} // from straight aft, round to Aldrin's side
+export const stands={x:-.56,z:.16,turn:133*DEG} // from straight aft, round to Aldrin's side
 const from=V(.66,.07,.42),to=V(.27,.02,-.06),aim=V(-.5,0,.1) // the lens goes slowly nearer
 const wide=52,close=34    // degrees
 // His own window is behind him. A photographer opens the lens for the cabin.
 const opened=1.8
-const outside=V(-1.3,.25,-2.2) // what he looks at through his window
+// What he looks at through his window: near its inner edge, or the lens would see only the white of his eye.
+export const outside=V(-.31,.12,-2.2)
 // He is looking out as the camera comes in, turns to it, looks out once more and back.
 // Seconds at which the head starts and ends a turn; the eyes go first.
 const turns=[[4.3,5.2],[9.2,10],[11.6,12.5]] as const,eyesLead=.25
@@ -46,9 +47,14 @@ export function restingCommander(f:Frame,man:CrewMember,body:Matrix4,t:number){
   }
   const q=atCamera(t),seen=atCamera(t+eyesLead)
   const look=clamp(mix(bearing(outside),bearing(lens),q)*share,-most,most)
+  const level=(p:Vector3)=>Math.hypot(p.x-face.x,p.z-face.z)
+  // The eyes sweep round with the turn, and the neck follows them (body.ts).
+  const [a,b]=[bearing(outside),bearing(lens)],way=mix(a,b,seen)+stands.turn,far=mix(level(outside),level(lens),seen)
+  const sees=V(Math.sin(way),0,Math.cos(way)).multiplyScalar(far).add(face)
+  sees.y=mix(outside.y,lens.y,seen)
   man.render(f,base,{
     step:0,move:0,eva:false,deck:true,clothing:'open',
     look:look+drift*Math.sin(.53*t),neckPitch:tired+drift*Math.sin(.71*t+1),
-    gaze:outside.clone().lerp(lens,smooth(.35,.65,seen)).applyMatrix4(body)
+    gaze:sees.applyMatrix4(body)
   })
 }

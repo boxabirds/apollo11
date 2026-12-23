@@ -2,7 +2,7 @@ import type {Matrix4,Vector3} from 'three'
 import {V,type Frame} from '../gpu/geometry.ts'
 import {capMesh,fringes,headNames,headParts,type HeadName} from './headMeshes.ts'
 export type {HeadName}
-import {clamp,mix,smooth} from '../flight/math.ts'
+import {DEG,clamp,mix,smooth} from '../flight/math.ts'
 
 // The men's heads (models/heads.json, built by scripts/heads.py), their
 // distance levels and the small life of their eyes.
@@ -24,13 +24,18 @@ export function closeHead(f:Frame,at:Vector3){
 const blinkEvery=4.1,blinkSeconds=.23,closing=.3 // s, s, share of the blink spent closing
 const restSeconds=1.35,jumpSeconds=.045
 const wander=[.2,.09],tremble=[.02,.012]         // radians across and up
-const reach=[.42,.3]                              // radians the eyes turn before the head must
+// People end a look with the eyes within 44 degrees, counted from side to side, and turn the head for the
+// rest (Stahl, Experimental Brain Research 126, 1999, 41-54). Up and down is an estimate.
+const reach=[22*DEG,.3]                           // radians the eyes turn at most
+const held=15*DEG                                 // radians to the side beyond which the head turns: room for small jumps
+const easing=.1                                   // radians, how gently it takes over
 const attention=.62                               // share of rests spent on the task
 const work=.16                                    // radians below level, with no task given
 const span=[.6,.45]                               // as gazeSpan in skin.wgsl
 const meetStep=.0115,meetMost=7                   // radians each eye turns in, per step of three bits: as skin.wgsl
 const eyesApart=.063                              // m
 const hash=(n:number)=>{const x=Math.sin(n*127.1+11.7)*43758.5453;return x-Math.floor(x)}
+const face=V(),goal=V()
 export type Sight={blink:number,yaw:number,pitch:number,meet?:number}
 const sight:Sight={blink:0,yaw:0,pitch:0},from:Sight={blink:0,yaw:0,pitch:0}
 function rest(out:Sight,cell:number,seed:number,yaw:number,pitch:number){
@@ -59,6 +64,14 @@ export function eyesAt(time:number,seed:number,yaw=0,pitch=-work,out=sight){
   out.blink=Math.max(shut(age),twice,cover)
   return out
 }
+/** How much farther a head has to turn, about its own axis, for its eyes to rest on a point in comfort, radians. */
+export function headFollows(head:Matrix4,target:Vector3){
+  const e=head.elements
+  goal.copy(target).sub(face.set(...faceAt).applyMatrix4(head))
+  const yaw=Math.atan2(goal.x*e[0]+goal.y*e[1]+goal.z*e[2],goal.x*e[8]+goal.y*e[9]+goal.z*e[10])
+  const over=(by:number)=>(by+Math.hypot(by,easing))/2
+  return Math.sign(yaw)*(over(Math.abs(yaw)-held)-over(-held))
+}
 /** Six bits of blink, seven of yaw, eight of pitch and three of how far the two eyes turn in to
  * meet on something near. Exact in a float (headSight in skin.wgsl). */
 export function packSight({blink,yaw,pitch,meet=0}:Sight){
@@ -66,7 +79,6 @@ export function packSight({blink,yaw,pitch,meet=0}:Sight){
   return Math.round(63*clamp(blink,0,1))+2**6*part(yaw,span[0],127)+2**13*part(pitch,span[1],255)+2**21*clamp(Math.round(meet/meetStep),0,meetMost)
 }
 const eyeAhead=.03 // m, the eyes are in front of the point the gaze is measured from
-const face=V(),goal=V()
 /** What the eyes attend to, seen from the head. Out of reach, they rest ahead. */
 function toward(head:Matrix4,target:Vector3|undefined,seed:number,time:number){
   if(!target)return eyesAt(time,seed)

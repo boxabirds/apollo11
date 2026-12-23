@@ -2,7 +2,10 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {clearance,faces,partsOf,seen} from './faceView.ts'
 import {play} from './cameraTrace.ts'
-import type {Frame} from '../src/gpu/geometry.ts'
+import {Ray} from 'three'
+import {V,type Frame} from '../src/gpu/geometry.ts'
+import {SightMesh} from './sight-line.ts'
+import {outside,stands} from '../src/world/restShot.ts'
 import {World} from '../src/world/world.ts'
 import {estimateNote} from '../src/ui/estimates.ts'
 import type {State} from '../src/flight/state.ts'
@@ -17,6 +20,12 @@ const walkOver=met(111,39),eaten=met(113,17,52)
 const hz=60,every=6
 const room=.1       // m, from the lens to Eagle, inside and out, or to him
 const portrait=.18  // of the picture's height, chin to crown
+test('Armstrong looks out through the glass of his window, and not through the wall',()=>{
+  const face=V(stands.x,.02,stands.z),ray=new Ray(face,outside.clone().sub(face).normalize()),far=outside.distanceTo(face)
+  const through=(name:string)=>{const h=SightMesh.read(name).firstHit(ray);return !!h&&h.distanceTo(face)<far}
+  assert(through('lmPanes'))
+  for(const name of ['lmFront','consoleLM','cabinLM'])assert(!through(name),name)
+})
 const draw=World.prototype.draw
 let frame:Frame,world:World,state:State
 World.prototype.draw=function(this:World,f,s,...rest){world=this;frame=f;state=s;return draw.call(this,f,s,...rest)}

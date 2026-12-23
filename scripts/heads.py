@@ -501,6 +501,9 @@ def lining(h,pack):
 # Hair. Every strand is a flat ribbon of three to six points that follows the
 # scalp at its own height, wide enough to stand for a lock of about ten hairs.
 SHELL_BACK=.009    # m, the solid scalp starts this far above the hairline; skin.wgsl colours the skin before it
+LOCKS_BACK=.013    # m, and under a cap the broad locks start this far above it
+NAPE_FINE=.55       # share of their width that they lose down to the nape, which is clipped
+SOLID=.99;FINE_BAND=.012 # share of cover inside the hairline, and m from there that the fine mesh reaches under the coarse one
 LOCKS=32            # patterns of the lock's own shading (hairFinish in skin.wgsl)
 SKULL_Z=-.004       # m, upright axis about which bearings round the head are taken
 def ribbons(pack,paths,normals_,widths,code,rng,lid=0,ao=1,lift=0):
@@ -587,9 +590,11 @@ class Scalp:
         t=self.rng.choice(len(area),count,p=area/area.sum());r=self.rng.random((count,2));r=np.where(r.sum(1,keepdims=True)>1,1-r,r)
         p=a[t]+(b[t]-a[t])*r[:,:1]+(c[t]-a[t])*r[:,1:]
         keep=self.rng.random(count)<self.cover(p)*self.dense(p,self.near(p)[1]);return p[keep]
-    def grow(self,pack,count,points,width,capped,solid):
+    def grow(self,pack,count,points,width,capped,solid,near=True):
         rng=self.rng;c=self.cut;p=self.roots(count)
-        if capped:p=p[p[:,1]<CAP_RIM+.006]
+        if capped: # the broad locks start inside the hairline; the fine ones of edge() make the border
+            p=p[p[:,1]<CAP_RIM+.006]
+            if near:p=p[self.cover(p-[0,LOCKS_BACK,0])>.5]
         q,n=self.near(p);m=len(p);top=smooth(.35,.8,n[:,1]);front=smooth(.03,.085,p[:,2])*top
         edge=smooth(0,.03,np.linalg.norm(p-self.h.eyes[0][0]*[0,1,1],axis=1)-.06)
         nape=smooth(.165,.115,p[:,1])
@@ -609,6 +614,7 @@ class Scalp:
             clear=~self.on_ear[self.ids[self.tree.query(path.reshape(-1,3))[1]]].reshape(m,points).any(1);path,face,loft=path[clear],face[clear],loft[clear];m=len(path)
         t=np.linspace(0,1,points);taper=np.interp(t,[0,.3,.7,1],[.75,1,.8,.12])
         w=width*taper*rng.uniform(.6,1.25,m)[:,None]
+        if capped:w*=1-NAPE_FINE*smooth(.15,.115,path[...,1])
         depth=.5+.5*np.clip((loft/np.maximum(loft.max(),1e-6)),0,1)
         ao=np.linspace(.55,1,points)[None]*depth[:,None]
         self.shade(pack,path,face,w,ao)
@@ -618,19 +624,23 @@ class Scalp:
     def edge(self,pack,count,capped):
         """Short fine hairs along the hairline, so that it has no border."""
         rng=self.rng;p=self.roots(count*14);g=self.cover(p);p=p[(g<.75)|(rng.random(len(p))<.02)];p=p[p[:,1]<(CAP_RIM-.004 if capped else 9)][:count];q,n=self.near(p);m=len(p)
-        path=np.zeros((m,3,3));face=np.zeros((m,3,3));at=p-self.flow(q,n)*.003;L=rng.uniform(.007,.013,m);turn=rng.normal(0,.25,m)
-        for k in range(3):
-            q,n=self.near(at);path[:,k]=q+n*(.0003+.0007*k);face[:,k]=n;d=self.flow(q,n);at=q+unit(d+np.cross(n,d)*turn[:,None])*(L/2)[:,None]
-        self.shade(pack,path,face,.0003*np.array([.7,1,.2])[None]*np.ones((m,1)),np.full((m,3),.85))
-    def under(self,pack,level,capped):
+        joints=2 if capped else 3;path=np.zeros((m,joints,3));face=np.zeros((m,joints,3));at=p-self.flow(q,n)*.003;L=rng.uniform(.004,.008,m) if capped else rng.uniform(.007,.013,m);turn=rng.normal(0,.25,m)
+        for k in range(joints):
+            q,n=self.near(at);path[:,k]=q+n*(.0003+.0007*k);face[:,k]=n;d=self.flow(q,n);at=q+unit(d+np.cross(n,d)*turn[:,None])*(L/(joints-1))[:,None]
+        self.shade(pack,path,face,(.0002 if capped else .0003)*np.array([1,.2] if capped else [.7,1,.2])[None]*np.ones((m,1)),np.full((m,joints),.85))
+    def under(self,pack,level,capped,band=None):
         """The scalp itself in the colour of the hair, lifted a little, under the strands."""
         p,_,n,f,_,_=self.h.surface(level);g=self.cover(p);tri=triangles(f)
         keep=(g[tri].max(1)>.02)&(self.dense(p,n)[tri].min(1)>.6)
-        if not capped:g=g*self.cover(p-[0,SHELL_BACK,0])
+        g=g*self.cover(p-[0,SHELL_BACK,0])
         if 'temple' in self.cut:g=g*self.cover(p-np.sign(p[:,:1])*[TEMPLE_BACK,0,0])
-        if not capped:keep&=g[tri].max(1)>.02
+        keep&=g[tri].max(1)>.02
         if capped:g=g*self.cover(p+[0,-.002,SHELL_BACK]);keep&=g[tri].max(1)>.02
         if capped:keep&=p[tri][:,:,1].min(1)<CAP_RIM+.012
+        if band is not None: # fine at the hairline only, coarse where locks cover it all
+            solid=g[tri].min(1)>SOLID
+            if band:edge=cKDTree(p[(g<=SOLID)&(p[:,1]<CAP_RIM+.012)]);keep&=edge.query(p[tri].mean(1))[0]<FINE_BAND
+            else:keep&=solid
         q,ids,m,h=compact(p,tri[keep],n,g)
         # It comes up through the skin along the hairline, which leaves a clean edge.
         lift=-.0014+smooth(.15,.95,h)*smooth(.6,.85,self.dense(q,m))*(.0026+.0035*smooth(.35,.8,m[:,1])*(0 if capped else 1))
@@ -640,17 +650,20 @@ CAP_RIM=.214;CAP=(.0895,.1235) # m, the cloth cap of models/closeout.mjs
 LASH_FROM=.12       # radians the edge of a lid turns in a blink, where lashes begin
 LASHES=(90,.0046,.00009) # how many on an upper lid, and m long and wide (estimates, for fair men)
 BY_NOSE=.45         # how far the hairs by the nose stand up on such a brow, of upright (from the photographs, by eye)
-PHOTO_BROW=.3      # share of the brow's hairs that stand on a brow already in the photograph
+# On a brow that is already in the photograph: fine short hairs, laid along it and nearly side by side, so that they
+# run into the paint. How many near and far (times the root of the brow's weight), m wide, points; share of the full
+# length; how far the two rows, the tufts and single hairs lean out of line, radians; share of strays. By eye.
+OWN_BROW=((620,.00009,2),(60,.0006,2));OWN_LONG=.66;OWN_ROWS,OWN_TUFTS,OWN_LOOSE,OWN_BOW=.2,.04,.07,.07;OWN_STRAYS=.03
 BROW_AT=.0335 # m from the middle to an eye whose brow is 39.5 mm long
 def face_hair(h,pack,rng,near):
     p,shut,n,f,_,_=h.surface(3);used=np.unique(f);p,shut,n=p[used],shut[used],n[used];turn=lids(h,p,shut);lift=lifts(h,p,shut)
     front=(p[:,2]>.045);tree=cKDTree(p[front][:,:2]);b=h.p['brow']
-    count,width,points=(1150,.00015,4) if near else (90,.0007,2)
+    own='line' in b;count,width,points=OWN_BROW[0 if near else 1] if own else (1150,.00015,4) if near else (90,.0007,2)
+    rows,tufts,loose,strays,bowed,long=(OWN_ROWS,OWN_TUFTS,OWN_LOOSE,OWN_STRAYS,OWN_BOW,OWN_LONG) if own else (.5,.12,.12,.06,.16,1)
     for side,(c,r) in zip((1,-1),h.eyes):
-        m=int(count*b['weight']*(PHOTO_BROW if 'photo' in h.p else 1));t=rng.beta(1.15,1.25,m)
+        m=int(count*(b['weight']**.5 if own else b['weight']));t=rng.beta(1.15,1.25,m)
         x=c[0]+side*(-.0175+.0395*t)*abs(c[0])/BROW_AT;arch=.0205+b['rise']+.0036*np.sin(np.clip(.28+t*.97,0,1)*math.pi*.62)-.0035*smooth(.6,1,t)-.002*smooth(.35,0,t)
         # The skin of the crew is from photographs, with their brows in it: the hairs stand on those, from end to end.
-        own='line' in b
         if own:line=np.array(b['line'][0 if side==1 else 1])/1000;out=line[0,0]+(line[-1,0]-line[0,0])*t;x=c[0]+side*out;arch=np.interp(out,*line.T)
         # Two rows grow into each other: the lower one up and out, the upper one down
         # and out. By the nose the hairs stand upright. Tufts part a little, and the
@@ -660,12 +673,12 @@ def face_hair(h,pack,rng,near):
         gap=smooth(.2,1,-np.cos(phase))*(.3+.45*smooth(.45,.05,t));rim=smooth(.5,1.05,abs(row))
         keep=rng.random(m)>np.maximum(gap,.45*rim);t,x,arch,thick,row,phase,rim=[q[keep] for q in (t,x,arch,thick,row,phase,rim)];m=len(t)
         y=c[1]+arch+row*thick
-        i=np.nonzero(front)[0][tree.query(np.c_[x,y])[1]];root_=p[i];up=smooth(.34,.0,t)*(BY_NOSE if own else 1);stray=rng.random(m)<.06
-        lay=1.25*up+(1-up)*(.08-.5*row-.42*smooth(.55,1,t))+.12*np.sin(phase)+rng.normal(0,.12,m)*np.where(stray,2.6,1) # radians above level, outward
+        i=np.nonzero(front)[0][tree.query(np.c_[x,y])[1]];root_=p[i];up=smooth(.34,.0,t)*(BY_NOSE if own else 1);stray=rng.random(m)<strays
+        lay=1.25*up+(1-up)*(.08-rows*row-.42*smooth(.55,1,t))+tufts*np.sin(phase)+rng.normal(0,loose,m)*np.where(stray,2.6,1) # radians above level, outward
         if own:out=side*(x-c[0]);lay+=np.arctan((np.interp(out+.003,*line.T)-np.interp(out-.003,*line.T))/.006) # they lie along the brow
         d=np.c_[side*np.cos(lay),np.sin(lay),np.full(m,-.1)];d=unit(d-n[i]*(d*n[i]).sum(1)[:,None])
-        length=(.0072-.0014*t)*rng.uniform(.65,1.1,m)*(1-.55*rim);s=np.linspace(0,1,points);fine=1-.45*rim
-        bow=np.cross(n[i],d)*(rng.normal(0,.09,m)-side*.16*np.sign(row)*(1-up))[:,None]
+        length=long*(.0072-.0014*t)*rng.uniform(.65,1.1,m)*(1-.55*rim);s=np.linspace(0,1,points);fine=1-.45*rim
+        bow=np.cross(n[i],d)*(rng.normal(0,.09,m)-side*bowed*np.sign(row)*(1-up))[:,None]
         path=root_[:,None]+d[:,None]*(length[:,None]*s)[...,None]+bow[:,None]*(length[:,None]*s*s)[...,None]+n[i][:,None]*(.0002+.0007*np.sin(s*2.2))[None,:,None]
         # Follow the curve of the brow round to the temple.
         flat=path.reshape(-1,3);j=cKDTree(p).query(flat)[1];under=((flat-p[j])*n[j]).sum(1);flat+=n[j]*np.maximum(0,.00025-under)[:,None]
@@ -690,10 +703,11 @@ def face_hair(h,pack,rng,near):
 def hair(h,capped,near,solid):
     rng=np.random.default_rng(1969+h.id);pack=Pack(h.id);s=Scalp(h,rng);crop=h.p['hair']['cut']=='crop' and not capped
     # A crop is the colour of the scalp (scalpHair in skin.wgsl) with short fine strands on it.
-    if not crop:s.under(pack,2 if near and not capped else 1 if near else 0,capped)
-    if near:s.edge(pack,900 if capped else 2600,capped)
-    if near:s.grow(pack,1700 if capped else h.p['hair'].get('strands',4600),3 if crop else 4,.0006 if crop else .0014 if capped else .001,capped,solid)
-    else:s.grow(pack,260 if capped else 620,3,.0012 if crop else .0044,capped,solid)
+    if not crop and near and capped:s.under(pack,2,capped,True);s.under(pack,1,capped,False)
+    elif not crop:s.under(pack,2 if near else 0,capped)
+    if near:s.edge(pack,2000 if capped else 2600,capped)
+    if near:s.grow(pack,1700 if capped else h.p['hair'].get('strands',4600),3 if crop or capped else 4,.0006 if crop else .0014 if capped else .001,capped,solid)
+    else:s.grow(pack,260 if capped else 620,3,.0012 if crop else .0044,capped,solid,False)
     return pack
 # Hair out from under the communications cap (models/pressure.mjs). It starts under the white strip a little to
 # his left, lies along the cap's edge and sweeps almost level to his right temple: AS11-37-5528, 6900844 and
