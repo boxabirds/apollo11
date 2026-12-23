@@ -9,7 +9,7 @@ import type {Pocket} from './thighPocket.ts'
 import {folded,headroom} from './thighPocket.ts'
 import {type contingency,letGo,buried,droppedRing,toss,ringSpec,hoopParts,fallen,handleSpec,loosen,shaftTip,stick} from './contingency.ts'
 import {pos,origin} from './fieldKit.ts'
-import {hardware,loose,release} from './loose.ts'
+import {hardware,loose,release,replayDrop} from './loose.ts'
 import type {Folding} from './sectionChain.ts'
 import {pressurePoint} from './gripJoint.ts'
 import {Guide} from './guide.ts'
@@ -56,6 +56,10 @@ export const folding:Folding={offset:p.foldRadius,wear:{dry:.0015,drag:.0015,cat
 ]}
 const hanging=assemble(top,boxMass(3*tube+ring,.02,.02,.02,V(0,-.193)))
 const lower=(grip:Matrix4)=>child(grip,0,-.193,0)
+// For a jump into the middle of it, on the clock of the job: both gloves have it from here,
+// so far is it open as the left lets go, and by then it hangs straight.
+const bothHold=5.28,atRelease=[.595,0,0,0],hangsStraight=7.15
+const runOnRate=120 // steps per second, as the solver's own
 // The hand that let go is clear of the parts at this distance, m.
 const clearOfHand=.16
 // Where the left glove holds the bundle, about the first joint.
@@ -71,6 +75,8 @@ export class Sampler{
   private falling=false
   /** Each glove has its own part: the left the bundle, the right the grip. */
   private shared=false
+  /** After a jump: for how long the parts have been falling, s. */
+  private fallen=0
   payload?:number
   exposed:boolean
   separated:boolean
@@ -81,7 +87,11 @@ export class Sampler{
     const {elapsed,bay,first,unfold,grip}=plan
     const h=origin(grip).applyMatrix4(bay.pocket.clone().invert()).y
     this.rail=new Guide(clamp(h,.099,.361))
-    this.open=elapsed>=letGo?[1,1,1,1]:[first,unfold,unfold,unfold]
+    // A jump to just after he let go runs the fall on from there (`settle`).
+    const falling=elapsed>=letGo&&elapsed<hangsStraight
+    this.open=falling?[...atRelease]:elapsed>=letGo?[1,1,1,1]:[first,unfold,unfold,unfold]
+    if(falling)this.fallen=elapsed-letGo
+    this.shared=elapsed>=bothHold&&elapsed<letGo
     this.exposed=elapsed>=3.192
     this.separated=plan.t>=17.863
     if(plan.t>=19.801)this.planted=plan.grip
@@ -154,6 +164,11 @@ export class Sampler{
       ground:(x,z)=>ground(x,z)-resistance,
     },space)
     this.body=body
+    if(this.fallen){
+      this.falling=true
+      this.settle(s,lower(body.frame),this.fallen)
+      this.fallen=0
+    }
     const bundle=rigs[0]?.limbs[1]
     if(this.shared&&prior&&bundle){
       // Now the right glove has the grip, and the joint is as far open as the two gloves
@@ -165,6 +180,20 @@ export class Sampler{
       if(touching(point)< -buried+.002&&point.elements[5]>.988)this.planted=body.frame
     }
     return body.frame
+  }
+  /** The fall up to this moment, in a small world of its own, under a hand that keeps still. */
+  private settle(s:State,at:Matrix4,time:number){
+    replayDrop(s,world=>{
+      const start=[...atRelease]
+      for(let n=0;n<=time*runOnRate;n++){
+        world.begin(1/runOnRate)
+        const state=world.dangle('folding sampler',folding,at,()=>({open:start,earlier:{top:at,open:start,dt:0}}))
+        world.end([])
+        if(!state)return
+        this.earlier={top:at,open:this.open,dt:1/runOnRate}
+        this.open=state.caught?[1,1,1,1]:[...state.open]
+      }
+    })
   }
   /** The first joint in the hands, and how it was before, which gives the parts their speed. */
   private spread(before:Matrix4,first:number,dt:number){

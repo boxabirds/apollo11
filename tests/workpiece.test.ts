@@ -2,6 +2,7 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {M,V,Z} from '../src/gpu/geometry.ts'
 import {Workpiece,type Pickup} from '../src/world/workpiece.ts'
+import {GripJoint} from '../src/world/gripJoint.ts'
 import {HandSpace} from '../src/world/handSpace.ts'
 import {block,pill} from '../src/world/contactGeometry.ts'
 import {boxMass} from '../src/world/handLoad.ts'
@@ -88,4 +89,35 @@ test('a light tool can be put down only where the clip actually catches it',()=>
   assert(body.frame.equals(support.at))
   body.advance(.05,{hands:[],aim:arm(.9),ground:level,support})
   assert(body.frame.equals(support.at)&&body.body.velocity.length()===0)
+})
+
+test('after a jump in time a closed hand keeps what it held, but never what it let go of or cannot reach',()=>{
+  const at=arm(0),drive=(joint:GripJoint,x:number,curl=1,closed=true)=>{
+    const h=hand(0,x,.05,curl)
+    return !!joint.drive({...h.hand!,holding:closed},at,h,dt)
+  }
+  // The first picture, as the bench has it after a jump.
+  const first=(x:number,curl=1,closed=true)=>{
+    const joint=new GripJoint(0),h=hand(0,x,.05,curl)
+    GripJoint.resuming=true
+    try{joint.drive({...h.hand!,holding:closed},at,h,0)}finally{GripJoint.resuming=false}
+    return joint
+  }
+  assert(first(0).holding)
+  assert(!first(0,.3).holding,'an open hand took hold')
+  assert(!first(0,1,false).holding,'a hand that holds nothing took hold')
+  assert(!first(.06).holding,'took hold of a handle 6 cm away')
+  // It opens in the next picture.
+  assert(!drive(first(0),0,.3),'held by an open hand')
+  assert(!drive(first(0),0,1,false),'held on after he let go')
+  // The arm is moved clear: a hand's width is allowed, for a moment only.
+  const moved=first(0)
+  assert(drive(moved,.12),'lost in the first correction')
+  assert(!drive(first(0),.2),'held from 20 cm away')
+  let kept=0
+  while(drive(moved,.12)&&kept<60)kept++
+  assert(kept*dt<.35,'held for '+kept*dt+' s from 12 cm away')
+  // Without a jump the same movement breaks the grip at once.
+  const plain=new GripJoint(0)
+  assert(drive(plain,0));assert(!drive(plain,.12))
 })

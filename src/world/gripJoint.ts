@@ -1,7 +1,7 @@
 import {Quaternion,type Matrix4,type Vector3} from 'three'
 import {V} from '../gpu/geometry.ts'
 import {smooth} from '../flight/math.ts'
-import {gripOn,padContacts,type Hold,type Handle} from './handLoad.ts'
+import {gripOn,keptOn,padContacts,type Hold,type Handle} from './handLoad.ts'
 import {gripSeat} from './glove.ts'
 
 export type Palm=Parameters<typeof gripOn>[0]&{holding:boolean,contactOffset?:Vector3}
@@ -19,13 +19,23 @@ export const attitude=(at:Matrix4)=>new Quaternion().setFromRotationMatrix(at).n
 // A finger contact makes a joint at a material point of the handle. A
 // reach by itself cannot acquire it. The elastic glove has a small amount
 // of give as it squeezes. A tool which gets away breaks the joint.
+// In the first pictures after a jump in time the arms and the load are still being moved clear
+// of each other, by 12 cm at once where it was measured. A hold that was made before the jump
+// lasts that long, s, and no farther than this, m. A hand that opens lets go at once, as ever.
+const clearing=.3,clearingReach=.15
 export class GripJoint{
+  /** This is the first picture after a jump in time. A closed hand on its handle took hold of
+   * it earlier, and may have turned on it since: it keeps the hold and is not tested as a
+   * hand that has just arrived. Set by the bench for the length of that picture. */
+  static resuming=false
   local?:Vector3
   private anchor?:Vector3
   private last?:Vector3
   private frame?:Quaternion
   private tool?:Quaternion
   private unloaded=0
+  /** What is left of `clearing`, s. */
+  private grace=0
   get holding(){return !!this.local}
   release(){
     this.local=undefined
@@ -34,6 +44,7 @@ export class GripJoint{
     this.frame=undefined
     this.tool=undefined
     this.unloaded=0
+    this.grace=0
   }
   constructor(readonly id:number){}
   drive(hand:Palm|undefined,at:Matrix4,handle:Handle,dt:number,slide=false):Hold|undefined{
@@ -46,9 +57,10 @@ export class GripJoint{
       const reach=this.local.clone().applyMatrix4(at)
       // Compare the preceding glove position with the preceding object.
       // At low frame rates a good grip can move several cm in a frame.
-      if(this.last.distanceTo(reach)>.049||target.distanceTo(this.last)>.039+dt*2.95){
+      const gap=this.last.distanceTo(reach),moved=target.distanceTo(this.last)
+      if(this.grace?Math.max(gap,moved)>clearingReach:gap>.049||moved>.039+dt*2.95){
         this.release()
-      }
+      }else this.grace=Math.max(0,this.grace-dt)
     }
     if(this.local&&handle.shell){
       // A glove can roll slightly across a housing. One instant of
@@ -62,9 +74,10 @@ export class GripJoint{
       // new grasp needs the full closing stroke. Keep the same palm,
       // axis and finger contact tests in both cases.
       if(hand.curl<.78&&!(dt===0&&slide))return
-      const g=gripOn(hand,at,handle)
+      const g=gripOn(hand,at,handle)??(GripJoint.resuming?keptOn(hand,at,handle):undefined)
       if(!g)return
       this.local=g.local
+      if(GripJoint.resuming)this.grace=clearing
       if(handle.half===0)this.local.copy(handle.point)
       this.frame=attitude(hand.glove)
       this.tool=attitude(at)

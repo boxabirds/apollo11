@@ -280,6 +280,9 @@ export function filmTransfer(s:State,f:Frame,table:Matrix4,bulk:Matrix4,document
 
 // For still previews and direct entry with no previous physics state.
 // A live lift or fall never samples this interpolation.
+// So far in front of its seat on the case the hand carries the magazine up to it, m, as measured
+// in a run without a break.
+const wallRoom=.06
 function initialBack(s:State,magazine:Matrix4,table:Matrix4,bulk:Matrix4,documented:Matrix4,prep:number,travel:number,actor?:Actor){
   if(travel>=magazineOff){
     const fall=filmFall(s,travel-magazineOff)
@@ -295,7 +298,12 @@ function initialBack(s:State,magazine:Matrix4,table:Matrix4,bulk:Matrix4,documen
     // Lead the magazine outboard as the torso straightens. Keeping
     // it tight against the suit would force the elbow past its stop.
     back.setPosition(origin(back).addScaledVector(V(-.073,-.067,.096).applyMatrix4(frame).sub(origin(frame)),4*lift*(1-lift)))
+    const seat=origin(attached(documented))
     back=between(back,attached(documented),fasten,.081)
+    // He walks up to the case with it. Until it is over the rim, keep it in front of the wall.
+    const way=origin(back).sub(seat),out=V(0,0,-1).transformDirection(documented)
+    const inside=wallRoom*(1-fasten)-way.dot(out),here=1-smooth(.3,.45,way.length())
+    if(inside>0)back.setPosition(origin(back).addScaledVector(out,inside*here))
     return back
   }
   const transfer=smooth(10.611,11.617,prep)

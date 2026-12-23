@@ -131,6 +131,23 @@ export function gripOn(hand:Hand,frame:Matrix4,handle:Handle,retained=false):Hol
   return {local,target,weight:smooth(.38,.88,hand.curl)}
 }
 
+// A reaching arm may be so much short of its handle in the first picture, m, with the fingers still on it.
+const keptSlack=.03
+/** The hold of a hand that took the handle before this picture, after a jump in time. The palm
+ * must be at the handle and some of the fingers on it. How the palm lies along the handle says
+ * nothing: a hand turns on what it holds, and only a new grasp has to be lined up. */
+export function keptOn(hand:Hand,frame:Matrix4,handle:Handle):Hold|undefined{
+  const target=V(...gripSeat(hand.pinch)).applyMatrix4(hand.glove)
+  const direction=handle.axis.clone().normalize(),width=handle.half??.045
+  const along=clamp(target.clone().applyMatrix4(frame.clone().invert()).sub(handle.point).dot(direction),-width,width)
+  const local=handle.point.clone().addScaledVector(direction,along)
+  const size=hand.shaft?.parallel?hand.radius:handle.radius
+  if(target.distanceTo(local.clone().applyMatrix4(frame))>Math.min(.041,.014+size)+keptSlack)return
+  const {fingers,thumb}=padContacts(hand,frame,handle,true)
+  if(!fingers&&!thumb)return
+  return {local,target,weight:smooth(.38,.88,hand.curl)}
+}
+
 const basis=[V(1),V(0,1),V(0,0,1)]
 const small=1e-9
 const angleVector=(q:Quaternion)=>{

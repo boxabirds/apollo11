@@ -3,6 +3,7 @@ import {M,V,type Frame} from '../gpu/geometry.ts'
 import type {Skeleton} from './body.ts'
 import type {Actor} from './fieldKit.ts'
 import {type Pickup,type Work,type Material,Workpiece} from './workpiece.ts'
+import {GripJoint} from './gripJoint.ts'
 import type {HandSpace} from './handSpace.ts'
 import type {State} from '../flight/state.ts'
 
@@ -74,7 +75,7 @@ export class Bench{
   begin(s:State){
     const dt=s.age-this.age
     const seek=this.needsStart(s)||s.phase!=='eva'
-    this.seeking=seek
+    this.seeking=GripJoint.resuming=seek
     this.state=s
     this.age=s.age
     this.dt=seek?0:dt

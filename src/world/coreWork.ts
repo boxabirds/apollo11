@@ -40,6 +40,9 @@ const walls=[
   block(.24,.011,.135,M(0,.011)),
   ...[-1,1].flatMap(i=>[block(.003,.086,.135,M(.237*i,.086)),block(.238,.086,.003,M(0,.086,.134*i))])
 ]
+// The pull of the two men has the tube off the extension at this moment of the job, s, measured
+// in a run without a break. For a jump to later than that.
+const partsAt=25.98
 export class Corer{
   readonly samples:Bore[]=[]
   tube=new Tube()
@@ -71,7 +74,7 @@ export class Corer{
     const fitting=prep>0&&prep<22.43
     if(init||this.hole.id!==id){
       this.tube=this.barrels[id]=new Tube()
-      this.split=t>26.08
+      this.split=t>partsAt
       this.joined=!this.split&&(init?(t>0||prep>=19):previous.stand?.key===port.key)
       this.filled=undefined
       this.hole=this.samples[id]=new Bore(id)
