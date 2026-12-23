@@ -1,4 +1,4 @@
-import {clamp,smooth,smoother} from './math.ts'
+import {clamp,smooth} from './math.ts'
 import type {State} from './state.ts'
 import {GET,moonAt,type VectorState} from './transfer.ts'
 import {dot,magnitude,unit,velocity,times,plus,cross} from './ephemeris.ts'
@@ -191,8 +191,18 @@ export function projectPath(p:VectorState,t:number){
 }
 export type Point=ReturnType<typeof projectPath>
 
+// The way to the map is from metres to ten thousand kilometres in 2.5 s. An
+// ordinary ease goes nearly twice the mean speed in the middle. This one takes a
+// share of the time to get up to speed, keeps it, and slows down in the same way.
+const mapEase=.3 // of the way, at each end
+function steady(t:number){
+  const x=clamp(t<.5?t:1-t),u=Math.min(1,x/mapEase)
+  const part=(mapEase*u*u*u*(1-u/2)+Math.max(0,x-mapEase))/(1-mapEase)
+  return t<.5?part:1-part
+}
+
 export function orbitMap(s:State){
   const window=orbitWindow(s)
   if(!window||s.time<window.a||s.time>=window.b)return
-  return smoother(0,mapTurn,Math.min(s.time-window.a,window.b-s.time))
+  return steady(Math.min(s.time-window.a,window.b-s.time)/mapTurn)
 }

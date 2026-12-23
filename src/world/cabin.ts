@@ -9,6 +9,7 @@ import {lensRange} from './lensLimits.ts'
 import type {Matrix4} from 'three'
 import {Frame, M, V, X, Z, child} from '../gpu/geometry.ts'
 import {DEG, TAU, clamp, mix, smooth, smoother} from '../flight/math.ts'
+import {fromMoon} from '../flight/journey.ts'
 import {EARTH, MOON, speed} from '../flight/dynamics.ts'
 import {GET, LB, SPS} from '../flight/transfer.ts'
 import {entryPropellant} from '../flight/entry.ts'
@@ -415,6 +416,10 @@ export function drawCabin(f:Frame,s:State,m:Matrix4,crew?:CrewMember[],boarding?
   }
 }
 
+// On the way home the line to the Moon passes almost straight below the couch and
+// on to the left window. Down there the top of the picture is the side the view
+// goes on to, not the front of the cabin, or the picture turns over.
+const overFeet=V(-.97,.23,0),nearFeet=[.55,.9] as const // the second: share of straight down
 const sightField=.44 // half the view angle at the docking sight, in radians
 export function cabinView(f:Frame,s:State,crew:CrewMember[],aspect:number,yaw:number,pitch:number,zoom:number,shake:boolean,boarding?:Boarding,
   /** Moves the camera away from the seat before the crew are drawn: their heads and visors are made for it. */
@@ -442,6 +447,7 @@ export function cabinView(f:Frame,s:State,crew:CrewMember[],aspect:number,yaw:nu
     cam.eye.lerp(seat,lean)
   }
   cam.target.copy(cam.eye).add(direction)
+  if(s.phase==='inward'&&s.time<=fromMoon.end)cam.vertical.lerp(overFeet,smooth(...nearFeet,-direction.z)).normalize()
   const fit=mix(Math.max(1,Math.min(1.56,.85/aspect)),Math.max(1,1/aspect),lean)
   cam.fov=2*Math.atan(Math.tan(mix(.506+.091*opening+.067*glance,sightField,sight))*clamp(zoom,...lensRange)*fit)/DEG
   if(s.cabin&&s.cabin.stage!=='done')aimCabin(cam,s.cabin,clock,aspect,yaw,pitch,zoom)

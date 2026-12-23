@@ -205,6 +205,7 @@ function trackSlope(s:State){
 // The camera can sweep directly below the spacecraft after a pan. At
 // that instant there is no horizontal direction to normalise. Continue
 // lifting on the previous side and keep the sightline tangent to the Moon.
+const raised=.35,letGo=.9 // share of the way: the lift is whole by the first and eases out from the second. Sooner, the Moon comes into the way
 function clearLimb(eye:Vector3,radius:number,t:number,offset:number,hand?:Handover){
   const floor=MOON.radius+16e3
   const horizon=Math.acos(Math.min(1,floor/radius))
@@ -224,7 +225,7 @@ function clearLimb(eye:Vector3,radius:number,t:number,offset:number,hand?:Handov
     return mix(smooth(0,1,x),smoother(0,1,x),-.5)
   }
   const broad=ease(t)*ease(1-t)
-  const weight=mix(smoother(0,.35,t)*smoother(1,.94,t),broad,offset)
+  const weight=mix(smoother(0,raised,t)*smoother(1,letGo,t),broad,offset)
   // Close to the ship or beyond the far limb, hold a large lift until
   // it eases out. Chasing the moving horizon here can add a half turn.
   const distance=eye.length(),clearance=Math.max(1,radius-floor)
