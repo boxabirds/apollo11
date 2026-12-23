@@ -1,4 +1,4 @@
-import {onTrueClock,recordTime} from './trueClock.ts'
+import {recordTime} from './trueClock.ts'
 import {activeCabin,beforeIgnition,cabinPace,guidanceStep,openInsertion,startBurn} from './cabinFlight.ts'
 import {demonstrate,interrupted,lead,needsPlayer,operate,operateKey,stopped,tickCabin,type Stage} from './cabinJob.ts'
 import type {Key} from '../agc/dsky.ts'
@@ -130,9 +130,11 @@ const endAt:Partial<Record<Phase,number>>={
   orient:GET.entry,
 }
 const physicsStep=1/60
-/** On the true clock a shot played faster than this is a distant one. The
- * hands and tools are then posed once a drawn frame, not on every step. */
+/** A shot of the bulk sample played faster than this is a distant one. The
+ * hands and tools are then posed once a drawn frame, not on every step:
+ * at 26x that was 25 times a frame, and the display fell to ten a second. */
 const coarseAbove=3
+const fromAfar=(a:State['astronaut'],rate:number)=>rate>coarseAbove&&a.work===job.bulk&&!a.staging
 export function flightStep(s:State){
   // Oversample line stretch and reefed inflation so a 0.54× tracking
   // shot can still advance every display frame at 60 Hz.
@@ -630,7 +632,7 @@ export class Mission {
       const dt=coast?Math.min(120,this.accum):flightStep(s)
       if(this.accum<(coast?1e-9:dt*.5))break
       this.accum-=dt
-      if(n&&p==='eva'&&wall*rate<=.48&&!(rate>coarseAbove&&onTrueClock(s.astronaut)))this.onSurfaceStep?.(s)
+      if(n&&p==='eva'&&wall*rate<=.48&&!fromAfar(s.astronaut,rate))this.onSurfaceStep?.(s)
       // A time-warp frame can cross the entire legal arming interval.
       if(this.autoPlay&&!this.guided&&!s.order&&(p==='sic'||p==='sii'||p==='sivb'||p==='entry'||p==='drogue'))crewCommand(this)
       if(p==='eva')this.between.note(s)
