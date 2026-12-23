@@ -48,7 +48,6 @@ export function tieOf(a:string,b:string){
 /** Things that still float today. Take an entry off when it is mended; add none. */
 export type Known={part:number,where:RegExp,what:RegExp,kind:'moves'|'hangs',seconds:number,metres:number,why:string}
 const sampler=/^(field\w+|clevis)(#\d)?$/
-const camera=/^(closeupCamera|stereoTrigger|gold\w+|coverPull)(#1)?$/
 const boxes=/^(rockBox|rockLid|rockCam|srcBail|bulkRim|bulkHook|bulkBase)(#\d)?$/
 export const faults:Known[]=[
   {part:1,where:/^ladder 0\.2/,what:/^jettBag$/,kind:'hangs',seconds:.2,metres:.11,why:'the jettison bag bounces with nothing under it'},
@@ -59,7 +58,6 @@ export const faults:Known[]=[
   {part:1,where:/^job 2 at 19/,what:/^swcRack$/,kind:'moves',seconds:1,metres:.25,why:'the saddle of the wind collector opens by itself'},
   {part:1,where:/^job 2 at 38/,what:sampler,kind:'moves',seconds:1.1,metres:.91,why:'the planted sampler jumps before a boot knocks it over'},
   {part:2,where:/^job 4 at 43/,what:/^bulkPan$/,kind:'moves',seconds:.5,metres:.23,why:'the scoop slips 3 cm on its handle'},
-  {part:3,where:/^job 7 at (2|34)/,what:camera,kind:'hangs',seconds:113.6,metres:0,why:'the close-up camera waits in the air while he works with both hands'},
   {part:3,where:/^job 7 at 1[67]/,what:/^(seqCarrier|reflector|laser\w+|science\w+)/,kind:'moves',seconds:.3,metres:.27,why:'the reflector comes down faster than it falls'},
   {part:4,where:/^walk after 10/,what:/^(wind\w+|swcPivot)/,kind:'moves',seconds:1.5,metres:1.01,why:'the pole of the wind collector slides on with no hand on it'},
   {part:4,where:/^job 13/,what:/^lecHook/,kind:'hangs',seconds:20.2,metres:.03,why:'the hooks of the conveyor, away from their strap'},

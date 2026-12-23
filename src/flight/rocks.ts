@@ -2,7 +2,7 @@ import {Matrix4,Vector3} from 'three'
 import shapes from '../data/lithics.json' with {type:'json'}
 import {StaticSurface,type Collider} from './staticSurface.ts'
 import {SITE_YAW,fromCompass,ground,terrainRevision} from './terrain.ts'
-import {halfMetreRocks,letteredRocks,quarterMetreRocks} from '../data/siteMap.ts'
+import {alsccRock,halfMetreRocks,letteredRocks,quarterMetreRocks} from '../data/siteMap.ts'
 import {basaltSite,coreSites,fieldSite,flagSite} from './fieldwork.ts'
 import {boardSite,windSite} from './mesa.ts'
 import {reflectorSite,seismicSite} from './science.ts'
@@ -41,7 +41,9 @@ function blocks(){
     return {x:westCrater.x+r*Math.cos(a),z:westCrater.z+r*Math.sin(a),size,angle:rng()*Math.PI}
   })
 }
-type Rock={x:number,z:number,width:number,height:number,angle:number,tilt:number}
+type Rock={x:number,z:number,width:number,height:number,angle:number,tilt:number,
+  /** Across the width, m, where it is known. */ depth?:number,
+  /** Lies on what is the top of its shape, which is rounder than the bottom. */ over?:boolean}
 // Rocks the map draws by class only: their size is varied a little about
 // it, and their height is a guess from the panoramas.
 const halfMetre=.48,quarterMetre=.24
@@ -54,7 +56,11 @@ function fromMap():Rock[]{
     ({...fromCompass(west,north),width,height,angle:width>2.4?longAxis:rng()*Math.PI,tilt:0})
   const vary=(size:number)=>size*(.9+.2*rng())
   return [
-    ...letteredRocks.map(([w,n,width,height])=>rock(w,n,width,height||width*(.55+.15*rng()))),
+    ...letteredRocks.map(r=>{
+      const [w,n,width,height]=r,stone=rock(w,n,width,height||width*(.55+.15*rng()))
+      // The camera stood on it (closeupCamera.ts). In AS11-40-5952 it is broad, with a flat top.
+      return r===alsccRock?{...stone,depth:width,over:true}:stone
+    }),
     ...halfMetreRocks.map(([w,n])=>rock(w,n,vary(halfMetre),halfMetre*(.42+.2*rng()))),
     ...quarterMetreRocks.map(([w,n])=>rock(w,n,vary(quarterMetre),quarterMetre*(.35+.25*rng())))
   ]
@@ -95,18 +101,22 @@ function scattered():Rock[]{
 // stood on edge, a third of it buried, instead of one drawn out upward.
 const buried=.11,standing=.6,sunk=.5
 const span=(values:number[])=>Math.max(...values)-Math.min(...values)
+const lying=(vertices:Vector3[],up:number)=>{
+  const flat=vertices.filter(v=>v.y*up>0)
+  return {x:span(flat.map(v=>v.x)),y:Math.max(...vertices.map(v=>v.y*up))-buried,z:span(flat.map(v=>v.z)),base:buried}
+}
 const builds=templates.map(({vertices})=>{
-  const flat=vertices.filter(v=>v.y>0),low=sunk*Math.min(...vertices.map(v=>v.z)),edge=vertices.filter(v=>v.z>low)
+  const low=sunk*Math.min(...vertices.map(v=>v.z)),edge=vertices.filter(v=>v.z>low)
   return {
-    flat:{x:span(flat.map(v=>v.x)),y:Math.max(...vertices.map(v=>v.y))-buried,z:span(flat.map(v=>v.z)),base:buried},
+    flat:lying(vertices,1),over:lying(vertices,-1),
     edge:{x:span(edge.map(v=>v.x)),y:Math.max(...vertices.map(v=>v.z))-low,z:span(edge.map(v=>v.y)),base:low}
   }
 })
-function settle(id:number,{x,z,width,height,angle,tilt}:Rock,bed:number){
-  const upright=height>standing*width,b=upright?builds[id%3].edge:builds[id%3].flat
-  const up=height/b.y,across=width/b.x,through=width*(.66+.2*Math.sin(5*id))/b.z
+function settle(id:number,{x,z,width,height,angle,tilt,depth,over}:Rock,bed:number){
+  const upright=height>standing*width,b=upright?builds[id%3].edge:over?builds[id%3].over:builds[id%3].flat
+  const up=height/b.y,across=width/b.x,through=(depth??width*(.66+.2*Math.sin(5*id)))/b.z
   const m=new Matrix4().makeTranslation(x,bed-b.base*up,z).multiply(new Matrix4().makeRotationY(angle))
-    .multiply(new Matrix4().makeRotationX(upright?-Math.PI/2:tilt))
+    .multiply(new Matrix4().makeRotationX(upright?-Math.PI/2:over?Math.PI+tilt:tilt))
   return m.scale(upright?new Vector3(across,through,up):new Vector3(across,up,through))
 }
 /** Stones of the West Crater field have ids from here up. */

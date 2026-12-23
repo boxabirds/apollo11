@@ -11,7 +11,7 @@ import {PressureCover} from '../src/cloth/cover.ts'
 import {PocketBinding} from '../src/cloth/pocketBinding.ts'
 import {Mission,type FieldStart} from '../src/flight/mission.ts'
 import {neutral} from '../src/flight/state.ts'
-import {ground} from '../src/flight/terrain.ts'
+import {lunarSurface} from '../src/flight/rocks.ts'
 import {Frame,type Mesh} from '../src/gpu/geometry.ts'
 import {World} from '../src/world/world.ts'
 import {handBones} from '../src/world/glove.ts'
@@ -260,13 +260,15 @@ export class Watch{
       if(moved<t.moved&&moved<jump){t.moved=moved;t.prior=was;t.before=undefined}
     }
   }
+  /** It stands on the soil or on a stone. */
   private grounded(t:Thing){
+    const bed=(x:number,z:number)=>lunarSurface().height(x,z)
     if(t.soil?.turn!==t.turn){
-      const top=ground((t.lo[0]+t.hi[0])/2,(t.lo[2]+t.hi[2])/2)+Math.hypot(t.hi[0]-t.lo[0],t.hi[2]-t.lo[2])/2+soilTouch
+      const top=bed((t.lo[0]+t.hi[0])/2,(t.lo[2]+t.hi[2])/2)+Math.hypot(t.hi[0]-t.lo[0],t.hi[2]-t.lo[2])/2+soilTouch
       let yes=false
       if(t.lo[1]<top){
         const points=t.points??carry(t.surface.points,t.at)
-        for(let i=0;!yes&&i<points.length;i+=3)yes=points[i+1]<top&&points[i+1]-ground(points[i],points[i+2])<soilTouch
+        for(let i=0;!yes&&i<points.length;i+=3)yes=points[i+1]<top&&points[i+1]-bed(points[i],points[i+2])<soilTouch
       }
       t.soil={turn:t.turn,yes}
     }

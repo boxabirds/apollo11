@@ -90,6 +90,8 @@ export function footing(site:Position,p:Placement):Plane{
   return plane
 }
 
+const tall=[.25,.31] as const // m above his soles
+const passing=.1 // m of room beside it
 /** Raise the arc before the leading edge reaches a fragment and keep
  * the added clearance through heel release. The true standing planes
  * still fix the two ends, with no alteration to planted footprints. */
@@ -103,8 +105,10 @@ export function obstacleLift(site:Position,from:Placement,to:Placement,start:num
     const t=clamp(((s.x-x)*dx+(s.z-z)*dz)/Math.max(.000001,den))
     const distance=Math.hypot(s.x-x-t*dx,s.z-z-t*dz)-s.radius
     if(distance>.401)continue
-    if(s.top-mid>.28&&discContact(s,x+t*dx,z+t*dz,.283).gap>0)continue
-    const k=1-smooth(.052,.401,distance)
+    // He does not lift a boot over a tall stone that it passes. The place where he will put it down
+    // still moves while he swings it, so this comes in by degrees, or the boot drops at once.
+    const past=smooth(...tall,s.top-mid)*smooth(0,passing,discContact(s,x+t*dx,z+t*dz,.283).gap)
+    const k=(1-past)*(1-smooth(.052,.401,distance))
     lift=Math.max(lift,k*(s.top-mid-.056))
   }
   return Math.min(.215,lift)*smooth(0,.313,u)*smooth(1,.687,u)

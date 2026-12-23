@@ -45,7 +45,10 @@ export const stereoStand=(s:State)=>onSoil(poseAt(place(s.descent,bayObserver)).
 // AS11-40-5952. Use the measured ALSCC rock, including the height of
 // its rendered top. A different landing may put the station off the map.
 // In that case keep the camera within reach and seat it on the local grade.
-const mapped=fromCompass(alsccRock[0],alsccRock[1])
+const rock=fromCompass(alsccRock[0],alsccRock[1])
+// The flat place on its top, as measured from its middle. Only one corner of the hood is over the edge there.
+const flatPlace={x:-.09,z:-.03} // m
+const mapped={x:rock.x+flatPlace.x,z:rock.z+flatPlace.z}
 export function onBoulder(s:State){
   const d=s.descent,p=place(d,mapped)
   if(Math.hypot(d.x,d.z)<.16){p.x=mapped.x;p.z=mapped.z}
