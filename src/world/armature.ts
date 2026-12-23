@@ -12,7 +12,9 @@ import type {Pose} from './body.ts'
 
 type Point=Vector3
 type Leg={hip:Point,ankle:Point,leg:{lower:Matrix4}}
-export type PriorArm={shoulder?:Point,hip?:Point,leg?:{lower:Matrix4},glove:Matrix4,arm:{lower:Matrix4},wrist:Matrix4}
+export type PriorArm={shoulder?:Point,hip?:Point,leg?:{lower:Matrix4},glove:Matrix4,arm:{lower:Matrix4},wrist:Matrix4,
+  /** The arm as it would be without its gesture, for the solver to go on from. */
+  under?:PriorArm}
 export type Prior={guards?:Guard[],chest:Matrix4,limbs:PriorArm[]}
 const U=body.humerus,D=body.forearm,L=Math.hypot(...shape.anchor)
 const offset=Math.atan2(shape.anchor[2],-shape.anchor[1])
@@ -119,6 +121,8 @@ export class SuitSpace{
   readonly guards:MovingGuard[]=[]
   readonly past:Array<Sample[]|undefined>=[]
   readonly now:Array<Sample[]|undefined>=[]
+  /** As `past`, without a gesture. */
+  readonly own:Array<Sample[]|undefined>=[]
   constructor(readonly chest:Matrix4,legs:Leg[],readonly prior?:Prior,readonly dt=0,readonly pose?:Pose){
     this.inv=chest.clone().invert()
     this.before=prior?prior.chest.clone().invert():this.inv
@@ -129,10 +133,8 @@ export class SuitSpace{
       const oldB=previous?.leg?point(previous.leg.lower).applyMatrix4(this.before):b
       this.guards.push({a,b,oldA,oldB,motion:Math.max(moved(a,oldA),moved(b,oldB)),r:.116,heldAt:0})
       if(previous?.shoulder){
-        const s=previous.shoulder.clone().applyMatrix4(this.before)
-        const elbow=point(previous.arm.lower).applyMatrix4(this.before)
-        const g=this.before.clone().multiply(previous.glove)
-        this.past[i]=armSkin(s,elbow,point(g),g)
+        this.past[i]=this.skin(previous)
+        this.own[i]=previous.under?this.skin(previous.under):this.past[i]
       }
     }
     for(const [i,{a,b,r,solid,rigid}] of (pose?.guards??[]).entries()){
@@ -154,6 +156,15 @@ export class SuitSpace{
     }
     return d
   }
+  /** Where an arm really is, for the other one to keep clear of. */
+  keep(j:number,{shoulder,arm,glove}:Limb){
+    const own=this.inv.clone().multiply(glove)
+    this.now[j]=armSkin(shoulder.clone().applyMatrix4(this.inv),point(arm.lower).applyMatrix4(this.inv),point(own),own)
+  }
+  private skin({shoulder,arm,glove}:PriorArm){
+    const own=this.before.clone().multiply(glove)
+    return armSkin(shoulder!.clone().applyMatrix4(this.before),point(arm.lower).applyMatrix4(this.before),point(own),own)
+  }
   constraints(j:number){
     const k=j?1:-1
     const crawl=this.pose?.crawl
@@ -162,7 +173,7 @@ export class SuitSpace{
     const toDoor=(crawl?.door??aperture?.door)?.clone().invert().multiply(this.chest)
     const sample=V()
     const partner=this.pose?.partnerChest?.clone().invert().multiply(this.chest)
-    const prior=this.past[j]
+    const prior=this.own[j]
     const other=this.now[1-j]??this.past[1-j]
     const before=this.past[1-j]??other
     const clearance=prior?.map(({p,r})=>shell(p)-r)
@@ -419,7 +430,7 @@ export function suitedArm(space:SuitSpace,pose:Pose,k:number,rest:Point,natural:
   contact.copy(root).addScaledVector(u,d)
   const shaft=axis?.clone().transformDirection(inv)
   const ideal=unit(Xdir(natural).transformDirection(inv).lerp(V(-1,0,0),pose.crawl?.brace??0))
-  const prior=space.prior?.limbs[j]
+  const own=space.prior?.limbs[j],prior=own?.under??own
   const last=prior?space.before.clone().multiply(prior.glove):null
   const priorX=last?Xdir(last):null
   const priorE=prior?point(prior.arm.lower).applyMatrix4(space.before):null
@@ -911,6 +922,36 @@ export function suitedArm(space:SuitSpace,pose:Pose,k:number,rest:Point,natural:
   const arm={upper,lower,flex,end:contact.applyMatrix4(chest)}
   glove.premultiply(chest)
   return {shoulder:point(upper),arm,wrist,glove}
+}
+
+/** A hand that rises to his own head: the glove in the chest's frame, and the way the elbow points. */
+export type Gesture={weight:number,glove:Matrix4,toward:Vector3,
+  /** Curl of the fingers there. They open first and close last. */
+  grip:number}
+type Limb={shoulder:Point,arm:{upper:Matrix4,lower:Matrix4,flex:number,end:Point},wrist:Matrix4,glove:Matrix4}
+/** The arm for it. Near the face a low, an outward and a raised elbow all reach alike, and
+ * suitedArm, which chooses anew for every frame, swings the forearm from one to another. Here
+ * one glove has one elbow, so the arm moves as evenly as the hand. */
+export function gestureArm(k:number,{glove,toward}:Gesture){
+  const w=point(glove),root=girdle(k,point(glove,...shape.anchor as [number,number,number]))
+  const u=w.clone().sub(root),d=clamp(u.length(),minArm,maxArm)
+  unit(u)
+  const along=(U*U+d*d-D*D)/(2*d)
+  const e=root.clone().addScaledVector(u,along).addScaledVector(orthogonal(toward,u),Math.sqrt(positive(U*U-along*along)))
+  const armY=unit(root.clone().sub(e)),fore=unit(e.clone().sub(w)),bend=armY.dot(fore)
+  const armZ=unit(armY.clone().multiplyScalar(bend).sub(fore))
+  return {upper:M().makeBasis(V().crossVectors(armY,armZ),armY,armZ).setPosition(root),flex:-Math.acos(limit(bend))}
+}
+/** From the arm as it would be without the gesture to the gesture, joint by joint. */
+export function gesturing(chest:Matrix4,k:number,from:Limb,gesture:Gesture):Limb{
+  const w=gesture.weight,inv=chest.clone().invert(),to=gestureArm(k,gesture)
+  const turn=(a:Matrix4,b:Matrix4)=>M().makeRotationFromQuaternion(new Quaternion().setFromRotationMatrix(a).slerp(new Quaternion().setFromRotationMatrix(b),w))
+  const own=inv.clone().multiply(from.arm.upper)
+  const upper=turn(own,to.upper).setPosition(point(own).lerp(point(to.upper),w)).premultiply(chest)
+  const bent=(m:Matrix4,flex:number)=>child(child(m,0,-U,0,flex),0,-D,0)
+  const flex=mix(from.arm.flex,to.flex,w),lower=child(upper,0,-U,0,flex),wrist=child(lower,0,-D,0)
+  const glove=wrist.clone().multiply(turn(from.wrist.clone().invert().multiply(from.glove),bent(to.upper,to.flex).invert().multiply(gesture.glove)))
+  return {shoulder:point(upper),arm:{upper,lower,flex,end:point(glove,...shape.anchor as [number,number,number])},wrist,glove}
 }
 
 // Shift the hips over the support polygon and pitch about the lumbar

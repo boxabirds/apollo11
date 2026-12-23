@@ -78,7 +78,7 @@ function torso(d,pad=false){
   d.ring('red',[0,.613,0],.125,.006,54)
   d.ring('aluminium',[0,.626,0],.124,.007,54)
 }
-import {helmet} from './leva.mjs'
+import {helmet,openHelmet,goldVisor,clearVisor} from './leva.mjs'
 import {lifeSupport,rcu,rcuNeedle} from './backpack.mjs'
 // Lunar Flag Assembly, NASA S69-38748 and S69-38755. One inch
 // anodised aluminium staff. Offset the red witness band 18 in from
@@ -125,4 +125,4 @@ function gripGauge(d){
 }
 function boulder(d){d.add('lunarRock','icosphere(1,subdiv=1) | flat()')}
 function cable(d){d.cyl('cream',[0,0,0],1,1,5)}
-export const suit={...pressure,...flightWear,...closeout,torso:d=>torso(d),padTorso:d=>torso(d,true),helmet,lifeSupport,rcu,rcuNeedle,glove,gripGauge,gripGlove:d=>glove(d,true),boot,arm,leg,...banner,flag,canopy,boulder,cable}
+export const suit={...pressure,...flightWear,...closeout,torso:d=>torso(d),padTorso:d=>torso(d,true),helmet,openHelmet,goldVisor,clearVisor,lifeSupport,rcu,rcuNeedle,glove,gripGauge,gripGlove:d=>glove(d,true),boot,arm,leg,...banner,flag,canopy,boulder,cable}

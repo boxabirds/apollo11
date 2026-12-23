@@ -220,6 +220,8 @@ export class Frame {
   inspectionLamp=false
   examine=0;macroFocus=0
   visor?:Matrix4
+  /** How far the wearer's gold visor is up. */
+  visorUp=0
   /** Share of the slow-scan television look, and whether the picture is received upside down. */
   television=0;televisionInverted=false
   menu=false
@@ -343,7 +345,7 @@ export class Frame {
     for(const mesh of this.retired)mesh.destroy()
     this.retired.length=0
     this.scour=undefined;this.erosion=undefined;this.water=undefined;this.cloud=undefined;this.site=undefined;this.tracks=undefined;this.examine=0;this.macroFocus=0
-    this.visor=undefined;this.cameraClock=undefined
+    this.visor=undefined;this.visorUp=0;this.cameraClock=undefined
     this.television=0;this.televisionInverted=false
     this.basis=undefined;this.weatherTime=0
     this.params.fill(-1,112,116)
@@ -364,7 +366,7 @@ export class Frame {
     this.instances.set(matrix.elements,p)
     this.instances.set([shade,variant,extra,0,0,0,0,0],p+16)
     if(this.rooms.length&&typeof id==='string')this.litInPlace(id,matrix,p)
-    const list=id==='bubble'||id==='commandPanes'||id==='lmPanes'?this.domes:this.draws
+    const list=id==='bubble'||id==='clearVisor'||id==='commandPanes'||id==='lmPanes'?this.domes:this.draws
     const prev=list[list.length-1]
     // A draw never spans the threshold of a room: each side has its own shader.
     if(prev&&prev.mesh===mesh&&prev.start>=(this.rooms.at(-1)?.from??0)&&prev.start+prev.count===this.count&&prev.shadow===shadow&&prev.exterior===exterior)prev.count++

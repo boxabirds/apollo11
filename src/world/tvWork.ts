@@ -1,6 +1,7 @@
 import {type Matrix4} from 'three'
 import {M,V,child} from '../gpu/geometry.ts'
 import type {State} from '../flight/state.ts'
+import {visorHand} from './visor.ts'
 import {tvTime,tv,offBay,onHead,liftStand,turning,padsDown} from '../flight/tvDeploy.ts'
 import {MOON_G} from '../flight/dynamics.ts'
 import {clamp} from '../flight/math.ts'
@@ -95,9 +96,13 @@ export function televisionWork(bench:Bench,s:State,hands:Hands,space:HandSpace){
   const support=before||resting||stable?
     {key:before?'bay':resting?'beside':'soil',at:mast,range:.049,angle:.123}:undefined
   const holding=u<tv.place[1]||u>=tv.pickUp[0]-.35
-  const grips=holding?mastHeights(u).map((y,id)=>({...pickup(hands,id,V(0,y),vertical,.012,0),feed:true})):[]
+  // The right hand lets go before it moves off to lower his visor. The left one carries.
+  const alone=visorHand(u)>0
+  const grips=holding?mastHeights(u).map((y,id)=>({...pickup(hands,id,V(0,y),vertical,.012,0),feed:true})).filter(g=>!alone||g.id===1):[]
   const post=bench.run({name:'tripod',mass:assembled?complete:mastMass,parts},
-    {aim:mast,hands:grips,minimum:2,support},space)
+    {aim:mast,hands:grips,minimum:2,support,
+      // Open, its fingers are still round the mast for a moment.
+      ignore:name=>alone&&name.startsWith('commander right')},space)
   kits.set(post,kit)
   rig.tripod=post.frame
   space.add({name:'tripod',base:rig.tripod,parts})

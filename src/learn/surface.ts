@@ -527,7 +527,7 @@ export const surface:Library={
       'A local surface tilt of 5° rotates a reflected ray by 10° in the plane of incidence. The changing normal across a convex visor compresses a wide view into a small reflection. Real thin-film reflection and transmission also depend on wavelength.',
       'NASA lists approximate visible transmission of 92% for the pressure helmet, 63% for the protective visor and 19% for the sun visor. Multiplying those values gives about 11% with all three in the light path, before allowing for internal reflections. The visor design changed after Apollo 11.'
     ],
-    model:'The two views use each astronaut’s eye position. The game estimates a weak second reflection between the curved layers and lets the eye adapt. The coating colour, layer spacing and edge shading are estimates. There is no separate control for raising the sun visor.',
+    model:'The two views use each astronaut’s eye position. The game estimates a weak second reflection between the curved layers and lets the eye adapt. The coating colour, layer spacing and edge shading are estimates. The commander’s gold visor is up from the start, as the 16 mm film shows it at 109:35, and he lowers it as he carries the television camera into the sunlight. He raises it at the equipment table in time for AS11-40-5894, about 110:34, which shows it up, and lowers it again before he goes back into the sunlight. The times are estimates: the record does not give them. You cannot raise or lower it yourself.',
     photo:frame(5903,'The pilot’s visor reflects the bright ground, the lander and the photographer.'),
     sources:[kit,ntrs('NASA, development of the lunar visor assembly',20160009005,5),
       ntrs('NASA TN D-8093, table V and changes after Apollo 11',19760003073,30),

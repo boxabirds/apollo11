@@ -194,6 +194,8 @@ test('the weigh bag, table, two keeper straps, four staff stops and shade follow
       const rig=solvePose(actor.frame,actor.pose,s.age,prior[j],1/60)
       prior[j]=rig
       for(const [k,arm] of rig.limbs.entries()){
+        // The commander's right hand is off the mast to lower his visor (visor.test.ts).
+        if(k?actor.pose.gestureLeft:actor.pose.gestureRight)continue
         const goal=k?actor.pose.left:actor.pose.right
         const weight=k?actor.pose.reachLeft:actor.pose.reachRight
         if(!goal||!weight||weight<.9999)continue

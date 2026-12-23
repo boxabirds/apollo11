@@ -1,5 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
+import {visorTimes} from '../src/flight/tvTimes.ts'
 import {readFileSync} from 'node:fs'
 import {Mission} from '../src/flight/mission.ts'
 import {ground,setTerrain} from '../src/flight/terrain.ts'
@@ -27,7 +28,7 @@ test('TV through deployment and pan stays in the hands or on its actual supports
   const bench=new Bench(),missed=new Bench(),space=new HandSpace()
   const f=new Frame({get:(id:string)=>({id})} as never)
   const models=[new CrewMember(null as never),new CrewMember(null as never)]
-  const dt=1/60
+  const dt=1/60,settle=.15 // s, for the hand that comes back to close
   let onGround=0,atHead=0,pans=0,previous:ReturnType<typeof V>|undefined
   for(let i=0;i<33000;i++){
     if(s.hold||!(i%30)&&a.ladder>=1&&!a.move&&!a.work)m.act()
@@ -77,7 +78,10 @@ test('TV through deployment and pan stays in the hands or on its actual supports
       atHead++
     }
     if(t>tv.out[0]+.3&&t<tv.place[1]-.48||t>liftStand+.002&&t<padsDown-.001){
-      assert.equal(post.active.length,2,'mast support'+label)
+      // The right hand is at his visor for a moment (visor.test.ts).
+      const away=t>visorTimes.reach[0]-dt&&t<visorTimes.back[1]+settle
+      if(away)assert(post.active.some(g=>g.id===1),'left hand on the mast'+label)
+      else assert.equal(post.active.length,2,'mast support'+label)
       assert(!post.stand,'mast stuck'+label)
     }
     if(t>padsDown+.091&&t<tv.aim[0]-.05)assert.equal(post.stand?.key,'soil','feet off ground'+label)

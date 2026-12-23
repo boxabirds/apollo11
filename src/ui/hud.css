@@ -470,10 +470,10 @@ kbd{font:500 11px var(--mono);text-transform:uppercase;background:#0815241a;bord
 .hud.presentation{background:none}
 /* The animated flight path belongs to the picture. Keep only its SVG
    so the chart labels and the rest of the HUD stay out of Present. */
-.hud.presentation>:not(.flight-chart):not(.present-time),
+.hud.presentation>:not(.flight-chart):not(.present-time):not(.estimate),
 .hud.presentation>.flight-chart>:not(svg){display:none!important}
 .presenting,.presenting *{cursor:none!important}
-.presenting #fps,.hud.presentation[inert]>.present-time{display:none}
+.presenting #fps,.hud.presentation[inert]>:is(.present-time,.estimate){display:none}
 .present-time{
   position:absolute;z-index:2;top:max(16px,env(safe-area-inset-top));right:max(20px,env(safe-area-inset-right));
   color:#f2f7ff;font:500 clamp(13px,1vw,16px)/1.4 var(--mono);font-variant-numeric:tabular-nums;
@@ -485,6 +485,12 @@ kbd{font:500 11px var(--mono);text-transform:uppercase;background:#0815241a;bord
 .present-time .present-clock{display:block;transition-property:opacity,transform}
 .present-time:has(.present-speed.shown) .present-clock{transform:translateX(-9ch)}
 @media (prefers-reduced-motion:reduce){.present-time span{transition:none}}
+/* What the record does not have, said on the picture. In Present it has the corner to itself. */
+.estimate{color:#eef4fa;font-size:15px;line-height:1.4;text-shadow:0 1px 3px #000,0 0 6px #000;opacity:0;transition:opacity .5s;pointer-events:none}
+.estimate.shown{opacity:.88}
+.stack>.estimate:not(.shown){display:none}
+.hud.presentation>.estimate{position:absolute;z-index:2;left:max(20px,env(safe-area-inset-left));bottom:max(18px,env(safe-area-inset-bottom));max-width:min(36em,calc(100vw - 40px))}
+@media (prefers-reduced-motion:reduce){.estimate{transition:none}}
 /* Radio subtitles in a presentation, when Settings asks for them: the crew and Houston only. */
 .hud.presentation.subtitles>.stack{display:block!important}
 .hud.presentation.subtitles .stack>:not(#radio),.hud.presentation .radio[data-origin=guidance]{display:none!important}

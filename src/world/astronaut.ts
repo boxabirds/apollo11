@@ -14,6 +14,7 @@ import {pressSleeves} from './cameraContact.ts'
 import {cameraFrame,drawCamera} from './dataCamera.ts'
 export type {Pose} from './body.ts'
 import {drawHead,type HeadName} from './heads.ts'
+import {drawOpenHelmet} from './visor.ts'
 import {MOON_G} from '../flight/dynamics.ts'
 import {Garment,type Part} from '../cloth/garment.ts'
 import {grid} from '../cloth/grid.ts'
@@ -104,7 +105,7 @@ export class CrewMember{
       drawCamera(f,body,pose.camera.magazine,!!pose.direct&&pose.camera.mount>.98)
     }
     if(pose.direct&&pose.eva){
-      f.visor=helmet
+      f.visor=helmet;f.visorUp=pose.visor??0
       // Keep the pilot's silhouette in the shadow map and in the other
       // visor, even when the main camera is inside this helmet.
       f.draw('helmet',helmet,1,0,true,0,true)
@@ -128,7 +129,8 @@ export class CrewMember{
         f.draw('collarCap',light?chest:child(chest,0,suitCollar,0).scale(V(suitNeck,suitNeck,suitNeck)))
       }else if(pose.eva){
         const reflect=range<13?f.probe(origin):0
-        f.draw('helmet',helmet,1,reflect)
+        if(pose.visor)drawOpenHelmet(f,this.head,helmet,pose.visor,reflect,pose.gaze)
+        else f.draw('helmet',helmet,1,reflect)
         drawPack(f,chest,pilot,pack)
       }else if(pose.team){
         drawHead(f,this.head,helmet,true,pose.gaze)

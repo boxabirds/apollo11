@@ -2,7 +2,7 @@ import {interference,type Surroundings} from './limbContact.ts'
 import {Quaternion,type Matrix4,type Vector3} from 'three'
 import {M,V,X,Y,Z,child} from '../gpu/geometry.ts'
 import {clamp,TAU,smooth,mix,angle} from '../flight/math.ts'
-import {SuitSpace,suitedArm,workBalance,type Prior,type Guard} from './armature.ts'
+import {SuitSpace,suitedArm,gesturing,workBalance,type Gesture,type Prior,type Guard} from './armature.ts'
 import {clearance,type Panel,type Lift} from './gloveContact.ts'
 import type {Solid} from './contactGeometry.ts'
 import {closeFingers,type Shaft} from './glove.ts'
@@ -51,6 +51,8 @@ export interface Pose{
   /** Speed in metres per second. */
   move:number
   eva:boolean
+  /** The gold visor of the outer helmet: 1 up under the hood, 0 or none down. */
+  visor?:number
   /** Palm centres and handle axes in the two LM workstations. */
   controls?:{right:Matrix4,left:Matrix4,specificForce?:number}
   airborne?:number
@@ -105,6 +107,9 @@ export interface Pose{
   /** Desired palm normal (+Z) in world coordinates. */
   palmRight?:Vector3
   palmLeft?:Vector3
+  /** A hand on its way to his own helmet and back, over whatever else it does. */
+  gestureRight?:Gesture
+  gestureLeft?:Gesture
   twistGrip?:number
   /** Freedom to rotate each airborne sole about the ankle. */
   freeFoot?:number[]
@@ -642,7 +647,15 @@ export function solvePose(base:Matrix4,pose:Pose,time:number,previous?:PreviousA
           space.now[index]=contact
         }
       }
-      return {k,hip,leg,ankle,sole,...gripPose,contactOffset,curl,radius,shaft,faces,pinch,holding:!!axis&&grip>.63}
+      const gesture=k<0?pose.gestureRight:pose.gestureLeft
+      const under=gesture&&gripPose
+      let fingers=curl
+      if(gesture){
+        fingers=mix(curl,closeFingers(gesture.grip,false,1),smooth(0,.15,gesture.weight))
+        gripPose=gesturing(chest,k,gripPose,gesture)
+        space.keep(index,gripPose)
+      }
+      return {k,hip,leg,ankle,sole,...gripPose,under,contactOffset,curl:fingers,radius,shaft,faces,pinch,holding:!gesture&&!!axis&&grip>.63}
     }
     const shoulder=link(chest,k*B.shoulder,B.shoulderY,B.shoulderZ)
     // The scapula glides on the rib cage at full reach. Move the shoulder

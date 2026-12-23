@@ -2169,7 +2169,8 @@ fn plaque(p:vec3f,obj:mat4x4f,n0:vec3f,px:f32)->LmFinish{
     // White cloth in its own shade is as bright as the sunlit ground beside
     // it (AS11-40-5869, 5903): ground seen down-sun returns far more light
     // than the same ground seen across it, which the fill above leaves out.
-    if(k==12||k==17||(k>=67&&k<=69)){hemi*=clothFill;}
+    // The face behind a raised visor stands in that same light.
+    if(k==12||k==17||(k>=67&&k<=69)||(faces&&isHead(k))){hemi*=clothFill;}
     if(k==19||k==25){
       hemi=lunarBounce(horizon,n.y);
     }
@@ -2386,7 +2387,8 @@ fn plaque(p:vec3f,obj:mat4x4f,n0:vec3f,px:f32)->LmFinish{
     let idx=i32(in.prop.y)-201;
     reflection=textureSampleLevel(envMap,linearS,rv*vec3f(1.,1.,-1.),idx,0.).rgb;
   }
-  let glint=pow(sat(dot(g.sun.xyz,rv)),1152.)*g.sun.w;
+  var glint=pow(sat(dot(g.sun.xyz,rv)),1152.)*g.sun.w;
+  if(glint>.001){glint*=shadow(in.light,sat(dot(n,g.sun.xyz)));} // no Sun in the glass of a man in the shade
   let alpha=fresnel+.107*(1.-fresnel);
   return vec4f(reflection*fresnel+vec3f(.015,.024,.028)*alpha+vec3f(2.02,1.773,1.657)*glint*g.beam.xyz*g.daylight.y,alpha);
 }

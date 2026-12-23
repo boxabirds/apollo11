@@ -59,6 +59,7 @@ import {originLabel,type Transmission} from '../sound/missionVoices.ts'
 import './radio.css'
 import {SurfaceChecklist,checklistButton} from './surfaceChecklist.ts'
 import {approachAt,earthsetAt} from '../flight/journey.ts'
+import {estimateNote} from './estimates.ts'
 import {recoveryNews} from '../flight/recoveryForce.ts'
 import {playbackBar} from './playback.ts'
 import {PresentationTime} from './present.ts'
@@ -433,7 +434,7 @@ export class Hud{
     this.captionTime=0
     app.className='hud'
     app.innerHTML=`
-    ${presenting?'<div class="present-time"><span class="present-clock"></span><span class="present-speed"></span></div>':''}
+    ${presenting?'<div class="present-time"><span class="present-clock"></span><span class="present-speed"></span></div><div class="estimate" role="status"></div>':''}
     ${playbackBar()}
     <div id="learn-hint" class="coach" role="status" hidden><span class="by-keys">${learnHintText.keys}</span><span class="by-touch">${learnHintText.touch}</span></div>
     <div class="hud-head">
@@ -446,7 +447,7 @@ export class Hud{
       </div>
       <div class="tools"><button class="tool rate" data-do="rate" title="Time acceleration and orbital views (R)"></button>${tool('skip','Advance to next event (N)','SkipForward')}${tool('view','Change camera (C)','Camera')}${tool('systems','Spacecraft systems (I)','Gauge')}${learnTool()}${tool('sound','Sound settings · M to mute',prefs.audio&&prefs.volume?'Volume2':'VolumeX')}${tool('settings','Settings · Music, sound and graphics (,)','Settings')}${tool('pause','Flight menu (Esc)','Menu')}</div>
     </div>
-    <div class="stack">
+    <div class="stack">${presenting?'':'<div class="estimate" role="status"></div>'}
       <div class="told" role="status" hidden></div>
       <div class="radio" id="radio" aria-live="polite" hidden></div>
       <div class="time-cue" aria-hidden="true">
@@ -793,6 +794,9 @@ export class Hud{
     const rate=m.indicatedRate
     const cue=$('.time-cue'),change=this.rateNotice.update(rate,dt)
     const timing=this.timing.update(p==='eva',s.age,s.time,rate,dt)
+    const note=$('.estimate'),estimated=estimateNote(s)
+    if(estimated)put(note,estimated) // the words stay while they fade
+    note.classList.toggle('shown',!!estimated)
     if(this.presentation){
       const {clock:showClock,speed}=this.presentation.update(s,dt,rate,timing?.multiplier)
       const time=$('.present-clock'),factor=$('.present-speed')

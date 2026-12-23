@@ -27,22 +27,34 @@ function cover(phi,t,bias=0){
     .162+b*(.162+roll+ease*.020)+.011*ease,
     .021+c*(.175+roll+.005*ease)]
 }
-export function helmet(d){
+// The gold visor's sheet, in its own place over the opening.
+const visorSheet=()=>arc(25,v=>arc(29,u=>{
+  const a=2*u-1,b=2*v-1
+  const x=a*sqrt(1-b*b/2),y=b*sqrt(1-a*a/2),phi=atan2(y,x)
+  return lens(phi,hypot(x,y)*aperture(phi))
+}))
+/** The gold visor alone, for the helmet with its visor raised (src/world/visor.ts). */
+export function goldVisor(d){d.sheet('visor',visorSheet(),.002)}
+/** The clear protective visor, which stays down behind the gold one. */
+export function clearVisor(d){
+  d.sheet('helmetShell',visorSheet().map(row=>row.map(([x,y,z])=>[.975*x,.162+.975*(y-.162),.021+.975*(z-.021)])),.0012)
+}
+/** The same assembly with the gold visor out of its opening and room for the man's head. */
+export function openHelmet(d){helmet(d,true)}
+export function helmet(d,open=false){
   const arcAt=(fn,phi0=-PI,length=tau,n=72)=>arc(n,t=>fn(phi0+length*t))
   const band=(mat,w,a,b,distance=0)=>{
     for(const phi0 of [-PI,0])d.sheet(mat,arc(2,t=>arcAt(phi=>
       lens(phi,aperture(phi)+mix(a,b,t),distance),phi0,PI,36)),w)
   }
   // The protected bubble and black stiffener show at the perimeter.
-  d.ball('rubber',[0,.161,.018],[.144,.154,.161],32,20)
+  if(!open)d.ball('rubber',[0,.161,.018],[.144,.154,.161],32,20)
+  // Open, the dark lining goes round behind the head and leaves the face clear.
+  else for(const phi0 of [-PI,0])d.sheet('rubber',arc(9,t=>arcAt(phi=>
+    lens(phi,mix(aperture(phi)+.02,PI-.01,t),-.007),phi0,PI,36)),.002)
   band('collar',.004,-.038,.113,-.002)
   band('glass',.002,.014,.082,.0002)
-  const glass=arc(25,v=>arc(29,u=>{
-    const a=2*u-1,b=2*v-1
-    const x=a*sqrt(1-b*b/2),y=b*sqrt(1-a*a/2),phi=atan2(y,x)
-    return lens(phi,hypot(x,y)*aperture(phi))
-  }))
-  d.sheet('visor',glass,.002)
+  if(!open)goldVisor(d)
   const trim=(mat,fn,w,n=36)=>{
     for(const phi0 of [-PI,0])d.tube(mat,arcAt(fn,phi0,PI,n),w,6)
   }

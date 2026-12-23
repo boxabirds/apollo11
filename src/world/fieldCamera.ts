@@ -392,7 +392,14 @@ export function fieldCamera(f:Frame,s:State,view:Tracking,aspect:number,actor:Ac
     // Widen from the side as the empty hoop travels under the LM.
     // Following its flight downrange would put the eye in the stage.
     const throwArc=smooth(21.33,22.975,u)
-    stage(origin(pouch).lerp(origin(ring),.433),frame,-.458-.651*throwArc,.216+.34*throwArc,1.51+.263*throwArc,46+14*throwArc,toss)
+    // Nor may it follow far from him: the flag's bundle on the ladder and the tools
+    // on the table stand behind the lens.
+    stage(origin(pouch).lerp(origin(ring),.433-.24*throwArc),frame,-.458-.44*throwArc,.216+.34*throwArc,1.51-.12*throwArc,46+18*throwArc,toss)
+    // The 16 mm film shows his face here, with the gold visor up, as he takes the
+    // handle off (109:35:08 to 109:35:43). Hold his hands and his helmet, and stand
+    // back as he bends to push the handle into the soil.
+    const bent=smooth(17.6,19,u)
+    stage(pos(frame,-.03,1.4-.32*bent,.26),frame,-.2,.2-.04*bent,1.62+.62*bent,43,now(u,16.9,18.2,20.2,21.5))
     const target=pos(pocket,0,.127,0).lerp(origin(pouch),.13+.395*wide+.215*now(u,27.91,28.66,29.57,30.35))
     stage(target,frame,.534+.188*wide,.467-.081*wide,.601+.306*wide,37+4*wide,stow)
     f.shadowAt.lerp(view.at,focus)

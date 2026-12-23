@@ -12,7 +12,8 @@ export function writeVisor(f:Frame,out:Float32Array){
   const m=f.visor.clone().invert(),c=f.cam,eye=c.eye.clone().applyMatrix4(m)
   eye.y-=.162;eye.z-=.021
   const rho=Math.hypot(eye.x/.153,eye.y/.162,eye.z/.175)
-  const weight=(1-smooth(.64,.97,rho))*(1-f.television)
+  // With the gold visor up he looks through clear layers, which return too little to draw.
+  const weight=(1-smooth(.64,.97,rho))*(1-f.television)*(1-f.visorUp)
   if(weight===0)return
   eye.toArray(out,12)
   out[15]=weight

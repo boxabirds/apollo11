@@ -36,6 +36,9 @@ export const tv={
   final:[76.6,80] as const, // left 5 degrees, back right half as much
   back:[82,113] as const // walks back to the bay
 }
+/** The commander's right hand leaves the mast, lowers his gold visor and comes back, as he walks
+ * into the sunlight (109:55:39 to 109:55:44). An estimate: the record has no time for it (visor.ts). */
+export const visorTimes={reach:[21.8,23.2] as const,lower:[23.25,24] as const,back:[24.05,25.5] as const}
 export const tvSeconds=tv.back[1]
 /** When the camera leaves the support and when it sits on the tripod head. */
 export const offBay=13.4,onHead=19.4,setDown=56.8

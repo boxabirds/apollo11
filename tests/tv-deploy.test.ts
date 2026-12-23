@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import {visorTimes} from '../src/flight/tvTimes.ts'
 import {readFileSync} from 'node:fs'
 import glove from '../src/data/glove.json' with {type:'json'}
 import {Mission} from '../src/flight/mission.ts'
@@ -169,7 +170,9 @@ test('he carries it at a walk, gloves on the mast, and turns away from the Sun',
   assert(pilotTop<=1.04,'pilot top speed '+pilotTop.toFixed(3))
   assert(apart>=.8,'the two come within '+apart.toFixed(3)+' m')
   for(const r of carry){
-    assert(r.anchors[0]<=1&&r.anchors[1]<=1,'gloves '+r.anchors.map(x=>x.toFixed(2))+' mm from the mast at '+r.u.toFixed(2))
+    // The right hand goes to his visor and comes back meanwhile (visor.test.ts). The left one stays.
+    const away=r.u>visorTimes.reach[0]&&r.u<visorTimes.back[1]
+    assert((away||r.anchors[0]<=1)&&r.anchors[1]<=1,'gloves '+r.anchors.map(x=>x.toFixed(2))+' mm from the mast at '+r.u.toFixed(2))
     assert.equal(r.stage.tripod,'hand')
   }
   // Phase-locked stride: a boot that is down does not move.
