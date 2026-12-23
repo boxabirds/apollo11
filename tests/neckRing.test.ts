@@ -2,7 +2,7 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {Ray,type Matrix4,type Vector3} from 'three'
 import {M,V,child} from '../src/gpu/geometry.ts'
-import {NeckRing,neckBase,nodOf,ringAt} from '../src/world/neckRing.ts'
+import {neckBase,nodOf,ringAt} from '../src/world/neckRing.ts'
 import {capMesh,headParts,type HeadName} from '../src/world/headMeshes.ts'
 import {solvePose} from '../src/world/body.ts'
 import {SightMesh} from './sight-line.ts'
@@ -44,34 +44,13 @@ test('no head and no cap touches the leaning ring at any nod or turn they make',
     assert(least>.001,`${name}, nod ${nod}, turn ${turn}: ${mm(least)} from the ring`)
   }
 })
-test('the helmet clears cap and head all the while the ring turns under it',()=>{
-  // It goes on with the ring still leaning. Inside of models/pressure.mjs bubble, less 2 mm of shell.
-  const middle=V(0,.149,.019),half=V(.184,.197,.209)
-  for(const [name,points] of worn)for(const nod of [.36,.43,.45])for(const soft of [0,.25,.5,.75,1]){
-    const to=ringAt(chest,nod,soft).clone().invert().multiply(headAt(nod)),p=V()
-    for(const q of points)if(q.y>.07)assert(p.copy(q).applyMatrix4(to).sub(middle).divide(half).length()<1,`${name} touches the bubble at ${q.toArray().map(mm)}, ring at ${soft}`)
-  }
-})
-test('the ring turns smoothly when a helmet goes on or comes off, at any speed of the flight',()=>{
-  const ring=new NeckRing(),head=headAt(.43),back=V(0,top,-outside),dt=1/60
-  let clock=5,was=back.clone().applyMatrix4(ring.update(chest,head,true,clock)),fastest=0
-  const level=was.clone(),run=(sealed:boolean)=>{
-    for(let i=0;i<180;i++){
-      const now=back.clone().applyMatrix4(ring.update(chest,head,sealed,clock+=dt))
-      fastest=Math.max(fastest,now.distanceTo(was));was=now
-    }
-  }
-  run(false);assert(was.y-level.y>.07,'it did not lean')
-  run(true);assert(was.distanceTo(level)<1e-6,'it did not come back level')
-  assert(fastest<.003,'it jumps '+mm(fastest)+' in a frame')
-  // A nod carries it along without a jump either.
+test('the ring follows a nod without a jump',()=>{
+  const back=V(0,top,-outside)
   let before:Vector3|undefined
   for(let nod=-.7;nod<.7;nod+=.005){
     const now=back.clone().applyMatrix4(ringAt(chest,nod,1))
     assert(!before||now.distanceTo(before)<.003,'it jumps at a nod of '+nod.toFixed(2));before=now
   }
-  // After a jump of the flight nothing is under way.
-  assert(back.clone().applyMatrix4(ring.update(chest,head,false,clock+60)).y-level.y>.07)
   assert(Math.abs(nodOf(chest,headAt(.31,.2))-.31)<1e-9)
 })
 test('cloth closes the way from the shoulders to the ring, and none of it shows while the ring is level',()=>{
@@ -92,6 +71,26 @@ test('cloth closes the way from the shoulders to the ring, and none of it shows 
   for(let b=0;b<2*Math.PI;b+=Math.PI/12)for(let y=.53;y<.594;y+=.008){
     const out=V(Math.sin(b),0,Math.cos(b)),ray=new Ray(V(0,y,0).addScaledVector(out,.4),out.clone().negate()),cloth=hit(level,ray.origin,ray.direction),cover=suit.firstHit(ray)
     assert(!cloth||cover&&cover.distanceTo(ray.origin)<cloth.distanceTo(ray.origin),`the cloth of the ring shows through the shoulders at ${b.toFixed(2)}, ${mm(y)}`)
+  }
+})
+test('the pressure helmet lies on the headrest, and a bare head on the pad that is put there for entry',()=>{
+  const couch=SightMesh.read('couch'),pad=SightMesh.read('headrestPad'),dome=SightMesh.read('bubble')
+  // How far the points of a thing are over the couch or its pad: they lie down along +Z, with +Y up.
+  const over=(points:Vector3[],at:Matrix4,rests:SightMesh[])=>Math.min(...points.map(q=>{
+    const p=q.clone().applyMatrix4(at)
+    if(p.z<.62)return 1 // m, there the shoulders begin
+    const top=Math.max(...rests.map(r=>r.firstHit(new Ray(V(p.x,.78,p.z),V(0,-1)))?.y??-1))
+    return p.y-top
+  }))
+  for(let clock=0;clock<12;clock+=3)for(const centerSeat of [false,true]){
+    const seat=(clothing:'sealed'|'coveralls')=>solvePose(M(),{step:0,move:0,eva:false,seated:true,centerSeat,clothing,headrest:clothing==='coveralls'},clock)
+    const p=seat('sealed'),lies=over(dome.points.filter(q=>q.y>foot),child(p.chest,0,neckBase,0),[couch])
+    assert(lies>0&&lies<.02,'the helmet is '+mm(lies)+' over the headrest')
+    const bare=seat('coveralls').helmet
+    for(const name of ['headCommander','headLander','headPilot']){
+      const rests=over(SightMesh.read(name).points.filter(q=>q.y>.1),bare,[couch,pad])
+      assert(rests>-.012&&rests<.03,name+' is '+mm(rests)+' over the pad')
+    }
   }
 })
 test('the leaning ring clears the headrest of the couch',()=>{
@@ -147,11 +146,11 @@ test('the ring of the pressure helmet is no thicker than the one it locks to, an
 })
 test('the feed port goes through the dome low at his left, as on the launch morning',()=>{
   // KSC-69PC-347, measured against the ring: some 76 mm above it, 73 degrees round from the front.
-  const port=SightMesh.read('pressureHelmet').points.filter(p=>p.y>.045&&p.x>.12),dome=SightMesh.read('bubble')
+  const port=SightMesh.read('pressureHelmet').points.filter(p=>p.y>.045&&p.x>.08&&p.z>0),dome=SightMesh.read('bubble')
   const middle=port.reduce((m,p)=>m.addScaledVector(p,1/port.length),V())
   assert(Math.abs(middle.y-.076)<.015,'it is '+mm(middle.y)+' above the ring')
   assert(Math.abs(Math.atan2(middle.x,middle.z)*180/Math.PI-73)<10,'it is '+(Math.atan2(middle.x,middle.z)*180/Math.PI).toFixed(0)+' degrees round')
   const through=port.map(p=>{const out=V(p.x,0,p.z).normalize(),h=dome.firstHit(new Ray(V(0,p.y,0).addScaledVector(out,.4),out.clone().negate()))!;return Math.hypot(p.x,p.z)-Math.hypot(h.x,h.z)})
   assert(Math.min(...through)<-.006&&Math.max(...through)>.018,'it does not go through the glass')
-  assert(Math.min(...through)>-.018,'the cap is inside the dome')
+  assert(Math.min(...through)>-.024,'the cap is inside the dome')
 })

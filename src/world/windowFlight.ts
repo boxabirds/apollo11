@@ -171,8 +171,8 @@ export function ownHead(w:World,f:Frame,s:State,lm=false){
   const suit=lm?'sealed':wardrobe.men[role].clothing
   if(!crew)return
   const {helmet,chest}=crew
-  // Columbia's men wear their helmets on the ring of the suit, which may still be turning.
-  const ring=lm?child(chest,0,neckBase,0):w.crew[role].neckRing.at
+  // Columbia's men wear their helmets on the ring of the suit.
+  const ring=lm?child(chest,0,neckBase,0):w.crew[role].neckRing
   if(suit==='sealed'){
     if(!lm)f.draw('pressureHelmet',ring)
     f.draw('bubble',ring,1,0,false)

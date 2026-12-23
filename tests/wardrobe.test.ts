@@ -10,6 +10,7 @@ import {columbiaClothes} from '../src/flight/clothing.ts'
 import {CrewMember} from '../src/world/astronaut.ts'
 import {cabinView,wardrobe} from '../src/world/cabin.ts'
 import {bagAt} from '../src/world/wardrobe.ts'
+import {lmView} from '../src/world/lmCabin.ts'
 import type {State} from '../src/flight/state.ts'
 
 // Columbia's cabin drawn at the seat's own camera, without a GPU.
@@ -115,5 +116,18 @@ test('the bags hang on the wall, clear of the cabin and of the men in their couc
     }
     assert(wall>-.03&&wall<.03,'bag '+r+' hangs '+(100*wall).toFixed(1)+' cm from a wall')
     assert.deepEqual(through,{},'bag '+r)
+  }
+})
+test('in Eagle, before and after the moonwalk, each of the two men wears his helmet',()=>{
+  // The visors that go over them outside are not drawn in the cabin: nothing there stands for the engine
+  // cover, on which they lay (Lunar Surface Journal, 108:30:56).
+  for(const [phase,time] of [['doi',at(101,40)],['pdi',at(102,35)],['landed',at(104,0)],['return',at(112,30)],['return',at(121,0)],['rendezvous',at(125,0)]] as const){
+    const f=new Frame(new Any() as never);f.clock=clock+=1/hz
+    lmView(f,{...Mission.start('final','easy').s,phase,time} as State,M(),crew,1.6,0,0,1,false)
+    const names=f.names.slice(0,f.count)
+    assert.equal(names.filter(n=>n==='pressureHelmet').length,2,phase+' at '+time)
+    // The commander's own dome is not in his view.
+    assert.equal(names.filter(n=>n==='bubble').length,1,phase+' at '+time)
+    assert(!names.includes('helmetBag'))
   }
 })

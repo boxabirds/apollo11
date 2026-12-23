@@ -176,6 +176,19 @@ function cushion(d,id,p,[w,h,l],corner,rot){
     }))]
   }),p,rot)
 }
+// The headrest carries the back of the pressure helmet. For an entry without suits, pads 5 x 13 x 2 in
+// raise the bare head to the eye position it has in the helmet (Apollo Operations Handbook, Block II,
+// volume 1, 2.12.5.4.9). So the bare headrest is lower than a bare head by the thickness of the pad. m.
+const restTop=.5145,restAt=.868,entryPad=[.33,.051,.127]
+/** Black sponge, with a pocket at each end that slips over the headrest. */
+function headrestPad(d){
+  const [w,h,l]=entryPad,pocket=.045,wall=.006 // m, the pockets by eye
+  cushion(d,'rubber',[0,restTop+h/2,restAt],[w,h,l],.02)
+  for(const k of sides){
+    d.box('rubber',[k*(w/2-wall/2),restTop-.018,restAt],[wall,.05,l*.9],.002)
+    d.box('rubber',[k*(w/2-pocket/2),restTop-.043,restAt],[pocket,wall,l*.9],.002)
+  }
+}
 function couch(d){
   for(const k of sides){
     const x=k*.247
@@ -189,8 +202,8 @@ function couch(d){
   // The seat and back are cloth slings laced round the side tubes, not slabs.
   sling(d,[[.873,.475],[.733,.493],[.54,.512],[.341,.532],[.141,.548],[-.04,.563]].map(([z,y])=>[y,z]),false)
   for(const s of sides)cushion(d,'rubber',[s*.185,.569,.378],[.057,.069,.592],.028,[5.2,0,0])
-  cushion(d,'rubber',[0,.492,.844],[.348,.086,.312],.05)
-  cushion(d,'cabinCloth',[0,.533,.868],[.32,.065,.286],.055,[6,0,0])
+  cushion(d,'rubber',[0,restTop-.049,.844],[.312,.042,.312],.05)
+  cushion(d,'cabinCloth',[0,restTop-.0325,restAt],[.31,.065,.286],.055)
   sling(d,[[.592,-.142],[.668,-.153],[.746,-.165],[.824,-.176],[.888,-.186]],true)
   cushion(d,'cabinCloth',[0,.928,-.393],[.45,.058,.376],.05)
   d.box('interior',[0,.967,-.676],[.479,.226,.063],.023)
@@ -319,4 +332,4 @@ const seat={...columbia,cabinCloth:'armalon',interior:'upholstery',consoleRim:'u
 // Its large faces are sheets screwed to the frame behind them.
 const walls={...columbia,interior:'cabinPanel',consoleRim:'greyPanel'}
 export const cabin={...lmCabin,...dressed(columbia,{portFrames,hatchDoor,cabinHatch}),...dressed(walls,{cabinHull,coverLiner}),
-  ...dressed(seat,{couch,armrests,harness}),commandPanes,boostMasks,toggle,guard,selector,flightBall,meterNeedle,instrumentPanel,cmToggle,cmCentre,cmCover,cmStripedCover,cmKnob,cmNeedle,cmPointer,lens,dskyDigit,warningLight}
+  ...dressed(seat,{couch,headrestPad,armrests,harness}),commandPanes,boostMasks,toggle,guard,selector,flightBall,meterNeedle,instrumentPanel,cmToggle,cmCentre,cmCover,cmStripedCover,cmKnob,cmNeedle,cmPointer,lens,dskyDigit,warningLight}

@@ -56,7 +56,6 @@ export class Wardrobe{
       if(!fresh&&bag&&!outOfPicture(cam,point.setFromMatrixPosition(child(bagAt(cabin,role),0,crown,0)),size.bag))continue
       if(!fresh&&!left&&!this.unseen(crew[role],cam,clothing==='coveralls'||man.clothing==='coveralls',lines(role)))continue
       man.clothing=clothing;man.helmet=helmet
-      crew[role].neckRing.reset()
     }
   }
   private unseen(man:CrewMember,cam:Camera,whole:boolean,line:Vector3){

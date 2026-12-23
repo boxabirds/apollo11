@@ -7,9 +7,10 @@ import {MOON_G} from '../src/flight/dynamics.ts'
 import {throttleBand} from '../src/flight/eagle.ts'
 import {Mission} from '../src/flight/mission.ts'
 import {PressureCover} from '../src/cloth/cover.ts'
+import {glass} from '../src/world/neckRing.ts'
 import {solvePose,type Pose} from '../src/world/body.ts'
 import {stops,jointAngles,shoulderLimit} from '../src/world/handPose.ts'
-import {handControls,lmView,lmParallax,throttleThrow} from '../src/world/lmCabin.ts'
+import {glassAt,handControls,lmView,lmParallax,throttleThrow} from '../src/world/lmCabin.ts'
 import type {CrewMember} from '../src/world/astronaut.ts'
 import {CabinClearance,cabin,pads,model,type Controls} from './lm-fit.ts'
 import layout from '../models/lm-layout.json' with {type:'json'}
@@ -160,13 +161,13 @@ test('parallax stays inside the pressure bubble throughout a tilted cabin and th
     f.clock=7*yaw+pitch
     const cam=view(.462,yaw,pitch,1.4,vehicle)
     const rig=pilots[0].rig()
-    const inv=child(rig.chest,0,.624+.149,.019).invert()
+    const inv=glassAt(rig.chest,pitch).invert()
     for(let j=0;j<24;j++){
       const offset=cam.up.clone().multiplyScalar(Math.sin(j*Math.PI/12)).addScaledVector(cam.right,Math.cos(j*Math.PI/12))
       lmParallax(cam.eye,offset,rig.chest,pitch)
       assert(offset.length()>.001&&offset.length()<=.056)
       const p=cam.eye.clone().add(offset).applyMatrix4(inv)
-      assert(p.divide(V(.186,.199,.211)).length()<.905)
+      assert(p.divide(V(...glass.half)).length()<.925)
     }
   }
   for(const [phase,a]of [['final',1.8],['landed',MOON_G],['return',MOON_G],['rendezvous',0]]as const){

@@ -77,7 +77,7 @@ function lunarPanel(x:number,y:number,z:number){
 }
 
 const direct:Record<string,string>={
-  harness:'harness',couch:'couch',armrests:'rcs-controls',coverLiner:'cabin-pressure',
+  harness:'harness',couch:'couch',headrestPad:'couch',armrests:'rcs-controls',coverLiner:'cabin-pressure',
   flightBall:'fdai',dskyDigit:'dsky',lmTape:'lm-tape',lmPointer:'lm-pointer',
   lpd:'lpd',lmStick:'lm-stick',lmLever:'lm-stick',lmThrottle:'lm-stick',
   lmGimbal:'lm-stick',lmCuff:'lm-stick',lmThrottleGlove:'lm-stick',lmStickGlove:'lm-stick',

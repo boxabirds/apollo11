@@ -11,6 +11,7 @@ import {ground} from '../flight/terrain.ts'
 import {computerAim} from '../flight/landingRun.ts'
 import type {CrewMember} from './astronaut.ts'
 import {restCamera,restingCommander} from './restShot.ts'
+import {glass,neckBase} from './neckRing.ts'
 import panel from '../../models/lm-layout.json' with {type:'json'}
 
 const switches=panel.switches.flatMap(([x,y,spacing,row,type])=>{
@@ -119,15 +120,24 @@ export function handControls(body:Matrix4,x:number,lever:number,pitch:number,rol
 // that motion with the bubble ellipsoid in the actual breathing chest
 // frame (models/pressure.mjs) and reserve space for the near plane.
 const headDip=(pitch:number)=>smoother(.308,.824,-pitch)
+const offTheGlass=.012 // m, the camera's near plane
+// To look down at the hand controllers he leans from the waist, and the helmet comes along with his eyes:
+// there is no room in it for this. m
+const leaning={low:.018,ahead:.063}
+/** The middle of the glass round the player's eye, for how far he looks down. */
+export function glassAt(chest:Matrix4,pitch:number){
+  const [x,y,z]=glass.middle,down=headDip(pitch)
+  return child(chest,x,neckBase+y-leaning.low*down,z+leaning.ahead*down)
+}
 export function lmParallax(eye:Vector3,offset:Vector3,chest?:Matrix4,pitch=0){
   const length=offset.length()
   if(length<1e-9)return
   // A nod already uses some of the head travel inside the bubble.
   let travel=.056-.033*headDip(pitch)
   if(chest){
-    const inverse=chest.clone().invert()
-    const radii=V(.186-.022,.199-.022,.211-.022)
-    const p=eye.clone().applyMatrix4(inverse).sub(V(0,.624+.149,.019)).divide(radii)
+    const inverse=glassAt(chest,pitch).invert()
+    const radii=V(...glass.half).subScalar(offTheGlass)
+    const p=eye.clone().applyMatrix4(inverse).divide(radii)
     const d=offset.clone().transformDirection(inverse).divide(radii)
     const a=d.lengthSq(),b=p.dot(d)
     const exit=(Math.sqrt(Math.max(0,b*b+a*(1-p.lengthSq())))-b)/a
@@ -160,7 +170,7 @@ export function lmView(f:Frame,s:State,lm:Matrix4,crew:CrewMember[],aspect:numbe
   const down=headDip(pitch)
   const az=gaze(yaw-.028,-1.552,1.302,.129)
   const lateral=-(.012+.034*down)*Math.sin(az+.028)
-  const offset=V(eyeX+sway+lateral+shudder*Math.sin(clock*79),shudder*Math.cos(clock*88)-.018*down,-.063*down)
+  const offset=V(eyeX+sway+lateral+shudder*Math.sin(clock*79),shudder*Math.cos(clock*88)-leaning.low*down,-leaning.ahead*down)
   cam.eye.copy(offset).applyMatrix4(body)
   // A portrait lens already includes more of the downward view.
   // Stop the nod at the hand controls, before staring into the collar.

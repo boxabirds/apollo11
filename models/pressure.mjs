@@ -7,9 +7,13 @@ const V=(x,y,z)=>new Vector3(x,y,z)
 // remains registered to the neck ring as the head turns inside it. The three wore orange-red
 // rings: Armstrong and Collins on launch day (KSC-69PC-377, 69PC-373), Aldrin in the countdown
 // test on 3 July (69PC-365). The blue ones of Armstrong's and Collins's portraits are other suits.
-// The dome is an ellipsoid that narrows into the ring under it (S69-31742). Glass goes on down
-// inside the suit, so that no edge of it shows. Sizes by eye, m.
-const dome={y:.149,z:.019,half:[.186,.199,.211],into:.124,from:.078,at:.02,foot:-.03}
+// The dome is an ellipsoid that narrows into the ring under it (S69-31742). It is deeper than wide.
+// Museum records of this helmet, with its ring, in cm: 25.4 x 27.9 x 30.5 (Conrad, NASM A19711835001),
+// 28.6 x 28.6 x 32.4 (Bean, A19711837001), 26 x 27.9 x 30.5 (training, A19850452000). Taking the greatest as
+// the height is ours. Armstrong's in KSC-69PC-347 is some 27 wide by the distance of his eyes, and as wide
+// as the ring; 6900843 and S69-58882 have the outline of an ellipsoid, widest 12 cm above the ring.
+// So 27 x 28.6 x 30.5. Glass goes on down inside the suit, so that no edge of it shows. m.
+const dome={y:.149,z:.0105,half:[.135,.155,.143],into:.124,from:.078,at:.02,foot:-.03}
 function section(y){
   const s=Math.sqrt(Math.max(0,1-((Math.max(y,dome.at)-dome.y)/dome.half[1])**2)),n=ease((dome.from-y)/(dome.from-dome.at))
   return {across:(1-n)*dome.half[0]*s+n*dome.into,along:(1-n)*dome.half[2]*s+n*dome.into,z:(1-n)*dome.z}
@@ -28,9 +32,9 @@ function pressureHelmet(d){
   for(const k of sides)d.box('chalk',[k*.0016,.0187,.1296],[.0009,.0006,.004],.0002,[40,0,0])
   // The pad that spreads the oxygen, down the back of the dome from over the head.
   d.sheet('chalk',arc(8,u=>arc(20,t=>{
-    const y=.034+.29*Math.sin(Math.PI/2*t),{across,along,z}=section(y),a=Math.PI+(u-.5)*.72*Math.sqrt(1.02-Math.abs(2*t-1)**8),s=.965
+    const y=.034+.245*Math.sin(Math.PI/2*t),{across,along,z}=section(y),a=Math.PI+(u-.5)*.72*Math.sqrt(1.02-Math.abs(2*t-1)**8),s=.968
     return [s*across*Math.sin(a),y,z+s*along*Math.cos(a)]
-  })),.004)
+  })),.003)
   // The feed port at his left, through the shell: flange, stem and cap. Measured on KSC-69PC-347 against
   // the ring: 76 mm above it, 73 degrees round from the front, 43 mm across, good to some 15 mm and 10 degrees.
   const port=[.076,73*deg],shell=(y,a)=>{const {across,along,z}=section(y);return V(across*Math.sin(a),y,z+along*Math.cos(a))}

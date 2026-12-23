@@ -1,6 +1,7 @@
 import {interference,type Surroundings} from './limbContact.ts'
-import {Quaternion,type Matrix4,type Vector3} from 'three'
+import {Euler,Quaternion,type Matrix4,type Vector3} from 'three'
 import {M,V,X,Y,Z,child} from '../gpu/geometry.ts'
+import {neckBase} from './neckRing.ts'
 import {clamp,TAU,smooth,mix,angle} from '../flight/math.ts'
 import {SuitSpace,suitedArm,gesturing,workBalance,type Gesture,type Leaning,type Prior,type Guard} from './armature.ts'
 import {clearance,type Panel,type Lift} from './gloveContact.ts'
@@ -73,6 +74,8 @@ export interface Pose{
   /** Hips back by dz metres and trunk pitched by da radians for a load
    * held in front of the chest. Replaces the reactive balance by weight. */
   poise?:{dz:number,da:number,weight:number}
+  /** In the couch, without a helmet: his head lies on the pad of the headrest. */
+  headrest?:boolean
   /** How much of this frame's stance is his own idle business, 0 to 1. */
   life?:number
   stroke?:{height:number,weight:number}
@@ -614,9 +617,39 @@ function carryingArm(base:Matrix4,shoulder:Vector3,elbow:Matrix4,hook:Hook,k:num
   }
   return {arm,wrist,glove:glove.setPosition(arm.end),curl:1}
 }
+// Inside the pressure helmet, which is fixed to the suit, there is room for the head and its cap and
+// little more (models/pressure.mjs). He sits low in it and a little ahead, turns his head about a point
+// high in the neck, and hardly nods: the eyes do the rest. m and radians: the most that keeps cap,
+// nose and microphones of all three men off the glass (tests/pressure-dome.test.ts).
+export const helmetRoom={low:.025,ahead:.004,pivot:.13,nod:.055,turn:.5,tilt:.02}
+const sightRange=1.5 // m, how far away the eyes look for what the head would have turned to
+// Of the way that the head cannot go, the share that the eyes make good: all of it, in the couch, would
+// lower the lids until he looks asleep. By eye.
+const sightShare=.45
+const bearing=new Euler(),within=(x:number,most:number)=>most*Math.tanh(x/most)
+/** A head in the pressure helmet, for the way it would stand free. */
+export function headInHelmet(chest:Matrix4,free:Matrix4){
+  const {low,ahead,pivot,nod,turn,tilt}=helmetRoom
+  bearing.setFromRotationMatrix(chest.clone().invert().multiply(free),'YXZ')
+  bearing.set(within(bearing.x,nod),within(bearing.y,turn),within(bearing.z,tilt))
+  return child(chest,0,neckBase+pivot-low,ahead).multiply(M().makeRotationFromEuler(bearing)).multiply(M(0,-pivot,0))
+}
+/** A suited man who is not on the Moon wears the pressure helmet alone. */
+const sealedIn=(pose:Pose)=>!pose.eva&&!pose.team&&(!pose.clothing||pose.clothing==='sealed')
 export function solvePose(base:Matrix4,pose:Pose,time:number,previous?:PreviousArms,dt=0){
+  const body={sight:undefined as Vector3|undefined,...solveBody(base,pose,time,previous,dt)}
+  return sealedIn(pose)?heldBack(body):body
+}
+/** His head as the helmet holds it, and what his eyes look at instead of his whole head. */
+function heldBack<T extends {helmet:Matrix4,chest:Matrix4}>(body:T){
+  const ahead=V(0,helmetRoom.pivot,sightRange),helmet=headInHelmet(body.chest,body.helmet)
+  return {...body,helmet,sight:ahead.clone().applyMatrix4(helmet).lerp(ahead.applyMatrix4(body.helmet),sightShare)}
+}
+function solveBody(base:Matrix4,pose:Pose,time:number,previous?:PreviousArms,dt=0){
   if(pose.seated){
-    const rest=seated(base,time+(pose.phase??0),pose.centerSeat)
+    const upright=seated(base,time+(pose.phase??0),pose.centerSeat)
+    // The pad is as high as the helmet holds the back of his head.
+    const rest=pose.headrest?heldBack(upright):upright
     return pose.drift?adrift(rest,base,pose.drift,time+(pose.phase??0)):rest
   }
   const {eva,m,air,pelvis,lumbar,chest,helmet,boots,legs,plans,ease}=solveTrunk(base,pose,time)

@@ -14,7 +14,7 @@ const inward=padCabin.clone().invert()
 // in along the middle of the cabin (ingressOrder.ts), close to any eye above the
 // couches. The camera looks away from them until they lie down: a boot or a chest
 // that near fills the picture with white cloth.
-const men={collins:V(.62,.78,.73),aldrin:V(.01,.78,.73),armstrong:V(-.6,.78,.73)} // faces, once strapped in
+const men={collins:V(.62,.72,.73),aldrin:V(.01,.72,.73),armstrong:V(-.6,.72,.73)} // faces, once strapped in
 type Key={at:number,eye?:Vector3,aim?:Vector3,yaw?:number,pitch?:number,fov?:number}
 // Seconds, cabin coordinates in metres, and the lens in degrees. A turn is
 // measured from the view from the seat. The first and last are the arm and the seat.
@@ -22,13 +22,13 @@ const way:Key[]=[
   {at:0,yaw:0,pitch:0},
   {at:1.35,eye:V(-.05,1.13,1.27),yaw:-26,pitch:-8,fov:66},
   {at:2.4,eye:V(-.24,1.24,.45),yaw:-102,pitch:-6,fov:56},
-  {at:3.6,eye:V(-.46,1.31,.33),aim:men.armstrong,fov:41},
-  {at:4.5,eye:V(-.48,1.32,.32),aim:men.armstrong,fov:31},
-  {at:5.4,eye:V(-.45,1.32,.31),aim:men.armstrong,fov:36},
-  {at:6.8,eye:V(-.34,1.33,.3),aim:men.aldrin,fov:37},
-  {at:8,eye:V(-.21,1.33,.31),aim:men.aldrin,fov:41},
-  {at:9.1,eye:V(-.14,1.32,.33),aim:men.collins,fov:43},
-  {at:9.8,eye:V(-.17,1.26,.39),aim:men.collins,fov:47},
+  {at:3.6,eye:V(-.46,1.3,.36),aim:men.armstrong,fov:41},
+  {at:4.5,eye:V(-.47,1.29,.39),aim:men.armstrong,fov:31},
+  {at:5.4,eye:V(-.43,1.28,.39),aim:men.armstrong,fov:36},
+  {at:6.8,eye:V(-.33,1.29,.43),aim:men.aldrin,fov:37},
+  {at:7.8,eye:V(-.21,1.34,.45),aim:men.aldrin,fov:43},
+  {at:9.1,eye:V(-.1,1.33,.46),aim:men.collins,fov:43},
+  {at:9.8,eye:V(-.11,1.27,.49),aim:men.collins,fov:47},
   {at:10.7,eye:V(-.36,1.06,.55),yaw:-55,pitch:0,fov:54},
   {at:12,yaw:0,pitch:0},
 ]

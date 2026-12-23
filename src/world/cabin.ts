@@ -16,7 +16,7 @@ import {entryPropellant} from '../flight/entry.ts'
 import {recoveryAir} from '../flight/entryMotion.ts'
 import {between, isMoon, type State} from '../flight/state.ts'
 import {smRcs,turnEnd} from '../flight/docking.ts'
-import type {Seat} from '../flight/clothing.ts'
+import {headrestPads,type Seat} from '../flight/clothing.ts'
 import {ESCAPE,PERFORMANCE,pitchProgram,stack,towerYaw} from '../flight/saturn.ts'
 import {OECO1,RELEASE,RING,SEP1,SEP2,ignition,launchPropulsion} from '../flight/launchPropulsion.ts'
 import {boostPose} from './discard.ts'
@@ -390,6 +390,8 @@ export function drawCabin(f:Frame,s:State,m:Matrix4,crew?:CrewMember[],boarding?
   for(const role of [0,1,2] as const)if(wardrobe.men[role].helmet==='bag')f.draw('helmetBag',bagAt(m,role),1,0,false)
   for(const i of [0,1,2]){
     const role=coastCrew.roles[i]
+    const headrest=headrestPads(s.time,wardrobe.men[role].clothing)
+    if(headrest)f.draw('headrestPad',child(m,seats[i],0,0),1,0,false)
     // Through the tunnel in Eagle (cabinActivity.ts): he left by moving there, and
     // his straps lie slack on the empty couch.
     if(coastCrew.away(i)){
@@ -409,7 +411,7 @@ export function drawCabin(f:Frame,s:State,m:Matrix4,crew?:CrewMember[],boarding?
     if(held<1)belt.premultiply(child(seat,0,couchTop*(1-held),0).scale(V(1,mix(looseStrap,1,held),1)).multiply(seat.clone().invert()))
     if(entry===1)f.draw('harness',belt,1,0,false)
     crew[role].render(f,seat,{
-      direct:coastCrew.direct(i),seated:true,drift,centerSeat:i===1,clothing,clipMic:role===2,
+      direct:coastCrew.direct(i),seated:true,headrest,drift,centerSeat:i===1,clothing,clipMic:role===2,
       variant:coastCrew.variant(i),step:0,move:0,eva:false,phase:role*2.3
     })
     // A suited man in his couch is on the cabin's suit circuit: supply and return hoses

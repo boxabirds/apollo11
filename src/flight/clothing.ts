@@ -8,6 +8,7 @@ import type {State} from './state.ts'
 export type Clothing='sealed'|'open'|'coveralls'
 export type Seat=0|1|2
 const met=(h:number,m:number)=>h*3600+m*60
+const lastSuitsOff=met(132,19)
 const suitOff=[met(8,0),met(7,0),met(8,0)]
 export const entrySeatChange=met(194,27)
 // Collins had the left couch for the first docking (Flight Journal 003:16:28).
@@ -30,9 +31,13 @@ export function columbiaClothes(t:number,seat:Seat):Clothing{
   if(t<met(100,25))return 'sealed'
   if(t<met(127,37))return 'open'
   if(t<met(128,21))return 'sealed'
-  if(t<met(132,19))return 'open'
+  if(t<lastSuitsOff)return 'open'
   return 'coveralls'
 }
+/** Without suits for the entry, pads on the headrests raise the men's heads to where a helmet holds
+ * them (Apollo Operations Handbook, Block II, volume 1, 2.12.5.4.9). That they go on as the last suit
+ * comes off is an assumption: the handbook says only that they are there at entry. */
+export const headrestPads=(t:number,clothing:Clothing)=>clothing==='coveralls'&&t>=lastSuitsOff
 export function cabinSeats(s:State){
   // Alone in Columbia, the CM pilot takes the left couch once the forward hatch is
   // closed (097:47:14, Flight Journal) and keeps it until all three are strapped in

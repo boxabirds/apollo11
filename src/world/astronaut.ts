@@ -3,7 +3,7 @@ import {drawUtility} from './stereoParts.ts'
 import {legDust,coating} from './soil.ts'
 import type {Soil} from '../flight/regolith.ts'
 import type {Matrix4} from 'three'
-import {Frame,Mesh,child,V} from '../gpu/geometry.ts'
+import {M,Frame,Mesh,child,V} from '../gpu/geometry.ts'
 import {clamp,mix} from '../flight/math.ts'
 import {drawHand} from './glove.ts'
 import {PressureCover} from '../cloth/cover.ts'
@@ -15,7 +15,7 @@ import {cameraFrame,drawCamera} from './dataCamera.ts'
 export type {Pose} from './body.ts'
 import {drawCapped,drawHead,type HeadName} from './heads.ts'
 import {drawOpenHelmet} from './visor.ts'
-import {NeckRing,neckBase} from './neckRing.ts'
+import {glass,neckBase,nodOf,ringAt} from './neckRing.ts'
 import {MOON_G} from '../flight/dynamics.ts'
 import {Garment,type Part} from '../cloth/garment.ts'
 import {grid} from '../cloth/grid.ts'
@@ -54,6 +54,7 @@ function shadeRoom(f:Frame,{chest,helmet,limbs}:Skeleton){
 // The pressure suit's neck ring is wider than the jacket collar (m, and a ratio).
 const suitCollar=-.14,suitNeck=1.3
 type Piece={shape:Garment,mesh:Mesh}
+const ownEye=.3 // m from the middle of his head: nearer than this, the camera sees with his eyes
 export class CrewMember{
   pieces=new Map<string,Piece>()
   shell?:{fabric:PressureCover,mesh:Mesh}
@@ -63,7 +64,8 @@ export class CrewMember{
   motion=0
   skeleton?:Skeleton
   patches?:SuitPatches
-  readonly neckRing=new NeckRing()
+  /** Where the ring of his suit is, with the chest's origin moved to the base of the neck. */
+  readonly neckRing=M()
   constructor(readonly device:GPUDevice,readonly name=emblem.commander,readonly head:HeadName='commander'){}
   panel(type:Part,side:number){
     const key=type+side
@@ -122,12 +124,14 @@ export class CrewMember{
       f.draw('pressureHelmet',child(chest,0,.624,0))
     }else if(!pose.direct||pose.seated){
       f.draw(light?'jacket':flown?'padTorso':'torso',chest)
-      const ring=this.neckRing.update(chest,helmet,sealed,f.clock)
+      const ring=ringAt(chest,nodOf(chest,helmet),Number(!sealed),this.neckRing)
       if(flown&&!light)f.draw('padRing',ring)
       if(light&&!pose.team)f.draw('jacketTag',chest)
       const origin=V(0,.162,.021).applyMatrix4(helmet)
       const range=origin.distanceTo(f.cam.eye)
-      if(pose.direct){
+      if(pose.direct&&range>ownEye){
+        // The camera is still on its way into his head, which windowFlight.ts draws: he looks like the others.
+      }else if(pose.direct){
         // The eye is inside the head. Keep the clothed shoulders and
         // pressure collar in the downward view, clear of the sight line.
         // The wearer cannot see down his own neck, so close the collar.
@@ -146,9 +150,9 @@ export class CrewMember{
         f.draw(pose.clipMic?'headsetClip':'headset',helmet)
       }else{
         const coat=sealed&&range<3.8&&f.cam.forward.dot(origin.clone().sub(f.cam.eye))>.16
-        const reflection=coat?f.probe(V(0,.15,.019).applyMatrix4(ring)):0
+        const reflection=coat?f.probe(V(...glass.middle).applyMatrix4(ring)):0
         if(sealed)f.draw('pressureHelmet',ring)
-        drawCapped(f,this.head,helmet,pose.gaze)
+        drawCapped(f,this.head,helmet,pose.gaze??skeleton.sight)
         if(sealed)f.draw('bubble',ring,1,reflection,false)
       }
       if(light){
@@ -176,7 +180,7 @@ export class CrewMember{
         gusset.fabric.update(fabric.p,chest,pocket,elapsed,gravity)
         f.cloth(gusset.mesh,pocket,gusset.fabric)
       }
-      if(flown&&!pose.direct)(this.patches??=new SuitPatches()).draw(f,chest,fabric,this.name)
+      if(flown)(this.patches??=new SuitPatches()).draw(f,chest,fabric,this.name)
       const start=f.count
       f.cloth(mesh,chest,fabric,1,Number(!!pose.pocketFrame))
       if(f.count>start){

@@ -8,6 +8,7 @@ import {hatchDistance} from '../src/flight/state.ts'
 import {limits} from '../src/flight/locomotion.ts'
 import {gantryWalk,walker} from '../src/world/gantryWalk.ts'
 import {armLevel} from '../src/world/access.ts'
+import {glass} from '../src/world/neckRing.ts'
 import {solvePose} from '../src/world/body.ts'
 import {M,V} from '../src/gpu/geometry.ts'
 
@@ -124,7 +125,7 @@ test('the helmet clears the CSM placard as the crew member bows, and each head w
     const m=ring.invert().multiply(b.helmet)
     for(const v of cap){
       const p=point.copy(v).applyMatrix4(m)
-      max=Math.max(max,(p.x/.186)**2+((p.y-.149)/.199)**2+((p.z-.019)/.211)**2)
+      max=Math.max(max,[p.x,p.y,p.z].reduce((sum,x,i)=>sum+((x-glass.middle[i])/glass.half[i])**2,0))
     }
   }
   assert(min>.02,'placard clearance '+min)

@@ -55,9 +55,10 @@ export function adrift(rest:Seated,base:Matrix4,d:Drift,time:number):Seated{
   const pelvis=between(rest.pelvis,child(goal,0,0,0,wobble*wave(1),wobble*wave(2),wobble*wave(0,.7)),u)
   const lumbar=child(pelvis,0,B.lumbarY,B.lumbarZ)
   const chest=child(pelvis,0,.002*Math.sin(2.12*time),0,mix(couchLean,d.lean??trunkLean,u))
-  const nod=mix(.428+.025*Math.sin(time),d.look[1]+.05*wave(1,.4),u),turn=mix(0,d.look[0]+.11*wave(0,2),u)
-  const helmet=child(chest,0,.624,0,nod,turn,.093*Math.sin(time*.59)*(1-u))
   const seat=rest.chest.clone().invert()
+  // From the way his head lay in the couch.
+  const lay=chest.clone().multiply(seat).multiply(rest.helmet)
+  const helmet=between(lay,child(chest,0,.624,0,d.look[1]+.05*wave(1,.4),d.look[0]+.11*wave(0,2)),u)
   const limbs=rest.limbs.map(old=>{
     const {k}=old,hip=V(k*B.hip,0,0).applyMatrix4(pelvis)
     const bend=(d.legs?.[0]??hipBend)+.07*wave(1,k),shin=bend-(d.legs?.[1]??kneeBend)-.06*wave(2,k)
