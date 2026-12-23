@@ -12,16 +12,32 @@ import {fittings} from './fittings.mjs'
 // The pad variant is the suit as worn to the rocket. No control unit, so no
 // mount for one, and the patches are separate parts that ride on the cloth.
 // Inside the neck ring, seen when the helmet is off (AS11-37-5528, KSC-69PC-377): the
-// suit's lining goes down from the ring, and the knitted neck of the garment worn
-// under it stands round the wearer's own. Depths are estimates.
+// suit's lining goes down from the ring, and the garment worn under it lies round the
+// wearer's own neck. Depths are estimates.
 function neckLining(d,down=0){
   const turned=(id,line,t,ahead=0)=>d.lathe(id,[...line,...line.slice().reverse().map(([r,y])=>[r-t,y]),line[0]],44,[0,-down,ahead])
   turned('canvas',[[.106,.572],[.112,.582],[.1145,.6],[.1155,.617]],.002)
 }
-function knitCollar(d){
-  const line=[[.108,.57],[.101,.58],[.094,.593],[.0885,.607]],thick=.003
-  d.lathe('cap',[...line,...line.slice().reverse().map(([r,y])=>[r-thick,y]),line[0]],44,[0,0,-.009])
-  d.ring('cap',[0,.609,-.009],.0895,.004,44,8)
+// The white cotton undershirt, open in front (S69-31741 to 31743). Its edge by degrees from the
+// front, m: how far from the middle of the neck, and how high over its base. On the
+// portraits it reaches some 125 mm under the eyes beside the neck. The rest is by eye, clear of all three necks.
+const shirtEdge=[[0,.061,-.046],[15,.0625,-.041],[35,.063,-.021],[60,.0665,.002],[78,.0705,.0175],[92,.0745,.022],[106,.079,.0195],[125,.0835,.011],[150,.0875,.004],[180,.084,.001]]
+function undershirt(d){
+  const foot=[.109,-.054],middle=-.009 // m, where it goes down behind the lining; the neck stands behind the ring's middle
+  const edge=a=>{
+    const at=Math.abs(a)*180/Math.PI,i=Math.max(1,shirtEdge.findIndex(p=>p[0]>=at)),p=shirtEdge[i-1],q=shirtEdge[i],t=(at-p[0])/(q[0]-p[0])
+    return [p[1]+t*(q[1]-p[1]),p[2]+t*(q[2]-p[2])]
+  }
+  const cloth=(a,u)=>{
+    const [r,y]=edge(a),fold=.0016*Math.sin(Math.PI*u)*(Math.sin(a*7+u*3)+.6*Math.sin(a*13-u*4))
+    const out=r+(foot[0]-r)*u**1.35+fold
+    return [out*Math.sin(a),neckBase+y+(foot[1]-y)*u,middle+out*Math.cos(a)]
+  }
+  for(const from of [0,Math.PI]){
+    const round=t=>{const a=from+Math.PI*t;return a>Math.PI?a-2*Math.PI:a}
+    d.sheet('cap',arc(7,u=>arc(30,t=>cloth(round(t),u))),.0022)
+    d.tube('cap',arc(30,t=>cloth(round(t),0)),.0019,8)
+  }
 }
 function torso(d,pad=false){
   // Origin at pelvis, local forward +Z.
@@ -79,39 +95,44 @@ function torso(d,pad=false){
   if(pad){
     // A soft roll, out of which the cloth of the leaning ring comes.
     d.lathe('blanket',[[.118,.522],[.153,.522],[.1535,.553],[.15,.572],[.143,.586],[.133,.595],[.124,.598],[.118,.597],[.118,.522]],44)
-    knitCollar(d)
+    undershirt(d)
   }else{
     d.pipe('blanket',[0,.56,0],.151,.118,.075,44)
     neckRing(d)
   }
 }
 const neckBase=.624 // m, as in src/world/neckRing.ts
+// The moonwalk suit, always sealed: its ring stands level, with the cloth of the cover up to it.
 function neckRing(d){
-  d.pipe('iron',[0,.596,0],.124,.117,.053,44)
+  const skirt=[[.1295,.6155],[.1325,.606],[.1385,.5965],[.146,.5915]],thick=.003
+  d.lathe('blanket',[...skirt,...skirt.slice().reverse().map(([r,y])=>[r-thick,y]),skirt[0]],54)
   neckLining(d)
-  knitCollar(d)
-  d.ring('red',[0,.613,0],.125,.006,54)
-  d.ring('aluminium',[0,.626,0],.124,.007,54)
+  undershirt(d)
+  slimRing(d,neckBase,.004)
+}
+// One slim anodised ring with a groove, in white cloth up to its edge (KSC-69PC-347). Sizes by eye.
+// `tuck`: how far the latch is drawn down and in, m, to stay under the skirt of the outer helmet.
+function slimRing(d,y=0,tuck=0){
+  d.lathe('anodRed',[[.1145,-.024],[.1275,-.024],[.1275,-.008],[.131,-.006],[.131,.002],[.1285,.004],[.1285,.0055],[.13,.0065],[.127,.009],[.1165,.009],[.1145,.007],[.1145,-.024]],72,[0,y,0])
+  // The latch in front, with sloping ends, two studs and a plate, and the two lines that show it locked.
+  d.box('anodRed',[0,y-.008-tuck,.135-tuck],[.034,.019,.017],.002)
+  for(const k of sides){
+    d.box('anodRed',[k*.0255,y-.0065-tuck,.1315-tuck],[.024,.014,.012],.002,[0,k*21,k*-7])
+    d.cyl('aluminium',[k*.0035,y-.0105-tuck,.1437-tuck],.0013,.001,10,[90,0,0])
+    d.box('chalk',[k*.0016,y+.0091,.1215],[.0009,.0006,.007],.0002)
+  }
+  d.box('yellowMetal',[0,y+.0018-tuck,.1355-tuck],[.008,.0008,.005],.0003)
+  // The lever at his left.
+  const lever=72*Math.PI/180,at=[.1355*Math.sin(lever),y-.007,.1355*Math.cos(lever)]
+  d.box('steel',at,[.011,.024,.01],.0015,[0,72,0])
+  d.box('iron',[at[0]*1.03,y-.004,at[2]*1.03],[.006,.011,.009],.001,[0,72,0])
 }
 // The ring of a suit whose helmet comes off, from the base of the neck, as it leans by itself
 // (src/world/neckRing.ts). The cloth under it goes down into the shoulders, deepest at the nape,
 // and comes out of them as the ring rises there. Its depth is that rise and a little over.
 function padRing(d){
   neckLining(d,neckBase)
-  // One slim anodised ring with a groove, in white cloth up to its edge (KSC-69PC-347). Sizes by eye.
-  d.lathe('anodRed',[[.1145,-.024],[.1275,-.024],[.1275,-.008],[.131,-.006],[.131,.002],[.1285,.004],[.1285,.0055],[.13,.0065],[.127,.009],[.1165,.009],[.1145,.007],[.1145,-.024]],72)
-  // The latch in front, with sloping ends, two studs and a plate, and the two lines that show it locked.
-  d.box('anodRed',[0,-.008,.135],[.034,.019,.017],.002)
-  for(const k of sides){
-    d.box('anodRed',[k*.0255,-.0065,.1315],[.024,.014,.012],.002,[0,k*21,k*-7])
-    d.cyl('aluminium',[k*.0035,-.0105,.1437],.0013,.001,10,[90,0,0])
-    d.box('chalk',[k*.0016,.0091,.1215],[.0009,.0006,.007],.0002)
-  }
-  d.box('yellowMetal',[0,.0018,.1355],[.008,.0008,.005],.0003)
-  // The lever at his left.
-  const lever=72*Math.PI/180,at=[.1355*Math.sin(lever),-.007,.1355*Math.cos(lever)]
-  d.box('steel',at,[.011,.024,.01],.0015,[0,72,0])
-  d.box('iron',[at[0]*1.03,-.004,at[2]*1.03],[.006,.011,.009],.001,[0,72,0])
+  slimRing(d)
   const depth=bearing=>.024+.1*((1-Math.cos(bearing))/2)**1.2
   for(const from of [-.01,Math.PI-.01])d.sheet('blanket',arc(9,u=>arc(24,t=>{
     const a=from+(Math.PI+.02)*t,r=.1295+.002*Math.sin(Math.PI*Math.min(1,u*1.6)/2)+.0016*Math.sin(a*9+u*5)*Math.sin(Math.PI*u)

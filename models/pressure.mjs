@@ -4,23 +4,36 @@ import {sides,arc} from './kit.mjs'
 // remains registered to the neck ring as the head turns inside it. The three wore orange-red
 // rings: Armstrong and Collins on launch day (KSC-69PC-377, 69PC-373), Aldrin in the countdown
 // test on 3 July (69PC-365). The blue ones of Armstrong's and Collins's portraits are other suits.
+// The dome is an ellipsoid that narrows into the ring under it (S69-31742). Glass goes on down
+// inside the suit, so that no edge of it shows. Sizes by eye, m.
+const dome={y:.149,z:.019,half:[.186,.199,.211],into:.124,from:.078,at:.02,foot:-.03}
+function section(y){
+  const s=Math.sqrt(Math.max(0,1-((Math.max(y,dome.at)-dome.y)/dome.half[1])**2)),n=ease((dome.from-y)/(dome.from-dome.at))
+  return {across:(1-n)*dome.half[0]*s+n*dome.into,along:(1-n)*dome.half[2]*s+n*dome.into,z:(1-n)*dome.z}
+}
 function bubble(d){
-  d.ball('helmetShell',[0,.149,.019],[.186,.199,.211],48,32)
+  const low=[dome.foot,.01,...arc(12,t=>dome.at+(dome.from-dome.at)*t)],high=arc(22,t=>dome.y+dome.half[1]*Math.sin(Math.asin((dome.from-dome.y)/dome.half[1])*(1-t)+1.55*t)).slice(1)
+  d.loft('helmetShell',[...low,...high].map(y=>{
+    const {across,along,z}=section(y)
+    return [y,arc(48,t=>[across*Math.sin(2*Math.PI*t),z+along*Math.cos(2*Math.PI*t)]).slice(0,-1)]
+  }))
 }
 function pressureHelmet(d){
-  d.ring('anodRed',[0,.004,0],.158,.014,38,10)
-  d.ring('anodRed',[0,.018,0],.154,.008,42,8)
-  // Open: the lining of the suit and the wearer's neck show inside it.
-  d.pipe('black',[0,.011,0],.151,.142,.021,36)
-  // Feed port, vent strip, latch and locking tabs.
-  d.ball('chalk',[0,.087,-.151],[.089,.062,.035],24,12)
-  d.cyl('iron',[0,.083,-.182],.028,.017,22,[90,0,0])
-  for(const k of sides) {
-    d.box('aluminium',[k*.167,.009,.017],[.055,.042,.044],.01)
-    d.cyl('blue',[k*.194,.012,.018],.014,.007,12,[0,0,90])
-    d.box('anodRed',[k*.151,.019,.064],[.043,.027,.043],.006,[0,k*65,0])
-  }
-  d.box('anodRed',[0,.02,.159],[.072,.022,.018],.006)
+  // Its ring locks on the one of the suit and is as slim (S69-31742, KSC-69PC-347).
+  d.lathe('anodRed',[[.1165,.0092],[.129,.0092],[.1315,.0112],[.1315,.0162],[.1295,.0185],[.1265,.0205],[.1165,.0205],[.1165,.0092]],72)
+  d.ring('rubber',[0,.0205,0],.1255,.0017,72,8)
+  for(const k of sides)d.box('chalk',[k*.0016,.0187,.1296],[.0009,.0006,.004],.0002,[40,0,0])
+  // The pad that spreads the oxygen, down the back of the dome from over the head.
+  d.sheet('chalk',arc(8,u=>arc(20,t=>{
+    const y=.034+.29*Math.sin(Math.PI/2*t),{across,along,z}=section(y),a=Math.PI+(u-.5)*.72*Math.sqrt(1.02-Math.abs(2*t-1)**8),s=.965
+    return [s*across*Math.sin(a),y,z+s*along*Math.cos(a)]
+  })),.004)
+  // The feed port at his left.
+  const port=57*deg,y=.098,{across,along,z}=section(y),at=[across*Math.sin(port),y,z+along*Math.cos(port)]
+  d.frame(at,[0,57,0],()=>{
+    d.cyl('blue',[0,0,.004],.0175,.014,28,[90,0,0])
+    d.cyl('chalk',[0,0,.0115],.0145,.002,28,[90,0,0])
+  })
 }
 // The communications carrier, the soft "Snoopy" cap. Dark brown quilted cloth over the
 // sides holds the earphones, a white strip edged with black tape goes over the top, and

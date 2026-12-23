@@ -115,3 +115,33 @@ test('the ring is slim, with its latch in front and a lever at the wearer’s le
   assert(reach(0)>outside+.008,'no latch in front')
   assert(reach(72)>outside+.006,'no lever at his left')
 })
+test('the moonwalk suit wears the same slim ring, and the cover of the helmet hides none of it by touching it',()=>{
+  const suit=SightMesh.read('torso'),slim=SightMesh.read('padRing'),cover=SightMesh.read('helmet')
+  const walk=suit.points.filter(p=>p.y>neckBase-.02&&Math.hypot(p.x,p.z)>.11)
+  const reach=(ring:SightMesh,bearing:number,y:number)=>{
+    const out=V(Math.sin(bearing),0,Math.cos(bearing)),h=ring.firstHit(new Ray(V(0,y,0).addScaledVector(out,.4),out.clone().negate()))
+    return h?Math.hypot(h.x,h.z):0
+  }
+  for(const y of [-.006,-.002,.002,.005,.0075])for(let k=2;k<23;k++){ // the latch in front is tucked in
+    const b=k*Math.PI/12,[a,c]=[reach(suit,b,neckBase+y),reach(slim,b,y)]
+    assert(Math.abs(a-c)<.0005,`at ${b.toFixed(2)}, ${mm(y)}: ${mm(a)} on the moonwalk suit, ${mm(c)} on the other`)
+  }
+  // The latch and the lever stand out furthest: the skirt of the outer helmet hangs round them.
+  for(const p of walk){
+    const out=V(p.x,0,p.z).normalize(),y=p.y-neckBase,skirt=cover.firstHit(new Ray(V(0,y,0).addScaledVector(out,.3),out.clone().negate()))
+    if(y<-.005||!skirt)continue
+    assert(Math.hypot(p.x,p.z)<Math.hypot(skirt.x,skirt.z),'it comes through the skirt at '+[p.x,y,p.z].map(mm))
+  }
+})
+test('the ring of the pressure helmet is no thicker than the one it locks to, and the dome narrows into it',()=>{
+  // S69-31742 and KSC-69PC-347: two slim rings on each other, the dome standing inside the upper one.
+  const helmet=SightMesh.read('pressureHelmet'),dome=SightMesh.read('bubble')
+  const metal=helmet.points.filter(p=>p.y<.026)
+  const [low,high]=[Math.min(...metal.map(p=>p.y)),Math.max(...metal.map(p=>p.y))],wide=Math.max(...metal.map(p=>Math.hypot(p.x,p.z)))
+  assert(low>=top-1e-4&&low<top+.002,'it does not sit on the ring of the suit: '+mm(low-top))
+  assert(high-low<.0145&&wide<outside+.003,`it is ${mm(high-low)} high and reaches ${mm(wide)} out`)
+  for(let k=0;k<16;k++){
+    const b=k*Math.PI/8,out=V(Math.sin(b),0,Math.cos(b)),hit=dome.firstHit(new Ray(V(0,.0205,0).addScaledVector(out,.4),out.clone().negate()))!
+    assert(Math.hypot(hit.x,hit.z)<wide,'the dome stands '+mm(Math.hypot(hit.x,hit.z)-wide)+' outside its ring at '+b.toFixed(1))
+  }
+})

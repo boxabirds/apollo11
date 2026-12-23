@@ -39,10 +39,9 @@ test('the necks of the closeout team widen downwards into the shoulders',()=>{
     for(const [low,high] of [[0,.01],[.01,.02],[.02,.03],[.03,.04]])assert(wide(low)>wide(high),name+' is a tube at '+mm(low))
   }
 })
-test('a neck in an open suit ring goes down straight in front and slopes out into the shoulders behind, with a gap round it',()=>{
+test('a neck in an open suit ring goes down straight in front and slopes out into the shoulders behind',()=>{
   // S69-31741 to 31743, 6900844: ahead of the ear it goes down nearly parallel, behind it the
   // trapezius carries it outwards. How far is an estimate.
-  const suit=mesh('padTorso')
   for(const name of crew){
     const slope=(b:number,top:number)=>Math.atan((skin(name,0,b)-skin(name,top,b))/top)*180/Math.PI
     for(const side of [-1,1]){
@@ -50,9 +49,21 @@ test('a neck in an open suit ring goes down straight in front and slopes out int
       assert(front>-12&&front<9,name+': ahead of the ear his neck leans out '+front.toFixed(1)+' degrees')
       assert(back>5&&back<20,name+': behind the ear his neck leans out '+back.toFixed(1)+' degrees')
     }
-    for(let k=0;k<12;k++){
-      const b=k*Math.PI/6,y=rim(suit,b,.08,.1).y,gap=rim(suit,b,.08,.1).r-skin(name,y,b)
-      assert(gap>.008,name+': the garment in the ring is '+mm(gap)+' from the neck at '+b.toFixed(1))
+  }
+})
+test('the undershirt in the ring lies close round the neck and is open in front',()=>{
+  // S69-31741 to 31743: white cotton close to the sides of the neck, its edge going down to a V in front.
+  // One shirt for three necks, which differ by 8 mm.
+  for(const id of ['padTorso','torso']){
+    const suit=mesh(id),edge=(b:number)=>rim(suit,b,.05,.1)
+    assert(edge(0).y<-.035,id+': in front it reaches up to '+mm(edge(0).y))
+    for(const side of [-1,1]){
+      assert(edge(side*Math.PI/2).y>.015,id+': at the side it reaches only '+mm(edge(side*Math.PI/2).y))
+      assert(edge(side*.35).y<edge(side*.8).y-.008,id+': its edge does not slope down to the V')
+    }
+    for(const name of crew)for(let k=0;k<24;k++){
+      const b=k*Math.PI/12,{y,r}=edge(b),gap=r-skin(name,y,b)
+      if(Math.cos(b)<.95)assert(gap>.003&&gap<.019,`${id}, ${name}: ${mm(gap)} from the neck at ${b.toFixed(1)}`)
     }
   }
 })
@@ -106,7 +117,7 @@ test('no plate closes the neck ring of a suit with the helmet off',()=>{
   }
 })
 test('the crew’s necks clear the helmet ring however they turn',()=>{
-  const bore=.142 // m, inside the steel of the pressure helmet's ring (models/pressure.mjs)
+  const bore=.1145 // m, inside the ring of the suit (models/suit.mjs)
   for(const name of crew)for(const yaw of [-.6,0,.6])for(const pitch of [-.4,0,.4]){
     const at=child(M(),0,0,0,pitch,yaw)
     for(let y=-.01;y<=.05;y+=.01)for(let k=0;k<16;k++){
