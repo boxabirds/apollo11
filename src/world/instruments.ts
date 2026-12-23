@@ -26,7 +26,7 @@ import {panel,rodPanel,ringPanel} from './gloveContact.ts'
 import {scienceBay,seqDoors,bayMotion,palletMotion,sideDoor,sideHandle,sideLanyard} from './seq.ts'
 import {between,grasp,origin,phase,place,pos,poseAt,type Actor} from './fieldKit.ts'
 import type {Surface} from './cord.ts'
-import {along,droop,hang,ribbon,type SlackSpec} from './slack.ts'
+import {along,droop,hang,ribbon,type Freed,type SlackSpec} from './slack.ts'
 
 const half=Math.PI/2
 const hold=(t:number,a:number,b:number,c:number,d:number)=>smooth(a,b,t)*(1-smooth(c,d,t))
@@ -288,8 +288,9 @@ function suspension(f:Frame,bay:Matrix4,pse:boolean,time:number,pilot?:Actor){
   const drawn=child(seat,.126,.042,.036)
   const ringRest=lowest(eye,hookTop,hookTape.above,hookTape.below,front)
   const ringHeld=origin(drawn).lerp(ringRest,1-smooth(.649,.8,u))
+  const ringGrip={share:hookTape.above/(hookTape.above+hookTape.below),where:ringHeld}
   const hookLine=hang('hook line '+pse,eye,free?undefined:hookTop,hookTape.above+hookTape.below,{...packageTape,against:front},
-    free?undefined:{share:hookTape.above/(hookTape.above+hookTape.below),where:ringHeld})
+    free?undefined:ringGrip,free?{since:u-hookFree,b:hookTop,hold:ringGrip}:undefined)
   const ringNode=Math.round(packageTape.links*hookTape.above/(hookTape.above+hookTape.below))
   const loosened=smooth(hookFree,hookFree+turnTime,u)
   const ring=between(seat.clone().setPosition(hookLine[ringNode]),onLine(hookLine,ringNode,head),loosened)
@@ -310,8 +311,10 @@ function suspension(f:Frame,bay:Matrix4,pse:boolean,time:number,pilot?:Actor){
   const taken=between(pulled,child(head,.169,.107,.111),smooth(2.546,3.307,u))
   const pullHeld=lowest(pinTop,origin(spring),pinTape,below,front).lerp(origin(taken),tug)
   const inHand=u<letGoAt
+  const pullGrip={share:pinTape/length,where:pullHeld}
+  const clipFell:Freed|undefined=lost?{since:u-clipLost,b:origin(spring),hold:pullGrip}:undefined
   const pullLine=hang('pin line '+pse,pinTop,lost?undefined:origin(spring),length,{...packageTape,against:front},
-    inHand?{share:pinTape/length,where:pullHeld}:undefined)
+    inHand?pullGrip:undefined,inHand?clipFell:{since:u-letGoAt,b:lost?undefined:origin(spring),hold:pullGrip,before:clipFell})
   const pullNode=Math.round(packageTape.links*pinTape/length)
   const pull=between(head.clone().setPosition(pullLine[pullNode]),onLine(pullLine,pullNode,head),inHand?0:smooth(letGoAt,letGoAt+turnTime,u))
   const hanging=onLine(pullLine,packageTape.links,head)
@@ -1161,7 +1164,8 @@ function deploySeismic(s:State,f:Frame,pallet:Matrix4,t:number,pilot?:Actor,down
     span(f,'seqTape',guide,sheave,.4)
     const held=t>loopTaken&&t<loopFreed
     if(!payout)span(f,'seqTape',sheave,lock,.4)
-    else ribbon(f,'seqTape',hang('station line',sheave,lock,length,stationTape,held?{share,where:knot}:undefined),
+    else ribbon(f,'seqTape',hang('station line',sheave,lock,length,stationTape,held?{share,where:knot}:undefined,
+      t>=loopFreed?{since:t-loopFreed,b:lock,hold:{share,where:knot}}:undefined),
       handle().transformDirection(grip),V(.4,1,.4))
   }
   if(down&&pilot&&c){

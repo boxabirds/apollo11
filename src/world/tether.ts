@@ -6,7 +6,7 @@ import {job} from '../flight/jobs.ts'
 import {dataCamera,lineDown,mountAfter,sinceStepOff} from '../flight/dataCamera.ts'
 import type {State} from '../flight/state.ts'
 import {surfaceFrame} from './lander.ts'
-import {hang,hangsFree,ribbon,type SlackSpec} from './slack.ts'
+import {hang,hangsFree,ribbon,type Freed,type SlackSpec} from './slack.ts'
 import {chestOf} from './carried.ts'
 import {drawCamera,cameraHook} from './dataCamera.ts'
 import {grasp,pos,type Actor} from './fieldKit.ts'
@@ -58,8 +58,8 @@ const webbing:SlackSpec={links:20,radius:.006,bend:.88,loss:.8}
 const fallenLength=4.15 // m from the pulley, of what he had in his hand
 const strapName='conveyor strap'
 const spare=(span:number,slack:number)=>span*(1+8/3*slack*slack)
-function slackStrap(f:Frame,from:Vector3,to:Vector3,slack=sag,length=spare(from.distanceTo(to),slack),fallen=false){
-  const line=hang(strapName,from,fallen?undefined:to,length,webbing)
+function slackStrap(f:Frame,from:Vector3,to:Vector3,slack=sag,length=spare(from.distanceTo(to),slack),fallen=false,freed?:Freed){
+  const line=hang(strapName,from,fallen?undefined:to,length,webbing,undefined,freed)
   const across=V(0,1,0).cross(to.clone().sub(from))
   if(across.lengthSq()<1e-12)across.set(1,0,0)
   ribbon(f,'cable',line,across.normalize(),V(strapWidth,1,strapThickness),true)
@@ -102,7 +102,7 @@ export function tether(s:State,f:Frame,actor?:Actor){
   // Unhook with the left glove, hold the end while the camera rides
   // down, then let go of it once the camera is on the bracket. It swings to the ladder.
   const take=smooth(lineDown[0]-.9,lineDown[0]-.2,since)
-  const fallen=since>mountAfter[0]+.45
+  const letGoOf=mountAfter[0]+.45,fallen=since>letGoOf
   const hook=tiedownHook(chestOf(actor)),end=lowerEnd(actor)
   const low=hook.lerp(end,smooth(lineDown[0]-.75,lineDown[0],since))
   // While it carries the camera it is taut (cameraOnLine). The rest of the time it hangs.
@@ -110,7 +110,7 @@ export function tether(s:State,f:Frame,actor?:Actor){
     const out=pos(cabin,...sill)
     strap(f,out,low)
     ribbon(f,'cable',[top,out],V(0,1,0).cross(low.clone().sub(out)).normalize(),V(strapWidth,1,strapThickness),true)
-  }else slackStrap(f,top,low,sag,fallen?fallenLength:undefined,fallen)
+  }else slackStrap(f,top,low,sag,fallen?fallenLength:undefined,fallen,fallen?{since:since-letGoOf,b:low}:undefined)
   const hold=take*(1-smooth(mountAfter[0]+.2,mountAfter[0]+.7,since))
   if(hold>0){
     grasp(actor,false,actor.frame.clone().setPosition(low),[0,0,0],V(0,1,0),hold,.006)

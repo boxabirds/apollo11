@@ -139,3 +139,33 @@ test('one cassette leaves the stereo camera, passes through the open flap and st
   }
   assert(grips>900&&opening>50&&stowing>40&&packed>540&&returned>400&&climbing>100&&inside)
 })
+
+test('the pilot bends to his work as he cuts the film, and does not count on his breathing to move',()=>{
+  const m=Mission.field('basalt','easy'),s=m.s,a=s.astronaut,f=new Frame(new Map())
+  const seen:{t:number,marks:ReturnType<typeof V>[]}[]=[]
+  for(let i=0;i<60*215&&!(a.filmAt!=null&&a.filmAt>30);i++){
+    if(s.hold||!a.move&&!a.work&&i%30===0)m.act()
+    m.step(1/60)
+    if(a.filmAt==null||a.filmAt<22.5||i%3)continue
+    const p=assistant(s)!
+    equipment(s,f,lead(s),p)
+    const rig=solvePose(p.frame,p.pose,0) // his breath held, and his arms as they come
+    // The points of idle.test.ts.
+    seen.push({t:a.filmAt,marks:[...rig.limbs.map(l=>V(...glove.anchor).applyMatrix4(l.glove)),...rig.limbs.map(l=>origin(l.arm.lower)),
+      V(0,.3,.25).applyMatrix4(rig.helmet),V(0,.3,.3).applyMatrix4(rig.chest),origin(rig.pelvis),...rig.limbs.map(l=>origin(l.leg.lower))]})
+  }
+  const watched=4,visible=.08 // s and m, of idle.test.ts
+  let windows=0,least=Infinity
+  for(const from of seen){
+    const span=seen.filter(h=>h.t>=from.t&&h.t<=from.t+watched)
+    if(span.at(-1)!.t<from.t+watched-.1)continue
+    windows++
+    const most=Math.max(...from.marks.map((_,j)=>{
+      const [x,y,z]=(['x','y','z'] as const).map(c=>{const v=span.map(h=>h.marks[j][c]);return Math.max(...v)-Math.min(...v)})
+      return Math.hypot(x,y,z)
+    }))
+    least=Math.min(least,most)
+  }
+  assert(windows>20)
+  assert(least>1.25*visible,'only '+least.toFixed(3)+' m in 4 s')
+})

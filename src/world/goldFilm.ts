@@ -119,12 +119,15 @@ function pass(c:Actor|undefined,p:Actor,slot:Matrix4,t:number){
   return cassette
 }
 
+const bow=.2 // of the deepest lean of the trunk (body.ts), an estimate
 export function recoverStereo(f:Frame,s:State,table:Matrix4,under:Matrix4,rest:Matrix4,spot:Matrix4,c?:Actor,p?:Actor){
   const t=s.astronaut.filmAt!
   let camera=under
   if(t>=30.59)camera=rest
   else if(p&&t>7.26)camera=between(collect(p,table,under,t),rest,smooth(29.52,30.59,t))
   if(p&&t>=30.59&&t<31.69)collect(p,table,under,t)
+  // He bends over the film as he cuts it, and straightens as the cassette comes out.
+  if(p)p.pose.reach=(p.pose.reach??0)+bow*during(t,24.42,26.02,27.265,28.77)
   if(p)stereoGrip(c,p,camera,[[2,0,during(t,8.62,9.93,30.59,31.49)]])
   const control=c?.control
   const task=control&&t>=20.42?control.bench.keep('unload',()=>new Unload(t,spot,s.age)):undefined
