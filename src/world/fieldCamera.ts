@@ -139,8 +139,9 @@ const now=(t:number,on:number,high:number,until:number,end:number)=>smooth(on,hi
 // When the lens leaves the cutter for the hammer, in seconds of the core.
 // Any later and it has to jump back to be in place for the first blow.
 const pullBack=6.9
-// And when it lets go of the cutter again, before the pilot turns about.
-const letGo=18.2
+// The cutter swings round with the pilot as he turns about, still in the shot. From
+// nearer than this many times the close-up, the lens is thrown about with it.
+const turnRoom=2.7,turnLens=30 // degrees
 export function fieldCamera(f:Frame,s:State,view:Tracking,aspect:number,actor:Actor,field:Field,lens:SurveyLens,manual=false,rate=1){
   const {work:id,staging,workAt:t}=s.astronaut
   lens.active=inspecting(s)
@@ -506,17 +507,15 @@ export function fieldCamera(f:Frame,s:State,view:Tracking,aspect:number,actor:Ac
     const high=smooth(strokesAt+1.19,strokesAt+5.641,t)
     const framing=pos(core.tube,-.126-.095*high,tubeTop+.009+.304*high,0)
     stage(framing,carrier,1.848+.152*high,.612+.484*high,.454+.099*high,47+6*high,drive)
-    // Look at the cutter as the tube comes round, and be on the way out
-    // before the pilot turns about: that swings it past the lens.
-    const tube=now(t,17.1,18.1,letGo,19.5)
+    // Look at the cutter as the tube comes round, until he has turned.
+    const tube=now(t,17.1,18.1,19.226,20.917)
     if(tube){
       const stopTurn=angle(heading-pilotRoute(second,t).heading)*smooth(17.54,18.63,t)
-      stage(bit,Y(stopTurn).multiply(core.tube),-.208,-.227,.147,39,tube,1)
+      stage(bit,Y(stopTurn).multiply(core.tube),-.208,-.227,.147,turnLens,tube,turnRoom)
       if(!manual){
         // A logarithmic zoom shortens the distance faster than a
         // linear pan closes the framing error on this 0.82 m lever.
-        // Going out it must not cling to the bit, which is on the move.
-        const recenter=bit.clone().sub(view.at).multiplyScalar(t<letGo?1-(1-tube)**3:tube)
+        const recenter=bit.clone().sub(view.at).multiplyScalar(1-(1-tube)**3)
         view.at.add(recenter);view.eye.add(recenter)
       }
     }
