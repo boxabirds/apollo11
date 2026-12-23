@@ -56,8 +56,9 @@ test('hinge, pin and traveller stops constrain both channels through unloading a
   const last=[0,0]
   for(let i=0;i<=Math.floor(240*unloadSeconds);i++){
     const t=i/240,{side,unlock,door,clock}=bayMotion(t)
-    if(side>0)near(unlock,1)
-    if(door>0)near(side,1)
+    // He opened the narrow door first (ALSJ 110:53:14).
+    if(unlock>0&&clock<20||door>0)near(side,1)
+    if(door>0)near(unlock,1)
     for(const pse of [false,true]){
       const {shift,lift,unhook,out,pivot,lower}=palletMotion(t,pse)
       if(shift>last[+pse])near(door,1)

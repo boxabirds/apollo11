@@ -50,7 +50,7 @@ export const detours:Readonly<Record<number,readonly Detour[]>>={
   ],
   [job.fetch]:[
     {clock:'work',times:[.45,1.23,1.26,2.14],by:[-.035,.003,.061]}, // his arm and pack
-    {clock:'work',times:[9.52,12,12.42,14.02],by:[-.003,-.056,-.014]}, // the open door
+    {clock:'work',times:[9.52,12,12.42,14.02],by:[-.003,-.075,-.014]}, // the open door
     {clock:'work',times:[18.71,19.97,20.2,21.33],by:[.046,-.132,-.1]}, // under the open door
     {clock:'work',times:[20.25,20.95,22.06,22.76],by:[.005,-.036,-.02]},
   ],

@@ -317,7 +317,9 @@ export function bayCrew(pilot:boolean,time:number):Station{
   return walkPath(t,bayPilot,scienceBearing)
     // The insulation is at shoulder height from level ground. Stand two
     // thirds of a metre back from the bay face, with the arm out in front.
-    .move(q(.51,4.013),0,2.414)
+    // First to the left, to open the narrow door (110:53:14).
+    .move(q(-.32,3.72),0,1.01)
+    .move(q(.51,4.013),1.45,2.414)
     .move(q(.51,4.436),3.217,5.615)
     .move(q(-.295,3.396),5.922,7.736)
     .move(q(-.295,4.218),9.07,10.51)

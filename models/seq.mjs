@@ -25,6 +25,12 @@ function seqSeal(d){
     d.cyl('aluminium',[.874+k*.014,2.267,3.09],.025,.024,16,xAxis)
     d.cyl('iron',[.874+k*.014,2.267,3.09],.012,.028,10,xAxis)
   }
+  // The latches under the wide door turn on studs in the sill. A cable in a sleeve joins them to
+  // the lanyard on the right. The eye on the left takes the lanyard of the narrow door. Estimates.
+  for(const k of sides)d.box('iron',[.126+k*.391,1.271,2.98],[.03,.017,.07],.003)
+  d.rod('blanket',[-.265,1.258,3.006],[.85,1.258,3.006],.005)
+  d.rod('blanket',[.85,1.258,3.006],[.85,1.38,2.99],.005)
+  d.box('titanium',[-.79,2.267,2.972],[.03,.03,.06],.004)
   d.box('dark',[.824,1.534,2.926],[.088,.326,.104],.007)
   d.box('kapton',[.838,1.524,2.988],[.072,.305,.028])
   for(const y of [1.405,1.592]){
@@ -99,6 +105,9 @@ function seqTraveller(d){
   }
   d.cyl('steel',[0,-.098,0],.018,.151,14)
   d.box('chalk',[0,-.159,0],[.056,.046,.044],.003)
+  // The bar the two lines are tied to.
+  d.rod('steel',[0,-.05,0],[.132,-.05,0],.005,10)
+  for(const x of [.086,.125])d.ring('steel',[x,-.05,0],.009,.0025,14,6,xAxis)
 }
 function seqHook(d){
   d.tube('steel',[[0,.043,0],[0,.006,0],[0,-.01,-.013],[0,-.011,-.036],[0,.009,-.045],[0,.025,-.035]],.004,8)

@@ -71,11 +71,17 @@ function flagBracket(d){
   const H=c.height
   // Ladder struts are on the back of the rail. Keep both channels
   // open at the front, including the ends after the shell is removed.
-  for(const y of [.137,1.202]){
+  for(const y of [.215,1.202]){
     d.box('steel',[0,y,-.083],[.044,.037,.095],.004)
     d.rod('iron',[0,y-.071,-.048],[0,y,-.118],.0085)
     d.box('titanium',[0,y,-.056],[.159,.054,.013],.005)
     for(const x of [-.058,.058])d.cyl('iron',[x,y,-.047],.004,.016,12,[90,0,0])
+    // A split clamp round the left rail of the ladder and the arm to it, at both ends:
+    // AS11-40-5863 and 5866 show the upper one, S69-38755 the lower. Sizes are estimates.
+    d.box('steel',[c.railX,y,(c.railZ-.061)/2+c.railRadius/2],[.018,.032,-.061-c.railZ-c.railRadius],.003)
+    d.pipe('steel',[c.railX,y,c.railZ],c.railRadius+.005,c.railRadius,.044,26)
+    d.box('steel',[c.railX,y,c.railZ-c.railRadius-.011],[.012,.03,.018],.002)
+    d.rod('iron',[c.railX-.013,y,c.railZ-c.railRadius-.012],[c.railX+.013,y,c.railZ-c.railRadius-.012],.004,10)
   }
   // End brackets with an open centre between the mounts. The flexible
   // insulation is stripped off before the gloves reach behind the poles.

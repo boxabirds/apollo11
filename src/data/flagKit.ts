@@ -15,6 +15,8 @@ export const carrier={
   leaf:[[0,0],[0,.039],[-.003,.047],[-.012,.052]],springBase:.0206,
   pinX:.071,pinY:.358,secondY:.629,pinTravel:.052,clearPin:.0425,
   loop:.038,run:.042,hub:.062,
+  // The left rail of the ladder, parallel to this case (lander.ts ladderBracket, egress.json).
+  railX:-.0636,railZ:-.223,railRadius:.022,
   handleX:-.038,handleY:.872,guide:.116
 } as const
 const nose=.032

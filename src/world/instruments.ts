@@ -23,7 +23,7 @@ import {V,M,X,Y,Z,child,type Frame} from '../gpu/geometry.ts'
 import {surfaceFrame} from './lander.ts'
 import {hardware,loose,type LooseSpec} from './loose.ts'
 import {panel,rodPanel,ringPanel} from './gloveContact.ts'
-import {scienceBay,seqDoors,bayMotion,palletMotion} from './seq.ts'
+import {scienceBay,seqDoors,bayMotion,palletMotion,sideDoor,sideHandle,sideLanyard} from './seq.ts'
 import {between,grasp,origin,phase,place,pos,poseAt,type Actor} from './fieldKit.ts'
 
 const half=Math.PI/2
@@ -86,7 +86,9 @@ function lanyard(f:Frame,end:Matrix4,start:Vector3,guide:Vector3,k:number,clear:
 const letGo=24.775
 const releaseStance=bayCrew(true,unloadTime(letGo))
 const closingYaw=Math.PI-.56
-const closeGrip=(frame:Matrix4,door:number)=>child(frame,.318,.887-.216*door,.486,0,closingYaw,-.116)
+// Two pulls: the wide door comes down, then the narrow one shuts. "Pulled the retract
+// lanyards, and the doors came back down and fitted together very nicely" (1969 debrief).
+const closeGrip=(frame:Matrix4,door:number,side:number)=>child(frame,.318,.887-.166*door-.05*side,.486,0,closingYaw,-.116)
 function discard(bay:Matrix4,t:number){
   const p=origin(bay),{x,z,heading}=releaseStance
   const soil=poseAt(pos(bay,.943,0,4.214)).multiply(Y(heading+closingYaw))
@@ -99,7 +101,7 @@ function discard(bay:Matrix4,t:number){
   soil.multiply(Z(Math.atan2(right-left,.168))).multiply(X(half))
   if(t>=letGo+1.6)return {end:soil,drop:1}
   const start=atGround(V(p.x+x,0,p.z+z)).multiply(Y(heading))
-  const release=closeGrip(start,0)
+  const release=closeGrip(start,0,0)
   const h=Math.max(0,release.elements[13]-soil.elements[13])
   const duration=Math.sqrt(2*h/MOON_G)
   const u=duration>0?clamp((t-letGo)/duration):1
@@ -158,13 +160,19 @@ function bayTapes(s:State,f:Frame,bay:Matrix4,time:number,pilot?:Actor){
     const palm=child(pilot.frame,-.349,1.096-.095*door,.398+.161*smooth(3.69,4.32,t),0,
       Math.PI-.5-.112*spin,-.08-.023*spin)
     end=between(end,palm,pull*(1-release))
-    const close=closeGrip(pilot.frame,door)
+    const close=closeGrip(pilot.frame,door,side)
     end=between(end,close,take)
   }
   let drop=0
   if(t>=letGo)({end,drop}=discard(bay,releaseClock(letGo)))
   f.draw('seqDoorLoop',end)
   if(pilot){
+    const opens=hold(t,.42,.99,1.45,1.86)
+    if(opens){
+      const door=sideDoor(bay,side)
+      grasp(pilot,false,door,[...sideHandle],pinAxis(),opens,.018)
+      pilot.pose.axisWeightLeft=30
+    }
     if(t<6.31)pilot.pose.handArc=t<2.235?{x:-.03,y:.123,z:-.082}:{x:.027,y:.088,z:.079}
     if(t>2.63&&t<3.38)pilot.pose.gripRight=1-.916*hold(t,2.66,2.793,3.16,3.32)
     if(t>5.28&&t<6.31)pilot.pose.gripRight=1-.932*smooth(5.299,5.502,t)+.525*smooth(5.88,6.302,t)
@@ -225,9 +233,12 @@ function bayTapes(s:State,f:Frame,bay:Matrix4,time:number,pilot?:Actor){
     const slack=(k<0?.122:.011)*pull*(1-release)+(k<0?.012:.123)*take*(1-drop)+.063*drop
     lanyard(f,end,start,guide,k,freed,slack,release*(1-take))
   }
+  span(f,'seqTape',...sideLanyard(bay,side))
   return {end,strip}
 }
 const lug=[.139,.146,.327] as const
+// Where the two lines are tied, on the bar of the traveller (models/seq.mjs), m.
+const hookEye=[.086,-.05,0] as const,pinEye=[.125,-.05,0] as const
 // Manual method, Apollo 11 technical debrief at 110:54–56. No
 // powered hoist. Pull the package partway out, remove the hook, then
 // pull the pip pin. On the second load the wire loop springs loose.
@@ -254,7 +265,7 @@ function suspension(f:Frame,bay:Matrix4,pse:boolean,time:number,pilot?:Actor){
   f.draw('seqHook',hook)
   f.draw('seqLoop',ring)
   span(f,'seqTape',pos(hook,0,.042,0),origin(ring))
-  span(f,'seqTape',pos(carriage,.086,.093,0),pos(ring,0,.046,0))
+  span(f,'seqTape',pos(carriage,...hookEye),pos(ring,0,.046,0))
   const spring=child(pin,.049,0,.014)
   const detached=child(head,.016,.051,.173-.11*lift)
   const clip=between(spring,detached,failed)
@@ -263,14 +274,16 @@ function suspension(f:Frame,bay:Matrix4,pse:boolean,time:number,pilot?:Actor){
   const crease=smooth(2.546,3.307,u)
   const pull=between(child(head,.075+.066*tug,.043,.109+.097*tug),
     child(head,.169,.107,.111),crease)
-  const thumb=child(pin,-.086-.026*manual,-.012,-.113)
+  const thumb=child(pin,-.086,-.012,-.094)
   span(f,'seqTape',origin(clip),origin(pull))
-  span(f,'seqTape',origin(pull),pos(carriage,.125,0,.049))
+  span(f,'seqTape',origin(pull),pos(carriage,...pinEye))
   f.draw('seqLoop',pull)
   if(pilot){
     const early=hold(u,.042,.616,1.245,1.774)
-    const onLink=hold(u,1.195,1.941,2.579,3.173)
-    const press=pse?0:hold(u,2.756,3.422,4.019,4.671)
+    // The boom has no motor: "the boom slid back in with no problem" (1969 debrief). Once the
+    // pin is out he takes it up and back himself, by the loop, or by the pin he has pushed.
+    const onLink=pse?hold(u,1.195,1.941,3.74,4.16):hold(u,1.195,1.941,2.579,3.173)
+    const press=pse?0:hold(u,2.756,3.422,5.64,6.06)
     grasp(pilot,true,ring,[0,0,0],handle(),early,.0104)
     grasp(pilot,true,pull,[0,0,0],handle(),onLink,.0104)
     grasp(pilot,true,thumb,[0,0,0],pinAxis(),press,.011)
@@ -359,7 +372,7 @@ function unpack(pse:boolean,bay:Matrix4,time:number,pilot?:Actor){
       // Withdraw past the hanging loop to the side. Coming straight
       // up under the collar forces an abrupt switch at full elbow bend.
       if(pse&&age>=0&&age<1.195)pilot.pose.handArc={x:.171,y:.067,z:.058}
-      if(pse&&age>2.5&&age<3.2)pilot.pose.handArc={x:.123,y:.079,z:.012}
+      if(pse&&age>3.7&&age<4.2)pilot.pose.handArc={x:.123,y:.079,z:.012}
       const poised=smooth(-.744,-.095,age)*(1-smooth(10.344,11.655,u))
       const lean=poised*(1-smooth(9.111,9.741,u))
       const tip=hold(u,10.37,10.965,11.98,12.78)
