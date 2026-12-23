@@ -3,6 +3,7 @@ import {Music} from './sound/music.ts'
 import {musicCue} from './sound/score.ts'
 import {withTones} from './sound/quindar.ts'
 import {exchange,jumpReaction,selectCall,type Transmission} from './sound/missionVoices.ts'
+import {cuts,enqueue,fresh,heardOut,overtaken,protectedCall,ruleOf,silences,without} from './sound/radioQueue.ts'
 import {Variety} from './sound/variants.ts'
 import {prefs} from './ui/kit.ts'
 import type {Line,State} from './flight/state.ts'
@@ -15,11 +16,10 @@ import {RotorSound} from './sound/rotorSound.ts'
 import {Ambience,Contacts,ambienceMix,previewMix,quietMix,type Scene} from './sound/ambience.ts'
 import {defaultAmbience} from './ui/kit.ts'
 
-type Call=Transmission&{offset?:number,prepared?:AudioBuffer,caption:(message:Transmission,seconds:number)=>void}
+type Call=Transmission&{offset?:number,asked?:number,prepared?:AudioBuffer,caption:(message:Transmission,seconds:number)=>void}
 const release=.009,jumpDeadlineMs=400
 // Long enough to judge a scene, short enough to compare all four.
 const ambiencePreviewSeconds=8,previewStride=.95
-const urgent=new Set<Line>(['count','lift','abort','terminal','low','landed','water','alarm','entry','eva','smallStep'])
 
 export class AudioSystem{
   ctx?:AudioContext
@@ -138,7 +138,7 @@ export class AudioSystem{
     // for its audio before touching the current source. A slow or missing
     // file must leave the running tape and the player's music alone.
     const current=this.current
-    if(current&&(current.reaction||urgent.has(current.line)))return
+    if(current&&(current.reaction||protectedCall(current)))return
     if(call.reaction&&c.currentTime-this.lastReaction<4)return
     if(call.tape!=='jumpLaugh'&&(current||this.queue.length))return
     if(!call.file)return caption(call,0)
@@ -163,7 +163,8 @@ export class AudioSystem{
   say(line:Line,flag:string,signal:boolean,caption:Call['caption']){
     const calls=exchange(line,flag,prefs,this.variety.next(line)).filter(call=>signal||!call.remote)
     if(!calls.length)return
-    if(urgent.has(line))this.clearRadio()
+    if(silences(calls[0]))this.clearRadio()
+    if(ruleOf(calls[0]).now)this.pendingJump=undefined
     if(!this.ctx||!prefs.audio||!prefs.radio||!prefs.volume){
       caption(calls[0],0)
       return
@@ -174,19 +175,24 @@ export class AudioSystem{
       void this.interject(calls[0],caption)
       return
     }
-    // Preserve the three voices of the landing exchange until another
-    // decision interrupts it. Only ordinary chatter expires in the queue.
-    this.queue=this.queue.filter(t=>t.line==='base'||t.offset!==undefined)
+    // Who waits, who goes first and who gives way: sound/radioQueue.ts.
+    // Until the browser lets the page be heard, the sound clock stands still and nothing would grow old.
+    if(!this.running)this.queue.length=0
     for(const call of calls){
-      this.queue.push({...call,caption})
+      this.queue=overtaken(this.queue,call)
+      enqueue(this.queue,{...call,caption,asked:this.ctx.currentTime},this.current)
       if(call.tape)void this.load(call).catch(()=>undefined)
     }
+    if(this.current&&cuts(calls[0],this.current))this.cutVoice(release)
     if(!this.current)void this.playNext()
   }
   async playNext(){
     if(this.current||this.previewSource)return
-    const c=this.ctx,call=this.queue.shift()
-    if(!c||!call)return
+    const c=this.ctx
+    if(!c)return
+    this.queue=fresh(this.queue,c.currentTime)
+    const call=this.queue.shift()
+    if(!call)return
     if(!call.file){
       call.caption(call,0)
       if(this.queue.length)void this.playNext()
@@ -215,6 +221,7 @@ export class AudioSystem{
       source.onended=()=>{
         source.disconnect();gate.disconnect()
         if(id!==this.serial)return
+        heardOut(this.queue,call,c.currentTime)
         this.playing=this.current=this.closing=undefined
         if(this.queue.length)void this.playNext()
       }
@@ -350,7 +357,7 @@ export class AudioSystem{
     if(!s.signal){
       // A blocked ground link cannot cut off the cabin intercom. Discard
       // queued uplinks as well, including while the audio is decoding.
-      if(this.queue.some(call=>call.remote))this.queue=this.queue.filter(call=>!call.remote)
+      if(this.queue.some(call=>call.remote))this.queue=without(this.queue,call=>call.remote)
       if(this.current?.remote){
         const local=this.queue.slice()
         this.clearRadio()
