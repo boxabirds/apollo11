@@ -290,6 +290,7 @@ fn eyeFinish(local:vec3f,world:mat3x3f,v:vec3f,base:vec4f,code:f32,px:f32,place:
   f.strand=world*(side*p.x+up*p.y)*(1.-edge); // and where on the iris it lies
   return f;
 }
+const strandPixels=vec2f(.12,.45); // share of a strand's width that one pixel covers, from drawn round to flat
 @diagnostic(off,derivative_uniformity)
 fn hairFinish(local:vec3f,n:vec3f,pos:vec3f,uv:vec2f,v:vec3f,base:vec4f,k:i32,place:i32,px:f32)->HeadFinish{
   let h=heads[place];
@@ -306,8 +307,11 @@ fn hairFinish(local:vec3f,n:vec3f,pos:vec3f,uv:vec2f,v:vec3f,base:vec4f,k:i32,pl
   let lock=mix(grain(vec2f(floor(locks)*7.+3.,17.)+floor(uv.y*2.)).xyz,vec3f(.5),scalp*.7);
   let strand=grain(vec2f(locks*mix(23.,5.,scalp)+lock.x*60.,uv.y*3.+lock.y*50.));
   let near=1.-smoothstep(.00025,.0012,px);
+  // A strand is round. One that is only a pixel or two wide would show a chance point of that
+  // round in each pixel, bright or dark, so there it is flat and its shine is spread instead.
+  let drawn=1.-smoothstep(strandPixels.x,strandPixels.y,fwidth(locks));
   var f:HeadFinish;
-  f.normal=normalize(n+across*((id-.5)*1.1+(strand.x-.5)*.9*near)+along*((strand.y-.5)*.3+(lock.z-.5)*.35));
+  f.normal=normalize(n+across*((id-.5)*1.1*drawn+(strand.x-.5)*.9*near*drawn)+along*((strand.y-.5)*.3*drawn+(lock.z-.5)*.35));
   f.soft=n;f.strand=normalize(along+across*((lock.x-.5)*.35+(strand.w-.5)*.2*near));
   let brow=k==headFine;
   let lash=brow&&base.g<.5;                       // lashes are packed with little sky, and are darker
@@ -318,7 +322,7 @@ fn hairFinish(local:vec3f,n:vec3f,pos:vec3f,uv:vec2f,v:vec3f,base:vec4f,k:i32,pl
   c=select(c,mix(h.skin.rgb*lidEdge,c,lashSolid),lash);
   c*=mix(1.,.62,scalp)*mix(1.,.55+.9*strand.w,near)*(.8+.4*lock.y);
   f.albedo=c;
-  f.rough=.38;f.gloss=.3;f.sheen=.22;f.spec=.04;
+  f.rough=mix(.62,.38,drawn);f.gloss=mix(.5,.3,drawn);f.sheen=.22;f.spec=.04;
   if(brow){f.rough=.6;f.sheen=.05;f.spec=.02;f.strand=vec3f(0.);} // brows are dry
   else{f.strand*=select(1.,.45,h.crown.w>.5);}       // combed hair is dressed and shines, a crop less
   f.ao=select(base.g,.8,lash);f.through=0.;

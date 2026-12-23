@@ -60,8 +60,8 @@ function sewn({p,w,h,wrap}:Weave){
 // The shader bends these at the elbow and the knee, inside the cloth.
 const bent=/^(arm|leg|flightSleeve|flightLeg)$/
 const glass=/^(bubble|commandPanes|lmPanes|lpd|coas|coasReticle|lens)$/
-const headwear=/^(head[A-Z]|hair[A-Z]|carrier|headset|pressureHelmet|collarCap)/
-const man=/^(head[A-Z]|hair[A-Z]|carrier|headset|pressureHelmet|collarCap|padTorso|torso|suitPatch|suitTag|iva|hand|cabinBoot|lmCuff|lmStickGlove|lmThrottleGlove|cloth|harness|hoseLink|hoseJoint|airUnit|airCoil|pad[A-Z])/
+const headwear=/^(head[A-Z]|hair[A-Z]|fringe[A-Z]|carrier|headset|pressureHelmet|collarCap)/
+const man=/^(head[A-Z]|hair[A-Z]|fringe[A-Z]|carrier|headset|pressureHelmet|collarCap|padTorso|torso|suitPatch|suitTag|iva|hand|cabinBoot|lmCuff|lmStickGlove|lmThrottleGlove|cloth|harness|hoseLink|hoseJoint|airUnit|airCoil|pad[A-Z])/
 const faceCentre=new Vector3(0,.16,.05),headHeight=.23 // m, as heads.ts
 const features=[[-.032,.175,.085],[.032,.175,.085],[0,.145,.1],[0,.11,.09],[0,.215,.085]] // eyes, nose, mouth, brow
 const near=.35 // m, the reach of a man's own headwear

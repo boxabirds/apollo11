@@ -9,7 +9,8 @@ import layout from '../../models/lm-layout.json' with {type:'json'}
 import geometry from '../data/spacecraft.json'
 import type {World} from './world.ts'
 import {cabinView,inCabin} from './cabin.ts'
-import {drawHead} from './heads.ts'
+import {drawCapped,drawHead} from './heads.ts'
+import {neckBase} from './neckRing.ts'
 import {inEagle,lmView} from './lmCabin.ts'
 
 type Lens=Pick<World,'mode'|'yaw'|'pitch'|'zoom'|'panX'|'panY'>
@@ -166,13 +167,15 @@ export function ownHead(w:World,f:Frame,s:State,lm=false){
   const suit=lm?'sealed':columbiaClothes(s.time,role)
   if(!crew)return
   const {helmet,chest}=crew
-  const ring=child(chest,0,.624,0)
+  // Columbia's men wear their helmets on the ring of the suit, which may still be turning.
+  const ring=lm?child(chest,0,neckBase,0):w.crew[role].neckRing.at
   if(suit==='sealed'){
     if(!lm)f.draw('pressureHelmet',ring)
     f.draw('bubble',ring,1,0,false)
   }
-  drawHead(f,w.crew[role].head,helmet,suit==='coveralls')
-  f.draw(suit==='coveralls'?(role?'headsetClip':'headset'):'carrier',helmet)
+  if(suit!=='coveralls')return drawCapped(f,w.crew[role].head,helmet)
+  drawHead(f,w.crew[role].head,helmet,true)
+  f.draw(role?'headsetClip':'headset',helmet)
 }
 const aboard=(s:State,mode:number)=>mode===2||s.phase==='hatch'&&!mode
 

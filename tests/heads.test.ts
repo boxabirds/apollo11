@@ -5,7 +5,7 @@ import {gunzipSync} from 'node:zlib'
 import {Ray,type Vector3} from 'three'
 import {type Frame,headMaterials,M,V} from '../src/gpu/geometry.ts'
 import {eyesAt,packSight,drawHead} from '../src/world/heads.ts'
-import {headNames,headParts,type HeadName} from '../src/world/headMeshes.ts'
+import {capMesh,headNames,headParts,type HeadName} from '../src/world/headMeshes.ts'
 import {emblem} from '../src/world/suitPatches.ts'
 import {World} from '../src/world/world.ts'
 import {SightMesh} from './sight-line.ts'
@@ -160,7 +160,7 @@ test('shut lids cover the ball of every eye, and are skin in the light, not a da
   }
 })
 test('the communications cap and the cloth cap leave every eye clear',()=>{
-  for(const [names,cap] of [[crew,'carrier'],[crew,'headset'],[team,'padCap']] as const)for(const name of names)for(const [x,y,z,r] of eyes(name)){
+  for(const [names,worn] of [[crew,''],[crew,'headset'],[team,'padCap']] as const)for(const name of names)for(const cap of [worn||capMesh(name)])for(const [x,y,z,r] of eyes(name)){
     for(const dx of [-.009,0,.009])for(const dy of [-.005,0,.004])for(const yaw of [-.35,0,.35]){
       const at=V(x+dx,y+dy,z+r*.8),toward=V(Math.sin(yaw),0,Math.cos(yaw))
       const hit=mesh(cap).firstHit(new Ray(at.clone().addScaledVector(toward,.004),toward))
@@ -168,12 +168,33 @@ test('the communications cap and the cloth cap leave every eye clear',()=>{
     }
   }
 })
+test('Armstrong\'s fringe falls from under the edge of his cap and leaves his eyes and brows clear',()=>{
+  // AS11-37-5528, 6900844: it sweeps from under the white strip almost level to his right temple.
+  const fringe=mesh('fringeCommander'),face=near('commander'),cap=mesh('carrier')
+  const ahead=(x:number,y:number)=>new Ray(V(x,y,.3),V(0,0,-1)),top=.285,strip=.268
+  let shown=0,right=0
+  for(let x=-.05;x<=.05;x+=.001)for(let y=.235;y<strip;y+=.001){
+    const lock=fringe.firstHit(ahead(x,y));if(!lock)continue
+    const skin=face.firstHit(ahead(x,y)),cloth=cap.firstHit(ahead(x,y))
+    if(skin&&lock.z>skin.z&&(!cloth||lock.z>cloth.z)){shown++;if(x<0)right++}
+  }
+  assert(shown>120&&shown<1100,'fringe covers '+shown+' mm2 of his forehead')
+  assert(right>shown*.6,'it falls to his right: '+right+' of '+shown)
+  let lowest=9
+  for(const p of fringe.points){
+    lowest=Math.min(lowest,p.y);assert(p.y<top,'above the hem at '+p.y)
+    if(p.y<=strip)continue
+    const out=p.clone().sub(V(0,.19,0)).normalize(),skin=face.firstHit(new Ray(p.clone().addScaledVector(out,.05),out.negate()))
+    assert(!skin||p.distanceTo(skin)<.004,'would come through the strip at '+p.toArray().map(q=>(q*1000).toFixed(0)))
+  }
+  assert(lowest>.225,'hangs into his brows: '+lowest)
+})
 test('no face or ear comes through the communications cap, the headset band or the cloth cap',()=>{
   for(const name of crew){
     let out=0,all=0
     for(let a=.5;a<=1.5;a+=.1)for(let y=.2;y<=.29;y+=.01)for(const s of [-1,1]){
       const d=V(s*Math.sin(a*Math.PI/1.6),0,Math.cos(a*Math.PI/1.6)),ray=new Ray(V(0,y,-.01).addScaledVector(d,.4),d.clone().negate())
-      const cap=mesh('carrier').firstHit(ray),skin=near(name).firstHit(ray)
+      const cap=mesh(capMesh(name)).firstHit(ray),skin=near(name).firstHit(ray)
       if(!cap||!skin)continue
       all++;if(skin.distanceTo(ray.origin)<cap.distanceTo(ray.origin)-.0005)out++
     }
@@ -190,7 +211,7 @@ test('no nose or brow comes through the swimmers\' masks',()=>{
 test('every head takes the pipeline of its own, and nothing else does',()=>{
   const bytes=(id:string)=>{const b=gunzipSync(readFileSync('public/assets/models/'+id+'.mesh'));return new Uint8Array(b.subarray(16,16+24*b.readUInt32LE(4)))}
   for(const name of headNames)for(const id of Object.values(headParts.get(name)!))assert(headMaterials(bytes(id)),id)
-  for(const id of ['carrier','headset','padCap','frogman','frogmanHood'])assert(!headMaterials(bytes(id)),id)
+  for(const id of ['carrier','carrierLander','carrierPilot','headset','padCap','frogman','frogmanHood'])assert(!headMaterials(bytes(id)),id)
 })
 test('each crew place draws its own man, near and far',()=>{
   if(!globalThis.GPUBufferUsage)Object.assign(globalThis,{GPUBufferUsage:{INDEX:16,VERTEX:32,COPY_DST:8}})
@@ -232,4 +253,13 @@ test('skin in the shade of a helmet has no red line where it turns from the sun,
   for(let s=-.17;s<=0;s+=.01)assert.equal(open(s,0,1,mix,smoothstep),1)
   assert.equal(open(.5,1,1,mix,smoothstep),1)
   assert.match(surface,/around=shadow\(\(g\.lightVP\*vec4f\(in\.pos\+head\.soft\*skinClear\.x\+l\*skinClear\.y,1\.\)\)\.xyz,1\.\)/)
+})
+test('a strand of hair only a pixel or two wide is drawn flat, so that its round side does not sparkle',()=>{
+  const wgsl=readFileSync('src/gpu/skin.wgsl','utf8'),hair=wgsl.slice(wgsl.indexOf('fn hairFinish'),wgsl.indexOf('fn headFinish'))
+  const [from,to]=wgsl.match(/const strandPixels=vec2f\(([\d.]+),([\d.]+)\)/)?.slice(1).map(Number)??[9,10]
+  // Armstrong's fringe in Eagle: strands of 0.6 mm where a pixel is 0.4 mm. In a near view a pixel is 0.05 mm.
+  const round=(pixel:number)=>{const t=Math.min(1,Math.max(0,(pixel/.0006-from)/(to-from)));return 1-t*t*(3-2*t)}
+  assert.equal(round(.0004),0);assert(round(.00005)>.9)
+  assert.match(hair,/smoothstep\(strandPixels\.x,strandPixels\.y,fwidth\(locks\)\)/)
+  assert.match(hair,/f\.normal=normalize\(n\+across\*\(\(id-\.5\)\*1\.1\*drawn\+/)
 })

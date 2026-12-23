@@ -7,7 +7,7 @@ import {SightMesh} from './sight-line.ts'
 
 // Every neck was squeezed to one tube 118 mm wide so that it would pass a helmet
 // ring, and stood in a level collar 190 mm below the eyes.
-const crew:HeadName[]=['commander','lander','pilot']
+const crew:HeadName[]=['commander','lander','pilot'],team=headNames.filter(name=>!crew.includes(name))
 const headAt=.624,eyeAt=.177          // m: the base of the neck above the chest's origin, the eyes above that base
 const axis=-.012                      // m, the middle of a neck ahead of that base
 const mesh=(name:string)=>SightMesh.read(name)
@@ -30,13 +30,41 @@ const rim=(garment:SightMesh,bearing:number,from=.05,to=.12)=>{
 }
 const mm=(x:number)=>(1000*x).toFixed(0)+' mm'
 
-test('every neck widens downwards into the shoulders',()=>{
+test('the necks of the closeout team widen downwards into the shoulders',()=>{
   // From half way down to where the shirt hides it. MakeHuman's own men gain more than half there.
-  for(const name of headNames){
+  for(const name of team){
     const wide=(y:number)=>skin(name,y,Math.PI/2)+skin(name,y,-Math.PI/2)
     const waist=Math.min(...[.05,.06,.07,.08].map(wide)),foot=wide(0)
     assert(foot>1.25*waist,name+': '+mm(waist)+' at the narrowest and '+mm(foot)+' at the base')
     for(const [low,high] of [[0,.01],[.01,.02],[.02,.03],[.03,.04]])assert(wide(low)>wide(high),name+' is a tube at '+mm(low))
+  }
+})
+test('a neck in an open suit ring goes down straight in front and slopes out into the shoulders behind, with a gap round it',()=>{
+  // S69-31741 to 31743, 6900844: ahead of the ear it goes down nearly parallel, behind it the
+  // trapezius carries it outwards. How far is an estimate.
+  const suit=mesh('padTorso')
+  for(const name of crew){
+    const slope=(b:number,top:number)=>Math.atan((skin(name,0,b)-skin(name,top,b))/top)*180/Math.PI
+    for(const side of [-1,1]){
+      const front=slope(side*.7,.04),back=slope(side*2.2,.08)
+      assert(front>-12&&front<9,name+': ahead of the ear his neck leans out '+front.toFixed(1)+' degrees')
+      assert(back>5&&back<20,name+': behind the ear his neck leans out '+back.toFixed(1)+' degrees')
+    }
+    for(let k=0;k<12;k++){
+      const b=k*Math.PI/6,y=rim(suit,b,.08,.1).y,gap=rim(suit,b,.08,.1).r-skin(name,y,b)
+      assert(gap>.008,name+': the garment in the ring is '+mm(gap)+' from the neck at '+b.toFixed(1))
+    }
+  }
+})
+test('the muscle from behind the ear to the collarbone shows on the necks of the crew',()=>{
+  // It stands out from the straight line across it, between 25 degrees ahead of it and 25 behind.
+  const either=25*Math.PI/180
+  for(const name of crew)for(const side of [-1,1]){
+    const relief=(y:number)=>Math.max(...[-10,-5,0,5,10].map(d=>{
+      const b=(y<.03?46:58)*Math.PI/180+d*Math.PI/180
+      return skin(name,y,side*b)-(skin(name,y,side*(b-either))+skin(name,y,side*(b+either)))/2
+    }))
+    for(const y of [.025,.04])assert(relief(y)>.0025,name+': the muscle stands '+(1000*relief(y)).toFixed(1)+' mm out at '+mm(y))
   }
 })
 test('an open collar stands where the photographs have it',()=>{
@@ -69,7 +97,7 @@ test('an open collar lies round the neck, with no dark gap behind it',()=>{
 test('no plate closes the neck ring of a suit with the helmet off',()=>{
   // Between the neck and the ring one looks down on the garment underneath.
   for(const id of ['padTorso','torso']){
-    const suit=mesh(id),ring=rim(suit,Math.PI/2,.11,.14).y
+    const suit=mesh(id),ring=rim(mesh('torso'),Math.PI/2,.11,.14).y
     for(const bearing of [0,1.2,Math.PI/2,2.4,Math.PI,-1.2]){
       const p=V(.108*Math.sin(bearing),1,.108*Math.cos(bearing)),hit=suit.firstHit(new Ray(p,V(0,-1,0)))
       const deep=hit?ring-(hit.y-headAt):1

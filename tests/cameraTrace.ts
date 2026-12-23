@@ -78,7 +78,7 @@ function toMesh(name:string){
   meshes.get(name)!.forEachFace((a,b,c)=>{face.set(a,b,c).closestPointToPoint(local,spot);d=Math.min(d,spot.distanceTo(local))})
   return d
 }
-const worn=/^(head|hair|helmet|bubble|carrier|torso|lifeSupport|glove|hand|boot|bootie|rcu|lens|visor|suit|pocket|flap|harness|hose|petal|cover$)/i
+const worn=/^(head|hair|fringe|helmet|bubble|carrier|torso|lifeSupport|glove|hand|boot|bootie|rcu|lens|visor|suit|pocket|flap|harness|hose|petal|cover$)/i
 function nearest(f:Frame,eye:Vector3){
   let name='',distance=Infinity
   for(let k=0;k<f.count;k++){

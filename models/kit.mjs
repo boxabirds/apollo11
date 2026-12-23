@@ -37,7 +37,7 @@ export const finishes={
   hungGold:['e99c33',94],hungCopper:['c15f33',94],hungBlack:['2c2e37',97],
   navRed:['ff3529',95],navGreen:['83fdb9',95],navWhite:['fff7de',95],plaque:['c8c4c0',96],
   lmPlate:['e7e1cd',92],lmFlag:['dddddc',93],silverFoil:['c4c7cc',3],
-  gauge:['efe7d4',44],webbing:['756f61',120],cap:['e2ddd4',12],collar:['232525',12],complexion:['d29676',42],eyelid:['af7158',42],
+  gauge:['efe7d4',44],capCloth:['1f1716',12],capTape:['151414',12],capStrap:['aaa493',12],webbing:['756f61',120],cap:['e2ddd4',12],collar:['232525',12],complexion:['d29676',42],eyelid:['af7158',42],
   sclera:['b6aea2',0],iris:['503f2e',2],brow:['523927',12],nostril:['522d20',4],lip:['a46456',42],
   face:["839194",35],lens:["2b2421",79],scaleBall:["d9d7c9",36],greenDigits:["7dffb9",37],dialGlass:["a2d7ce",38],
   consoleRim:["868a87",110],interior:["bbbfb8",110],cabinCloth:["74776f",118],response:["99ffb2",39],
@@ -62,6 +62,8 @@ export const finishes={
   cabinPanel:['b3b7ac',132],linerPanel:['cfcdc0',132],greyPanel:['85887f',132],roomPanel:['e4dfd1',133],
   linerCloth:['d2cfc0',125],drilledLiner:['d2cfc0',126],fibreglass:['cfccbd',127],
   chalk:['efeeea',110],cream:['efe7d4',110], pearl:['ffffff',110],gray:['969ea4',110], dark:['343536',110],
+  // Anodised aluminium of the neck ring and helmet ring: KSC-69PC-347, 69PC-377, 69PC-373. By eye.
+  anodRed:['b24a28',1],
   black:['17181a',124], rubber:['262626',121], gap:['090b0e',4],red:['c82213',110], blue:['10488f',110],
   oxide:['b73f21',5], gantry:['bc4626',5], rust:['91331d',5], rust2:['682318',5], primer:['df633a',5],
   concrete:['9c958c',9], gravel:['817972',9], asphalt:['434752',9],grass:['5b6639',9],

@@ -7,7 +7,7 @@ import {startBulk,cycle} from '../flight/bulk.ts'
 import {job} from '../flight/fieldwork.ts'
 import shape from '../data/glove.json' with {type:'json'}
 import {phase,type Actor} from './fieldKit.ts'
-import {drawHead,type HeadName} from './heads.ts'
+import {drawCapped,type HeadName} from './heads.ts'
 
 // The gold visor of the commander's outer helmet (models/leva.mjs).
 //
@@ -56,8 +56,7 @@ export function goldVisorAt(helmet:Matrix4,up:number){
 
 export function drawOpenHelmet(f:Frame,head:HeadName,helmet:Matrix4,up:number,reflect:number,gaze?:Vector3){
   f.draw('openHelmet',helmet)
-  drawHead(f,head,helmet,false,gaze)
-  f.draw('carrier',helmet)
+  drawCapped(f,head,helmet,gaze)
   f.draw('goldVisor',goldVisorAt(helmet,up),1,reflect)
   f.draw('clearVisor',helmet,1,reflect,false)
 }

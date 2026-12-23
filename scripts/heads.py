@@ -151,6 +151,22 @@ NECK=(.058,.056)    # m, half width and half depth it is drawn in to
 # still turns inside a helmet ring of 142 mm (tests/necks.test.ts). MakeHuman's own men are wider yet.
 SHOULDER=.23        # m, how far out his own shoulders are kept, before they are drawn in to the base of the neck
 NECK_OPENS=((-.055,1.62),(-.02,1.5),(0,1.36),(.02,1.19),(.04,1.07),(.06,1.01),(.075,1.))
+# The crew's necks are seen bare, above the open ring of a suit. There a neck goes down nearly as wide
+# as it is under the jaw, and the shoulders begin below the ring (AS11-37-5528).
+CREW=('commander','pilot','lander')
+CREW_OPENS=((-.055,1.08),(-.02,1.06),(0,1.04),(.03,1.02),(.06,1.01),(.075,1.))
+# From below the ear round to the nape the trapezius carries it out to the shoulder (S69-31741 to 31743).
+# How much wider there, by height, m, and where it is, degrees round the neck from straight ahead. Estimates.
+TRAPEZIUS=((-.055,.34),(-.02,.31),(0,.27),(.02,.2),(.04,.125),(.06,.055),(.08,.015),(.095,0))
+TRAPEZIUS_AT=(55,125)
+NAPE_GROOVE=.35     # share of it missing straight behind, between the two muscles
+# The larynx and the hollow above the breastbone: height, half height, half width and how far out, m. Estimates.
+THROAT=((.013,.009,.011,.0045),(-.022,.012,.012,-.005))
+CREW_TURNS=.4       # share of the way in that the skin of their shoulders goes down, or the neck would end at the ring
+# The muscle from behind the ear to the inner end of the collarbone, sternomastoid: degrees round the neck
+# from straight ahead, by height, m. How far it stands out and the hollow ahead of it are estimates.
+CORD=((-.05,17),(-.02,24),(.02,43),(.05,64),(.08,88),(.1,104))
+CORD_STANDS,CORD_WIDE,CORD_HOLLOW=.0115,.0135,.002 # m
 NECK_AXIS=-.012     # m, ahead of the head frame's origin, where every collar is centred
 FOOT=-.055          # m, the neck ends out of sight here
 LID_FALLS=.0005     # m a point comes down in a blink to count as upper lid
@@ -169,6 +185,14 @@ EYE_BALL=.0120      # m, radius of a grown man's eye
 LID_REST=.00035     # m the skin of a lid stands off the ball
 LID_GAP=.00015      # m between the white of the eye and the lid
 SKIN_SCALE=1.7      # of the original unwrapping, per m down the neck (estimate)
+# The original skin has a pale line drawn along the lower edge of the face's island, and behind the ear the mesh
+# reaches across it. On a bare neck it showed as a dotted seam. So the map of one is folded back before that line.
+# Coordinates across the original skins, measured on the edge of the island:
+DOWN_FROM,DOWN_AT,DOWN_SLOPE=.08,.9495,2. # a height, m, its place there, and how much per m further down
+DOWN_TO=.105        # m, the height from which down it is folded
+DOWN_FADES=.03      # m over which a man's own edge gives way to that plain cylinder
+DOWN_FOLD=((0,.985),(41,.96),(60,.945),(80,.932),(115,.932),(125,.944),(140,.94),(160,.925),(180,.914)) # by degrees round the neck, clear of the line
+DOWN_STRIP,DOWN_HAIR=.03,.909 # how wide a strip of skin is mirrored to and fro there, and where the painted hair ends
 REFLECT=.02         # m of real neck skin mirrored to and fro below the seam of the unwrapping
 class Head:
     def __init__(self,name):
@@ -181,6 +205,7 @@ class Head:
         place=lambda q:(frame((q-middle)*k,p['frame']) if 'frame' in p else (q-middle)*k).reshape(q.shape)+[0,EYE_Y,EYE_Z]
         v=place(v);shut=place(shut)
         for q in (v,shut):q[:,1]+=p.get('crown',0)*smooth(*CROWN_FROM,q[:,1]) # the hair hid his crown from the fit; the outlines give its height
+        crew=name in CREW
         flat=base['faces'].astype(int);corner=base['corners'].astype(int);coords=base['coords'].astype(float)
         on=(coords[corner][:,:,0]*2048>ATLAS[0]-6).all(1)
         low=~on&(v[flat][:,:,1].min(1)>FOOT-.02)&(v[flat][:,:,1].max(1)<.12)&(np.hypot(v[flat][:,:,0],v[flat][:,:,2]).max(1)<SHOULDER)&(coords[corner][:,:,1]>.6).all(1)
@@ -188,24 +213,27 @@ class Head:
         # The unwrapping is cut down the back, so each side reads its own edge of it.
         seam=np.intersect1d(flat[on],flat[low]);bearing=lambda q:np.arctan2(abs(q[...,0]),q[...,2]-NECK_AXIS)
         upper=flat[on];uc=corner[on];us=np.sign(v[upper][:,:,0].mean(1));lf=flat[low];ls=np.sign(v[lf][:,:,0].mean(1))
+        slimmed=self.gathered(v,crew)
         extra=[];lc=np.zeros_like(lf);made=len(coords)
         for side in (-1,1):
             at=np.isin(upper,seam)&(us==side)[:,None];vs,first=np.unique(upper[at],return_index=True);cs=coords[uc[at][first]]
             o=np.argsort(bearing(v[vs]));b=bearing(v[vs])[o];mine=np.unique(lf[ls==side]);q=v[mine];qb=bearing(q)
             drop=np.maximum(0,np.interp(qb,b,v[vs][o][:,1])-q[:,1])
-            new=np.c_[np.interp(qb,b,cs[o][:,0]),np.interp(qb,b,cs[o][:,1])+SKIN_SCALE*REFLECT*(1-np.cos(drop/REFLECT*math.pi/2))/2*1.27]
+            inwards=1 if cs[:,1].mean()<.5 else -1 # away from this side's edge of the unwrapping
+            new=np.c_[np.interp(qb,b,cs[o][:,0]),np.interp(qb,b,cs[o][:,1])+inwards*SKIN_SCALE*REFLECT*(1-np.cos(drop/REFLECT*math.pi/2))/2*1.27]
+            if crew:
+                def fold(u,b):
+                    most=np.interp(np.degrees(b),*np.array(DOWN_FOLD).T);wide=np.minimum(DOWN_STRIP,most-DOWN_HAIR)
+                    return np.where(u>most,most-wide+abs((u-most)%(2*wide)-wide),u)
+                w=slimmed[mine];new=np.c_[fold(self.downwards(b,(slimmed[vs][o][:,1],cs[o][:,0]),w[:,1],qb),qb),np.interp(qb,b,cs[o][:,1])]
+                on_neck=(slimmed[upper][:,:,1]<DOWN_TO)&(us==side)[:,None];mind=np.unique(uc[on_neck],return_index=True)
+                coords[mind[0],0]=fold(coords[mind[0],0],bearing(v[upper[on_neck][mind[1]]]));cs=np.c_[fold(cs[:,0],bearing(v[vs])),cs[:,1]]
             known=dict(zip(vs,cs));new=np.array([known.get(i,e) for i,e in zip(mine,new)])
             place_of=np.zeros(len(v),int);place_of[mine]=np.arange(len(mine))+made;made+=len(mine)
             lc[ls==side]=place_of[lf[ls==side]];extra.append(new)
         extra=np.concatenate(extra)
         faces=np.concatenate([flat[on],lf]);corners=np.concatenate([corner[on],lc])
-        for q in (v,shut):
-            fall=np.clip((NAPE-q[:,1])/(NAPE-COLLAR),0,1);fall=fall*fall*(3-2*fall)
-            fall*=1-np.clip((q[:,1]-.03)/.022,0,1)*np.clip((q[:,2]-.012)/.03,0,1) # not the jaw
-            far=np.hypot(q[:,0]/NECK[0],(q[:,2]-NECK_AXIS)/NECK[1])/np.interp(q[:,1],*np.array(NECK_OPENS).T)
-            slim=1/np.maximum(far,1e-6)*np.minimum(far,1+.04*np.tanh(np.maximum(far-1,0)/.04))
-            slim=1+(slim-1)*fall;slim[q[:,1]>NAPE]=1
-            q[:,0]*=slim;q[:,2]=NECK_AXIS+(q[:,2]-NECK_AXIS)*slim
+        v,shut=self.gathered(v,crew),self.gathered(shut,crew)
         self.cage=np.c_[v,shut],faces,np.concatenate([coords,extra]),corners
         self.levels=[self.cage]
         for _ in range(3):self.levels.append(subdivide(*self.levels[-1]))
@@ -226,6 +254,32 @@ class Head:
             if len(near):self.rims.append(near)
             c=c-[0,p.get('drop',0),0];self.eyes.append((c,min(EYE_BALL if 'ball' in p else 1,np.linalg.norm(skin-c,axis=1).min()-LID_GAP)))
         self.unroll()
+    def gathered(self,q,crew):
+        """The points of a head with its neck drawn in to pass a collar."""
+        q=q.copy()
+        fall=np.clip((NAPE-q[:,1])/(NAPE-COLLAR),0,1);fall=fall*fall*(3-2*fall)
+        fall*=1-np.clip((q[:,1]-.03)/.022,0,1)*np.clip((q[:,2]-.012)/.03,0,1) # not the jaw
+        round_=np.degrees(np.arctan2(abs(q[:,0]),q[:,2]-NECK_AXIS));opens=np.interp(q[:,1],*np.array(CREW_OPENS if crew else NECK_OPENS).T)
+        if crew:opens=opens+np.interp(q[:,1],*np.array(TRAPEZIUS).T)*smooth(*TRAPEZIUS_AT,round_)*(1-NAPE_GROOVE*smooth(150,180,round_))
+        far=np.hypot(q[:,0]/NECK[0],(q[:,2]-NECK_AXIS)/NECK[1])/opens
+        slim=1/np.maximum(far,1e-6)*np.minimum(far,1+.04*np.tanh(np.maximum(far-1,0)/.04))
+        slim=1+(slim-1)*fall;slim[q[:,1]>NAPE]=1
+        if crew:q[:,1]-=CREW_TURNS*fall*np.maximum(0,1-slim)*np.hypot(q[:,0],q[:,2]-NECK_AXIS)
+        q[:,0]*=slim;q[:,2]=NECK_AXIS+(q[:,2]-NECK_AXIS)*slim
+        if crew:
+            x,z=q[:,0],q[:,2]-NECK_AXIS;far=np.maximum(np.hypot(x,z),1e-6)
+            aside=(np.degrees(np.arctan2(abs(x),z))-np.interp(q[:,1],*np.array(CORD).T))*math.pi/180*far
+            lift=CORD_STANDS*np.exp(-(aside/CORD_WIDE)**2)-CORD_HOLLOW*np.exp(-((aside+2*CORD_WIDE)/CORD_WIDE)**2)
+            lift*=1-.6*smooth(75,100,round_) # it goes in under the edge of the trapezius
+            grow=1+lift*fall*np.clip((.1-q[:,1])/.04,0,1)/far
+            for high,tall,wide,out in THROAT:grow+=out*np.exp(-((q[:,1]-high)/tall)**2-(x/wide)**2)*(z>0)*fall/far
+            q[:,0]*=grow;q[:,2]=NECK_AXIS+z*grow
+        return q
+    def downwards(self,b,edge,y,bearing):
+        """Where the skin of a bare neck lies across the map, below the face's island. The unwrapping of a neck is a
+        plain cylinder, but its lower edge is not level. b, edge: bearing, height and place of that edge."""
+        level=lambda h:DOWN_AT+DOWN_SLOPE*(DOWN_FROM-h);high,at=edge
+        return level(y)+np.interp(bearing,b,at-level(high))*np.exp(-np.maximum(0,np.interp(bearing,b,high)-y)/DOWN_FADES)
     def loop(self,edges,mine):
         """The edge of the lids of one eye, point after point round the opening, against the clock as seen from in front."""
         edges=edges[mine[edges].all(1)];beside={}
@@ -636,6 +690,28 @@ def hair(h,capped,near,solid):
     if near:s.grow(pack,1700 if capped else h.p['hair'].get('strands',4600),3 if crop else 4,.0006 if crop else .0014 if capped else .001,capped,solid)
     else:s.grow(pack,260 if capped else 620,3,.0012 if crop else .0044,capped,solid)
     return pack
+# Hair out from under the communications cap (models/pressure.mjs). It starts under the white strip a little to
+# his left, lies along the cap's edge and sweeps almost level to his right temple: AS11-37-5528, 6900844 and
+# 69PC-377. In the photographs of Aldrin and Collins in the cap none shows. Head frame, m, read off by eye.
+CAP_EDGE=((0,.036,.055),(.267,.257,.226)) # m from the middle, and height of the edge of the cap there
+FRINGED={'commander':dict(start=(-.024,.022),stop=(-.050,-.034),deep=.019,under=.007,lift=.0019,
+    layers=((130,.0019,.35,.6),(430,.0006,1,1)))} # strands, their width, the share of the lift they lie at, and how far down they reach
+FRINGE_POINTS=9
+def fringe(h):
+    rng=np.random.default_rng(5528);c=FRINGED[h.name];pack=Pack(h.id);s=Scalp(h,rng);k=FRINGE_POINTS;t=np.linspace(0,1,k)[None]
+    for m,width,high,far in c['layers']:
+        low=far*rng.beta(1,1.9,m) # 0 at the cap's edge, 1 at the lowest hair on the forehead: few are low, so the edge is thin
+        first=rng.uniform(*c['start'],m)*(1-low)+c['start'][1]*low;last=rng.uniform(*c['stop'],m)
+        first=np.maximum(first,last+.028);reach=1-.45*low*rng.random(m) # the low ones end at different places
+        u=t*reach[:,None];x=first[:,None]+(last-first)[:,None]*u
+        tuft=.0011*np.sin(low[:,None]*31+u*2.2) # strands gather in tufts
+        y=np.interp(abs(x),*CAP_EDGE)+c['under']-(c['under']+c['deep']*low[:,None])*smooth(0,.72,u)*(1-.55*smooth(.72,1,u))+tuft*u
+        q=np.c_[x.ravel(),y.ravel(),np.full(m*k,.09)];q,n=s.near(q)
+        for _ in range(4):q,n=s.near(np.c_[x.ravel(),y.ravel(),q[:,2]])
+        lift=.0005+c['lift']*high*(np.sin(math.pi*np.clip(.15+.8*u,0,1))*rng.uniform(.4,1,m)[:,None]).ravel()
+        w=width*np.interp(t,[0,.3,.7,1],[.8,1,.6,.05])*rng.uniform(.7,1.2,m)[:,None]
+        s.shade(pack,(q+n*lift[:,None]).reshape(m,k,3),n.reshape(m,k,3),w,np.broadcast_to(np.interp(t,[0,.3,1],[.65,.95,1]),(m,k))*(.85+.15*high))
+    return pack
 CAPPED=('leader','helper','technician') # the closeout team keeps its cloth caps on
 def table():
     v=lambda a:'vec4f('+','.join('%.6g'%x for x in a)+')'
@@ -664,10 +740,12 @@ OWN=['commander','pilot','lander'] # whose skin is from photographs of himself: 
 def cell(name):return OWN.index(name) if 'photo' in heads[name] else len(OWN)+SKINS.index(heads[name]['skin'])
 built={}
 if __name__=='__main__':
-    args=argparse.ArgumentParser();args.add_argument('--maps',action='store_true');args.add_argument('--no-meshes',action='store_true');args.add_argument('head',nargs='*');args=args.parse_args()
+    args=argparse.ArgumentParser();args.add_argument('--maps',action='store_true');args.add_argument('--no-meshes',action='store_true');args.add_argument('--fringes',action='store_true',help='only the hair under the caps');args.add_argument('head',nargs='*');args=args.parse_args()
     catalogue=json.loads((models/'manifest.json').read_text())
     for name in ([] if args.no_meshes else args.head or order):
         h=built[name]=Head(name);title=name.capitalize()
+        if name in FRINGED:catalogue['fringe'+title]=fringe(h).write('fringe'+title)
+        if args.fringes:continue
         p,_,_,f,_,_=h.surface(1);solid=trimesh.Trimesh(p,triangles(f),process=False)
         for tail,level,around,rings,near in (('',1,40,22,True),('Far',0,14,7,False)):
             pack=Pack(h.id);skin(h,pack,level,solid);ball(h,pack,solid,around,rings)
@@ -676,6 +754,6 @@ if __name__=='__main__':
             catalogue['head'+title+tail]=pack.write('head'+title+tail)
             catalogue['hair'+title+tail]=hair(h,name in CAPPED,near,solid).write('hair'+title+tail)
     (models/'manifest.json').write_text(json.dumps(catalogue,indent=2)+'\n')
-    table()
+    if not args.fringes:table()
     if args.maps:
         import heads_maps

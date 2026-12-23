@@ -1,6 +1,6 @@
 import type {Matrix4,Vector3} from 'three'
 import {V,type Frame} from '../gpu/geometry.ts'
-import {headNames,headParts,type HeadName} from './headMeshes.ts'
+import {capMesh,fringes,headNames,headParts,type HeadName} from './headMeshes.ts'
 export type {HeadName}
 import {clamp,mix,smooth} from '../flight/math.ts'
 
@@ -78,6 +78,13 @@ function toward(head:Matrix4,target:Vector3|undefined,seed:number,time:number){
   const eyes=eyesAt(time,seed,yaw,pitch)
   eyes.meet=Math.atan(eyesApart/2/Math.hypot(x,y,z-eyeAhead))
   return eyes
+}
+/** A head in the communications cap, with the hair that falls out from under it. */
+export function drawCapped(f:Frame,name:HeadName,head:Matrix4,target?:Vector3){
+  drawHead(f,name,head,false,target)
+  f.draw(capMesh(name),head)
+  const fringe=fringes.get(name)
+  if(fringe&&closeHead(f,V(...faceAt).applyMatrix4(head)))f.draw(fringe,head)
 }
 /** The head and, where no cap covers it, the hair. */
 export function drawHead(f:Frame,name:HeadName,head:Matrix4,hair:boolean,target?:Vector3,exterior=false){

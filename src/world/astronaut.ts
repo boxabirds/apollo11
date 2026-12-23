@@ -13,8 +13,9 @@ import {easeOf,solvePose,type Pose,type Skeleton} from './body.ts'
 import {pressSleeves} from './cameraContact.ts'
 import {cameraFrame,drawCamera} from './dataCamera.ts'
 export type {Pose} from './body.ts'
-import {drawHead,type HeadName} from './heads.ts'
+import {drawCapped,drawHead,type HeadName} from './heads.ts'
 import {drawOpenHelmet} from './visor.ts'
+import {NeckRing,neckBase} from './neckRing.ts'
 import {MOON_G} from '../flight/dynamics.ts'
 import {Garment,type Part} from '../cloth/garment.ts'
 import {grid} from '../cloth/grid.ts'
@@ -62,6 +63,7 @@ export class CrewMember{
   motion=0
   skeleton?:Skeleton
   patches?:SuitPatches
+  readonly neckRing=new NeckRing()
   constructor(readonly device:GPUDevice,readonly name=emblem.commander,readonly head:HeadName='commander'){}
   panel(type:Part,side:number){
     const key=type+side
@@ -120,6 +122,8 @@ export class CrewMember{
       f.draw('pressureHelmet',child(chest,0,.624,0))
     }else if(!pose.direct||pose.seated){
       f.draw(light?'jacket':flown?'padTorso':'torso',chest)
+      const ring=this.neckRing.update(chest,helmet,sealed,f.clock)
+      if(flown&&!light)f.draw('padRing',ring)
       if(light&&!pose.team)f.draw('jacketTag',chest)
       const origin=V(0,.162,.021).applyMatrix4(helmet)
       const range=origin.distanceTo(f.cam.eye)
@@ -127,7 +131,7 @@ export class CrewMember{
         // The eye is inside the head. Keep the clothed shoulders and
         // pressure collar in the downward view, clear of the sight line.
         // The wearer cannot see down his own neck, so close the collar.
-        f.draw('collarCap',light?chest:child(chest,0,suitCollar,0).scale(V(suitNeck,suitNeck,suitNeck)))
+        f.draw('collarCap',light?chest:child(ring,0,suitCollar-neckBase,0).scale(V(suitNeck,suitNeck,suitNeck)))
       }else if(pose.eva){
         const reflect=range<13?f.probe(origin):0
         if(pose.visor)drawOpenHelmet(f,this.head,helmet,pose.visor,reflect,pose.gaze)
@@ -141,12 +145,10 @@ export class CrewMember{
         drawHead(f,this.head,helmet,true,pose.gaze)
         f.draw(pose.clipMic?'headsetClip':'headset',helmet)
       }else{
-        const ring=child(chest,0,.624,0)
         const coat=sealed&&range<3.8&&f.cam.forward.dot(origin.clone().sub(f.cam.eye))>.16
         const reflection=coat?f.probe(V(0,.15,.019).applyMatrix4(ring)):0
         if(sealed)f.draw('pressureHelmet',ring)
-        drawHead(f,this.head,helmet,false,pose.gaze)
-        f.draw('carrier',helmet)
+        drawCapped(f,this.head,helmet,pose.gaze)
         if(sealed)f.draw('bubble',ring,1,reflection,false)
       }
       if(light){
