@@ -18,6 +18,7 @@ const flight=1.9
 const ahead=.55,beside=1.45
 /** Screen seconds to move most of the way from one to the other. */
 const swing=.9
+const alike=.01 // of the distance
 const framings:Framing[]=['wide','pair','pilot']
 // Look south across the low light from the east: shadows lie across the
 // picture and Eagle stands behind the men.
@@ -31,16 +32,24 @@ export class ShotCamera{
   private flown:Record<string,number>={}
   private follow=V()
   private side=0
-  apply(f:Frame,s:State,view:Tracking,aspect:number,actor:Actor,buddy:Actor|undefined){
+  /** The picture the first flight sets out from. */
+  private from?:Tracking
+  /** `jumped`: there is no picture before this one. Otherwise the first framing is flown to as well. */
+  apply(f:Frame,s:State,view:Tracking,aspect:number,actor:Actor,buddy:Actor|undefined,jumped=true){
     const now=f.cameraClock??f.clock,fresh=this.state!==s||now<this.last||now-this.last>1
     const dt=fresh?0:now-this.last
     this.last=now;this.state=s
     const {framing}=shotAt(recordTime(s))
     for(const k of framings){
       const goal=Number(k===framing)
-      this.flown[k]=fresh?goal:clamp((this.flown[k]??0)+(goal?dt:-dt)/flight)
+      this.flown[k]=fresh?jumped?goal:0:clamp((this.flown[k]??0)+(goal?dt:-dt)/flight)
     }
     if(!buddy)return
+    // The clock runs up to twenty times as fast here: the job's own view swings from man to man in
+    // a fifth of a second. Fly from where the lens stood until the first framing is reached.
+    if(fresh)this.from=jumped?undefined:{at:view.at.clone(),eye:view.eye.clone(),fov:view.fov}
+    if(framings.some(k=>this.flown[k]===1))this.from=undefined
+    if(this.from){view.at.copy(this.from.at);view.eye.copy(this.from.eye);view.fov=this.from.fov}
     const pilot=origin(buddy.frame).add(V(0,.75,0))
     // Smooth the subject over a fraction of a second of screen time. At a
     // high speed the pilot would otherwise shake the picture.
@@ -54,7 +63,10 @@ export class ShotCamera{
       const q=smooth(0,1,this.flown[k])
       if(!q)continue
       const shot=this[k as 'wide'|'pair'|'pilot'](s,actor,aspect)
-      composeView(view,shot.at,shot.offset,shot.fov,q)
+      // Coming out of a close-up the subject would leave the picture before the lens is far enough
+      // away. Shift the aim as fast as the distance grows.
+      const grows=shot.offset.length()/view.eye.distanceTo(view.at),aim=Math.abs(grows-1)<alike?q:(grows**q-1)/(grows-1)
+      composeView(view,view.at.clone().lerp(shot.at,aim/q),shot.offset,shot.fov,q)
       f.shadowAt.lerp(view.at,q)
       f.shadowWidth=mix(f.shadowWidth,k==='wide'?34:k==='pair'?18:12,q)
       f.shadowDepth=mix(f.shadowDepth,60,q)

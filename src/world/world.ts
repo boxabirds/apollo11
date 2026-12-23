@@ -234,7 +234,7 @@ export class World{
     return {corner,across:at(c.w-1,0).sub(corner),down:at(0,c.h-1).sub(corner)}
   }
   reset(full=true){
-    this.operator?.reset()
+    this.operator?.reset();this.rehearsed=undefined
     this.lens.reset();this.lens.work.reset();this.lens.active=false
     this.yaw=this.pitch=0;this.zoom=1;this.riseView=false
     this.dockingGuard=0;this.approachOrigin=undefined;this.hardDockAt=-1e4
@@ -282,10 +282,7 @@ export class World{
   // Translate the whole camera in its own image plane. Store the offset
   // in frame heights so it follows the lens as the tracking shot tightens.
   frameCamera(f:Frame,s?:State){
-    if(s?.phase==='eva'){
-      this.elbows?.note(f,f.cam.eye,s.astronaut.work)
-      this.flagRoom?.note(f,s.astronaut.done>=job.flag)
-    }
+    if(s?.phase==='eva')this.note(f,s)
     if(this.windows?.framed(f))return
     const hand=this.lens.work
     const panX=mix(this.panX*(1-hand.amount)+hand.panX*hand.grip,this.lens.panX,f.examine)
@@ -421,9 +418,33 @@ export class World{
     }
     else if(between(s.phase,'arm','separate'))this.launch(f,s)
     else if(between(s.phase,'service','complete'))this.reentry(f,s)
-    else if(between(s.phase,'pdi','rise'))this.descent(f,s)
+    else if(between(s.phase,'pdi','rise')){
+      if(s.phase==='eva')this.rehearse(f,s)
+      this.descent(f,s)
+    }
     else this.orbit(f,s)
     if(!inCabin(s,this.mode))this.sunlitSky(f,s)
+  }
+  private rehearsed?:State
+  /** What the lens keeps clear of, and where the helmets are, is known from the picture
+   * before. After a jump there is none. So draw this one first where nobody sees it. */
+  private rehearse(f:Frame,s:State){
+    if(this.rehearsed===s)return
+    this.rehearsed=s
+    if(this.operator?.follows(s))return
+    const {clock,cameraClock}=f
+    this.descent(f,s)
+    this.note(f,s)
+    f.reset();f.clock=clock;f.cameraClock=cameraClock
+    this.body=undefined;this.seenMen=undefined
+    // Whoever chose a place without that knowledge chooses again.
+    this.operator?.reset();this.clearView?.reset();this.levelling?.reset()
+    this.lens.front?.reset();this.lens.pair?.reset();this.pairSide?.reset();this.followSuit?.reset()
+  }
+  private note(f:Frame,s:State){
+    const {done,work}=s.astronaut
+    this.elbows?.note(f,f.cam.eye,work)
+    this.flagRoom?.note(f,done>=job.flag,done>=job.station&&done<job.coreB)
   }
   // Wall time since the commander climbed in. The flight clock stands still here.
   boardingNow(f:Frame,s:State){
@@ -884,7 +905,7 @@ export class World{
           if(a.ladder<1)bayView(shot,craft,a.exitTime,this.aspect)
         }
         if(field)fieldCamera(f,s,shot,this.aspect,actor,field,this.lens,mode!==0,this.playback)
-        if(!mode&&onTrueClock(a))this.shots.apply(f,s,shot,this.aspect,actor,field?.buddy)
+        if(!mode&&onTrueClock(a))this.shots.apply(f,s,shot,this.aspect,actor,field?.buddy,!this.operator?.follows(s))
         if(!mode&&field)boardingCamera(f,s,shot,this.aspect,actor,field.buddy,field.station.activeBox,field.station.film?.back)
         // The walking shot has no share of the picture: move it within reach.
         if(!mode&&a.ladder>=1&&shot.full!==undefined)this.chase?.within(shot.full,d)

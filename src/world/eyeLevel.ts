@@ -106,6 +106,7 @@ export function eyeLevel(view:Tracking,men:readonly Man[],amount=1,clear?:ClearV
   const top=(first.helmet?.y??first.at.y+standing)+crown,x=first.helmet?.x??first.at.x,z=first.helmet?.z??first.at.z
   const over=(Math.atan2(top-eye.y,Math.hypot(x-eye.x,z-eye.z))-Math.atan2(at.y-eye.y,Math.hypot(at.x-eye.x,at.z-eye.z)))/half-highest
   const reach=over<=-softTilt?0:over<softTilt?(over+softTilt)**2/(4*softTilt):over
-  const tilt=shot*smooth(toolTall,helmetTall,tall)*(1-smooth(cutOff,outside,over)*(1-smooth(handsTall,bodyTall,tall)))*reach
+  // The square, so that it sets out from rest: a shot that widens fast would jerk upwards.
+  const tilt=shot**2*smooth(toolTall,helmetTall,tall)*(1-smooth(cutOff,outside,over)*(1-smooth(handsTall,bodyTall,tall)))*reach
   if(tilt>0)at.y+=distance*Math.tan(tilt*half)
 }

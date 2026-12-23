@@ -41,10 +41,11 @@ export class FlagRoom{
   private readonly steady=names.map(()=>false)
   private clock=NaN
   private first=true // picture since a jump in time
-  private found=false
-  reset(){this.first=true;this.found=false;this.strength.fill(0);this.ways.fill(undefined);this.sheets.fill(undefined);this.clock=NaN}
-  /** Remember the sheets of the last picture. The flag counts once it is planted. */
-  note(f:Frame,planted:boolean){
+  private readonly found=names.map(()=>false)
+  reset(){this.first=true;this.found.fill(false);this.strength.fill(0);this.ways.fill(undefined);this.sheets.fill(undefined);this.clock=NaN}
+  /** Remember the sheets of the last picture. The flag counts once it is planted. `foil`: it stands
+   * too, in nobody's hands. */
+  note(f:Frame,planted:boolean,foil=false){
     for(let n=0;n<names.length;n++){
       const k=n||planted?f.names.indexOf(names[n]):-1
       if(k<0||k>=f.count){this.sheets[n]=undefined;this.steady[n]=false;continue}
@@ -53,13 +54,14 @@ export class FlagRoom{
       const point=(i:number,to:Vector3)=>to.fromArray(f.fabrics,(start+i)*3).applyMatrix4(pose)
       const s=this.sheets[n]??={corner:new Vector3(NaN),across:new Vector3(),down:new Vector3(),normal:new Vector3(),wide:0,tall:0}
       point(0,corner)
-      // After a jump in time there is no picture before this one. The planted flag stands.
-      const still=n===flag&&this.first||corner.distanceTo(s.corner)<moving
+      // After a jump in time there is no picture before this one. What stands counts at once.
+      const known=this.first&&(n===flag||foil)
+      const still=known||corner.distanceTo(s.corner)<moving
       s.corner.copy(corner)
       point(w-1,s.across).sub(corner);point((h-1)*w,s.down).sub(corner)
       this.fit(s)
       this.steady[n]=still&&s.tall>rolled
-      if(n===flag&&this.first)this.found=this.steady[n]
+      if(known)this.found[n]=this.steady[n]
     }
     this.first=false
   }
@@ -75,10 +77,10 @@ export class FlagRoom{
     this.fit(s);this.sheets[n]=s;this.steady[n]=true;this.strength[n]=1
   }
   /** Lead the shot round them, before the weight of the camera, which rounds off the way.
-   * True if the flag is there for the first time after a jump: the camera starts from here. */
+   * True if one is there for the first time after a jump: the camera starts from here. */
   clear(eye:Vector3,{work,workAt}:{work:number,workAt:number},clock:number){
-    const found=this.found
-    if(found){this.found=false;this.strength[flag]=1}
+    const found=this.found.includes(true)
+    if(found)for(let n=0;n<names.length;n++)if(this.found[n]){this.found[n]=false;this.strength[n]=1}
     const dt=clamp(clock-this.clock,0,1)||0
     this.clock=clock
     for(let n=0;n<names.length;n++){

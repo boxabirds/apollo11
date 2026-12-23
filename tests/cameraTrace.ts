@@ -231,8 +231,12 @@ function touched(f:Frame,eye:Vector3,from:Vector3|undefined,most:number){
 /** Something large covers his helmet or most of his body. */
 export const covered=(c:Cover)=>c.head>.5||c.body>.5
 /** `at`: begin at this job of the walk. */
-export type Run={start:Phase|'bulk',at?:FieldStart,cover?:boolean,touch?:number,veil?:boolean,trueClock?:boolean,until?:(s:State)=>boolean,hz?:number,aspect?:number,seconds?:number}
-export function* play({at,cover:covers=false,touch,veil=false,start,trueClock=false,until,hz=60,aspect=16/10,seconds=7200}:Run):Generator<Shot,void,void>{
+export type Run={start:Phase|'bulk',at?:FieldStart,cover?:boolean,touch?:number,veil?:boolean,trueClock?:boolean,
+  /** The camera starts afresh with this picture, as after a jump in time. */
+  jump?:(s:State)=>boolean,
+  /** Each picture as it was drawn. */
+  look?:(f:Frame,s:State)=>void,until?:(s:State)=>boolean,hz?:number,aspect?:number,seconds?:number}
+export function* play({at,cover:covers=false,touch,veil=false,start,trueClock=false,jump,look:see,until,hz=60,aspect=16/10,seconds=7200}:Run):Generator<Shot,void,void>{
   trial.on=trueClock
   const m=at?Mission.field(at,'easy'):start==='bulk'?Mission.field('bulk','easy'):Mission.start(start,'easy')
   m.setAutoPlay(true)
@@ -263,7 +267,7 @@ export function* play({at,cover:covers=false,touch,veil=false,start,trueClock=fa
     cockpit.update(w,m,dt)
     leash.update(w.held(s,cockpit.sight),s,dt,m.speedFactor,false)
     const map=chart.draw(m,r,w,visual)
-    if(!map){w.draw(f,s,aspect,visual,m.speedFactor);w.frameCamera(f,s);chart.after(f)}
+    if(!map){if(jump?.(s))w.reset();w.draw(f,s,aspect,visual,m.speedFactor);w.frameCamera(f,s);see?.(f,s);chart.after(f)}
     const pad=s.phase==='hatch'&&!f.outside
     const inside=!!f.outside||inEagle(s,w.mode)||inCabin(s,w.mode)||pad||w.windows.progress!=null
     const c=f.outside?.cam??f.cam,a=s.astronaut

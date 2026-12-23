@@ -56,6 +56,8 @@ export class Operator{
   private clock=0
   private fresh=true
   private firm=0
+  /** He is already on this flight or walk: the next picture is no jump. */
+  follows(s:State){return !this.fresh&&s===this.state}
   /** Start the next picture on the shot itself, at rest. */
   reset(){this.fresh=true}
   /** Move `at` and `eye` to where the camera has got to. Returns the lens in
