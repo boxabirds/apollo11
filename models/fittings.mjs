@@ -33,8 +33,8 @@ function lockingRing(d,colour){
     })
   }
 }
-export function fittings(d){
-  for(const [name,[x,y,z]] of Object.entries(ports)){
+export function fittings(d,places=ports){
+  for(const [name,[x,y,z]] of Object.entries(places)){
     const inlet=name==='inlet'||name==='emergency'
     const red=name==='return'||name==='purge'
     const colour=red?'oxRed':name==='inlet'?'steel':'oxBlue'

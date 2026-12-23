@@ -22,6 +22,12 @@ export const ports={
   emergency:[-.096,.218,.184],inlet:[.096,.218,.184],
   purge:[-.096,.142,.169],return:[.096,.142,.169]
 } as const
+// Collins never left the cabin. His suit had one set of gas connectors, on his right below the
+// comms, and no water connector (NASA TN D-8093, p. 10 and figs. 12 and 13; NASA image 6900550).
+// They are an ordinary inlet and outlet, where the other two men have the OPS inlet and purge valve.
+export const cabinSuitPorts={electrical:ports.electrical,inlet:ports.emergency,return:ports.purge} as const
+/** Where the couch hoses go in, supply and return. */
+export const cabinGas=(cabinSuit:boolean)=>cabinSuit?[cabinSuitPorts.inlet,cabinSuitPorts.return]:[ports.inlet,ports.return]
 export function suitHoses(){
   const from=(port:keyof typeof ports,len:number)=>{
     const [x,y,z]=ports[port]

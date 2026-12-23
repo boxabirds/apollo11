@@ -26,7 +26,7 @@ import type {CrewMember} from './astronaut.ts'
 import {CoastCrew,couchX as seats} from './coastCrew.ts'
 import {Wardrobe,bagAt} from './wardrobe.ts'
 import {chestLine,drawHose} from './oxygenUnit.ts'
-import {ports} from '../data/umbilicals.ts'
+import {cabinGas,ports} from '../data/umbilicals.ts'
 import {climbIn,seated} from './ingressOrder.ts'
 import {hatchClose} from '../flight/missionTime.ts'
 import type {WhiteRoomCrew} from './whiteRoomCrew.ts'
@@ -419,7 +419,7 @@ export function drawCabin(f:Frame,s:State,m:Matrix4,crew?:CrewMember[],boarding?
     const rig=crew[role].skeleton
     if(clothing!=='coveralls'&&entry===1&&!drift&&rig){
       const anchor=lineFrom(m,i),floor=V(0,lineFloor,0).applyMatrix4(m).y
-      for(const port of [ports.inlet,ports.return])drawHose(f,chestLine(rig,port,anchor,hoseSlack,floor))
+      for(const port of cabinGas(role===2))drawHose(f,chestLine(rig,port,anchor,hoseSlack,floor))
       drawHose(f,chestLine(rig,ports.electrical,anchor.clone().add(V(0,0,commOffset).transformDirection(m)),hoseSlack,floor),commRadius)
     }
   }

@@ -124,7 +124,7 @@ export class CrewMember{
       f.draw('torso',chest)
       f.draw('pressureHelmet',child(chest,0,.624,0))
     }else if(!pose.direct||pose.seated){
-      f.draw(light?'jacket':flown?'padTorso':'torso',chest)
+      f.draw(light?'jacket':flown?this.name===emblem.collins?'pilotTorso':'padTorso':'torso',chest)
       const ring=ringAt(chest,nodOf(chest,helmet),Number(!sealed),this.neckRing)
       if(flown&&!light)f.draw('padRing',ring)
       if(light&&!pose.team)f.draw('jacketTag',chest)

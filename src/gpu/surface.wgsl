@@ -1679,6 +1679,7 @@ fn plaque(p:vec3f,obj:mat4x4f,n0:vec3f,px:f32)->LmFinish{
   return o;
 }
 
+const foldShade=.62; // light left on the inside of a crease in the suit, judged by eye
 @diagnostic(off,derivative_uniformity)
 @fragment fn shade(in:Varyings,@builtin(front_facing) front:bool)->@location(0) vec4f{
   let p=in.local;
@@ -1807,7 +1808,11 @@ fn plaque(p:vec3f,obj:mat4x4f,n0:vec3f,px:f32)->LmFinish{
     let weave=grain(p.xy*358.+p.z*316.).xyz-.5;
     n=normalize(n+.097*weave);
     ao*=.968+.084*weave.y;
-    if(select(dot(n,v)<0.,!front,k==17&&in.prop.y<= -10.)){n=-n;}
+    let inFold=k==17&&in.prop.y<= -10.&&!front;
+    // The light of a room is baked for the outside of the cloth, angle included. Turned round, the
+    // normal took nearly all of it away, and the inside of a crease in white cloth came out black.
+    if(inFold&&indoor>0.){ao*=foldShade;}
+    else if(select(dot(n,v)<0.,inFold,k==17&&in.prop.y<= -10.)){n=-n;}
     if(k==10){
       color=textureSampleLevel(flags,linearS,clamp(in.uv,vec2f(.003),vec2f(.997)),clamp(log2(px*368.),0.,5.)).rgb;
       transmitted=.24;

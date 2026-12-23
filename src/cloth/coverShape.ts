@@ -225,6 +225,9 @@ function arm(p:Samples,side:ArmPattern,m:Matrix4,flex:number,eva:boolean,free?:S
   }
   // Rounded sleeve head and underarm gusset. Tangent at the seam is
   // lateral. At the biceps the same curve follows the moving arm.
+  // Under a hanging arm there is no room to leave sideways: the gusset would come back over
+  // itself and show its inside. There it goes down along the arm, and a little in.
+  const hangs=smooth(.5,.95,e[5]),tuck=1.3
   const end=arm[sleeveJoin]
   for(let j=1;j<sleeveJoin;j++){
     const t=j/sleeveJoin,r=arm[j],u=t*t*(3-2*t)
@@ -235,10 +238,10 @@ function arm(p:Samples,side:ArmPattern,m:Matrix4,flex:number,eva:boolean,free?:S
       const odd=r.length===36&&i%2
       const push=.258+.085*sleeve[j][i].x*k
       const slot=r[i]*3
-      const guide=sleeve[j][i]
+      const guide=sleeve[j][i],tucked=tuck*hangs*smooth(1.1,.2,sleeve[0][i*(36/r.length)].x*k)
       const fold=guide.loft*4.44*t*(1-t)
       for(let n=0;n<3;n++){
-        const near=push*(n===0?k:0)
+        const near=push*mix(n===0?k:0,-e[4+n],tucked)
         const far=-.154*e[4+n]
         const dest=odd?.5*(p[b+n]+p[next+n]):p[b+n]
         const nearRad=n===1?k*guide.x:n===2?guide.z:0

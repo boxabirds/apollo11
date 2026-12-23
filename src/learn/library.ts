@@ -33,7 +33,7 @@ const areas:Record<string,string>={
   'lunar-hatch':'lunarHatch lunarLatch', 'lm-console':'lunarPanels', 'landing-gear':'strut piston truss strutPair',
   footpad:'shoe', ladder:'stair', 'lunar-contact':'probes feeler', 'plaque-call':'plaqueCover',
   'cm-console':'selector toggle guard cmToggle cmCentre cmCover cmStripedCover cmKnob',annunciator:'warningLight lens',meters:'meterNeedle cmNeedle cmPointer', 'access-arm':'placard',
-  helmet:'helmet openHelmet goldVisor clearVisor pressureHelmet bubble helmetBag', suit:'arm torso padTorso padRing suitPatch suitTag leg cabinBoot','white-room':'airUnit airCoil hoseLink hoseJoint padCap leadCap padShoe padChair', plss:'lifeSupport', rcu:'rcu','oxygen-dial':'rcuNeedle',
+  helmet:'helmet openHelmet goldVisor clearVisor pressureHelmet bubble helmetBag', suit:'arm torso padTorso pilotTorso padRing suitPatch suitTag leg cabinBoot','white-room':'airUnit airCoil hoseLink hoseJoint padCap leadCap padShoe padChair', plss:'lifeSupport', rcu:'rcu','oxygen-dial':'rcuNeedle',
   'grip-test':'gripGauge', glove:'glove gripGlove ivaGlove ivaGrip ivaFist', overshoe:'boot', 'cabin-clothes':'jacket jacketTag collarCap flightSleeve flightLeg bootie hand handGrip handFist',
   intercom:'carrier carrierLander carrierPilot headset headsetClip '+headMeshes.join(' '),
   flag:'flag', 'flag-staff':'flagpole flagTop flagHinge flagSlide',

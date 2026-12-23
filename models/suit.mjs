@@ -9,6 +9,7 @@ import {closeout} from './closeout.mjs'
 import patterns from '../src/data/garments.json' with {type:'json'}
 import {sides,arc,polar} from './kit.mjs'
 import {fittings} from './fittings.mjs'
+import {cabinSuitPorts} from '../src/data/umbilicals.ts'
 // The pad variant is the suit as worn to the rocket. No control unit, so no
 // mount for one, and the patches are separate parts that ride on the cloth.
 // Inside the neck ring, seen when the helmet is off (AS11-37-5528, KSC-69PC-377): the
@@ -39,7 +40,7 @@ function undershirt(d){
     d.tube('cap',arc(30,t=>cloth(round(t),0)),.0019,8)
   }
 }
-function torso(d,pad=false){
+function torso(d,pad=false,places){
   // Origin at pelvis, local forward +Z.
   // Upper pressure restraint. The loose garment carries the lower
   // back around the lumbar joint to the hip bearings during a crawl.
@@ -92,7 +93,7 @@ function torso(d,pad=false){
   }
   d.tube('chrome',arc(12,t=>[.014*Math.cos(Math.PI*t),.316+.011*Math.sin(Math.PI*t),.2]),.002)
   d.rod('alloy',[-.013,.284,.2],[.013,.284,.2],.003)
-  fittings(d)
+  fittings(d,places)
   if(pad){
     // A soft roll, out of which the cloth of the leaning ring comes.
     d.lathe('blanket',[[.118,.522],[.153,.522],[.1535,.553],[.15,.572],[.143,.586],[.133,.595],[.124,.598],[.118,.597],[.118,.522]],44)
@@ -187,4 +188,4 @@ function gripGauge(d){
 }
 function boulder(d){d.add('lunarRock','icosphere(1,subdiv=1) | flat()')}
 function cable(d){d.cyl('cream',[0,0,0],1,1,5)}
-export const suit={...pressure,...flightWear,...closeout,torso:d=>torso(d),padTorso:d=>torso(d,true),padRing,helmet,openHelmet,goldVisor,clearVisor,lifeSupport,rcu,rcuNeedle,glove,gripGauge,gripGlove:d=>glove(d,true),boot,arm,leg,...banner,flag,canopy,boulder,cable}
+export const suit={...pressure,...flightWear,...closeout,torso:d=>torso(d),padTorso:d=>torso(d,true),pilotTorso:d=>torso(d,true,cabinSuitPorts),padRing,helmet,openHelmet,goldVisor,clearVisor,lifeSupport,rcu,rcuNeedle,glove,gripGauge,gripGlove:d=>glove(d,true),boot,arm,leg,...banner,flag,canopy,boulder,cable}
