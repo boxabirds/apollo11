@@ -10,7 +10,7 @@ import {closest,farthest,nearest,widest} from './lensLimits.ts'
 import {staff} from '../data/flagKit.ts'
 import {windStance} from '../flight/operations.ts'
 import {stationDelay} from '../flight/mesa.ts'
-import {scoops,returnAt,sealBulk,surveys,packDelay,cycle,bulkSeconds} from '../flight/bulk.ts'
+import {scoops,returnAt,sealBulk,surveys,packDelay,cycle,cutFrom,bulkSeconds} from '../flight/bulk.ts'
 import {type Matrix4,type Vector3} from 'three'
 import {V,X,Y,type Frame} from '../gpu/geometry.ts'
 import {type State} from '../flight/state.ts'
@@ -330,12 +330,16 @@ export function fieldCamera(f:Frame,s:State,view:Tracking,aspect:number,actor:Ac
     const b=field.bulk,tour=b.local
     const begin=1-smooth(2.887,4.881,t)
     const finish=smooth(returnAt-.033,returnAt+1.993,t)
-    const cut=now(tour,4.782,6.979,8.394,10.694)
+    // On one clock he steps aside to the next cut, and the job then goes on
+    // from its start. Be there when he is.
+    const step=smooth(0,1,s.astronaut.sideStep??0),next=scoops[Math.min(b.id+1,scoops.length-1)]
+    const during=(local:number)=>now(local,4.782,6.979,8.394,10.694),moving=(local:number)=>now(local,.19,4.74,11.42,15.777)
+    const cut=mix(during(tour),during(cutFrom),step)
     // Keep following the fixed rim as the blade turns back. A lap
     // boundary must not yank the camera back to the next site.
     const pour=b.id&&tour<1?tour+cycle:tour
     const pouring=smooth(14.4,16.973,pour)*(1-sweep(pour,18.82,20.604,.263))
-    const swing=now(tour,.19,4.74,11.42,15.777)
+    const swing=mix(moving(tour),moving(cutFrom),step)
     const frame=station.table
     const tools=focus*(1-smooth(sealBulk+1.84,sealBulk+2.41,t))
     stage(pos(actor.frame,0,.879,.173),frame,-1.887,.619,-2.879,46,tools)
@@ -346,7 +350,7 @@ export function fieldCamera(f:Frame,s:State,view:Tracking,aspect:number,actor:Ac
     // On one clock he cuts from every side, so keep the view on the open
     // side of the scoop, off his boots, and take in the ground he works.
     const blade=V(.302,.287,.423).multiplyScalar(widen)
-    if(s.astronaut.trueClock)blade.applyAxisAngle(V(0,1,0),scoops[b.id].heading-scoops[0].heading).multiplyScalar(roomToCut)
+    if(s.astronaut.trueClock)blade.applyAxisAngle(V(0,1,0),scoops[b.id].heading+angle(next.heading-scoops[b.id].heading)*step-scoops[0].heading).multiplyScalar(roomToCut)
     composeView(view,pos(b.pan,0,.086,.041),blade,37,cut)
     const lip=smooth(16.879,17.96,pour)*(1-smooth(18.855,20.12,pour))
     stage(pos(b.rim,0,.121-.038*lip,0),frame,.629-.111*lip,.471-.352*lip,-.362+.448*lip,38,pouring)

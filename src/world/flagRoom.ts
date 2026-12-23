@@ -20,7 +20,7 @@ const bend=.25 // m: over the start of the give
 const settle=1 // s: a sheet that has just been let go is taken up in this time
 const rolled=.5 // m: a sheet less tall than this is rolled up, or nearly
 const moving=.002 // m between two pictures: he still has it in his hand
-const names=['flag','windFoil'],record=24,cloth=20
+const names=['flag','windFoil'],flag=0,record=24,cloth=20
 /** In these shots the lens comes low, and is nearly under it by itself. */
 const chosen:Readonly<Record<number,Readonly<Record<string,Way>>>>={[job.bulk]:{flag:'under'},[job.coreA]:{flag:'under'},[job.coreB]:{flag:'under'}}
 // The foil is narrow: the nearer end. The shots draw back past the flag towards its free end; only from
@@ -40,7 +40,9 @@ export class FlagRoom{
   private readonly sides:number[]=names.map(()=>0) // 0 the pole, 1 the free end
   private readonly steady=names.map(()=>false)
   private clock=NaN
-  reset(){this.strength.fill(0);this.ways.fill(undefined);this.sheets.fill(undefined);this.clock=NaN}
+  private first=true // picture since a jump in time
+  private found=false
+  reset(){this.first=true;this.found=false;this.strength.fill(0);this.ways.fill(undefined);this.sheets.fill(undefined);this.clock=NaN}
   /** Remember the sheets of the last picture. The flag counts once it is planted. */
   note(f:Frame,planted:boolean){
     for(let n=0;n<names.length;n++){
@@ -51,12 +53,15 @@ export class FlagRoom{
       const point=(i:number,to:Vector3)=>to.fromArray(f.fabrics,(start+i)*3).applyMatrix4(pose)
       const s=this.sheets[n]??={corner:new Vector3(NaN),across:new Vector3(),down:new Vector3(),normal:new Vector3(),wide:0,tall:0}
       point(0,corner)
-      const still=corner.distanceTo(s.corner)<moving
+      // After a jump in time there is no picture before this one. The planted flag stands.
+      const still=n===flag&&this.first||corner.distanceTo(s.corner)<moving
       s.corner.copy(corner)
       point(w-1,s.across).sub(corner);point((h-1)*w,s.down).sub(corner)
       this.fit(s)
       this.steady[n]=still&&s.tall>rolled
+      if(n===flag&&this.first)this.found=this.steady[n]
     }
+    this.first=false
   }
   private fit(s:Sheet){
     s.wide=s.across.length();s.tall=s.down.length()
@@ -69,14 +74,18 @@ export class FlagRoom{
     const s={corner:corner.clone(),across:across.clone(),down:down.clone(),normal:new Vector3(),wide:0,tall:0}
     this.fit(s);this.sheets[n]=s;this.steady[n]=true;this.strength[n]=1
   }
-  /** Lead the shot round them, before the weight of the camera, which rounds off the way. */
+  /** Lead the shot round them, before the weight of the camera, which rounds off the way.
+   * True if the flag is there for the first time after a jump: the camera starts from here. */
   clear(eye:Vector3,{work,workAt}:{work:number,workAt:number},clock:number){
+    const found=this.found
+    if(found){this.found=false;this.strength[flag]=1}
     const dt=clamp(clock-this.clock,0,1)||0
     this.clock=clock
     for(let n=0;n<names.length;n++){
       this.strength[n]=clamp(this.strength[n]+(this.steady[n]?dt:-dt)/settle)
       this.lead(eye,n,work,workAt,dt)
     }
+    return found
   }
   private lead(eye:Vector3,n:number,work:number,workAt:number,dt:number){
     const s=this.sheets[n]

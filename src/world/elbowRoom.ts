@@ -50,6 +50,11 @@ export const detours:Readonly<Record<number,readonly Detour[]>>={
     {clock:'work',times:[440.59,442.21,442.96,444.33],by:[0,.002,-.026],trueClock:true}, // his helmet
     {clock:'work',times:[448.29,450.39,450.47,452.56],by:[-.019,.015,-.071]}, // his helmet
   ],
+  [job.inspection]:[
+    // The free edge of the flag. The lens lags behind the way round it (flagRoom.ts) and cuts the corner.
+    {clock:'work',times:[24.3,25.8,26.7,28.6],by:[-.249,0,-.168]},
+    {clock:'work',times:[31,32.1,32.8,34.2],by:[-.331,0,-.224]},
+  ],
   [job.fetch]:[
     {clock:'work',times:[.45,1.23,1.26,2.14],by:[-.035,.003,.061]}, // his arm and pack
     {clock:'work',times:[9.52,12,12.42,14.02],by:[-.003,-.075,-.014]}, // the open door
@@ -78,9 +83,11 @@ export function detour(eye:Vector3,a:State['astronaut']){
   if(!list)return
   const opening=a.work===job.station&&Math.abs(a.workAt-openingAt)<sameMoment,film=!opening&&exchangingFilm(a)
   const clock=opening?'opening':film?'film':'work',t=opening?a.plaqueAt+a.tvAt:film?a.filmAt!:a.workAt
+  // On one clock the job goes on 16 s ahead after a step aside (bulkStep). Let go during the step.
+  const stay=1-smooth(0,1,a.sideStep??0)
   for(const d of list){
     if(d.clock!==clock||d.trueClock&&!a.trueClock)continue
-    const [out,there,back,home]=d.times,share=smooth(out,there,t)*(1-smooth(back,home,t))
+    const [out,there,back,home]=d.times,share=stay*smooth(out,there,t)*(1-smooth(back,home,t))
     eye.x+=d.by[0]*share;eye.y+=d.by[1]*share;eye.z+=d.by[2]*share
   }
 }

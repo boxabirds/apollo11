@@ -36,10 +36,10 @@ export function watch(run:Run){
   }
   return {twist,push,halts,where,pushed}
 }
-/** Part of the walk, on the usual clock. The camera-flow-*.test.ts files together
+/** Part of the walk, on the usual clock unless it says so. The camera-flow-*.test.ts files together
  * play all of it, in parts so that no file runs long. */
-export const part=(name:string,run:Omit<Run,'start'>)=>test(name+': no cut, no snap and no jolt',()=>{
+export const part=(name:string,run:Omit<Run,'start'>,most=jolt)=>test(name+': no cut, no snap and no jolt',()=>{
   const r=watch({start:'eva',...run})
   assert(r.twist<snap,'turn changes at '+r.twist.toFixed(1)+' rad/s² at '+r.where)
-  assert(r.push<jolt,'travel changes at '+r.push.toFixed(1)+'/s² at '+r.pushed)
+  assert(r.push<most,'travel changes at '+r.push.toFixed(1)+'/s² at '+r.pushed)
 })

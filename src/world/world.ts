@@ -331,7 +331,7 @@ export class World{
     if(automatic&&this.operator&&this.flying&&!f.menu){
       const mode=this.flying.phase==='eva'?this.fieldView:this.mode
       const round=this.flying.phase==='eva'&&!f.examine&&this.mode===view.director
-      if(round)this.flagRoom?.clear(from,this.flying.astronaut,f.clock)
+      if(round&&this.flagRoom?.clear(from,this.flying.astronaut,f.clock))this.operator.reset()
       fov=this.operator.follow(at,from,fov,this.ride,this.flying,mode,f.clock)
       // The lens over a rock (f.examine) is made for less.
       if(this.flying.phase==='eva'&&!f.examine){

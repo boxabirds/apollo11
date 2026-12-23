@@ -3,6 +3,8 @@ import assert from 'node:assert/strict'
 import {Vector3} from 'three'
 import {job} from '../src/flight/fieldwork.ts'
 import {clearOf,FlagRoom} from '../src/world/flagRoom.ts'
+import {play} from './cameraTrace.ts'
+import type {Frame} from '../src/gpu/geometry.ts'
 
 const V=(x=0,y=0,z=0)=>new Vector3(x,y,z)
 const wide=1.2,tall=.9,top=2.7 // m
@@ -47,4 +49,27 @@ test('a lens that passes well over, under or beside the flag, or stays away from
   for(const [from,to] of [[V(.5,1,2),V(.5,1,-2)],[V(.5,3.6,2),V(.5,3.6,-2)],[V(2.3,2.3,2),V(2.3,2.3,-2)],[V(-1.2,2.3,2),V(-1.2,2.3,-2)],[V(-1.2,2.3,-2),V(-1.2,2.3,2)],[V(-3,2.3,2),V(-3.5,2.3,-2)],
     [V(-1,2.3,far),V(2,2.3,far)]])
     for(const {asked,eye} of pass(from,to,0))assert(eye.distanceTo(asked)<1e-9)
+})
+test('after a jump in time the flag counts from the second picture on, and only then does the camera start afresh',()=>{
+  const corners=[V(0,top,0),V(wide,top,0),V(0,top-tall,0),V(wide,top-tall,0)]
+  const picture={names:['flag'],count:1,instances:new Float32Array([1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1, 0,0,0,0, 0,2,2,0]),
+    fabrics:new Float32Array(corners.flatMap(p=>p.toArray()))} as unknown as Frame
+  const r=new FlagRoom(),asked=V(.6,2.3,.1),now={work:0,workAt:0}
+  const look=(clock:number)=>{const eye=asked.clone(),afresh=r.clear(eye,now,clock);r.note(picture,true);return {afresh,gap:gap(eye)}}
+  look(0)
+  const second=look(1/hz)
+  assert(second.afresh);assert(second.gap>clearOf*.8,second.gap.toFixed(3)+' m')
+  for(let i=2;i<hz;i++)assert(!look(i/hz).afresh)
+  r.reset();look(1);assert(look(1+1/hz).afresh)
+  // Put up during the walk it is taken up slowly, with no fresh start.
+  const later=new FlagRoom()
+  later.note(picture,false)
+  for(let i=1;i<hz;i++){later.note(picture,true);assert(!later.clear(asked.clone(),now,i/hz))}
+})
+test('in job 5 the lens passes the flag half a metre off',()=>{
+  const berth=.5,past=36 // m, s of the job
+  let least=Infinity,where=''
+  for(const s of play({start:'eva',at:'inspection',hz,touch:berth,until:s=>s.astronaut.work===job.inspection&&s.astronaut.workAt>past}))
+    if(s.touch?.name==='flag'&&s.touch.distance<least){least=s.touch.distance;where=s.label}
+  assert(least>=berth,least.toFixed(2)+' m at '+where)
 })
