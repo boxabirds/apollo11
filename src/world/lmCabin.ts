@@ -9,6 +9,7 @@ import {cabinAxes,P66,throttleBand} from '../flight/eagle.ts'
 import {between,type State} from '../flight/state.ts'
 import {ground} from '../flight/terrain.ts'
 import {computerAim} from '../flight/landingRun.ts'
+import {turning} from '../flight/rendezvous.ts'
 import type {CrewMember} from './astronaut.ts'
 import {restCamera,restingCommander} from './restShot.ts'
 import {glass,neckBase} from './neckRing.ts'
@@ -19,6 +20,16 @@ const switches=panel.switches.flatMap(([x,y,spacing,row,type])=>{
   return group.map((name,i)=>({name,type:String(type),x:(+x+(i+.5-group.length/2)*(+spacing))*.001,y:+y*.001}))
 }).sort((a,b)=>a.type.localeCompare(b.type))
 const lights=panel.alerts.flatMap(([x,y,row])=>String(row).split('|').map((name,i)=>({name,x:(+x+(i-2.5)*47)*.001,y:(+y-8)*.001})))
+// The lamps on the face of the computer. The lens shader (cabin.wgsl) cuts each legend out of the picture
+// of the console, from its size and its place there, packed as whole mm.
+const {lamps:bank,activity}=panel.computer
+const lensColour={yellow:2,white:3,green:4},consoleCorner=[780,695] // mm from the lower left corner of the picture to the panel's origin
+const lens=(name:string,[x,y]:number[],[w,h]:number[],colour:number)=>
+  ({name,x:x*.001,y:y*.001,w:w*.001,h:h*.001,colour,size:w*64+h,spot:(x+consoleCorner[0])*1024+y+consoleCorner[1]})
+const computerLamps=[lens('COMP ACTY',activity.at,activity.size,lensColour.green),
+  ...bank.names.flatMap((row,j)=>row.flatMap((name,i)=>name?
+    [lens(name,[bank.x[i],bank.top-j*bank.pitch],bank.size,i?lensColour.yellow:lensColour.white)]:[]))]
+const computerFace=.1 // m, the front of its plate ahead of the panel (consoleLM in models/lmCabin.mjs)
 const [eyeX,eyeY,eyeZ]=panel.eye
 const face=panel.faceZ
 export const inEagle=(s:State,mode:number)=>mode===2&&s.phase!=='eva'&&between(s.phase,'doi','rendezvous')
@@ -85,7 +96,20 @@ export function lmReadings(s:State){
   if(!electric)warning.add('DC BUS')
   if(s.rcs<31.5)warning.add('RCS A')
   if(s.power.descent<210&&p!=='rise'&&p!=='rendezvous')warning.add('BATTERY')
-  return {program,verb,noun,registers:alarm?[alarmCode]:registers,lpd,crossAngle,height,rate,pitch,thrust,warning,electric,contact,alarm,alarmCode}
+  // The computer's own lamps, as its programs lit them (Luminary 1B in the Apollo 12 crew's guidance manual, page LM-2,
+  // ibiblio.org/apollo/Documents/apollo12_delco.pdf, and the listing of Luminary 099).
+  const computer=new Set<string>()
+  if(alarm)computer.add('PROG')
+  // Steady while the landing radar's "data good" is missing: Aldrin saw them come on as the engine was
+  // armed, go out at lock-on and return at 102:44:13 (Lunar Surface Journal).
+  if(descent&&!landed&&lost){computer.add('ALT');computer.add('VEL')}
+  // Lit whenever the computer is not idle. Under thrust it was idle for some 15% of the time at most
+  // (Eyles, "Tales"), too briefly to follow here, so the lamp stays on.
+  if(e.thrust>0)computer.add('COMP ACTY')
+  // Past 70° on the middle gimbal, which Armstrong called at 127:53:21. He went over to the abort guidance. Past 85° the
+  // computer let the platform go and lit NO ATT. That second lamp follows from the manual. No one reported it.
+  if(p==='rendezvous'&&s.time>=turning.pitched){computer.add('GIMBAL LOCK');computer.add('NO ATT')}
+  return {program,verb,noun,registers:alarm?[alarmCode]:registers,lpd,crossAngle,height,rate,pitch,thrust,warning,computer,electric,contact,alarm,alarmCode}
 }
 
 // TN D-7884, fig. 12. Register the physical soft stop to the upper
@@ -219,6 +243,9 @@ export function lmView(f:Frame,s:State,lm:Matrix4,crew:CrewMember[],aspect:numbe
     f.draw('lmContact',child(body,.36*k,-.579,face+.357),1,r.electric*Number(r.contact),false)
   }
   for(const {x,y,name} of lights)f.draw('warningLight',child(body,x,y,face).scale(V(.677,.492,1)),1,r.electric*Number(r.warning.has(name)),false)
+  if(r.electric)for(const v of computerLamps)if(r.computer.has(v.name)){
+    f.draw('lens',child(body,v.x,v.y,face+computerFace).scale(V(v.w,v.h,1)),v.size,v.colour,false,v.spot)
+  }
   const dsky=child(body,0,-.45,face+.104).scale(V(.78,.78,.78))
   function digit(x:number,y:number,code:number){
     f.draw('dskyDigit',child(dsky,x/1e3,y/1e3,0),r.electric,code,false)

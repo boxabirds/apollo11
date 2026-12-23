@@ -53,8 +53,10 @@ fn fdai(p:vec3f,pitch:f32,roll:f32,shade:f32,px:f32)->vec3f{
 // A lit lamp. Its words stay dark, read from the panel picture at the same spot.
 fn litLens(p:vec2f,size:f32,spot:f32,colour:f32,px:f32,face:ptr<function,vec3f>)->vec3f{
   let dims=vec2f(floor(size/64.),size%64.)*.001;
-  let at=vec2f(floor(spot/1024.)-1060.,spot%1024.-460.)*.001+p*dims;
-  *face=textureSampleLevel(panelMap,linearS,vec2f(.5+at.x/2.12,.5-at.y/.92),max(0.,log2(px*2700.))).rgb;
+  // From the lower left corner of the panel picture: Eagle's console, or Columbia's.
+  let at=vec2f(floor(spot/1024.),spot%1024.)*.001+p*dims;
+  let board=select(vec2f(2.12,.92),vec2f(1.56,.89),g.systems.w==2.);
+  *face=textureSampleLevel(panelMap,linearS,vec2f(at.x/board.x,1.-at.y/board.y),max(0.,log2(px*2700.))).rgb;
   let word=smoothstep(.2,.42,(*face).g);
   let glow=select(select(vec3f(2.3,2.2,2.),vec3f(3.1,1.75,.13),colour<2.5),vec3f(3.4,.19,.1),colour<1.5);
   if(colour==4.){return vec3f(.23,1.81,.79)*word;}

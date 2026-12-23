@@ -34,6 +34,13 @@
     [-558,-585,43,"MODE|RATE|ENG GIMBAL|THR CONT|THR TEST|MON","toggle"],
     [558,-585,43,"ECS|SUIT|CABIN|OXYGEN|TEMP|HATCH","toggle"]
   ],
+  "computer": {
+    "lamps": {"x": [-55,-28], "top": -379, "pitch": 13, "size": [25,12], "names": [
+      ["UPLINK ACTY","TEMP"], ["NO ATT","GIMBAL LOCK"], ["STBY","PROG"], ["KEY REL","RESTART"],
+      ["OPR ERR","TRACKER"], ["","ALT"], ["","VEL"]
+    ]},
+    "activity": {"at": [4,-372], "size": [34,8]}
+  },
   "alerts": [
     [-191,128,"MASTER|ISS|PGNS|AGS|RCS A|RCS B"],
     [-191,99,"LUNAR|ALT|VEL|GIMBAL|PROG|DES QTY"],

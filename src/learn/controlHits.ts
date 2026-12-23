@@ -112,6 +112,7 @@ export function controlTopic(hit:Hit,frame:Frame):string|undefined{
     const p=new Vector3().fromArray(frame.instances,24*hit.index+12).applyMatrix4(inv).multiplyScalar(1000)
     if(id==='instrumentPanel')return commandPanel(p.x,p.y)
     if(hit.id==='meterNeedle')return 'thrust-control'
+    if(hit.id==='lens')return 'dsky' // Eagle's only lenses are the lamps of its computer
     if(hit.id==='warningLight')return nearest(lmLamps,p.x,p.y,19)??'annunciator'
     return nearest(lmKeys,p.x,p.y,23)??'lm-console'
   }

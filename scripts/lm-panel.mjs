@@ -62,13 +62,16 @@ for(const k of [-1,1]){
 }
 rect(0,-450,157,191,'#526063',dim,1,3)
 rect(0,-418,143,108,dark,ink,1.3,4)
-const tags=['UPLINK','TEMP','NO ATT','GIMBAL','STBY','PROG','KEY REL','RESTART','OPR ERR','TRACK','PRIO','ALT','VEL','RANGE']
-for(const [i,tag] of tags.entries()){
-  const x=-55+(i%2)*26.5,y=-379-13.24*Math.floor(i/2)
-  rect(x,y,25,12,i%2?'#554d40':'#4b5356')
-  label(x,y,tag,4.47,i%2?'#bcb396':'#abb5b3')
-}
-for(const [x,y,name] of [[5,100,'COMP ACTY'],[59,100,'PROG'],[5,70,'VERB'],[59,70,'NOUN']])label(x*.78,-450+y*.78,name,5.77,'#98fdbc')
+// The lamps of Apollo 11 to 14, white on the left and yellow on the right, with two tiles left blank:
+// drawings 2003994-091 and 1005025-001, as read by Virtual AGC (ibiblio.org/apollo/yaDSKY.html).
+const {lamps,activity}=layout.computer
+lamps.names.forEach((row,j)=>row.forEach((tag,i)=>{
+  const x=lamps.x[i],y=lamps.top-j*lamps.pitch,words=tag.length>7?tag.split(' '):[tag]
+  rect(x,y,...lamps.size,i?'#554d40':'#4b5356')
+  words.forEach((word,k)=>label(x,y+((words.length-1)/2-k)*4.7,word,4.47,i?'#bcb396':'#abb5b3'))
+}))
+label(...activity.at,'COMP ACTY',5.1,'#6fae8b')
+for(const [x,y,name] of [[59,100,'PROG'],[5,70,'VERB'],[59,70,'NOUN']])label(x*.78,-450+y*.78,name,5.77,'#98fdbc')
 for(const k of [-1,1])rect(25,-441+k*8.58,77,.985,'#98fdbc')
 const rows=[['VERB','+','7','8','9','CLR','ENTR'],['NOUN','−','4','5','6','PRO','RSET'],['','0','1','2','3','KEY REL','']]
 rows.forEach((row,j)=>row.forEach((name,i)=>{
