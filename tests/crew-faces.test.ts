@@ -6,6 +6,7 @@ import {play,type Run} from './cameraTrace.ts'
 import {World} from '../src/world/world.ts'
 import {boardingSeconds,padCabin,throughHatch} from '../src/world/boardingMove.ts'
 import {facingHim,leavesHim,lookIn,pastHim} from '../src/world/armShot.ts'
+import {armLevel,armPivot} from '../src/world/access.ts'
 import {sight,type Sight} from '../src/world/windowFlight.ts'
 import {allSeated} from '../src/world/ingressOrder.ts'
 import {seatingTime} from '../src/flight/mission.ts'
@@ -77,6 +78,17 @@ test('on the way to his couch the camera passes all three faces, in one move, cl
   for(const who of ['Armstrong','Aldrin','Collins'])assert(sum[who]>=2.7,JSON.stringify(sum)) // s
 })
 
+/** Share of the picture that shows the floor of the access arm, between its handrails. */
+function walkwayShare({eye,forward,right,up,fov,aspect}:Frame['cam']){
+  const across=48,down=27,rail=.7,root=armPivot,half=Math.tan(fov*Math.PI/360) // rays; m
+  let n=0
+  for(let i=0;i<across;i++)for(let j=0;j<down;j++){
+    const way=forward.clone().addScaledVector(right,(2*(i+.5)/across-1)*half*aspect).addScaledVector(up,(2*(j+.5)/down-1)*half)
+    const at=(armLevel-eye.y)/way.y
+    if(at>0&&Math.abs(eye.z+at*way.z)<rail&&eye.x+at*way.x<root)n++
+  }
+  return n/(across*down)
+}
 test('on the arm the camera goes from his eyes round to his face, and keeps it to the hatch, in one move',()=>{
   const most=3.2,face=.12,facing=5.5 // m/s with him and past him; share of the picture; s
   let n=0,last:Sight|undefined,turn=0,shown=0,seconds=0,left=false,ends:Sight|undefined
@@ -94,6 +106,11 @@ test('on the arm the camera goes from his eyes round to his face, and keeps it t
     last=pose
     if(p<=leavesHim)continue
     const parts=partsOf(frame),me=parts.filter(q=>q.owner===0)
+    if(p<facingHim&&n%every===0){
+      const him=coverage(frame.cam,parts,closeBy).find(c=>c.who==='Armstrong')?.share??0
+      const share=him+walkwayShare(frame.cam)
+      assert(share>.05,`only sky and steelwork at ${t.toFixed(2)}: ${(100*share).toFixed(1)}% walkway and man`)
+    }
     // He is drawn without a head while the camera is in it. Neither may show.
     if(p>pastHim&&!left){left=true;assert(!me.some(q=>inPicture(q,frame.cam)),'he is in the picture as his head comes back')}
     if(n++%every)continue
