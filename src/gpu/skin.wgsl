@@ -136,6 +136,7 @@ fn hairLow(h:Head,k:i32)->f32{
   if(k==4){return h.crown.x;}
   return hairLows[k-5];
 }
+const thinHair=vec3f(.6,.57,.54);
 fn scalpHair(local:vec3f,n:vec3f,h:Head,broken:f32)->f32{
   // No hair grows under the nape, nor lower than the sideburns in front of the ears.
   if(local.y<hairFoot||(local.z>hairFront&&local.y+hairSoft.x*2.<min(hairLows[1],h.crown.x))){return 0.;}
@@ -240,9 +241,10 @@ fn skinFinish(local:vec3f,n:vec3f,pos:vec3f,uv:vec2f,base:vec4f,facing:f32,px:f3
   if(hair>0.){
     let speckled=(1.-own)*sat(hair*(.55+.9*mix(.5,roots.x,1.-smoothstep(.0004,.0016,px))));
     let strand=mix(h.hair.rgb,vec3f(.34,.31,.275),h.hair.w*(.4+.8*roots.y))*(.7+.5*roots.z);
-    f.albedo=mix(f.albedo,strand,speckled);
+    // Where few hairs stand they darken the skin and leave it its colour. Only a full growth hides it.
+    f.albedo=mix(f.albedo,mix(f.albedo*thinHair,strand,hair*hair),speckled);
     f.rough=mix(f.rough,.62,hair);f.sheen*=1.-.8*hair;
-    f.normal=normalize(f.normal+(roots.xyz-.5)*.5*hair*(1.-smoothstep(.0004,.0016,px)));
+    f.normal=normalize(f.normal+(roots.xyz-.5)*.5*hair*hair*(1.-smoothstep(.0004,.0016,px)));
     f.broad=normalize(mix(f.broad,f.normal,hair));
     f.soft=normalize(mix(f.soft,f.normal,hair)); // hair does not scatter as skin does
   }
