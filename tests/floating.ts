@@ -1,7 +1,7 @@
 import './cameraTrace.ts'
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {Matrix4,Quaternion} from 'three'
+import {Matrix4,Quaternion,Vector3} from 'three'
 import {readFileSync} from 'node:fs'
 import {gunzipSync} from 'node:zlib'
 import {loadFlagVideo} from '../src/cloth/flag.ts'
@@ -10,16 +10,17 @@ import {SampleBag} from '../src/cloth/sampleBag.ts'
 import {PressureCover} from '../src/cloth/cover.ts'
 import {PocketBinding} from '../src/cloth/pocketBinding.ts'
 import {Mission,type FieldStart} from '../src/flight/mission.ts'
-import {neutral} from '../src/flight/state.ts'
+import {neutral,type State} from '../src/flight/state.ts'
 import {lunarSurface} from '../src/flight/rocks.ts'
 import {Frame,type Mesh} from '../src/gpu/geometry.ts'
 import {World} from '../src/world/world.ts'
 import {handBones} from '../src/world/glove.ts'
 import {bend,clothIndices,extent,shipped,Surface,type Shape,type Where} from './drawnContact.ts'
-import {driven,eagle,faults as known,scenery,soft,tieOf,worn} from './floatingParts.ts'
+import {driven,eagle,faults as known,kickable,scenery,soft,tieOf,worn} from './floatingParts.ts'
 
 // Nothing floats. On every picture, a thing moves only if
 //  - the skin of a glove touches it, or a suit carries it,
+//  - his boot is on it and pushes it, and it goes the way of the boot and no faster,
 //  - it is a live body of the physics engine,
 //  - it falls freely, or on its hinge, or
 //  - it touches a thing that moves for one of these reasons, and goes along with it.
@@ -38,6 +39,7 @@ const moonGravity=1.62 // m/s²
 const fallError=.5 // m/s², in a measured fall, downwards
 /** Sideways: the middle of the box is not the centre of mass, and it turns, m/s². */
 const driftError=1.5
+const longestHandle=1.2 // m, from its middle to the joint
 const slowing=1.05 // of its last way: a thing that swings on without a push goes no faster
 const level=.0005 // m between two pictures: less is no rise
 const lasting=.2 // s
@@ -77,10 +79,14 @@ export class Watch{
   /** Why each thing may move on this picture. For a closer look. */
   readonly why=new Map<string,string>()
   readonly unknown=new Set<string>()
+  /** The game at the last picture. */
+  state?:State
   all:Thing[]=[]
   private things=new Map<string,Thing>()
   private open=new Map<string,Fault>()
   private bodies=new Map<string,ArrayLike<number>>()
+  /** What moved with a reason on the last picture. */
+  private allowed=new Set<Thing>()
   private frame=0
   private last=NaN
   see(p:Picture){
@@ -88,7 +94,7 @@ export class Watch{
     const dt=p.wall-this.last,limit=slow*dt
     this.last=p.wall
     const all=this.all=this.read(p,limit),loose=all.filter(t=>t.kind==='loose')
-    const gloves=all.filter(t=>t.kind==='glove'),suits=all.filter(t=>t.kind==='worn')
+    const gloves=all.filter(t=>t.kind==='glove'),suits=all.filter(t=>t.kind==='worn'),boots=suits.filter(t=>t.name==='boot')
     this.why.clear()
     const moving=loose.filter(t=>t.moved>limit),live=new Set<Thing>(),gripped=new Set<Thing>()
     const mayMove=new Set<Thing>()
@@ -107,6 +113,7 @@ export class Watch{
       const other=driven.find(([n,when])=>n.test(t.name)&&when.test(p.label))
       if(other)accept(t,other[2])
       else if(inGlove(t))accept(t,'glove')
+      else if(boots.some(b=>this.kicked(t,b,all)))accept(t,'boot')
       else if(t.soft)accept(t,'gives way')
       else if(this.falls(t,dt))accept(t,'falls')
       else{const body=isLive(t);if(body)accept(t,'body '+body)}
@@ -117,7 +124,12 @@ export class Watch{
       // What falls on its hinge does not take along what it hangs on.
       if(tieOf(u.name,t.name)==='hinge'&&this.why.get(u.key)?.startsWith('swings'))return false
       if(tie==='worked'&&gripped.has(u)&&u.moved>limit||tie==='squeezed'&&gripped.has(u)){accept(t,'worked by '+u.key);return true}
+      if(tie==='led'){
+        if(!gripped.has(u)||u.moved<=limit||!this.led(t,u))return false
+        accept(t,'led by '+u.key);return true
+      }
       if(tie==='strut'&&this.grounded(t)&&near(t,u,tieReach)){accept(t,'stands on its foot');return true}
+      if(tie==='rail'&&near(t,u,tieReach)&&this.allowed.has(t)&&t.moved<=t.last*slowing){accept(t,'runs on along '+u.key);return true}
       if(tie==='hinge'?!near(t,u,tieReach)||u.moved<=limit&&!this.swings(t):this.against(t,u)>limit+(live.has(u)?lag*t.moved:0)||!this.joined(t,u,tie))return false
       accept(t,(tie==='hinge'?'swings on ':'with ')+u.key)
       return true
@@ -142,9 +154,10 @@ export class Watch{
       const e=this.open.get(t.key)
       if(e&&e.kind===kind){e.to=p.wall;e.path+=t.moved;continue}
       if(e)this.close(t.key)
-      if(kind)this.open.set(t.key,{key:t.key,kind,label:p.label,from:p.wall-dt,to:p.wall,path:t.moved,...this.nearest(t,all.filter(u=>u.kind!=='loose'||(kind==='hangs'?u.held:mayMove.has(u)||u.moved<=limit)))})
+      if(kind)this.open.set(t.key,{key:t.key,kind,label:p.label,from:p.wall-(dt||0),to:p.wall,path:t.moved,...this.nearest(t,all.filter(u=>u.kind!=='loose'||(kind==='hangs'?u.held:mayMove.has(u)||u.moved<=limit)))})
     }
     this.bodies=new Map(p.bodies.map(b=>[b.key,b.at]))
+    this.allowed=mayMove
   }
   end(){
     for(const key of [...this.open.keys()])this.close(key)
@@ -184,6 +197,24 @@ export class Watch{
       const was=this.bodies.get(key)
       if(same(at,t.at)||t.prior&&was&&Math.hypot(at[12]-t.at[12],at[13]-t.at[13],at[14]-t.at[14])<1&&shift(t,at,was)<limit+(key.startsWith('part of')?lag*t.moved:0))return key
     }
+  }
+  /** A boot drives it. Both ways are taken at the middle of the boot, as if the thing were there. */
+  private kicked(t:Thing,boot:Thing,all:Thing[]){
+    if(!kickable.test(t.name)||!t.prior||!boot.prior||!this.touch(t,boot,gloveTouch))return false
+    if(all.some(u=>tieOf(t.name,u.name)==='in'&&within(t,u)))return false
+    const middle=new Vector3(...heart(boot,boot.at)),way=(u:Thing)=>middle.clone().sub(middle.clone()
+      .applyMatrix4(new Matrix4().fromArray(u.at).invert()).applyMatrix4(new Matrix4().fromArray(u.prior!)))
+    const push=way(boot),gone=way(t)
+    return gone.dot(push)>0&&gone.length()<=push.length()*(1+lag)
+  }
+  /** The handle in his glove takes it along. Both ways are taken at the joint between them. */
+  private led(t:Thing,handle:Thing){
+    if(!t.prior||!handle.prior)return false
+    const joint=new Vector3(...heart(t,t.at))
+    if(joint.distanceTo(new Vector3(...heart(handle,handle.at)))>longestHandle)return false
+    const way=(u:Thing)=>joint.clone().sub(joint.clone().applyMatrix4(new Matrix4().fromArray(u.at).invert()).applyMatrix4(new Matrix4().fromArray(u.prior!)))
+    const pull=way(handle),gone=way(t)
+    return gone.dot(pull)>0&&gone.length()<=pull.length()*(1+lag)
   }
   private falls(t:Thing,dt:number){
     const {at,prior,before}=t
@@ -417,6 +448,7 @@ export async function play(start:FieldStart|'eva',until:number,look?:(w:Watch,p:
       label:a.ladder<1?'ladder '+a.ladder.toFixed(2):a.work&&!a.staging?'job '+a.work+' at '+a.workAt.toFixed(1):'walk after '+a.done,
       bodies:[...bodies(loose.world as unknown as Physics|undefined)]}
     watch.see(picture)
+    watch.state=s
     look?.(watch,picture)
   }
   return watch
@@ -426,7 +458,7 @@ const margin={share:.15,time:.25,path:.05} // of the size, s, m
 const cm=(x:number)=>x===Infinity?'more than '+gaps.at(-1)!*100+' cm':'under '+Math.round(x*100)+' cm'
 export const describe=(e:Fault)=>`${e.label}: ${e.key} ${e.kind==='moves'?'moves by itself':'hangs in mid-air'} for ${(e.to-e.from).toFixed(1)} s, `+
   `${e.path.toFixed(2)} m; nearest ${e.nearest||'thing'} ${cm(e.gap)}, glove ${cm(e.glove)}`
-export function noFloating(start:FieldStart|'eva',until:number,part:number){
+export function noFloating(start:FieldStart|'eva',until:number,part:number,atEnd?:(w:Watch)=>void){
   test('nothing moves or hangs by itself on the walk from '+start+' to job '+until,async()=>{
     const watch=await play(start,until),mine=known.filter(k=>k.part===part),met=new Set<typeof known[number]>()
     assert.deepEqual([...watch.unknown],[],'every drawn thing has a mesh')
@@ -438,5 +470,6 @@ export function noFloating(start:FieldStart|'eva',until:number,part:number){
     })
     assert.deepEqual(fresh.map(describe),[],'new or worse than the list in floatingParts.ts')
     assert.deepEqual(mine.filter(k=>!met.has(k)).map(k=>k.why),[],'mended: take these off the list in floatingParts.ts')
+    atEnd?.(watch)
   })
 }

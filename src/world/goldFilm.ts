@@ -137,6 +137,8 @@ export function recoverStereo(f:Frame,s:State,table:Matrix4,under:Matrix4,rest:M
   if(p){
     if(!task||task.offered)parts.cassette=pass(c,p,parts.cassette,t)
     p.pose.stereoFilm=packed&&!task
+    // He holds the camera while the commander opens it, and takes his weight to the other boot meanwhile.
+    p.pose.shift=(p.pose.shift??0)+.07*during(t,22.6,24.2,26,27.8)
   }
   drawStereo(f,camera,parts,packed)
   return camera

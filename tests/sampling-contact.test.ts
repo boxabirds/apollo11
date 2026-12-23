@@ -54,8 +54,9 @@ test('two distinct holders return on their guides only after unloading',()=>{
       const h=origin(take(key)).applyMatrix4(inv)
       near(Math.hypot(h.x,h.y),0)
       assert(h.z>=prev[j]-1e-8&&h.z-prev[j]<.011)
-      if(t<(j?19.681:8.636))near(h.z,0)
-      if(t>(j?20.657:9.516))near(h.z,j?.352:.356)
+      // The bag is off its holder at 8.41 s, and the collector is out of its own at 16.94 s.
+      if(t<(j?16.94:8.41))near(h.z,0)
+      if(t>(j?18.6:12.3))near(h.z,j?.352:.356)
       prev[j]=h.z
     }
   }

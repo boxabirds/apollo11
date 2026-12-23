@@ -63,6 +63,15 @@ export function grasp(a:Actor,right:boolean,m:Matrix4,q:number[],axis:Vector3,w=
   pose[reach]=Math.min(1,w+grip)
   pose[size]=radius
 }
+/** A holder on its rails in the MESA, m from its place: a glove pushes it from `from`, s, over `push`, m, and
+ * lets it go. It runs on, slowed by the rails, and comes to rest at `stop`. The drag is an estimate. */
+const railDrag=.5 // m/s²
+export function shoved(from:number,push:number,stop:number){
+  const speed=Math.sqrt(2*railDrag*(stop-push)),gain=speed*speed/(2*push),leaves=from+speed/gain,rests=leaves+speed/railDrag
+  return {leaves,rests,at:(t:number)=>t<=from?0:t<leaves?.5*gain*(t-from)**2:t<rests?stop-.5*railDrag*(rests-t)**2:stop}
+}
+// Once the weigh bag hangs from the table he pushes its empty holder in, clear of the lid of the case.
+export const mesaRack=shoved(10.72,.13,.356)
 export function station(s:State){
   const p=place(s.descent,stationSite())
   p.y+=.841
@@ -125,9 +134,8 @@ function uncover(s:State,f:Frame,bench:Matrix4,actor?:Actor,pilot?:Actor){
   f.draw('mesaBar',handle)
   const panel=stationFrame(s)
   f.draw('sampleTable',panel)
-  // The holder clears the lid after the operator lifts the unloaded
-  // bag away. Damped slides and stop lengths are reconstructed.
-  f.draw('mesaRack',child(bench,0,0,.356*smooth(8.636,9.516,bagTime(s.astronaut,t))))
+  // The slides and the stop lengths are reconstructed.
+  f.draw('mesaRack',child(bench,0,0,mesaRack.at(bagTime(s.astronaut,t))))
   const support=hold(t,8.182,8.577,11.641,12.361)
   for(const x of [-.651,-.366]){
     const {edge,eye,grip}=tableTape(bench,panel,x,t)

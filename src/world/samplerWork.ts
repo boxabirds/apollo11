@@ -7,7 +7,7 @@ import type {State} from '../flight/state.ts'
 import {ground} from '../flight/terrain.ts'
 import type {Pocket} from './thighPocket.ts'
 import {folded,headroom} from './thighPocket.ts'
-import {type contingency,letGo,buried,droppedRing,toss,ringSpec,hoopParts,fallen,handleSpec,loosen,shaftTip,stick} from './contingency.ts'
+import {type contingency,letGo,buried,droppedRing,toss,ringSpec,hoopParts,fallen,freed,handleSpec,loosen,shaftTip,stick} from './contingency.ts'
 import {pos,origin} from './fieldKit.ts'
 import {hardware,loose,release,replayDrop} from './loose.ts'
 import type {Folding} from './sectionChain.ts'
@@ -17,6 +17,7 @@ import {assemble,rodMass,boxMass} from './handLoad.ts'
 import {tubeBetween,drum} from './contactGeometry.ts'
 import {type Hands,pickup,type Bench} from './handling.ts'
 import type {HandSpace} from './handSpace.ts'
+import {attitude} from './gripJoint.ts'
 import type {Workpiece} from './workpiece.ts'
 
 type Plan=ReturnType<typeof contingency>
@@ -77,6 +78,8 @@ export class Sampler{
   private shared=false
   /** After a jump: for how long the parts have been falling, s. */
   private fallen=0
+  /** How long ago the kick was in the last picture, s. */
+  private kicked=Infinity
   payload?:number
   exposed:boolean
   separated:boolean
@@ -96,6 +99,16 @@ export class Sampler{
     this.separated=plan.t>=17.863
     if(plan.t>=19.801)this.planted=plan.grip
     for(const [j,t] of sweepCenters.entries())if(plan.t>=t)this.cuts.add(j)
+  }
+  /** How the boot sends the handle on: as it went in the last picture. */
+  private sentOff(frame:(age:number)=>Matrix4,age:number,dt:number){
+    const center=V(0,-shaftTip/2),[before,after]=[age-dt,age].map(frame)
+    const velocity=pos(after,center.x,center.y,center.z).sub(pos(before,center.x,center.y,center.z)).divideScalar(dt)
+    const turn=attitude(after).multiply(attitude(before).invert()).normalize()
+    if(turn.w<0)turn.set(-turn.x,-turn.y,-turn.z,-turn.w)
+    const sine=Math.hypot(turn.x,turn.y,turn.z)
+    const angular=V(turn.x,turn.y,turn.z).multiplyScalar(sine?2*Math.atan2(sine,turn.w)/(sine*dt):0)
+    return {center,velocity,angular}
   }
   run(bench:Bench,s:State,plan:Plan,bay:Pocket,rigs:Hands,space:HandSpace){
     const {t,elapsed}=plan,dt=bench.dt
@@ -118,8 +131,11 @@ export class Sampler{
     if(this.planted){
       if(a.knockedAt<0)return this.planted
       const stake=child(this.planted,0,-shaftTip,0)
-      return loose({key:'samplerHandle',spec:handleSpec,age:s.age-a.knockedAt,
-        frame:u=>loosen(stake,u),from:fallen})
+      const age=s.age-a.knockedAt,frame=(u:number)=>loosen(stake,u)
+      const kicked=this.kicked<freed&&age>=freed&&dt>0
+      this.kicked=age
+      return loose({key:'samplerHandle',spec:handleSpec,age,frame,from:fallen,
+        initial:kicked?this.sentOff(frame,age,dt):undefined})
     }
     const prior=this.body
     const held=(i:number)=>prior?.active.some(g=>g.id===i)??false

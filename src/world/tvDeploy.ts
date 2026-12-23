@@ -142,9 +142,20 @@ export function tvRig(s:State,bay:Matrix4,mesa:Matrix4,exit:Vector3,actor?:Actor
   return rig
 }
 
+/** Where the feet of the folded legs lie against the mast. */
+export const foldedFeet=legHinge+legLength
+/** His lower glove goes round the folded feet and the mast together and holds the legs shut. It is
+ * where they come free that he slides it up the mast. An estimate: the record has only the words
+ * for taking the tripod out. */
+const round=.02,undo=[tv.legs[0]-.1,tv.legs[0]+.6] as const
+/** 1 while it holds the legs. */
+export const legsHeld=(u:number)=>1-smooth(undo[0],undo[1],u)
+/** What each glove is round: a bare mast, or the mast and three feet, m. */
+export const mastRadius=(u:number)=>[mix(.012,.044,legsHeld(u)),.012] as const
 export function mastHeights(u:number){
   const up=clamp(tripodPlace(u).lift/carryLift)
-  const high=mastTop-mix(.082,.117,up),low=mastTop-mix(.211,.275,up)
+  const high=mastTop-mix(.082,.117,up),bare=mastTop-mix(.211,.275,up)
+  const low=mix(bare,foldedFeet-round,legsHeld(u))
   if(u>tv.look[0]+.6)return [.918,.776] as const
   return u<tv.toCamera[0]?[low,high] as const:[high,low] as const
 }
@@ -161,8 +172,9 @@ function commanderHands(s:State,u:number,actor:Actor,tripod:Matrix4,camera:Matri
     // the soil, both high on it, under the head, to turn and aim it.
     const up=clamp(tripodPlace(u).lift/carryLift)
     const [right,left]=mastHeights(u)
-    holdStaff(actor,true,tripod,right,mast,.012)
-    holdStaff(actor,false,tripod,left,mast,.012)
+    const [bundle,bare]=mastRadius(u)
+    holdStaff(actor,true,tripod,right,mast,bundle)
+    holdStaff(actor,false,tripod,left,mast,bare)
     pose.gripRight=pose.gripLeft=.103+.813*smooth(.874,1,mast)
     pose.crouch=(pose.crouch??0)+.12*mast*(1-up)
   }

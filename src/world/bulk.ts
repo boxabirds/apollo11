@@ -14,7 +14,7 @@ import {bagClamp,bagStretch,bulkStroke,scoops,lapTime,sweepProgress,sweepLength,
   firstOfTrip,lastOfTrip,weighedTrips,startBulk,bulkSeconds,returnAt,openDelay,packDelay,sealBulk,loads,weighed,depthAt,meanDepth,swath} from '../flight/bulk.ts'
 import {depth,type SampleBag} from '../cloth/sampleBag.ts'
 import type {State} from '../flight/state.ts'
-import {lockBox,between,grasp,origin,phase,place,poseAt,pos,type Actor} from './fieldKit.ts'
+import {lockBox,between,grasp,origin,phase,place,poseAt,pos,mesaRack,type Actor} from './fieldKit.ts'
 import {panel,rodPanel} from './gloveContact.ts'
 import {bulkSoil} from './soilSamples.ts'
 import {carryGrip} from './carried.ts'
@@ -23,6 +23,8 @@ const seat=.357,t=seat+.567
 const around=(time:number,a:number,b:number,c:number,d:number)=>smooth(a,b,time)*(1-smooth(c,d,time))
 const up=()=>V(0,1,0),side=()=>V(1,0,0),axial=()=>V(0,0,1)
 const handSeat=(pan:Matrix4)=>child(pan,0,t,-.019)
+// s after the last load: the scoop is on the rack, and the handle is turned out of it
+const racked=1.436,unlocked=1.79
 const dock=(pan:Matrix4)=>child(pan,0,seat,-.019)
 const aboutPalm=(a:Matrix4,b:Matrix4,q:number,lift=0)=>between(handSeat(a),handSeat(b),q,lift).multiply(M(0,-t,.019))
 const press=(s:State,q:typeof scoops[number],u:number)=>{
@@ -70,7 +72,7 @@ export function sampling(s:State,at:number,table:Matrix4,extension:Matrix4,actor
     const launch=1-smooth(1.259,2.616,local)+smooth(18.617,19.609,local)
     const walk=child(carryGrip(actor,-1),-.356,1.139,.35,-.241-.244*fill+.269*launch,-.148,-.036)
                   .multiply(M(0,-t,.019))
-    const lifting=around(at,2.556,4.501,returnAt+.056,returnAt+1.436)
+    const lifting=around(at,2.556,4.501,returnAt+.056,returnAt+racked)
     let steadyY=0
     if(local>9.297&&local<16.89){
       // The crew member's feet follow small mounds, but both elbows
@@ -152,9 +154,10 @@ export function sampling(s:State,at:number,table:Matrix4,extension:Matrix4,actor
     p.neckPitch=.34*bend
     p.trunkYaw=(p.trunkYaw??0)+.07*bend
   }
-  const couple=around(at,.913,2.039,returnAt+1.471,returnAt+2.608)
+  const couple=around(at,.913,2.039,returnAt+unlocked,returnAt+2.608)
   const tool=between(extension,dock(pan),couple,.094)
-  tool.multiply(Y(.827*around(at,1.033,1.463,1.826,2.331)+.827*around(load,.71,1.173,2.014,2.453)))
+  // At the end he turns the handle out of the socket once the scoop lies on the rack, not on the way there.
+  tool.multiply(Y(.827*around(at,1.033,1.463,1.826,2.331)+.827*around(load,racked,unlocked,2.1,2.5)))
   if(handling){
     // The rack is beside the right boot. Keep the T in the near
     // glove from pickup until the shaft is back on that rack.
@@ -262,6 +265,13 @@ function hang(table:Matrix4,home:Matrix4,t:number,actor?:Actor){
     pose.signedRight=true
     pose.gripRight=.19+.81*around(t,6.468,6.811,11.523,11.716)
     holdHook(actor,hook,grip)
+    const shove=around(t,mesaRack.leaves-1.3,mesaRack.leaves-.7,mesaRack.leaves,mesaRack.leaves+.55)
+    if(shove>0){
+      // His left glove on the end of the nearer finger, pushing until he lets it go.
+      const rack=child(table,0,0,mesaRack.at(Math.min(t,mesaRack.leaves)))
+      grasp(actor,false,rack,[.3,.353,-.236],V(0,1,0),shove,.006)
+      pose.gripLeft=.1+.5*smooth(.8,1,shove)
+    }
   }
   return {rim,fold,hook}
 }

@@ -121,13 +121,20 @@ export function droppedRing(release:Matrix4,velocity:ReturnType<typeof V>,angula
 // Approximate a pivot in soft soil, then a short frictional slide.
 // The planted depth (6–8 inches) comes from the 109:35:43 call.
 export const buried=.171
-// The fallen handle: a tube along -y from the grip, 9 mm in radius
+// The fallen handle: a T, and a tube along -y from it, 9 mm in radius
 // (fieldStem). Its mass is the game's guess. The script plants and
 // slides it first; only then is it loose (loose.ts).
 const handleRadius=.012
-export const handleSpec:LooseSpec={mass:.4,capsule:[shaftTip/2-handleRadius,handleRadius,0,-shaftTip/2,0],friction:.7,restitution:.05,ccd:true}
+export const handleSpec:LooseSpec={mass:.4,friction:.7,restitution:.05,ccd:true,
+  // The T keeps it from rolling on like a pipe.
+  parts:[tubeBetween(V(-.054),V(.054),.009),tubeBetween(V(),V(0,-shaftTip),handleRadius)]}
 const omega=Math.sqrt(1.5*MOON_G/(shaftTip-buried)),start=1.58
 const impact=Math.asinh(.5*Math.PI*omega/start)/omega,slide=.93
+/** The boot has the handle out of the soil after this long, s. Then it flies, rolls and slides by
+ * itself (samplerWork.ts). The rest of `loosen` is for a jump to a time after that. */
+export const freed=.16
+// The boot goes with it for as long. From the middle of the sole to the toe and the shaft, m.
+const follow=freed,toe=.175
 /** Seconds after the kick at which the handle has stopped. */
 export const fallen=impact+slide
 export function loosen(stake:Matrix4,age:number){
@@ -142,7 +149,7 @@ export function loosen(stake:Matrix4,age:number){
   const tip=p.clone().addScaledVector(along,shaftTip)
   const low=ground(p.x,p.z),high=ground(tip.x,tip.z)
   const slope=Math.atan2(high-low,shaftTip)
-  p.y=low+.012*release-buried*(1-release)
+  p.y=low+.012*release-buried*(1-smooth(0,freed,age))
   const yaw=samplerPath(samplerTime).heading-out
   const axis=poseAt(p).multiply(Y(out)).multiply(X(swing-slope*release)).multiply(Y(yaw*(1-release)))
   return child(axis,0,shaftTip,0)
@@ -170,16 +177,26 @@ export function kick(s:State,pilot:Actor){
   if(a.work!==job.station||a.staging)return
   const dt=a.workAt-kickAt
   if(dt<-.47||dt>.664)return
+  // The right boot stands nearest to the shaft. Its toe is at the shaft when the clock says so,
+  // and goes on with it.
   const wind=smooth(-.465,-.218,dt)
-  const swing=smooth(-.218,.157,dt)
+  const swing=smooth(-.218,follow,dt),struck=smooth(-.218,follow,0)
   const back=smooth(.163,.655,dt),load=wind*(1-back)
-  const planted=solvePose(pilot.frame,pilot.pose,0).limbs
-  const lift=.157*load
-  const move=(-.059*wind+.384*swing)*(1-back)
-  const sole=child(planted[0].sole,-.014*load,lift,move,-.16*load,0,-.052*load)
-  pilot.pose.treads=[sole,planted[1].sole]
-  pilot.pose.shift=.106*load
+  const planted=solvePose(pilot.frame,pilot.pose,0).limbs,[left,{sole:from}]=planted
+  const shaft=pos(stakePlace(groundFrame(s,samplerTime)),0,buried,0).applyMatrix4(from.clone().invert())
+  const lift=.157*load,drawn=-.059
+  const reach=(shaft.z-toe-drawn*(1-struck))/struck
+  const move=(drawn*wind*(1-swing)+reach*swing)*(1-back)
+  const sole=child(from,shaft.x*load,lift,move,-.16*load,0,.052*load)
+  pilot.pose.treads=[left.sole,sole]
+  pilot.pose.shift=-.106*load
   pilot.pose.neckPitch=.384*load
+}
+/** Where he pushes the shaft into the soil: the place of its lower end. */
+function stakePlace(frame:Matrix4){
+  const stake=child(frame,-.401,0,.583)
+  stake.elements[13]=ground(stake.elements[12],stake.elements[14])-buried
+  return stake
 }
 export function survey(s:State,t:number,frame=groundFrame(s,t),grip=child(frame,-.318,1.083,.403,-.284,.025,.008)){
   const rocks=sweepCenters.map((at,i)=>{
@@ -201,8 +218,7 @@ export function survey(s:State,t:number,frame=groundFrame(s,t),grip=child(frame,
   // Grip the ring with the left glove before depressing the release catch
   // on the stem. Rotate about the right hand, never stretch the shaft.
   const present=child(frame,.368,.912,.531,-.047,.04,1.143)
-  const stake=child(frame,-.401,0,.583)
-  stake.elements[13]=ground(stake.elements[12],stake.elements[14])-buried
+  const stake=stakePlace(frame)
   grip=between(grip,child(present,0,samplerLength,0),smooth(16.378,17.83,t))
   const separated=child(present,0,samplerLength+.02,0)
   grip=between(grip,separated,smooth(17.863,18.354,t))

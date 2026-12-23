@@ -8,8 +8,10 @@ export type Section={
   /** A ring at the lower end in place of a tube: half its thickness and its radius, m. */
   ring?:readonly [number,number]}
 /** How a joint moves: dry friction, N·m, and drag, N·m·s. It catches this far from straight, rad. */
-export type JointWear={dry:number,drag:number,catches:number}
-export type Folding={sections:readonly Section[],offset:number,wear:JointWear}
+export type JointWear={dry:number,drag:number,catches:number,/** A spring that opens it, N·m. */ spring?:number}
+export type Folding={sections:readonly Section[],offset:number,wear:JointWear,
+  /** How far a joint opens before its stop, as a share of a half turn. 1 if not given: straight. */
+  stop?:number}
 
 // Bodies of equipment meet the suits, the pocket, the soil and one another.
 const own=0x0004,peers=0x0020
@@ -82,11 +84,17 @@ export class SectionChain{
       const above=i?this.bodies[i-1]:this.top,h=side(i)*spec.offset
       const joint=R.JointData.revolute(new Vector3(0,0,h).applyQuaternion(about(-bias(i))),
         new Vector3(0,length,h).applyQuaternion(back),new Vector3(1,0,0))
-      joint.limitsEnabled=true;joint.limits=[-quarter,quarter]
+      joint.limitsEnabled=true;joint.limits=this.range(i,0,this.stop)
       const j=world.createImpulseJoint(joint,above,b,true) as R.RevoluteImpulseJoint
       j.setContactsEnabled(false)
       this.bodies.push(b);this.joints.push(j)
     })
+  }
+  private get stop(){return this.spec.stop??1}
+  /** The turn of a joint while it is open from one share to another, rad. */
+  private range(i:number,least:number,most:number):[number,number]{
+    const a=side(i)*(least-.5)*Math.PI,b=side(i)*(most-.5)*Math.PI
+    return [Math.min(a,b),Math.max(a,b)]
   }
   free(){for(const b of [...this.bodies,this.top])this.world.removeRigidBody(b)}
   follow(top:Matrix4,jump:number){
@@ -101,19 +109,18 @@ export class SectionChain{
   lead(u:number,step:number){
     this.top.setNextKinematicTranslation(this.from.p.clone().lerp(this.to.p,u))
     this.top.setNextKinematicRotation(this.from.q.clone().slerp(this.to.q,u))
-    const {dry,drag}=this.spec.wear
+    const {dry,drag,spring=0}=this.spec.wear
     this.joints.forEach((joint,i)=>{
       if(this.caught[i]){
         if(this.play[i]===seated)return
         this.play[i]=Math.max(seated,this.play[i]-seating*step)
-        const end=side(i)*quarter,near=end-side(i)*this.play[i]
-        joint.setLimits(Math.min(end,near),Math.max(end,near))
+        joint.setLimits(...this.range(i,this.stop-this.play[i]/Math.PI,this.stop))
         return
       }
       const above=i?this.bodies[i-1]:this.top,b=this.bodies[i],r=above.rotation()
       const pin=new Vector3(1,0,0).applyQuaternion(new Quaternion(r.x,r.y,r.z,r.w))
       const rate=pin.dot(b.angvel())-pin.dot(above.angvel())
-      const push=pin.multiplyScalar(-(dry*Math.tanh(rate/slowTurn)+drag*rate)*step)
+      const push=pin.multiplyScalar((side(i)*spring-dry*Math.tanh(rate/slowTurn)-drag*rate)*step)
       b.applyTorqueImpulse(push,true)
       if(i)above.applyTorqueImpulse(push.negate(),true)
     })
@@ -124,19 +131,19 @@ export class SectionChain{
       const a=(i?this.bodies[i-1]:this.top).rotation(),c=b.rotation()
       const d=new Quaternion(a.x,a.y,a.z,a.w).invert().multiply(new Quaternion(c.x,c.y,c.z,c.w))
       const turn=2*Math.atan2(d.x*Math.sign(d.w||1),Math.abs(d.w))
-      const q=Math.max(0,Math.min(1,side(i)*turn/Math.PI+.5))
-      if(!this.caught[i]&&(1-q)*Math.PI<this.spec.wear.catches){
+      const q=Math.max(0,Math.min(this.stop,side(i)*turn/Math.PI+.5))
+      if(!this.caught[i]&&(this.stop-q)*Math.PI<this.spec.wear.catches){
         this.caught[i]=true
-        this.play[i]=(1-q)*Math.PI
+        this.play[i]=(this.stop-q)*Math.PI
       }
       return q
     })
   }
   /** Every joint has caught, and has come to rest against its stop. */
-  get rigid(){return this.caught.every(Boolean)&&[...this.before,...this.after].every(q=>(1-q)*Math.PI<2*seated)}
+  get rigid(){return this.caught.every(Boolean)&&[...this.before,...this.after].every(q=>(this.stop-q)*Math.PI<2*seated)}
   done(){this.from=this.to}
   open(share:number){return this.before.map((q,i)=>q+(this.after[i]-q)*share)}
-  get middle(){return this.bodies[1].translation()}
+  get middle(){return this.bodies[this.bodies.length>>1].translation()}
   get reach(){return this.spec.sections.reduce((sum,s)=>sum+s.length,0)}
   /** The lowest part, for the ground under it. */
   get end(){return this.bodies.at(-1)!.translation()}

@@ -146,8 +146,9 @@ test('the weigh bag, table, two keeper straps, four staff stops and shade follow
     assert(bulk)
     // ALSJ 110:01:26. The commander is still making the panorama.
     const b=bagTime(a,t)
-    if(b<8.636)near(local(image('mesaRack')).z,0)
-    if(b>9.516)near(local(image('mesaRack')).z,.356)
+    // The bag is off it before his glove pushes it in.
+    if(b<8.41)near(local(image('mesaRack')).z,0)
+    if(b>12.3)near(local(image('mesaRack')).z,.356)
     if(b>6.8&&b<11.48)near(p!.pose.right!.distanceTo(pos(image('bulkHook'),0,0,-.091)),0)
     if(b>11.48)near(origin(bulk.rim).distanceTo(origin(image('bulkClamp'))),0)
     const fall=.5*MOON_G*Math.max(0,b-11.479)**2

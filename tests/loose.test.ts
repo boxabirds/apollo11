@@ -72,6 +72,69 @@ test('a dropped block settles on the sloped ground without sinking', ()=>{
   w.free()
 })
 
+test('ten things that lie far apart all keep the ground under them', ()=>{
+  const w=new LooseWorld(d),apart=4 // m, more than one piece of ground
+  const things:Scripted[]=Array.from({length:10},(_,i)=>{
+    const x=spot.x+apart*(i%5),z=spot.z+apart*Math.floor(i/5)
+    return {key:'far'+i,spec:block,age:0,frame:()=>onGround(x,z,.3)}
+  })
+  // One comes after another, as on the walk. Each comes to rest before the next.
+  let last:Matrix4[]=[]
+  for(let n=1;n<=things.length;n++){
+    frame(w,things.slice(0,n))
+    w.release(things[n-1].key)
+    for(let i=0;i<240;i++)last=frame(w,things.slice(0,n))
+    assert.equal(w.stats().asleep,n,`asleep once ${n} lie there`)
+  }
+  for(const [i,m] of last.entries()){
+    const gap=lowest(m,block)
+    assert.ok(gap>-.006&&gap<.01,`thing ${i} is ${(gap*1000).toFixed(1)} mm from the ground`)
+  }
+  w.free()
+})
+
+test('a thing that slides far in a time lapse always has ground, and stops', ()=>{
+  const w=new LooseWorld(d),pictures=1/7.5 // s, the most the solver follows in one picture
+  const at=onGround(spot.x,spot.z,.01)
+  const item:Scripted={key:'slider',spec:block,age:0,frame:()=>at.clone(),
+    initial:{center:new Vector3(),velocity:new Vector3(3,0,3),angular:new Vector3()}}
+  let m=at
+  for(let i=0;i<120;i++){
+    w.begin(pictures);m=w.place(item);w.end([])
+    const gap=lowest(m,block)
+    assert.ok(gap>-.012,`picture ${i}: ${(gap*1000).toFixed(1)} mm from the ground`)
+  }
+  assert.equal(w.stats().asleep,1,'it has come to rest')
+  const far=position(m).distanceTo(position(at))
+  // At this friction it slides v²/2μg, and the slope and the bumps add to it.
+  assert.ok(far<2*18/(2*.6*MOON_G),`it went ${far.toFixed(1)} m`)
+  w.free()
+})
+
+test('in a time lapse a boot hits no harder than at its own speed', ()=>{
+  // He strolls through the block. The clock runs 26 times as fast, and the solver follows only a part of it.
+  const speed=1.2,lapse=26,at=onGround(spot.x,spot.z)
+  const kicked=(dt:number)=>{
+    const w=new LooseWorld(d),item=resting('block',block,at)
+    let high=0,fastest=0
+    for(let t=0;t<30;t+=dt){
+      w.begin(dt)
+      const p=position(w.place(item))
+      w.end([sweep(spot.x,spot.z,speed,t)])
+      high=Math.max(high,p.y-ground(p.x,p.z))
+      const v=w.items.get('block')!.body.linvel()
+      fastest=Math.max(fastest,Math.hypot(v.x,v.y,v.z))
+    }
+    const far=position(w.pose('block')!).distanceTo(position(at))
+    w.free()
+    return {high,far,fastest}
+  }
+  const plain=kicked(frameTime),lapsed=kicked(frameTime*lapse)
+  assert.ok(plain.fastest>=speed*.9,'the boot meets it')
+  assert.ok(lapsed.fastest<=speed*2,`${lapsed.fastest.toFixed(1)} m/s, and ${plain.fastest.toFixed(1)} without the time lapse`)
+  assert.ok(lapsed.high<.5,`${lapsed.high.toFixed(1)} m up`)
+})
+
 test('an object at rest stays exactly put until a boot touches it, then a kick moves it', ()=>{
   const w=new LooseWorld(d)
   // Lying flat, as the script leaves it: the tube is 3.5 mm thick.

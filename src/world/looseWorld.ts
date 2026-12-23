@@ -91,6 +91,10 @@ export const patchSize=3,patchSpacing=.05
 const patchSamples=Math.round(patchSize/patchSpacing)+1
 const patchMargin=.6 // m: an object nearer the edge than this gets a new patch
 const rowsPerFrame=4 // about 0.2 ms of ground() calls a frame
+// So many of the solver's steps go into a frame at 60 a second. In a time lapse there are more, and
+// what slides gets to the end of its ground in fewer frames.
+const usualSteps=2
+// Beyond this many, ground that nothing stands on goes. Ground under an object always stays.
 const patchLimit=8
 // Boot: the drawn mesh spans x ±0.108, y 0 to 0.227, z -0.120 to 0.215
 // in the sole's frame. A rounded box over the lower part of it.
@@ -224,6 +228,8 @@ export class LooseWorld{
   private since=0
   /** More time passed than the solver may follow in one frame. */
   private skipped=false
+  /** The share of this frame's time that the solver follows. */
+  private followed=1
   constructor(d?:State['descent'],deck=0){
     this.world=new R.World({x:0,y:-(d?MOON_G:EARTH_G),z:0})
     if(d)this.site={x:d.x,z:d.z,floor:d.floor}
@@ -318,6 +324,7 @@ export class LooseWorld{
     this.paused=dt===0
     this.spent=0
     this.skipped=dt>maxSteps*step
+    this.followed=this.skipped?maxSteps*step/dt:1
     this.slack.begin(Math.min(dt,maxSteps*step))
     this.since+=Math.max(0,dt)
     this.carry=Math.min(this.carry+Math.max(0,dt),maxSteps*step)
@@ -651,8 +658,10 @@ export class LooseWorld{
     }
     if(this.patches.length>=patchLimit){
       const oldest=this.patches.reduce((a,b)=>b.used<a.used?b:a)
-      if(oldest.body)this.world.removeRigidBody(oldest.body)
-      this.patches.splice(this.patches.indexOf(oldest),1)
+      if(oldest.used<this.frame-1){
+        if(oldest.body)this.world.removeRigidBody(oldest.body)
+        this.patches.splice(this.patches.indexOf(oldest),1)
+      }
     }
     const patch:Patch={x:Math.round(p.x),z:Math.round(p.z),heights:new Float32Array(patchSamples*patchSamples),filled:0,used:this.frame}
     this.patches.push(patch)
@@ -781,9 +790,11 @@ export class LooseWorld{
       this.remove(item)
       this.items.delete(key)
     }
+    let building:Patch|undefined
     for(const item of this.items.values())if(item.live){
-      const p=item.body.translation()
-      this.need(new Vector3(p.x,p.y,p.z))
+      const p=item.body.translation(),patch=this.need(new Vector3(p.x,p.y,p.z))
+      // First the ground of what moves.
+      if(patch&&patch.filled<patchSamples&&!item.body.isSleeping())building??=patch
     }
     for(const [key,c] of this.chains){
       if(!c.seen){c.free();this.chains.delete(key);continue}
@@ -791,8 +802,9 @@ export class LooseWorld{
       this.need(new Vector3(p.x,p.y,p.z))
     }
     const t1=performance.now()
-    const building=this.patches.find(p=>p.filled<patchSamples)
-    if(building)this.fill(building,rowsPerFrame)
+    building??=this.patches.find(p=>p.filled<patchSamples)
+    let count=Math.floor(this.carry/step+1e-9)
+    if(building)this.fill(building,rowsPerFrame*Math.max(1,Math.ceil(count/usualSteps)))
     this.timing.ground=performance.now()-t1
     for(let i=0;i<bootCount;i++){
       const sole=soles[i],body=this.boots[i]
@@ -808,10 +820,16 @@ export class LooseWorld{
         body.setEnabled(true)
         body.setTranslation(to.p,true);body.setRotation(to.q,true)
         this.bootFrom[i]=to
+      }else if(this.skipped){
+        // In a time lapse the solver follows the end of the frame only. Over the whole way in that
+        // time the boot would be many times too fast, and throw what it meets metres high.
+        const from=copyPose(pose(),to),was=this.bootFrom[i]!
+        from.p.lerp(was.p,this.followed);from.q.slerp(was.q,this.followed)
+        body.setTranslation(from.p,true);body.setRotation(from.q,true)
+        this.bootFrom[i]=from
       }
     }
     for(const [key,h] of this.hoses)if(!h.seen){h.free();this.hoses.delete(key)}
-    let count=Math.floor(this.carry/step+1e-9)
     this.timing.solver=0
     // Nothing to solve: no body awake and no boot near any object. Keep
     // the clock and the poses, skip the solver. This is most frames.

@@ -7,6 +7,7 @@ import type {State} from '../flight/state.ts'
 import {loose,type LooseSpec} from './loose.ts'
 import {between,pos,type Actor} from './fieldKit.ts'
 import {surfaceFrame} from './lander.ts'
+import {attitude} from './gripJoint.ts'
 
 // ALSJ 109:18:51–109:19:16. In the cabin the pilot offers the bag.
 // The commander takes it and drops it before reporting on the porch.
@@ -17,6 +18,7 @@ export const bagAt=bagRelease
 // side. The journal suggests he later pushed it under the stage. We
 // don't know where it first struck, so let the bounce and roll take
 // it there. After landing, loose.ts lets a boot move it again.
+const spinOver=1/60 // s, over which its first turn is measured
 const rest={x:3.22,z:-2.34},radius=.225,roll=.42,rollTime=1.1,bounce=.17
 export const bagSpec:LooseSpec={mass:4,mesh:'jettBag',friction:.9,restitution:0,damping:2.5,spin:1,soft:.6}
 
@@ -37,7 +39,9 @@ export function jettisonBag(s:State,f:Frame,commander?:Actor,pilot?:Actor){
   const a=s.astronaut,d=s.descent,t=a.exitTime
   if(s.phase!=='eva'&&t<bagAt)return
   const age=t-bagAt+(a.ladder>=1?60:0)
-  const frame=age<0?carried(d,t):released(d,age)
+  const falling=dropped.get(s)
+  dropped.set(s,age<clearOfGlove)
+  const frame=age<0?carried(d,t):released(d,age,falling&&age>=clearOfGlove)
   if(pilot&&t<9.67){
     const support=carried(d,Math.min(t,bagTaken))
     const hold=1-smooth(bagTaken,9.657,t)
@@ -56,7 +60,11 @@ export function jettisonBag(s:State,f:Frame,commander?:Actor,pilot?:Actor){
   f.draw('jettBag',frame)
   return frame
 }
-function released(d:State['descent'],age:number){
+// It falls this long before the solver has it, s: until then his open glove is still round its neck.
+const clearOfGlove=.3
+// The bag was that near his glove in the last picture of this walk.
+const dropped=new WeakMap<State,boolean>()
+function released(d:State['descent'],age:number,letGo=false){
   const floor=ground(d.x+rest.x,d.z+rest.z)+radius
   const start=carried(d,bagAt),from=pos(start,0,radius,0)
   const height=from.y-floor,fall=Math.sqrt(2*height/MOON_G)
@@ -70,5 +78,10 @@ function released(d:State['descent'],age:number){
     const turn=between(start,Y(.7).multiply(X(-1.38)),Math.min(1,u*.76+.24*settle))
     return turn.setPosition(mix(from.x,d.x+rest.x,along),y,mix(from.z,d.z+rest.z,along)).multiply(M(0,-radius,0))
   }
-  return loose({key:'jettisonBag',spec:bagSpec,age,frame,from:fall})
+  // It leaves his glove at the speed of the fall that ends beside the stage. All that comes after is up to
+  // the bag and the ground. After a jump in time it lies where the script has it.
+  const early=attitude(frame(age+spinOver)).multiply(attitude(frame(age)).invert()).normalize()
+  const initial=letGo?{center:V(0,radius),velocity:V((d.x+rest.x-from.x)*land/fall,-MOON_G*age,(d.z+rest.z-from.z)*land/fall),
+    angular:V(early.x,early.y,early.z).multiplyScalar(2*Math.sign(early.w)/spinOver)}:undefined
+  return loose({key:'jettisonBag',spec:bagSpec,age,frame,from:fall,initial})
 }

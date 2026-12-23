@@ -9,7 +9,7 @@ import {V,M,X,Y,Z,child,type Frame} from '../gpu/geometry.ts'
 import {rodPanel} from './gloveContact.ts'
 import {toolGrip} from './toolGrip.ts'
 import {collectorHeight} from '../cloth/collector.ts'
-import {between,grasp,origin,phase,place,poseAt,pos,station,type Actor} from './fieldKit.ts'
+import {between,grasp,origin,phase,place,poseAt,pos,shoved,station,type Actor} from './fieldKit.ts'
 
 const hold=(t:number,a:number,b:number,c:number,d:number)=>smooth(a,b,t)*(1-smooth(c,d,t))
 // EASEP Flight Crew Handbook, Table 4.2-1. Peel two straps, take
@@ -45,9 +45,10 @@ export function collectorLocks(t:number){
   }
   return {extension,slide,free,strokes}
 }
-// Once the complete collector is out, the tapes return against
-// the empty saddle. It slides within the MESA to clear the case.
-const saddle=(bench:Matrix4,t:number)=>child(bench,0,0,.352*smooth(19.681,20.657,t))
+// Once the collector is off it he pushes the empty saddle into the MESA with his right glove, clear of the
+// case, and the tapes return against it.
+const holder=shoved(17.08,.09,.352)
+const saddle=(bench:Matrix4,t:number)=>child(bench,0,0,holder.at(t))
 export function collectorLatch(bench:Matrix4,t:number,n:number){
   const u=t-peelAt[n]
   // Free the tab, then let the strip recover against the outer stop.
@@ -155,7 +156,12 @@ function placeStaff(s:State,home:Matrix4,mounted:Matrix4,t:number,actor?:Actor){
     // Ease the grip over each collar while the other glove bears
     // the load. Keep the hand concentric with the sliding tube.
     const slideY=.073+travel*slide
-    const lower=smooth(17.325,18.351,t)
+    const lower=smooth(17.52,18.351,t)
+    const shove=hold(t,16.45,holder.leaves-.42,holder.leaves,17.93)
+    if(shove>0&&!lower){
+      grasp(actor,true,saddle(station(s),Math.min(t,holder.leaves)),[-.556,.59,-.183],direction(),shove,.006)
+      pose.gripRight=.1+.5*smooth(.8,1,shove)
+    }
     if(t<26.742){
       grasp(actor,true,pole,[0,slideY,0],direction(),lower,.021)
       if(lower)pose.gripRight=.076+(.924-.056*free)*smooth(18.212,18.439,t)
@@ -172,24 +178,24 @@ export function solarWind(f:Frame,s:State,box:Matrix4,pilot?:Actor){
   const {extension,strokes}=collectorLocks(t)
   const deploy=extension/4
   const recover=smooth(8.193,10.38,r)
-  const sleeves=deploy-.871*recover*(1-smooth(11.582,13.441,r))
   const sheet=smooth(27.471,hook,t)*(1-recover)
   let pole=t<15.681?home:t>30.757?mounted:placeStaff(s,home,mounted,t,pilot)
 
-  // Later the pilot frees the pole, shifts it within reach and rolls
-  // up the foil. The shaft remains on the Moon. The reel goes in the SRC.
+  // Later the pilot frees the pole, lifts it a little out of the soil and
+  // rolls up the foil. The staff keeps its length: it takes two hands to
+  // push the tubes together, and one has the foil. The shaft remains on the Moon. The reel goes in the SRC.
   const withdraw=hold(r,liftStaff,8.08,13.019,plantStaff)
   if(pilot&&r>6.12&&r<14.968){
     const {pose,frame}=pilot
     const shifted=between(mounted,final,smooth(11.638,13.162,r))
     const outside=1-smooth(7.14,8.023,r)+smooth(13.183,14.191,r)
-    const height=.243+.666*sleeves+.395*outside
+    const height=.909+.395*outside
     // Use the left hand as the fulcrum once the point leaves the
     // ground. Swing the reinforced skirt over to the free glove while
     // the upper end clears the helmet, then straighten the mast.
     const tilt=hold(r,7.26,8.099,9.26,10.511)
     const forward=.423+.082*tilt+.056*hold(r,9.13,9.926,10.7,11.619)
-    const lower=child(frame,.068,1.084+.276*hold(r,7.25,7.993,8.936,10.163),forward,-.14*tilt,0,-.362*tilt)
+    const lower=child(frame,.068,1.02+.09*hold(r,7.25,7.993,8.936,10.163),forward,-.14*tilt,0,-.362*tilt)
       .multiply(Y(half)).multiply(M(0,-height,0))
     pole=between(shifted,lower,withdraw,.052)
     pose.reach=.074*hold(r,6.127,7.562,13.97,14.901)+.063*hold(r,6.53,7.13,7.18,8.418)
@@ -202,8 +208,8 @@ export function solarWind(f:Frame,s:State,box:Matrix4,pilot?:Actor){
     pose.palmLeft=V(-.46,0,1).normalize().transformDirection(frame)
     const holdPole=smooth(6.13,7.13,r)
     if(r<14.191)grasp(pilot,false,pole,[0,height,0],direction(),holdPole,.02)
-    const length=end+4*travel*sleeves
-    pose.shaftLeft={a:origin(pole),b:pos(pole,0,length,0),r:.021,section:staffRadius([sleeves,sleeves,sleeves,sleeves])}
+    const length=end+4*travel*deploy
+    pose.shaftLeft={a:origin(pole),b:pos(pole,0,length,0),r:.021,section:staffRadius([deploy,deploy,deploy,deploy])}
     ;(pose.guards??=[]).push(pose.shaftLeft)
     if(r>=14.191)pose.handArc={x:.12,y:.124,z:-.04}
     if(r<7.239)pose.handArc={x:.126,y:.097,z:.024}
@@ -212,7 +218,7 @@ export function solarWind(f:Frame,s:State,box:Matrix4,pilot?:Actor){
   let length=.364
   for(let j=0;j<4;j++){
     const radial=1-.04*j
-    length+=.009+travel*(r>0?sleeves:strokes[j])
+    length+=.009+travel*(r>0?deploy:strokes[j])
     f.draw('windSection',child(pole,0,length,0).scale(V(radial,1,radial)))
   }
   const head=child(pole,0,length,0)

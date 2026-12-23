@@ -5,6 +5,8 @@ export const worn=/^(torso|openHelmet|helmet|head\w*|carrier|goldVisor|clearViso
 export const eagle=/^(descent|strut|truss|strutPair|stair|piston|shoe|feeler|upper|drogue)$/
 /** Ropes, webbing and cloths: they give way and settle by themselves, but they too must hang on something. */
 export const soft=/^(cable|flagStrip|mesaTape|mesaTab|mesaLoop|mesaRoll|mesaBlanket|mesaApron|swcStrap|mesaPull|lecHook|seqTape|seqStripe|coreSoil)$/
+/** Things a boot can meet and push, once they are out of the pocket. */
+export const kickable=/^(fieldGrip|fieldStem|clevis)$/
 /** Moved by something that is not drawn. */
 export const driven:[RegExp,RegExp,string][]=[
   [/^(lunarHatch|lunarLatch)$/,/^(ladder|job 13|job 2 at 0\.0)/,'the man inside'],
@@ -12,10 +14,11 @@ export const driven:[RegExp,RegExp,string][]=[
   [/^(mesa|mesaCase)$/,/^ladder/,'its hinge, when the ring is pulled'],
 ]
 /** A part and what it belongs to. `fast`: goes with it exactly, though the drawing leaves a gap. `in`: lies
- * inside it. `hinge`: turns on it when it moves, or by its own weight. `worked`: moved by the other one, a
- * line or a lever in his glove. `squeezed`: closed by a hand on the other one. `strut`: a leg whose foot is
+ * inside it. `hinge`: turns on it when it moves, or by its own weight. `rail`: slides
+ * on it. Pushed and let go, it runs on, and slows down. `worked`: moved by the other one, a
+ * line or a lever in his glove. `led`: moved by a handle in his glove, with a sliding joint between. `squeezed`: closed by a hand on the other one. `strut`: a leg whose foot is
  * on the ground while the rest comes down. */
-export type Tie='fast'|'in'|'hinge'|'worked'|'squeezed'|'strut'
+export type Tie='fast'|'in'|'hinge'|'rail'|'worked'|'led'|'squeezed'|'strut'
 const table:[RegExp,RegExp,Tie][]=[
   [/^(fieldGrip|fieldStem|fieldRing|clevis|pocketCloth)$/,/^pocket(Sag)?$/,'in'],
   [/^(core\w+|bag\w+|sample\w+|foilSleeve|wind\w+)$/,/^rockBox$/,'in'],
@@ -26,6 +29,7 @@ const table:[RegExp,RegExp,Tie][]=[
   [/^mesaLoop$/,/^rockCam$/,'hinge'],
   [/^srcBail$/,/^rockLid$/,'hinge'],
   [/^sampleTable$/,/^mesa$/,'hinge'],
+  [/^(mesaRack|swcRack)$/,/^mesa$/,'rail'],
   [/^(solarWing|seismo(Link|Catch|Ball|Antenna))$/,/^(seismic|solarWing)$/,'hinge'],
   [/^tongJaw$/,/^tongs$/,'squeezed'],
   [/^goldCatch$/,/^closeupCamera$/,'fast'],
@@ -35,6 +39,8 @@ const table:[RegExp,RegExp,Tie][]=[
   // It slides out of the rail as the traveller goes down, and back in.
   [/^scienceTube$/,/^seqTraveller$/,'hinge'],
   [/^seqClip$/,/^seqTraveller$/,'fast'],
+  // The handle draws out of the pallet, and then tips it.
+  [/^sciencePivot$/,/^scienceLever$/,'led'],
   [/^(scienceTube|scienceLever|laserTrigger|laserCrank|sciencePivot)$/,/^(sciencePivot|reflector|seismic|scienceLever|laserPanel)$/,'hinge'],
 ]
 const found=new Map<string,Map<string,Tie|undefined>>()
@@ -47,17 +53,5 @@ export function tieOf(a:string,b:string){
 
 /** Things that still float today. Take an entry off when it is mended; add none. */
 export type Known={part:number,where:RegExp,what:RegExp,kind:'moves'|'hangs',seconds:number,metres:number,why:string}
-const sampler=/^(field\w+|clevis)(#\d)?$/
-const boxes=/^(rockBox|rockLid|rockCam|srcBail|bulkRim|bulkHook|bulkBase)(#\d)?$/
 export const faults:Known[]=[
-  {part:1,where:/^ladder 0\.2/,what:/^jettBag$/,kind:'hangs',seconds:.2,metres:.11,why:'the jettison bag bounces with nothing under it'},
-  {part:1,where:/^ladder 0\.2/,what:/^jettBag$/,kind:'moves',seconds:.4,metres:.15,why:'and slides to a halt'},
-  {part:1,where:/^job 2 at 4/,what:/^tvTripodLeg/,kind:'moves',seconds:.6,metres:.4,why:'the legs of the TV tripod open by themselves'},
-  {part:1,where:/^job 2 at 12/,what:/^mesaRack$/,kind:'moves',seconds:.9,metres:.36,why:'the rack in the MESA slides out by itself'},
-  {part:1,where:/^job 2 at 19/,what:/^swcRack$/,kind:'moves',seconds:1,metres:.25,why:'the saddle of the wind collector opens by itself'},
-  {part:1,where:/^job 2 at 38/,what:sampler,kind:'moves',seconds:1.1,metres:.91,why:'the planted sampler jumps before a boot knocks it over'},
-  {part:2,where:/^job 4 at 43/,what:/^bulkPan$/,kind:'moves',seconds:.5,metres:.23,why:'the scoop slips 3 cm on its handle'},
-  {part:3,where:/^job 7 at 1[67]/,what:/^(seqCarrier|reflector|laser\w+|science\w+)/,kind:'moves',seconds:.3,metres:.27,why:'the reflector comes down faster than it falls'},
-  {part:4,where:/^walk after 10/,what:/^(wind\w+|swcPivot)/,kind:'moves',seconds:1.5,metres:1.01,why:'the pole of the wind collector slides on with no hand on it'},
-  {part:4,where:/^job 13 at 31/,what:boxes,kind:'moves',seconds:.3,metres:.41,why:'the rock box starts up before the strap pulls'},
 ]

@@ -6,13 +6,15 @@ import {tvTime,tv,offBay,onHead,liftStand,turning,padsDown} from '../flight/tvDe
 import {MOON_G} from '../flight/dynamics.ts'
 import {clamp} from '../flight/math.ts'
 import {drum,tubeBetween} from './contactGeometry.ts'
-import {cameraHeight,caseEnd,frontGrip,plugGrip,legLength,legOpen,legFrame,lastRig,mastHeights,tvParts} from './tvDeploy.ts'
+import {cameraHeight,caseEnd,frontGrip,plugGrip,legLength,legOpen,legFrame,lastRig,mastHeights,mastRadius,foldedFeet,tvParts} from './tvDeploy.ts'
 import {assemble,boxMass,rodMass} from './handLoad.ts'
 import {GripJoint,palmPoint} from './gripJoint.ts'
 import {type Hands,glove,pickup,type Bench} from './handling.ts'
 import type {Workpiece} from './workpiece.ts'
 import type {HandSpace} from './handSpace.ts'
 import {ServiceLine} from './tvCable.ts'
+import {hardware} from './loose.ts'
+import type {Folding} from './sectionChain.ts'
 import {pos,origin} from './fieldKit.ts'
 
 const tvBody={name:'television',mass:boxMass(3.29,.165,.086,.32),parts:tvParts}
@@ -26,11 +28,21 @@ const standParts=[
   drum(.031,.02,M(0,.22))
 ]
 
-/** The legs release sequentially off their stops. The distal foot
+/** Each leg turns freely on its pin once his glove has let go of its foot, and a small spring helps it over
+ * the top. Then its weight takes it down to the stop. Mass, spring and friction are estimates. */
+const leg:Folding={offset:0,stop:legOpen/Math.PI,wear:{dry:.0008,drag:.004,catches:.05,spring:.02},
+  sections:[{length:legLength,radius:.008,mass:.12}]}
+// A foot is free when the middle of the palm is this far above it, m. The glove opens from one side.
+const clearOfFoot=[.035,.045,.055]
+/** Farther than this from the mast it holds nothing, m. */
+const nearMast=.12
+/** The legs come down one after the other. The distal foot
  * meets the grade before the hinge stop on the uphill side. */
 class Tripod{
   readonly cord=new ServiceLine()
   readonly speeds=[0,0,0]
+  /** The legs his glove has let go. */
+  private readonly freed=[false,false,false]
   readonly pin=new GripJoint(1)
   angle:number[]
   stroke=0
@@ -46,14 +58,23 @@ class Tripod{
     const z=palmPoint(hand!).applyMatrix4(mount.clone().invert()).z
     this.stroke=clamp(-caseEnd-.02-z,this.stroke,.05)
   }
-  open(t:number,dt:number,free:boolean){
-    if(!free)return
+  /** What his lower glove no longer holds shut comes down. */
+  open(tripod:Matrix4,hands:Hands,dt:number){
+    const hand=glove(hands,0),at=hand&&palmPoint(hand).applyMatrix4(tripod.clone().invert())
+    const holds=(j:number)=>!!at&&Math.hypot(at.x,at.z)<nearMast&&at.y<foldedFeet+clearOfFoot[j]
+    const world=hardware()
     for(let j=0;j<3;j++){
-      if(t<tv.legs[0]+.5*j||this.angle[j]>=legOpen)continue
+      if(this.angle[j]>=legOpen)continue
+      if(!this.freed[j]&&!(this.freed[j]=this.angle[j]>0||!holds(j)))continue
+      if(world){
+        const pin=legFrame(tripod,j,0),open=[this.angle[j]/Math.PI]
+        const fall=world.dangle('tripod leg '+j,leg,pin,()=>({open,earlier:{top:pin,open,dt:0}}))
+        this.angle[j]=!fall||fall.caught?legOpen:Math.PI*fall.open[0]
+        continue
+      }
+      // The same fall without the solver.
       const n=Math.ceil(dt*120),h=dt/n
       for(let i=0;i<n;i++){
-        // A small opening spring pushes it past vertical, then the
-        // bar's weight supplies most of the torque about the pin.
         const torque=1.5*MOON_G*Math.sin(this.angle[j])/legLength
         this.speeds[j]+=h*(3.1+torque-.764*this.speeds[j])
         this.angle[j]+=h*this.speeds[j]
@@ -72,7 +93,7 @@ export function televisionWork(bench:Bench,s:State,hands:Hands,space:HandSpace){
   const mast=rig.tripod,camera=rig.camera
   const old=bench.items.get('tripod'),kit=old&&kits.get(old)||new Tripod(u,rig.legs)
   if(u>=tv.pins[0]-.4&&u<tv.pins[1])kit.release(hands,rig.mesa,bench.dt)
-  kit.open(u,bench.dt,old?.stand?.key!=='bay')
+  if(old&&old.stand?.key!=='bay')kit.open(old.frame,hands,bench.dt)
   for(let i=0;i<3;i++){
     const limit=legOpen*rig.legs[i]
     if(u>=tv.legs[1]&&kit.angle[i]>limit){
@@ -98,7 +119,7 @@ export function televisionWork(bench:Bench,s:State,hands:Hands,space:HandSpace){
   const holding=u<tv.place[1]||u>=tv.pickUp[0]-.35
   // The right hand lets go before it moves off to lower his visor. The left one carries.
   const alone=visorHand(u)>0
-  const grips=holding?mastHeights(u).map((y,id)=>({...pickup(hands,id,V(0,y),vertical,.012,0),feed:true})).filter(g=>!alone||g.id===1):[]
+  const grips=holding?mastHeights(u).map((y,id)=>({...pickup(hands,id,V(0,y),vertical,mastRadius(u)[id],0),feed:true})).filter(g=>!alone||g.id===1):[]
   const post=bench.run({name:'tripod',mass:assembled?complete:mastMass,parts},
     {aim:mast,hands:grips,minimum:2,support,
       // Open, its fingers are still round the mast for a moment.

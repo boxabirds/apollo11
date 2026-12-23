@@ -133,6 +133,8 @@ function crawl(s:State,clock:number,pilot:boolean,inbound:boolean):Actor{
   const haul=inbound&&pilot?s.astronaut.workAt-liftAt(s.astronaut.workAt,s.astronaut.legacyTransfer):0
   const closing=inbound&&pilot?s.astronaut.workAt-secondLanding:0
   const pull=smooth(.37,1.52,haul)*(1-smooth(5.26,6.37,haul))
+  // He leans out to the box as it comes over the sill, and goes back in front of it.
+  const fetch=smooth(3.5,4.35,haul)*(1-smooth(4.45,4.95,haul))
   const seal=smooth(0,.78,closing)*(1-smooth(2.43,3.3,closing))
   const bend=seal*(.81*smooth(.009,.632,closing)+.19*smooth(1.057,1.555,closing))
   const low=pull+bend
@@ -143,7 +145,7 @@ function crawl(s:State,clock:number,pilot:boolean,inbound:boolean):Actor{
   const clearHinge=.019*smooth(2.69,3.394,t)*(1-smooth(4.33,4.846,t))
   const x=side*(.333*across-.247*pull-.132*deliver)+clearHinge
   const pass=pilot?0:.081*smooth(6.29,6.984,t)*(1-smooth(7.136,pathTime,t))
-  const station=z-(pilot?.228:.044)*smooth(6.59,7.607,t)+.027*pull+.214*deliver+pass
+  const station=z-(pilot?.228:.044)*smooth(6.59,7.607,t)+.027*pull+.214*deliver+pass+.24*fetch
   // Leave room above the right rail for the bag. Both feet and
   // the supporting left glove stay on their existing marks.
   const away=pilot||inbound?0:.142*smooth(1.18,.788,t)*smooth(.036,.56,t)
@@ -369,6 +371,7 @@ export function transferBox(s:State,t:number,carry?:Matrix4,first=false){
 // their endpoints from the same box transform, including its small swing.
 // What hangs between his hands, and what is spare on the side that goes back up, m. Estimates.
 const loopSlack=.34,returnSlack=.05
+const armLength=.645 // m, from the shoulder to the grip
 const leastSlack=.04 // m; with less than this it is drawn taut
 const slackWeb:SlackSpec={links:14,radius:.006,bend:.85,loss:1.2}
 export function conveyor(f:Frame,s:State,box:Matrix4,commander?:Actor,pilot?:Actor){
@@ -439,17 +442,22 @@ export function conveyor(f:Frame,s:State,box:Matrix4,commander?:Actor,pilot?:Act
   if(!pilot?.pose.crawl){span(guide,top);return}
   const {pose}=pilot
   const chest=pose.crawl!.chest
-  const haul=smooth(.059,1.097,t)*(1-smooth(5.021,5.723,t))
-  const receive=smooth(4.179,4.985,t)
+  // The hand on the side of its place takes the bar first, while the other one still pulls the strap,
+  // and it takes the box there.
+  const carries=liftAt(a.workAt,a.legacyTransfer)===pilotInside?-1:1
   const palms:Vector3[]=[]
   for(const k of [-1,1]){
     const side=k<0?'right':'left'
+    const haul=smooth(.059,1.097,t)*(1-(k===carries?smooth(5.65,6.15,t):smooth(5.021,5.723,t)))
+    const receive=k===carries?smooth(4.02,4.55,t):smooth(4.42,4.95,t)
     const stroke=.5+.5*k*Math.cos((t-1.42)*7.936)
     const grip=point(cabin,-.064+k*.146,4.364+.104*stroke,1.436+.119*stroke)
-    grip.lerp(point(box,-k*.081,.243,-.008),receive)
     const joint=point(chest,k*B.shoulder,B.shoulderY,B.shoulderZ)
+    // To the box as far as his arm goes, and he meets it there.
+    const bar=point(box,-k*.081,.243,-.008).sub(joint).clampLength(0,armLength).add(joint)
+    grip.lerp(bar,receive)
     const delta=grip.sub(joint)
-    const reach=clamp(delta.length(),.213,.645)
+    const reach=clamp(delta.length(),.213,armLength)
     const target=joint.addScaledVector(delta.normalize(),reach)
     // Clear the top of the folded knee before the open hand withdraws
     // from the box. Keep both grips on the crossbar through handover.
@@ -459,8 +467,10 @@ export function conveyor(f:Frame,s:State,box:Matrix4,commander?:Actor,pilot?:Act
       .addScaledVector(V(0,0,1).transformDirection(cabin),.197*away)
     const curl=k<0?'gripRight':'gripLeft'
     pose[curl]=mix(pose[curl]??.593,1,haul)
+    // The palm turns to the bar as he closes his hand on it.
+    const across=smooth(4.179,4.985,t)
     const handAxis=k<0?'rightAxis':'leftAxis'
-    pose[handAxis]!.lerp(V(0,1,0).lerp(V(1,0,0),receive).transformDirection(cabin),haul).normalize()
+    pose[handAxis]!.lerp(V(0,1,0).lerp(V(1,0,0),across).transformDirection(cabin),haul).normalize()
     palms.push(top.clone().lerp(pose[side]!,haul*(1-receive)))
   }
   span(guide,palms[1])
