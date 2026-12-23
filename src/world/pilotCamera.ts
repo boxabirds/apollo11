@@ -15,7 +15,7 @@ import {exchanges,exposures,inspectingEagle,takeCamera} from '../flight/inspecti
 import type {State} from '../flight/state.ts'
 import {railPath,chestMount} from './dataCamera.ts'
 import {chestOf,withBody} from './carried.ts'
-import {between,place,pos,type Actor} from './fieldKit.ts'
+import {between,origin,place,pos,type Actor} from './fieldKit.ts'
 import {solvePose} from './body.ts'
 
 // The pilot's turn with the data camera in the bulk sample (errands.ts,
@@ -110,6 +110,8 @@ export function inspectionPhoto(s:State,actor:Actor,pilot:boolean){
   const exposure=active.find(e=>Math.abs(t-e.t)<.061)?.frame
   pose.camera={exposure,mount:1-smooth(0,.19,q),held:reach,turn:0,hand:-1,other:camera,magazine:true}
 }
+const sleeveRoom=.1 // m out from his chest, half way across
+const sleeveLift=.25 // m up
 function inspectPilot(s:State,holder:Matrix4,pilot:Actor){
   const {pose}=pilot,t=s.astronaut.workAt,plan=dataCamera(s)
   const worn=chestMount(chestOf(pilot))
@@ -133,7 +135,11 @@ function inspectPilot(s:State,holder:Matrix4,pilot:Actor){
     const q=smooth(exchange.offer[0],exchange.offer[1],t)
     const cq=plan.from==='pilot'&&plan.to==='chest'?plan.u:0
     braceCamera(pilot,smooth(0,.14,q)*(1-smooth(.24,.65,q)))
-    const path=between(worn,handoverFrame(s),smooth(.26,.74,q))
+    // His own forearm crosses behind the camera as it turns round. Lifted
+    // over and held out from his chest it passes. Straight across, its back
+    // caught on his sleeve, stayed there, and fell when he let go.
+    const swing=smooth(.26,.74,q),arch=4*swing*(1-swing),path=between(worn,handoverFrame(s),swing,sleeveLift)
+    path.setPosition(origin(path).addScaledVector(V(0,0,1).transformDirection(worn),sleeveRoom*arch))
     const weight=smooth(0,.14,q)*(1-smooth(...handOver.pilot,cq))
     cameraHand(pilot,path,weight)
     pose.neckPitch=.12*weight

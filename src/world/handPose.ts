@@ -65,7 +65,10 @@ export class Bearing{
   private b0=0
   private a1=-Math.cos(total)
   private b1=Math.sin(total)
+  /** How far the forearm may roll from where it was. */
+  reach=total
   limitRoll(center=0,rate=total){
+    this.reach=rate
     const lo=Math.max(0,center-rate),hi=Math.min(total,center+rate)
     this.a0=Math.cos(lo);this.b0=-Math.sin(lo)
     this.a1=-Math.cos(hi);this.b1=Math.sin(hi)

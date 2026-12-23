@@ -34,14 +34,14 @@ const boots=(t:number)=>[-1,1].map(k=>{
 })
 const leg=(s:State)=>ladderLeg(surfaceFrame(s.descent.x,s.descent.floor,s.descent.z))
 /** The commander's frame and boots while he is on or stepping onto the pad. */
-export function padActor(s:State,walking:()=>Matrix4[]|undefined):Actor|undefined{
+export function padActor(s:State,walking:()=>Actor):Actor|undefined{
   const a=s.astronaut,t=plaqueTime(a)
   if(!unveiling(a)||onPad(t)<=0)return
-  const d=s.descent,frame=surfaceFrame(d.x,d.floor,d.z)
-  const {shoe}=padContact(ladderLeg(frame),undefined,d.impact)
+  const d=s.descent,cabin=surfaceFrame(d.x,d.floor,d.z)
+  const {shoe}=padContact(ladderLeg(cabin),undefined,d.impact)
   const shoeFrame=shoe.clone().multiply(Y(Math.PI))
   // From where his boots stand on the soil, so that nothing jumps.
-  const planted=walking()
+  const afoot=walking(),planted=afoot.pose.treads
   const soles=boots(t).map((u,i)=>{
     const k=i?1:-1
     const floor=planted?.[i]??bootContact(s,{x:footSite,z:k*footWidth,yaw:facingEagle+.075*k,clearance:0},i)
@@ -52,9 +52,11 @@ export function padActor(s:State,walking:()=>Matrix4[]|undefined):Actor|undefine
     return blendFrame(floor,shoeFrame,u).setPosition(p).multiply(X(.1*Math.sin(Math.PI*u)))
   })
   const center=origin(soles[0]).lerp(origin(soles[1]),.5)
-  const pose:Pose={step:0,move:0,eva:true,treads:soles,work:true,
+  // The first step starts from his walking stance, and the last ends in it.
+  const pose:Pose={...afoot.pose,step:0,move:0,treads:soles,work:true,
     crouch:.25*Math.sin(Math.PI*clamp(boots(t)[0]))+.25*Math.sin(Math.PI*clamp(boots(t)[1]))}
-  return {frame:M(center.x,center.y,center.z).multiply(Y(facingEagle)),pose,gait:{...pose},clock:s.age}
+  const frame=blendFrame(afoot.frame,M(center.x,center.y,center.z).multiply(Y(facingEagle)),onPad(t))
+  return {frame,pose,gait:{...pose},clock:s.age}
 }
 
 // The cover: closed, swinging open on its hinge in the right glove, lifted

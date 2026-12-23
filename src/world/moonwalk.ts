@@ -1,3 +1,4 @@
+import {easeOf} from './body.ts'
 import {hookedBoot,pull} from '../flight/cableTools.ts'
 import {onScoop} from '../flight/cableSnags.ts'
 import {settingUp} from '../flight/coreSetup.ts'
@@ -319,8 +320,11 @@ export function lead(s:State):Actor{
   const a=s.astronaut,d=s.descent
   if(a.ladder<1)return exitLadder(s,a.exitTime,false,firstDescent)
   if(a.work===job.board&&!a.staging&&a.workAt>=secondExit-padApproach)return boardActor(s,false,ladder,walkingTreads(s,false))
-  const onPad=padActor(s,()=>walkingTreads(s,false))
-  if(onPad)return onPad
+  return padActor(s,()=>afoot(s))??afoot(s)
+}
+/** The commander on the soil, walking or at work. */
+function afoot(s:State):Actor{
+  const a=s.astronaut,d=s.descent
   const jump=smooth(0,.406,a.h)
   const stroke=jumpStroke(a.jumpDelay,a.h,a.landedAgo,Math.hypot(a.dx,a.dz))
   const crouch=stroke?.crouch??0
@@ -367,6 +371,14 @@ export function equipment(s:State,f:Frame,actor?:Actor,buddy=actor?assistant(s):
   const target=bench(s)
   const clock=s.phase==='landed'?0:s.phase==='eva'&&a.ladder<1?a.exitTime:resumeAt
   const base=mesaRig(f,cabin,target,clock)
+  // Every scene that asks where a trunk is must get the one that is drawn.
+  const control=actor?.control
+  if(control)for(const [i,who] of [actor,buddy].entries()){
+    const was=easeOf(control.hands[i])
+    // Not his balance: the scenes place hands by this trunk, and the hands
+    // then move the trunk. With a memory in that circle it would swing.
+    if(who&&was)who.pose.ease={was:{...was,balance:undefined},dt:control.bench.dt}
+  }
   const {station,sample,core,bulk,wind}=workshop(s,f,clock<resumeAt?base.multiply(target.invert()):undefined,actor,buddy,bag,bulkBag)
   if(buddy&&onScoop(a)){
     const {grip,hand,throwing}=pull(s)

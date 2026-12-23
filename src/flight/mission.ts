@@ -4,6 +4,7 @@ import {demonstrate,interrupted,lead,needsPlayer,operate,operateKey,stopped,tick
 import type {Key} from '../agc/dsky.ts'
 import {wireSeconds} from './cableSnags.ts'
 import {filmEnd} from './goldFilm.ts'
+import {Between} from './between.ts'
 import {mobilityAllowance} from './mobility.ts'
 import {meetingEnd,walkOut} from './firstMinutes.ts'
 import {inspectionEnd} from './inspection.ts'
@@ -229,6 +230,9 @@ export class Mission {
   onSurfaceStep?: (s:State)=>void
   onRadio?: (line:Line,entry:RadioEntry)=>void
   accum=0
+  private readonly between=new Between()
+  /** Draw the walk at the moment of this display frame (between.ts). */
+  drawn<T>(show:()=>T){return this.between.draw(this.s,this.accum/physicsStep,show)}
   rate=0
   fast=false
   /** A second request to hurry. Only has an effect together with fast. */
@@ -625,6 +629,7 @@ export class Mission {
       if(n&&p==='eva'&&wall*rate<=.48&&!(rate>coarseAbove&&onTrueClock(s.astronaut)))this.onSurfaceStep?.(s)
       // A time-warp frame can cross the entire legal arming interval.
       if(this.autoPlay&&!this.guided&&!s.order&&(p==='sic'||p==='sii'||p==='sivb'||p==='entry'||p==='drogue'))crewCommand(this)
+      if(p==='eva')this.between.note(s)
       this.step(dt,controls)
       if(s.phase!==p||s.leg!==leg||s.failure||s.hold||!s.running){this.accum=0;break}
     }

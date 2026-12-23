@@ -44,6 +44,17 @@ export function filmFall(s:State,time:number){
     .multiply(Z(2*Math.PI*u)).multiply(Y(.19*Math.sin(Math.PI*bounce/.382)))
   return {turn,hit,duration}
 }
+const pilotRight=2 // the number of his right hand among the four
+/** Where the pilot holds the camera out. The commander reaches for the
+ * camera itself, however it lies in the pilot's glove, and carries on from
+ * there once the pilot has let go. */
+function offered(s:State,actor:Actor){
+  const planned=handoverFrame(s),bench=actor.control?.bench,camera=bench?.items.get('camera')
+  if(!bench||!camera)return planned
+  const at=bench.keep('offered camera',()=>planned.clone())
+  if(camera.joints[pilotRight].holding)at.copy(camera.frame)
+  return at
+}
 // The camera rides on the chest bracket and is drawn with the suit. One
 // glove carries it between the bracket and wherever else it rests, and
 // both come up to it for each picture, as it was used on the bracket.
@@ -57,7 +68,7 @@ function wearCamera(s:State,table:Matrix4,actor?:Actor){
   const {x,z,floor}=s.descent
   // From the pilot he takes it with his left glove on its other side.
   const given=plan.from==='pilot'
-  const other=plan.from==='line'?cameraOnLine(s,surfaceFrame(x,floor,z),actor):plan.from===plan.to?undefined:given?handoverFrame(s):table
+  const other=plan.from==='line'?cameraOnLine(s,surfaceFrame(x,floor,z),actor):plan.from===plan.to?undefined:given?offered(s,actor):table
   const q=plan.to==='chest'?plan.u:1-plan.u
   const {pose}=actor
   if(plan.to==='table'){
@@ -127,6 +138,7 @@ function wearCamera(s:State,table:Matrix4,actor?:Actor){
   }
   return true
 }
+const earliestCatch=9 // s: the camera is over its rail
 export function filmTransfer(s:State,f:Frame,table:Matrix4,bulk:Matrix4,documented:Matrix4,actor?:Actor,buddy?:Actor){
   if(s.astronaut.legacyTransfer)return
   const travel=phase(s,job.board),prep=phase(s,job.seal)
@@ -149,7 +161,9 @@ export function filmTransfer(s:State,f:Frame,table:Matrix4,bulk:Matrix4,document
   const ready=at(prep,9.893,10.577,11.628,12.106)
   let withdrawing=false
   const hand=actor?.control?.hands[0]?.limbs[0]
-  if(!away&&actor?.control&&!existing&&prep>=9.535&&hand&&'shaft' in hand&&hand.shaft&&hand.curl>0.09){
+  // The shoe can catch early. The hand still has to back out of the trigger
+  // handle there, or it would drop to his side, behind the table's edge.
+  if(!away&&actor?.control&&!existing&&prep>=earliestCatch&&hand&&'shaft' in hand&&hand.shaft&&hand.curl>0.09){
     withdrawing=true
     // Open the trigger hand along its measured withdrawal line.
     const u=actor.control.bench.dt

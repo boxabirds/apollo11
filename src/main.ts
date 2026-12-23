@@ -1210,8 +1210,7 @@ function draw(now:number){
       finish()
     }else {leash.hold();w.syncMoonView(m.s,f,true)}
     if(!chart.draw(m,r,w,visual)){
-      w.draw(f,m.s,aspect,visual,m.speedFactor)
-      w.frameCamera(f,m.s)
+      m.drawn(()=>{w.draw(f,m.s,aspect,visual,m.speedFactor);w.frameCamera(f,m.s)})
       chart.after(f)
       exteriorMove.update(f.cam,dt)
       // The broadcast look settles in as the camera arrives at the TV.

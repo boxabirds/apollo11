@@ -1,7 +1,8 @@
-import type {Matrix4} from 'three'
+import type {Matrix4,Vector3} from 'three'
 import {V,child} from '../gpu/geometry.ts'
 import {clamp,smooth} from '../flight/math.ts'
-import type {Control} from './handling.ts'
+import {glove,type Control} from './handling.ts'
+import {pressurePoint} from './gripJoint.ts'
 import {between,origin,pos,type Actor} from './fieldKit.ts'
 import {Manipulator,type Request} from './manipulator.ts'
 import {Guide} from './guide.ts'
@@ -13,6 +14,12 @@ import {utilitySurfaces,utilityLoad} from './utilityWork.ts'
 export const utilityGuide=(control:Control,q:number)=>control.bench.keep('utility flap',()=>new Guide(q))
 /** Where to start when a viewer enters a job part way through. During
  * playback only observed contact, release and seating advance the work. */
+const sureOfIt=.3 // s he leaves the open hand there, until he sees the film held
+const backOff=.07 // m he aims back from the film, off its barrel
+const fingersClear=.04 // m of it that frees his fingers
+const backing=.2 // s he gives that, should something be in the way
+const overCamera=.06 // m he lifts the hand as he comes across
+const overHem=[.07,.25] // m to the side of the hem: straight above it, and still to come across
 export class Transfer{
   private right=new Manipulator(0)
   private left=new Manipulator(1)
@@ -28,6 +35,8 @@ export class Transfer{
   private exchange=false
   private approach=false
   private fresh=true
+  private parted?:Vector3
+  private clear=false
   lean=0
   slide=false
   catch=false
@@ -80,17 +89,31 @@ export class Transfer{
     const step=0.63*bench.dt
     const q=clamp(guide.q+(drive?(lift?step:-step):0))
     this.slide=t>35&&!this.latched&&(!this.braced||this.withdrawn&&this.lean<.17)
-    this.support=this.taken&&!this.seated&&!held(3)
+    const sure=t>(this.receivedAt??-Infinity)+sureOfIt
+    this.support=this.taken&&!this.seated&&!held(3)&&sure
     this.feed=this.exchange&&!this.letGo
-    this.catch=!this.taken||held(3)
+    this.catch=!this.taken||held(3)||!sure
 
     const request:Request|undefined=this.slide?{
       handle:tab,current:bay.apron,goal:at(q).apron,held:onFlap(0),pinch:true,
       barriers,faces:pouch,carrying:opening
     }:undefined
     this.right.drive(control,c.pose,request)
+    // Straight down from the film his sleeve comes to lie across the camera on
+    // the commander's chest, and stops him. He takes the open hand back off the
+    // barrel, comes across above the camera and reaches down over the hem.
+    const pocket=bay.pocket.clone(),open=glove(control.hands,3)
+    if(this.support&&!this.braced&&open){
+      const palm=pressurePoint(open),hem=hemGrip.point.clone().applyMatrix4(pocket)
+      const start=this.parted??=palm.clone()
+      const away=start.clone().sub(origin(film)).normalize()
+      this.clear||=palm.clone().sub(start).dot(away)>fingersClear||t>(this.receivedAt??-Infinity)+sureOfIt+backing
+      const shift=start.clone().addScaledVector(away,backOff).sub(hem)
+      if(this.clear)shift.set(0,Math.max(0,start.y+overCamera-hem.y)*smooth(overHem[0],overHem[1],Math.hypot(palm.x-hem.x,palm.z-hem.z)),0)
+      pocket.setPosition(origin(pocket).add(shift))
+    }
     const brace:Request|undefined=this.support?{
-      handle:hemGrip,current:bay.pocket,held:onFlap(3),pinch:true,faces:pouch,barriers,
+      handle:hemGrip,current:pocket,held:onFlap(3),pinch:true,faces:pouch,barriers,
       carrying:this.braced
     }:undefined
     if(!this.catch)this.pilot.drive(control,p.pose,brace)

@@ -12,9 +12,19 @@ import type {Pose} from './body.ts'
 
 type Point=Vector3
 type Leg={hip:Point,ankle:Point,leg:{lower:Matrix4}}
-export type PriorArm={shoulder?:Point,hip?:Point,leg?:{lower:Matrix4},glove:Matrix4,arm:{lower:Matrix4},wrist:Matrix4,
+export type PriorArm={
+  /** How far a free hand is held off his side, m. */
+  aside?:number,
+  /** Where the hand was asked to be, and what it still had to travel after
+   * its target jumped. Both in the world. */
+  wanted?:Point,lag?:Point,
+  /** How fast the elbow was moving past the chest, m/s in the chest's axes. */
+  drift?:Point,
+  /** How fast the wrist was bending, back and sideways, rad/s. */
+  bending?:[number,number],shoulder?:Point,hip?:Point,leg?:{lower:Matrix4},glove:Matrix4,arm:{lower:Matrix4},wrist:Matrix4,
   /** The arm as it would be without its gesture, for the solver to go on from. */
   under?:PriorArm}
+type Arm=Omit<PriorArm,'hip'|'leg'|'under'>&{shoulder:Point,arm:{upper:Matrix4,lower:Matrix4,flex:number,end:Point},missed:boolean}
 export type Prior={guards?:Guard[],chest:Matrix4,limbs:PriorArm[]}
 const U=body.humerus,D=body.forearm,L=Math.hypot(...shape.anchor)
 const offset=Math.atan2(shape.anchor[2],-shape.anchor[1])
@@ -25,6 +35,7 @@ const point=(m:Matrix4,x=0,y=0,z=0)=>V(x,y,z).applyMatrix4(m)
 const Xdir=(m:Matrix4)=>V(1).transformDirection(m)
 const Ydir=(m:Matrix4)=>V(0,1).transformDirection(m)
 const unit=(p:Point)=>p.multiplyScalar(1/Math.max(1e-12,p.length()))
+const turned=(p:Point,m:Matrix4)=>p.clone().transformDirection(m).multiplyScalar(p.length())
 const reject=(p:Point,u:Point)=>p.clone().addScaledVector(u,-p.dot(u))
 function orthogonal(p:Point,u:Point){
   const n=reject(p,u)
@@ -120,6 +131,9 @@ export class SuitSpace{
   readonly before:Matrix4
   readonly guards:MovingGuard[]=[]
   readonly past:Array<Sample[]|undefined>=[]
+  /** Something pushes a closed hand off its hold. The arm gives way in any
+   * direction it can, whatever it was doing. */
+  yielded=false
   readonly now:Array<Sample[]|undefined>=[]
   /** As `past`, without a gesture. */
   readonly own:Array<Sample[]|undefined>=[]
@@ -156,6 +170,8 @@ export class SuitSpace{
     }
     return d
   }
+  /** The arm of the last frame as it was solved, without a gesture laid over it. */
+  solved(j:number):PriorArm|undefined{const l=this.prior?.limbs[j];return l?.under??l}
   /** Where an arm really is, for the other one to keep clear of. */
   keep(j:number,{shoulder,arm,glove}:Limb){
     const own=this.inv.clone().multiply(glove)
@@ -356,9 +372,64 @@ function palmRoom(faces:Pose['facesLeft'],chest:Matrix4,grip:Point,k:number,curl
   }
 }
 
+const easyWrist=.38 // rad a loaded wrist bends without strain
+const wristFight=28 // cost per rad² beyond it
+const asideOut=1.2 // m/s at which a free hand gives way
+const asideBack=.3 // m/s back to his side
+const onHold=.9 // reach at which the glove counts as on its mark
+const slack=.5 // share of a grip below which the hand is open
+const leap=6 // m/s: no reach of his is this fast, so the target has jumped
+const handSpeed=3 // m/s past the chest: faster than any stroke of a tool
+const sparse=.05 // s: frames further apart show no travel
+const approaches=6 // halvings of the way to a place out of reach
+const elbowSpeed=2.04 // m/s past the chest, before it costs dearly
+const elbowMass=.5 // in units of cost: cost per (m/s)², twice over
+const wristRate=8.6 // rad/s
+const wristMass=.02 // the same per (rad/s)² for the glove on the wrist
+// Mass settles what is left open between equal poses. A hand that has to go
+// somewhere fast must win: past these the cost grows in a line, not a square.
+const elbowGive=.006 // m from where it was heading
+const wristGive=.06 // rad
+const inTheWay=76000 // cost per m² of palm inside what is next to the hold
+// A hand that has been pushed off its hold turns clear of the thing beside it.
+const turnClear=20 // times that cost
+const yielding=(d2:number,scale:number)=>2*scale*scale*(Math.sqrt(1+d2/(scale*scale))-1)
+const followThrough=.05 // s for which a swinging elbow keeps its speed
+// The fit of the arm's four free turns (rad, and cost per rad²).
+const freedoms=4
+const fitting=[.02,.006,.002] as const // steps either side, coarse to fine
+const stiff=.05 // the least curvature it believes in
+const blocked=5 // curvature towards a stop, where only one side is open
+const longest=.3
+const halvings=4
+const settled=1e-7
+const mostDamping=1e6,dampingGrowth=8,noTurn=1e12
+const factor=new Float64Array(freedoms*freedoms)
+const list=()=>new Float64Array(freedoms)
+const fit={x:list(),lo:list(),hi:list(),base:list(),plus:list(),minus:list(),slope:list(),step:list(),curve:new Float64Array(freedoms*freedoms)}
+/** Newton's step for a small symmetric matrix, damped until it goes down. */
+function descend(a:Float64Array,g:Float64Array,x:Float64Array){
+  const n=g.length
+  for(let damping=0;damping<mostDamping;damping=damping*dampingGrowth||stiff){
+    let sound=true
+    for(let i=0;i<n&&sound;i++)for(let j=0;j<=i;j++){
+      let v=a[i*n+j]
+      if(i===j)v=Number.isFinite(v)?v+damping:noTurn
+      for(let k=0;k<j;k++)v-=factor[i*n+k]*factor[j*n+k]
+      if(i!==j)factor[i*n+j]=v/factor[j*n+j]
+      else if(v>1e-9)factor[i*n+i]=Math.sqrt(v)
+      else sound=false
+    }
+    if(!sound)continue
+    for(let i=0;i<n;i++){let v=-g[i];for(let k=0;k<i;k++)v-=factor[i*n+k]*x[k];x[i]=v/factor[i*n+i]}
+    for(let i=n-1;i>=0;i--){let v=x[i];for(let k=i+1;k<n;k++)v-=factor[k*n+i]*x[k];x[i]=v/factor[i*n+i]}
+    return
+  }
+  x.fill(0)
+}
 const elbowLow=4000 // cost per square metre of elbow above the shoulder
 const overheadShare=.6 // of a hand's height above the shoulder that the elbow may follow
-export function suitedArm(space:SuitSpace,pose:Pose,k:number,rest:Point,natural:Matrix4,translation?:Point){
+export function suitedArm(space:SuitSpace,pose:Pose,k:number,rest:Point,natural:Matrix4,translation?:Point,nearest=true):Arm{
   const {inv,chest,dt}=space
   const seat=gripSeat(k<0?pose.pinchRight:pose.pinchLeft)
   const L=Math.hypot(seat[1],seat[2]),C=-seat[1]/L,S=seat[2]/L
@@ -373,6 +444,7 @@ export function suitedArm(space:SuitSpace,pose:Pose,k:number,rest:Point,natural:
   contact.x+=k*(pose.handArc?.x??.114)*mid
   contact.z+=(pose.handArc?.z??.129)*mid
   contact.y+=(pose.handArc?.y??0)*mid
+  let aside=0
   if(weight<1){
     // Ease idle and approaching fingers away from the thigh, especially
     // when the knee comes forward during a hop or a kneeling reach.
@@ -384,13 +456,37 @@ export function suitedArm(space:SuitSpace,pose:Pose,k:number,rest:Point,natural:
     // some bend in an unloaded elbow as the arm settles below the
     // hip so the forearm never locks out on a glove release.
     contact.y+=.016*smooth(.115,.012,contact.y)*free
+    const open=contact.x
     for(let i=0;i<2;i++){
       const safety=.111+.016*floor
       const gap=safety-space.distance(contact)
       if(gap<=0)break
+      aside+=gap
       contact.x+=k*gap*free
     }
+    // The nearest thing to the hand can change in one frame, from the thigh
+    // to the open air. He gives way at once, and comes back in his own time.
+    // A hand that arrives on a hold has none of this left (free).
+    const was=space.solved(j)?.aside
+    if(was!==undefined&&dt>0&&dt<sparse)aside=clamp(aside,was-asideBack*dt,was+asideOut*dt)
+    contact.x=open+k*aside*free
   }
+  const before=space.solved(j)
+  const asked=contact.clone()
+  let lag:Point|undefined
+  if(before?.wanted&&dt>0&&dt<sparse&&!pose.crawl&&!pose.climb&&!pose.rail){
+    // A job that ends takes its target away in one frame, and the next puts
+    // one elsewhere. The hand still has to travel there: what the target
+    // jumped is left over, and runs out. A target that only moves fast is
+    // followed at once, and so is anything he already has hold of.
+    const old=before.wanted,was=old.clone().applyMatrix4(space.before)
+    const step=Math.min(old.distanceTo(asked.clone().applyMatrix4(chest)),was.distanceTo(asked))
+    if(before.lag)lag=turned(before.lag,space.before).setLength(Math.max(0,before.lag.length()-handSpeed*dt))
+    const shut=!!axis&&weight>=onHold&&((k<0?pose.gripRight:pose.gripLeft)??1)>slack
+    if(step>leap*dt&&!shut)lag=point(before.glove,...seat).applyMatrix4(space.before).sub(asked)
+    if(lag)contact.add(lag)
+  }
+  const goal=contact.clone()
   if(translation)contact.add(translation)
   const measure=space.constraints(j)
   const pinch=k<0?pose.pinchRight:pose.pinchLeft
@@ -430,10 +526,15 @@ export function suitedArm(space:SuitSpace,pose:Pose,k:number,rest:Point,natural:
   contact.copy(root).addScaledVector(u,d)
   const shaft=axis?.clone().transformDirection(inv)
   const ideal=unit(Xdir(natural).transformDirection(inv).lerp(V(-1,0,0),pose.crawl?.brace??0))
-  const own=space.prior?.limbs[j],prior=own?.under??own
+  const prior=space.solved(j)
   const last=prior?space.before.clone().multiply(prior.glove):null
   const priorX=last?Xdir(last):null
   const priorE=prior?point(prior.arm.lower).applyMatrix4(space.before):null
+  // An arm has mass. Left alone, the elbow carries on where it was going and
+  // comes to rest, so it cannot start or stop within a frame.
+  const inertia=priorE&&dt>0&&!space.yielded?.5*elbowMass/(dt*dt):0
+  const coast=priorE?priorE.clone():V()
+  if(priorE&&prior?.drift&&dt>0)coast.addScaledVector(prior.drift,dt*Math.exp(-dt/followThrough))
   const lock=shaft?smooth(.027,.71,weight)*(pose.crawl?smooth(.07,.48,(k<0?pose.gripRight:pose.gripLeft)??1):1):0
   const first=orthogonal(guide,u),side=V().crossVectors(u,first)
   const signed=k<0?pose.signedRight:pose.signedLeft
@@ -481,17 +582,26 @@ export function suitedArm(space:SuitSpace,pose:Pose,k:number,rest:Point,natural:
   const bearing=new Bearing()
   const priorH=prior?Xdir(prior.arm.lower).transformDirection(space.before):null
   const oldRoll=priorH&&priorF&&priorZ?clamp(Math.atan2(-k*priorH.dot(priorZ),V().crossVectors(priorH,priorF).dot(priorZ)),0,165*DEG):1.32
-  const rate=8.6*dt
+  const rate=wristRate*dt
   if(priorH&&brace<.995)bearing.limitRoll(oldRoll,rate)
   let bounded=priorE!==null&&brace<.99
+  // The glove has mass as well, and turns about the wrist no more abruptly.
+  const wristInertia=priorE&&dt>0&&!space.yielded?.5*wristMass/(dt*dt):0
+  const glide=dt*Math.exp(-dt/followThrough)
+  const coastFlex=oldFlex+(prior?.bending?.[0]??0)*glide,coastDev=oldDev+(prior?.bending?.[1]??0)*glide
   const p=V(),e=V(),w=V(),gx=V(),gy=V(),gz=V(),q=V(),r=V(),t=V(),fore=V(),armX=V(),armY=V(),armZ=V()
   const best={cost:Infinity,upper:M(),glove:M(),flex:0,angle:0,offset:0,c:1,s:0}
   const comfort=pose.crawl||pose.rail||pose.climb?0:weight
   const gripAxisWeight=(j?pose.axisWeightLeft:pose.axisWeightRight)??pose.axisWeight??7.3
   const take=k<0?pose.takeRight:pose.takeLeft
+  // The search drops a candidate as soon as it costs more than the best.
+  // The fit in settle() needs the true cost of a neighbour that is worse.
+  let probing=false
+  const worse=(cost:number)=>!probing&&cost>=best.cost
   function score(cost:number,f:number,b:number,c:number,s:number,z0:Point){
     const rise=e.dot(upward)-root.dot(upward),overhead=positive(contact.dot(upward)-root.dot(upward))
     cost+=elbowLow*sq(positive(rise-overheadShare*overhead))
+    cost+=wristInertia*yielding(sq(f-coastFlex)+sq(b-coastDev),wristGive)
     const co=Math.cos(f)
     if(gravity){
       // For fixed shoulder and grip, the moving portion of the arm's
@@ -499,6 +609,9 @@ export function suitedArm(space:SuitSpace,pose:Pose,k:number,rest:Point,natural:
       // Prefer small wrist deflections under a sustained load.
       const lift=1+limit(armY.dot(gravity))
       cost+=carrying*(.48*lift+.28*f*f+.45*b*b)
+      // Past a comfortable bend the pressurised wrist fights back, so a
+      // load is not carried on a cocked hand.
+      cost+=carrying*wristFight*sq(positive(Math.abs(f)-easyWrist))
     }
     const alignment=limit(gx.dot(orient))
     const fit=1-(!signed&&!choosing&&lock>.95?Math.abs(alignment):alignment)
@@ -509,11 +622,11 @@ export function suitedArm(space:SuitSpace,pose:Pose,k:number,rest:Point,natural:
       cost+=speed*.381*delta+12*sq(positive(Math.sqrt(positive(delta))-10*dt))
       if(lock>.34&&delta>.043)cost+=362*sq(positive(Math.sqrt(delta)-Math.max(.208,14*dt)))
     }
-    if(cost>best.cost)return
+    if(worse(cost))return Infinity
     w.copy(contact).addScaledVector(gy,L*C).addScaledVector(gz,-L*S)
     if(cuff){
       cost+=cuff(w,fore)
-      if(cost>=best.cost)return
+      if(worse(cost))return Infinity
     }
     if(support){
       // Align the open palm with the future floor contact before
@@ -522,7 +635,7 @@ export function suitedArm(space:SuitSpace,pose:Pose,k:number,rest:Point,natural:
       cost+=4138*brace*(e.distanceToSquared(support.elbow)+w.distanceToSquared(support.wrist))
     }
     const dot=fore.dot(armY)
-    if(dot>.999999999)return
+    if(dot>.999999999)return Infinity
     armZ.copy(armY).multiplyScalar(dot).sub(fore)
     unit(armZ)
     armX.crossVectors(armY,armZ)
@@ -544,19 +657,19 @@ export function suitedArm(space:SuitSpace,pose:Pose,k:number,rest:Point,natural:
       const dx=2*(1-limit(priorH.dot(armX)))
       cost+=speed*.31*dx+24*sq(positive(Math.sqrt(dx)-8*dt))
     }
-    if(cost>best.cost)return
+    if(worse(cost))return Infinity
     cost+=3420*(violation(measure(0,p.copy(root).lerp(e,.65))-.002)
       +violation(measure(1,e)-.005)
       +violation(measure(2,p.copy(e).lerp(w,.333))-.004)
       +violation(measure(3,p.copy(e).lerp(w,.667))-.004)
       +violation(measure(4,w)-.005))
-    if(cost>=best.cost)return
+    if(worse(cost))return Infinity
     cost+=3340*(violation(measure(5,p.copy(w).addScaledVector(gy,-.078).addScaledVector(gz,.015))-.003)
       +violation(measure(6,p.copy(w).addScaledVector(gy,-.15).addScaledVector(gz,.063))-.004))
-    if(cost>=best.cost)return
+    if(worse(cost))return Infinity
     if(room){
-      cost+=76000*room(w,gx,gy,gz,fore)
-      if(cost>=best.cost)return
+      cost+=inTheWay*(space.yielded?turnClear:1)*room(w,gx,gy,gz,fore)
+      if(worse(cost))return Infinity
     }
     if(take){
       // Test the two opposing contact patches. A wrist that matches
@@ -568,12 +681,114 @@ export function suitedArm(space:SuitSpace,pose:Pose,k:number,rest:Point,natural:
       const miss=Math.max(pads.padGap,pads.thumbGap)
       if(!pads.opposed)cost+=4
       if(miss>=.0045)cost+=10+105000*miss*miss
-      if(cost>=best.cost)return
+      if(worse(cost))return Infinity
     }
+    if(cost>=best.cost)return cost
     best.cost=cost
     best.c=c;best.s=s;best.flex=-Math.acos(limit(dot));best.angle=f;best.offset=b
     best.upper.makeBasis(armX,armY,armZ).setPosition(root)
     best.glove.makeBasis(gx,gy,gz).setPosition(w)
+    return cost
+  }
+  const line=V(),n=V(),h=V(),delta=V()
+  /** Hang the arm between the shoulder and the glove frame in gx, gy, gz.
+   * The elbow goes as near to the reference direction as its stops allow. */
+  function hang(reference:Point){
+    w.copy(contact).addScaledVector(gy,L*C).addScaledVector(gz,-L*S)
+    line.subVectors(w,root)
+    const distance=line.length()
+    if(distance<=minArm||distance>=U+D-.000001)return Infinity
+    line.multiplyScalar(1/distance)
+    const along=(U*U+distance*distance-D*D)/(2*distance)
+    const span=Math.sqrt(positive(U*U-along*along))
+    n.copy(reference).addScaledVector(line,-reference.dot(line))
+    if(n.lengthSq()<.000001)n.copy(orthogonal(guide,line))
+    unit(n)
+    h.crossVectors(line,n)
+    if(!bearing.grip(k,line,n,h,along/U,span/U,(along-distance)/D,span/D,
+        gx,gy,gz,oldFlex,oldDev,bounded?rate:Math.PI))return Infinity
+    e.copy(root).addScaledVector(line,along).addScaledVector(n,span*bearing.c).addScaledVector(h,span*bearing.s)
+    armY.subVectors(root,e).multiplyScalar(1/U)
+    if(armY.y<.325&&shell(e)<.071)return Infinity
+    fore.subVectors(e,w).multiplyScalar(1/D)
+    delta.subVectors(e,root)
+    const lateral=delta.dot(first),across=delta.dot(side)
+    const radial=Math.max(1e-8,Math.sqrt(lateral*lateral+across*across))
+    const flex=Math.asin(limit(-fore.dot(gz))),dev=Math.atan2(fore.dot(gx),fore.dot(gy))
+    let cost=.091*flex*flex+.126*dev*dev+.89*(radial-lateral)
+    if(priorE){
+      const de=e.distanceToSquared(priorE)
+      cost+=speed*14*de+1420*sq(positive(Math.sqrt(de)-elbowSpeed*dt))+inertia*yielding(e.distanceToSquared(coast),elbowGive)
+    }
+    if(worse(cost))return Infinity
+    const swing=armY.z/(1+armY.y)
+    return score(cost,flex,dev,lateral/radial,across/radial,p.set(-armY.x*swing,-armY.z,1-armY.z*swing))
+  }
+  // With the hand on its target the arm has four turns left: the wrist's
+  // two, the forearm's roll and the swing of the elbow about the line from
+  // the shoulder. The candidates of the search are samples of that space, up
+  // to two degrees apart, and an elbow that takes the nearest sample moves in
+  // steps. Follow the cost down to its minimum. Every stop is a plain limit
+  // on one of the four, so the fit can slide along a stop.
+  const {x:turns,lo,hi,base:start,plus,minus,slope,curve,step:newton}=fit
+  function probe(i=-1,v=0,j=-1,w=0){
+    for(let n=0;n<freedoms;n++)turns[n]=clamp(start[n]+(n===i?v:n===j?w:0),lo[n],hi[n])
+    return ring(turns[0],turns[1],Math.cos(turns[3]),Math.sin(turns[3]),turns[2])
+  }
+  function range(i:number,centre:number,reach:number,least:number,most:number){
+    lo[i]=Math.max(least,Math.min(most,centre-reach));hi[i]=Math.min(most,Math.max(least,centre+reach))
+  }
+  function settle(){
+    const free=bounded&&priorE?rate:Math.PI
+    range(0,oldFlex,free,-stops.flexion[1],-stops.flexion[0])
+    range(1,oldDev,free,stops.radial[0],stops.radial[1])
+    range(2,oldRoll,priorH&&brace<.995?bearing.reach:Math.PI,0,165*DEG)
+    lo[3]=-Infinity;hi[3]=Infinity
+    probing=true
+    for(const size of fitting){
+      const m=best.glove.elements,u=best.upper.elements
+      // Where the best pose so far stands in these four turns.
+      gz.set(m[8],m[9],m[10])
+      armX.set(u[0],u[1],u[2]);armY.set(u[4],u[5],u[6]);armZ.set(u[8],u[9],u[10])
+      fore.copy(armY).multiplyScalar(Math.cos(best.flex)).addScaledVector(armZ,Math.sin(best.flex))
+      start[0]=best.angle;start[1]=best.offset
+      start[2]=Math.atan2(-k*armX.dot(gz),p.crossVectors(armX,fore).dot(gz))
+      start[3]=Math.atan2(-armY.dot(side),-armY.dot(first))
+      const from=probe()
+      if(!Number.isFinite(from))break
+      for(let i=0;i<freedoms;i++){
+        const x=clamp(start[i],lo[i],hi[i])
+        const a=Math.min(size,hi[i]-x),b=Math.min(size,x-lo[i])
+        start[i]=x
+        const up=a>size*.1?plus[i]=probe(i,a):plus[i]=Infinity,down=b>size*.1?probe(i,-b):Infinity
+        minus[i]=down
+        const right=(up-from)/a,left=(from-down)/b
+        const both=Number.isFinite(up)&&Number.isFinite(down)
+        // At a stop only one side is open. Go that way or not at all.
+        slope[i]=both?(right*b+left*a)/(a+b):Number.isFinite(up)?Math.min(0,right):Number.isFinite(down)?Math.max(0,left):0
+        curve[i*freedoms+i]=both?Math.max(stiff,2*(right-left)/(a+b)):slope[i]?blocked:Infinity
+        // Pressed against its stop.
+        if(both&&(slope[i]>0&&x-lo[i]<=1e-9||slope[i]<0&&hi[i]-x<=1e-9)){slope[i]=0;curve[i*freedoms+i]=Infinity}
+      }
+      for(let i=1;i<freedoms;i++)for(let j=0;j<i;j++){
+        let mixed=0
+        const open=Number.isFinite(curve[i*freedoms+i])&&Number.isFinite(curve[j*freedoms+j])
+        if(open&&Number.isFinite(plus[i])&&Number.isFinite(plus[j])){
+          const a=Math.min(size,hi[i]-start[i]),b=Math.min(size,hi[j]-start[j])
+          const both=probe(i,a,j,b)
+          if(Number.isFinite(both))mixed=(both-plus[i]-plus[j]+from)/(a*b)
+        }
+        curve[i*freedoms+j]=curve[j*freedoms+i]=mixed
+      }
+      descend(curve,slope,newton)
+      let share=Math.min(1,longest/Math.max(1e-12,Math.hypot(newton[0],newton[1],newton[2],newton[3])))
+      for(let half=0;half<halvings;half++,share/=2){
+        for(let n=0;n<freedoms;n++)turns[n]=clamp(start[n]+share*newton[n],lo[n],hi[n])
+        if(ring(turns[0],turns[1],Math.cos(turns[3]),Math.sin(turns[3]),turns[2])<from)break
+      }
+      if(from-best.cost<settled)break
+    }
+    probing=false
   }
   function onShaft(direction:Point){
     // Aim X along the handle. Rotating the palm around X sweeps the
@@ -585,7 +800,6 @@ export function suitedArm(space:SuitSpace,pose:Pose,k:number,rest:Point,natural:
     }else gx.copy(direction)
     const start=orthogonal(priorY??root.clone().sub(contact),gx)
     const up=V().crossVectors(gx,start)
-    const axis=V(),n=V(),h=V(),delta=V()
     const reference=priorE?priorE.clone().sub(root):guide
     const steps=priorE?[-1,-.48,0,.48,1]:[0,1,-1,2,-2,3,-3,4,-4,5,-5,6]
     for(const step of steps){
@@ -593,36 +807,7 @@ export function suitedArm(space:SuitSpace,pose:Pose,k:number,rest:Point,natural:
       const c=Math.cos(alpha),s=Math.sin(alpha)
       gy.copy(start).multiplyScalar(c).addScaledVector(up,s)
       gz.copy(up).multiplyScalar(c).addScaledVector(start,-s)
-      w.copy(contact).addScaledVector(gy,L*C).addScaledVector(gz,-L*S)
-      axis.subVectors(w,root)
-      const distance=axis.length()
-      if(distance<=minArm||distance>=U+D-.000001)continue
-      axis.multiplyScalar(1/distance)
-      const along=(U*U+distance*distance-D*D)/(2*distance)
-      const span=Math.sqrt(positive(U*U-along*along))
-      n.copy(reference).addScaledVector(axis,-reference.dot(axis))
-      if(n.lengthSq()<.000001)n.copy(orthogonal(guide,axis))
-      unit(n)
-      h.crossVectors(axis,n)
-      if(!bearing.grip(k,axis,n,h,along/U,span/U,(along-distance)/D,span/D,
-          gx,gy,gz,oldFlex,oldDev,bounded?rate:Math.PI))continue
-      e.copy(root).addScaledVector(axis,along).addScaledVector(n,span*bearing.c).addScaledVector(h,span*bearing.s)
-      armY.subVectors(root,e).multiplyScalar(1/U)
-      if(armY.y<.325&&shell(e)<.071)continue
-      fore.subVectors(e,w).multiplyScalar(1/D)
-      delta.subVectors(e,root)
-      const lateral=delta.dot(first),across=delta.dot(side)
-      const radial=Math.max(1e-8,Math.sqrt(lateral*lateral+across*across))
-      const flex=Math.asin(limit(-fore.dot(gz))),dev=Math.atan2(fore.dot(gx),fore.dot(gy))
-      let cost=.091*flex*flex+.126*dev*dev+.89*(radial-lateral)
-      if(priorE){
-        const de=e.distanceToSquared(priorE)
-        cost+=speed*14*de+1420*sq(positive(Math.sqrt(de)-2.04*dt))
-      }
-      if(cost>best.cost)continue
-      const swing=armY.z/(1+armY.y)
-      const z0=p.set(-armY.x*swing,-armY.z,1-armY.z*swing)
-      score(cost,flex,dev,lateral/radial,across/radial,z0)
+      hang(reference)
     }
   }
   // A wrist position, complete glove rotation and both link endpoints
@@ -645,7 +830,7 @@ export function suitedArm(space:SuitSpace,pose:Pose,k:number,rest:Point,natural:
     const yz=Math.sqrt(y*y+z*z),len2=x*x+y*y+z*z
     const along=(U*U+d*d-len2)/(2*d)
     const area=U*U-along*along
-    if(area<0)return
+    if(area<0)return Infinity
     const span=Math.sqrt(area),off=along-d
     let a=0,h=0,n=0
     const cost0=.091*f*f+.126*b*b
@@ -657,12 +842,12 @@ export function suitedArm(space:SuitSpace,pose:Pose,k:number,rest:Point,natural:
       e.copy(root).addScaledVector(u,along).addScaledVector(first,c*span).addScaledVector(side,s*span)
       if(priorE){
         const de=e.distanceToSquared(priorE)
-        cost+=speed*14*de+1420*sq(positive(Math.sqrt(de)-2.04*dt))
+        cost+=speed*14*de+1420*sq(positive(Math.sqrt(de)-elbowSpeed*dt))+inertia*yielding(e.distanceToSquared(coast),elbowGive)
       }
-      if(cost>best.cost)return
+      if(worse(cost))return Infinity
       armY.subVectors(root,e).multiplyScalar(1/U)
-      if(armY.z>sin47||armY.x*k>sin35||armY.y<shoulderLimit(-armY.z))return
-      if(armY.y<.325&&shell(e)<.071)return
+      if(armY.z>sin47||armY.x*k>sin35||armY.y<shoulderLimit(-armY.z))return Infinity
+      if(armY.y<.325&&shell(e)<.071)return Infinity
       q.subVectors(e,contact)
       // q·X = x, so project the marker onto this cone and close
       // an orthogonal basis. The wrist centre follows from P − Lh.
@@ -689,8 +874,8 @@ export function suitedArm(space:SuitSpace,pose:Pose,k:number,rest:Point,natural:
       fore.copy(gx).multiplyScalar(fx).addScaledVector(gy,fy).addScaledVector(gz,fz)
       const swing=armY.z/(1+armY.y)
       const z0=p.set(-armY.x*swing,-armY.z,1-armY.z*swing)
-      if(!bearing.project(k,q,armY,z0,fore,gx,gy,gz,fz))return
-      score(cost,f,b,c,s,z0)
+      if(!bearing.project(k,q,armY,z0,fore,gx,gy,gz,fz))return Infinity
+      return score(cost,f,b,c,s,z0)
     }
     if(roll!==undefined){
       // Prescribe rotation about the radius and ulna, then derive the
@@ -701,10 +886,10 @@ export function suitedArm(space:SuitSpace,pose:Pose,k:number,rest:Point,natural:
       const hx=L*(ct*ux+st*uz),hz=L*(ct*uz-st*ux)
       const hy=-D-L*(C*cb*co-S*fz)
       const ey=U-d*along/U,ez2=hy*hy+hz*hz-ey*ey
-      if(ez2<=0)return
+      if(ez2<=0)return Infinity
       const ez=Math.sqrt(ez2)
       const angle=Math.atan2(ez,-ey)-Math.atan2(hz,-hy)
-      if(angle<=0||angle>stops.elbow[1])return
+      if(angle<=0||angle>stops.elbow[1])return Infinity
       const da=Math.sin(angle),ca=Math.cos(angle)
       const r=1/Math.sqrt(hx*hx+ez*ez),C0=ez*r,S0=hx*r
       const xx=ct*cb-st*fz*sb,zz=-st*cb-ct*fz*sb
@@ -713,16 +898,16 @@ export function suitedArm(space:SuitSpace,pose:Pose,k:number,rest:Point,natural:
       h=xx*C0-zy*S0
       n=-(forward*along+yy*span)/U
       a=(forward*span-yy*along)/U
+      if(probing)return bearing.swivel(k,u,first,side,along/U,span/U,C0,S0,c0,s0)?sample(bearing.c,bearing.s):Infinity
       if(priorE&&brace<1&&bearing.swivel(k,u,first,side,along/U,span/U,C0,S0,oldC,oldS))sample(bearing.c,bearing.s)
-      if(!bearing.swivel(k,u,first,side,along/U,span/U,C0,S0))return
-      sample(bearing.c,bearing.s)
-      return
+      if(!bearing.swivel(k,u,first,side,along/U,span/U,C0,S0))return Infinity
+      return sample(bearing.c,bearing.s)
     }
     if(flex===offset&&dev===0&&bearing.swivel(k,u,first,side,along/U,span/U)){
       sample(bearing.c,bearing.s)
-      if(c0!==undefined)return
+      if(c0!==undefined)return best.cost
     }
-    if(c0!==undefined){sample(c0,s0);return}
+    if(c0!==undefined)return sample(c0,s0)
     if(priorE)sample(oldC,oldS)
     sample(1,0)
     if(lock>.1&&axisD>.0001&&span>.0001){
@@ -739,6 +924,7 @@ export function suitedArm(space:SuitSpace,pose:Pose,k:number,rest:Point,natural:
       sample(.168,-Math.sqrt(1-.168**2))
       sample(.168,Math.sqrt(1-.168**2))
     }
+    return best.cost
   }
   // An isolated evaluation on a rail has no remembered twist or
   // swivel. Seed it on the continuous forearm-to-palm branch. Once
@@ -828,7 +1014,23 @@ export function suitedArm(space:SuitSpace,pose:Pose,k:number,rest:Point,natural:
       }
     }
   }
+  // On a rail without a past the seeded branch stands: the fit would leave it.
+  if(solve&&!space.yielded&&Number.isFinite(best.cost))settle()
   const missed=!Number.isFinite(best.cost)
+  if(missed&&nearest&&before&&dt>0&&!pose.crawl){
+    // Out of reach at any angle. He was somewhere he could be, so he goes
+    // from there as far as he can, and stays at that limit.
+    const was=point(before.glove,...seat).applyMatrix4(space.before)
+    let found:{pose:Arm,skin:SuitSpace['now'][number]}|undefined
+    for(let i=0,lo=0,hi=1;i<approaches;i++){
+      const share=i===approaches-1&&!found?0:.5*(lo+hi)
+      const back=was.clone().sub(goal).multiplyScalar(1-share)
+      const tried:Arm=suitedArm(space,pose,k,rest,natural,translation?back.addScaledVector(translation,share):back,false)
+      if(tried.missed)hi=share
+      else{found={pose:tried,skin:space.now[j]};lo=share}
+    }
+    if(found){space.now[j]=found.skin;return found.pose}
+  }
   const fast=priorX&&lock>.2&&(3-priorX.dot(Xdir(best.glove))-priorY!.dot(Ydir(best.glove))
     -priorZ!.dot(p.set(0,0,1).transformDirection(best.glove)))>Math.max(.075,sq(14*dt))
   if(missed||fast){
@@ -915,13 +1117,22 @@ export function suitedArm(space:SuitSpace,pose:Pose,k:number,rest:Point,natural:
     }
   }
   const {upper,glove,flex}=best
+  const drift=priorE&&dt>0?point(upper,0,-U,0).sub(priorE).divideScalar(dt).clampLength(0,elbowSpeed):undefined
+  const bending:[number,number]|undefined=priorE&&dt>0?[0,0]:undefined
+  if(bending){
+    const m=glove.elements,l=fore.copy(point(glove)).sub(point(upper,0,-U,0)).divideScalar(-D)
+    const flexed=Math.asin(limit(-(l.x*m[8]+l.y*m[9]+l.z*m[10])))
+    const bent=Math.atan2(l.x*m[0]+l.y*m[1]+l.z*m[2],l.x*m[4]+l.y*m[5]+l.z*m[6])
+    bending[0]=clamp((flexed-oldFlex)/dt,-wristRate,wristRate)
+    bending[1]=clamp((bent-oldDev)/dt,-wristRate,wristRate)
+  }
   space.now[j]=armSkin(root,point(upper,0,-U,0),point(glove),glove)
   upper.premultiply(chest)
   const lower=child(upper,0,-U,0,flex)
   const wrist=child(lower,0,-D,0)
   const arm={upper,lower,flex,end:contact.applyMatrix4(chest)}
   glove.premultiply(chest)
-  return {shoulder:point(upper),arm,wrist,glove}
+  return {shoulder:point(upper),arm,wrist,glove,drift,bending,missed,aside,wanted:asked.applyMatrix4(chest),lag:lag&&lag.lengthSq()>0?turned(lag,chest):undefined}
 }
 
 /** A hand that rises to his own head: the glove in the chest's frame, and the way the elbow points. */
@@ -958,14 +1169,22 @@ export function gesturing(chest:Matrix4,k:number,from:Limb,gesture:Gesture):Limb
 // joint *before* solving either leg or either arm. A pair of converging
 // markers shares this solve. A marker on a thigh is tied to that thigh,
 // so the pocket sequence takes its balance from the task itself.
-export function workBalance(base:Matrix4,pelvis:Matrix4,pose:Pose,height:number,lean:number,yaw:number,roll:number){
+/** How far he has moved his hips, sideways and forward (m), and bent at the
+ * waist (rad) to bring his hands to the work. */
+export type Leaning={x:number,z:number,bend:number}
+const hipRate=.35 // m/s: how fast a suited man shifts his hips over his feet
+const bendRate=1.2 // rad/s at the waist
+/** `was` and `dt` are the balance he had and for how long. The hands' demands
+ * come and go within a frame, and he can only follow them at his own rate. */
+export function workBalance(base:Matrix4,pelvis:Matrix4,pose:Pose,height:number,lean:number,yaw:number,roll:number,was?:Leaning,dt=0):Leaning{
   const set=pose.poise
-  if(!pose.eva||pose.crawl||pose.climb||pose.pocket||(!pose.left&&!pose.right&&!set))return lean
+  if(!pose.eva||pose.crawl||pose.climb)return {x:0,z:0,bend:0}
+  const idle=pose.pocket||!pose.left&&!pose.right&&!set
   const inverse=base.clone().invert()
   const pivot=point(pelvis,0,body.lumbarY,body.lumbarZ).applyMatrix4(inverse)
   pivot.y+=height
   const hand=(p:Point|undefined,k:number,w=1)=>{
-    if(!p||w<=0)return []
+    if(idle||!p||w<=0)return []
     const q=p.clone().applyMatrix4(inverse).sub(pivot)
     return [{q,k,w:smooth(.125,.937,w)}]
   }
@@ -1002,7 +1221,13 @@ export function workBalance(base:Matrix4,pelvis:Matrix4,pose:Pose,height:number,
   }
   // A load carried against the chest keeps the stance its task gives it.
   // Left to react, the trunk would dodge the load on every stride.
-  if(set){dx*=1-set.weight;dz=mix(dz,set.dz,set.weight);da=mix(da,set.da,set.weight)}
+  if(set&&!idle){dx*=1-set.weight;dz=mix(dz,set.dz,set.weight);da=mix(da,set.da,set.weight)}
+  if(was){
+    const far=Math.hypot(dx-was.x,dz-was.z),share=far>hipRate*dt?hipRate*dt/far:1
+    dx=mix(was.x,dx,share)
+    dz=mix(was.z,dz,share)
+    da=was.bend+clamp(da-was.bend,-bendRate*dt,bendRate*dt)
+  }
   pelvis.setPosition(point(pelvis).addScaledVector(Xdir(base),dx).addScaledVector(V(0,0,1).transformDirection(base),dz))
-  return lean+da
+  return {x:dx,z:dz,bend:da}
 }

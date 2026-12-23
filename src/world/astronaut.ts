@@ -9,7 +9,7 @@ import {drawHand} from './glove.ts'
 import {PressureCover} from '../cloth/cover.ts'
 import {PocketBinding} from '../cloth/pocketBinding.ts'
 import {SuitPatches,drawTeamBadge,emblem} from './suitPatches.ts'
-import {solvePose,type Pose,type Skeleton} from './body.ts'
+import {easeOf,solvePose,type Pose,type Skeleton} from './body.ts'
 import {pressSleeves} from './cameraContact.ts'
 import {cameraFrame,drawCamera} from './dataCamera.ts'
 export type {Pose} from './body.ts'
@@ -84,7 +84,8 @@ export class CrewMember{
     this.lastTime=clock
     this.motion=elapsed>.3?pose.move:mix(this.motion,pose.move,1-Math.exp(-19*dt))
     const prior=pose.eva&&elapsed>=0&&elapsed<.28?this.skeleton:undefined
-    const skeleton=this.skeleton=solvePose(base,{...pose,move:this.motion},clock,prior,dt)
+    const was=easeOf(prior)
+    const skeleton=this.skeleton=solvePose(base,{...pose,move:this.motion,ease:was&&{was,dt}},clock,prior,dt)
     return {elapsed,dt,skeleton}
   }
   render(f:Frame,base:Matrix4,pose:Pose,pilot=false,soil?:Soil|null,pack?:Pack,prepared=this.prepare(f,base,pose)){

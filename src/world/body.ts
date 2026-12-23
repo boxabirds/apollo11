@@ -2,7 +2,7 @@ import {interference,type Surroundings} from './limbContact.ts'
 import {Quaternion,type Matrix4,type Vector3} from 'three'
 import {M,V,X,Y,Z,child} from '../gpu/geometry.ts'
 import {clamp,TAU,smooth,mix,angle} from '../flight/math.ts'
-import {SuitSpace,suitedArm,gesturing,workBalance,type Gesture,type Prior,type Guard} from './armature.ts'
+import {SuitSpace,suitedArm,gesturing,workBalance,type Gesture,type Leaning,type Prior,type Guard} from './armature.ts'
 import {clearance,type Panel,type Lift} from './gloveContact.ts'
 import type {Solid} from './contactGeometry.ts'
 import {closeFingers,type Shaft} from './glove.ts'
@@ -31,7 +31,37 @@ export type Hook={
 /** Middle of the bar in a shut hand, in the glove's frame (models/flightWear.mjs). */
 export const fist=V(0,-.0865,.0407)
 
+/** What his weight is given to. A job that begins or ends, a hand that takes
+ * hold or lets go: each changes this at once in the script, but a man needs
+ * a moment to shift his weight. */
+/** Without `balance` the hips go where the hands ask at once. */
+export type Ease={carry:number,drive:number,balance?:Leaning,posture:Posture}
+/** Seated and on Earth there is none: the skeletons share one type. */
+const kept=(ease:Ease):{ease?:Ease}=>({ease})
+export const easeOf=(body?:object):Ease|undefined=>body&&'ease' in body?body.ease as Ease:undefined
+/** The parts of a pose that are his own posture, and how fast each can change
+ * (its own unit in a second). The scripts ask for no smooth move so fast. */
+const postureRate={crouch:4,reach:5,trunkYaw:3,shift:1,neckPitch:4}
+type Posture={[k in keyof typeof postureRate]:number}
+const postures=Object.keys(postureRate) as (keyof Posture)[]
+/** His posture now: what is asked, or as near as he can have come to it. */
+function settle(pose:Pose):Posture{
+  const last=pose.ease,now={} as Posture
+  for(const k of postures){
+    const asked=pose[k]??0
+    now[k]=last?toward(last.was.posture[k],asked,postureRate[k]*last.dt):asked
+  }
+  return now
+}
+const openHand=.5 // curl up to which the fingers hold nothing
+const besideHold=.005 // m off his hold: more than a finger's give
+const cleared=.0001 // m of overlap that counts as none
+const shiftRate=4 // of the whole weight in a second
+const toward=(from:number,to:number,most:number)=>from+clamp(to-from,-most,most)
 export interface Pose{
+  /** How his weight stood a moment ago (dt seconds). Without it he stands
+   * at once as the pose asks, as after a seek. */
+  ease?:{was:Ease,dt:number}
   step:number
   stride?:Stride
   /** Fixed work uses the stance of the tool or the ladder. */
@@ -307,7 +337,11 @@ type PreviousArms=Prior
 /** Feet, pelvis and thorax, before either arm is solved. A carried object
  * takes its motion from this trunk. `held` selects the loaded gait before
  * any hand target has been set. */
-export function solveTrunk(base:Matrix4,pose:Pose,time:number,held=false){
+export function solveTrunk(base:Matrix4,asked:Pose,time:number,held=false){
+  // A ladder, a leap or a crawl is one stroke of the whole body.
+  const afoot=asked.eva&&!asked.climb&&!asked.rail&&!asked.crawl&&!asked.stroke
+  const posture=settle(afoot?asked:{...asked,ease:undefined})
+  const pose=afoot&&asked.ease?{...asked,...posture}:asked
   const {eva}=pose
   const walking=eva&&pose.stride&&!pose.work&&!pose.climb&&!pose.rail&&!pose.crawl&&!pose.departure&&!pose.stroke?pose.stride:undefined
   // Ground speed changes abruptly at an obstacle, while the torso retains
@@ -328,10 +362,14 @@ export function solveTrunk(base:Matrix4,pose:Pose,time:number,held=false){
   const loading=stance?smooth(.019,1.084,g!.cadence):pose.deck&&pose.treads ? .875*m : 0
   // Do not drop the pelvis-to-chest load balance as a second hand
   // leaves a shared tool. Let its support fade with grip pressure.
-  const carried=pose.sharedLoad??Number(!!pose.rightAxis&&!!pose.leftAxis)
+  const was=pose.ease?.was,most=shiftRate*(pose.ease?.dt??0)
+  const both=pose.sharedLoad??Number(!!pose.rightAxis&&!!pose.leftAxis)
+  const carried=was?toward(was.carry,both,most):both
   const free=eva&&!pose.work&&!pose.rail&&!pose.climb&&!pose.crawl&&
     !pose.right&&!pose.left&&!held
-  const travelWeight=free?1:pose.gaitRelease??0
+  const released=free?1:pose.gaitRelease??0
+  // A leap or a ladder has its own stroke and hands the hips over itself.
+  const travelWeight=was&&!pose.rail&&!pose.climb&&!pose.crawl?toward(was.drive,released,most):released
   const motion=travelWeight?g?.vertical:undefined,stroke=travelWeight?pose.stroke:undefined
   const transfer=stroke?.weight??0
   const drive=travelWeight*mix(motion?.weight??0,1,transfer)
@@ -383,7 +421,9 @@ export function solveTrunk(base:Matrix4,pose:Pose,time:number,held=false){
   const sway=pose.trunkRoll==null?balance:clamp(balance+pose.trunkRoll,-Math.PI/36,Math.PI/36)
   if(pose.deckLean)lean+=pose.deckLean
   if(still)lean=mix(lean,.5,still)
-  lean=workBalance(base,pelvis,pose,height,lean,twist,sway)
+  const hips=workBalance(base,pelvis,pose,height,lean,twist,sway,was?.balance,pose.ease?.dt)
+  lean+=hips.bend
+  const ease:Ease={carry:carried,drive:travelWeight,balance:hips,posture}
   const chest=child(base,0,0,0,lean,twist,sway)
   if(eva&&!pose.crawl)supportTrunk(pelvis,chest)
   // Both legs must admit a common hip height. When the boots straddle a
@@ -541,7 +581,7 @@ export function solveTrunk(base:Matrix4,pose:Pose,time:number,held=false){
     const turn=pose.rail||pose.crawl?releasedSole:swingOverSurface
     b.sole=turn(b.sole,b.ankle,legs[i].leg.lower,pose.freeFoot[i])
   }
-  return {eva,m,air,pelvis,lumbar,chest,helmet,boots,legs,plans}
+  return {eva,m,air,pelvis,lumbar,chest,helmet,boots,legs,plans,ease}
 }
 // The weight draws the shoulder down, m. Estimate.
 const shoulderSag=.018
@@ -579,7 +619,7 @@ export function solvePose(base:Matrix4,pose:Pose,time:number,previous?:PreviousA
     const rest=seated(base,time+(pose.phase??0),pose.centerSeat)
     return pose.drift?adrift(rest,base,pose.drift,time+(pose.phase??0)):rest
   }
-  const {eva,m,air,pelvis,lumbar,chest,helmet,boots,legs,plans}=solveTrunk(base,pose,time)
+  const {eva,m,air,pelvis,lumbar,chest,helmet,boots,legs,plans,ease}=solveTrunk(base,pose,time)
   const space=eva?new SuitSpace(chest,legs,previous,dt,pose):undefined
   const limbs=boots.map(({sole,ankle,k,signal:track},index)=>{
     const {hip,leg}=legs[index]
@@ -627,32 +667,43 @@ export function solvePose(base:Matrix4,pose:Pose,time:number,previous?:PreviousA
           const leather=clearance({...arm,k,curl,radius,shaft,faces,pinch},panels,lift)
           return touch&&touch.depth>leather.depth?touch:leather
         }
-        let result=checkPose(gripPose)
-        if(result.depth>.0001){
-          const delta=V(),rotation=space.inv.clone().setPosition(0,0,0)
-          let contact=space.now[index],move=result.push
-          for(let i=0;i<6&&result.depth>.0001;i++){
-            delta.addScaledVector(move.applyMatrix4(rotation),1.18)
-            if(delta.lengthSq()>(obstacles?.095:.04)**2)break
-            const next=suitedArm(space,pose,k,rest,neutral,delta)
+        const result=checkPose(gripPose)
+        const rotation=space.inv.clone().setPosition(0,0,0)
+        /** Push the glove out of what it is in, by as little as will do. */
+        const back=(start:typeof gripPose,from:Vector3,at:typeof result)=>{
+          const best={arm:start,skin:space.now[index],check:{depth:at.depth,push:at.push.clone()},off:from.clone()}
+          const shift=from.clone()
+          let move=at.push
+          for(let i=0;i<6&&best.check.depth>cleared;i++){
+            shift.addScaledVector(move.applyMatrix4(rotation),1.18)
+            if(shift.lengthSq()>(obstacles?.095:.04)**2)break
+            const next=suitedArm(space,pose,k,rest,neutral,shift)
             const check=checkPose(next)
             move=check.push
-            if(check.depth<result.depth){
-              contactOffset=delta.clone().applyMatrix4(chest.clone().setPosition(0,0,0))
-              gripPose=next
-              contact=space.now[index]
-              result=check
-            }
+            if(check.depth<best.check.depth){best.arm=next;best.skin=space.now[index];best.check=check;best.off.copy(shift)}
           }
-          space.now[index]=contact
+          return best
         }
+        let found=back(gripPose,V(),result)
+        const clears=(way:typeof found)=>way.check.depth<=Math.max(cleared,found.check.depth)
+        if(curl>openHand&&found.off.length()>besideHold){
+          // Pushed off what he holds. The arm gives way in any direction it
+          // can, if that brings the hand nearer.
+          space.yielded=true
+          const arm=suitedArm(space,pose,k,rest,neutral),other=back(arm,V(),checkPose(arm))
+          space.yielded=false
+          if(clears(other)&&other.off.length()<found.off.length())found=other
+        }
+        gripPose=found.arm
+        space.now[index]=found.skin
+        if(found.off.lengthSq()>0)contactOffset=found.off.applyMatrix4(chest.clone().setPosition(0,0,0))
       }
       const gesture=k<0?pose.gestureRight:pose.gestureLeft
       const under=gesture&&gripPose
       let fingers=curl
       if(gesture){
         fingers=mix(curl,closeFingers(gesture.grip,false,1),smooth(0,.15,gesture.weight))
-        gripPose=gesturing(chest,k,gripPose,gesture)
+        gripPose={...gripPose,...gesturing(chest,k,gripPose,gesture)}
         space.keep(index,gripPose)
       }
       return {k,hip,leg,ankle,sole,...gripPose,under,contactOffset,curl:fingers,radius,shaft,faces,pinch,holding:!gesture&&!!axis&&grip>.63}
@@ -693,6 +744,6 @@ export function solvePose(base:Matrix4,pose:Pose,time:number,previous?:PreviousA
     const radius=(k<0?pose.radiusRight:pose.radiusLeft)??.012
     return {k,hip,leg,ankle,sole,shoulder,arm,wrist,glove,curl,radius,holding:!!axis&&grip>.63}
   })
-  return {pelvis,lumbar,chest,helmet,limbs,guards:pose.guards}
+  return {pelvis,lumbar,chest,helmet,limbs,guards:pose.guards,...kept(ease)}
 }
 export type Skeleton=ReturnType<typeof solvePose>
