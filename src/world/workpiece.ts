@@ -1,4 +1,4 @@
-import {type Matrix4,Quaternion,type Vector3} from 'three'
+import {Matrix4,Quaternion,Vector3} from 'three'
 import {V} from '../gpu/geometry.ts'
 import {clamp} from '../flight/math.ts'
 import {ground} from '../flight/terrain.ts'
@@ -43,10 +43,16 @@ export type Work={
    * current even if the operator fails to get a grip. */
   source?:Support
   ignore?:(name:string,part:Fixture)=>boolean
+  /** From hand to hand: it rides in the glove that holds it, whatever it brushes against. */
+  rides?:boolean
   ground?:(x:number,z:number)=>number
   constrain?:(body:HandLoad,step:number,u:number)=>void
 }
 
+// Taken over a little out of place, it settles into the glove at this pace, m/s, and turns no faster than this, rad/s.
+const settling=.15,turning=12
+// Used again in every step, so that a held thing makes no new ones.
+const was=new Vector3(),step=new Vector3(),turned=new Quaternion(),upright=new Matrix4()
 const signs=[-1,1]
 /** Ground queries are sparse. Take extremities of the *rotated* part
  * so a long bar which falls on one end also acquires angular velocity. */
@@ -160,6 +166,29 @@ export class Workpiece{
       grips.push(g)
     }
   }
+  private readonly seat={id:-1,local:new Vector3()}
+  /** The glove that has it carries it. A second one takes over when the first has opened. */
+  private ride(dt:number,w:Work){
+    const {seat,body:b}=this,{local}=seat
+    let g=this.active[0]
+    for(const other of this.active)if(other.id===seat.id)g=other
+    if(seat.id!==g.id){
+      seat.id=g.id!
+      local.copy(g.target).sub(b.center).applyQuaternion(turned.copy(b.rotation).invert()).add(b.spec.com)
+    }
+    was.copy(b.center)
+    local.add(step.copy(g.local).sub(local).clampLength(0,settling*dt))
+    b.rotation.rotateTowards(turned.setFromRotationMatrix(upright.extractRotation(w.aim)),turning*dt)
+    b.center.copy(b.spec.com).sub(local).applyQuaternion(b.rotation).add(g.target)
+    b.stop()
+    b.velocity.copy(b.center).sub(was).divideScalar(dt)
+    this.strain()
+  }
+  private strain(){
+    const {center,rotation,spec}=this.body
+    for(const {local,target} of this.active)
+      this.maxError=Math.max(this.maxError,step.copy(local).sub(spec.com).applyQuaternion(rotation).add(center).distanceTo(target))
+  }
   unhook(velocity:Vector3,spin:Vector3){
     this.stand=undefined
     this.detached=true
@@ -186,6 +215,12 @@ export class Workpiece{
       this.body.release()
       return
     }
+    if(w.rides&&this.active.length){
+      this.ride(dt,w)
+      if(w.support&&this.near(w.support))this.place(w.support)
+      return
+    }
+    this.seat.id=-1
     const {parts,name}=this.material
     // The small handle of a rod is inside the fist. A housing grip
     // has a known shell and still collides with the loaded palm.
@@ -201,8 +236,7 @@ export class Workpiece{
         b.velocity.multiplyScalar(loss)
       }
     })
-    const at=this.frame
-    for(const g of this.active)this.maxError=Math.max(this.maxError,projected(at,g.local).distanceTo(g.target))
+    this.strain()
     if(w.support&&this.near(w.support))this.place(w.support)
   }
 }

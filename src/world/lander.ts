@@ -63,7 +63,9 @@ export function ladderLeg(m:Matrix4,deploy=2){
   return child(m,0,py,pz,q.theta).multiply(M(0,-py,-pz))
 }
 export function ladderBracket(leg:Matrix4){
-  return child(leg,-.477,.758,4.161,-.537)
+  // Tight against the left rail and behind it (AS11-40-5863, 5866), above the lower stay of
+  // the rail and outside the secondary strut.
+  return child(leg,-.29,.829,3.91,-.537)
 }
 export function closedFlag(f:Frame,leg:Matrix4){
   closedCarrier(f,ladderBracket(leg))

@@ -11,6 +11,9 @@ import {between,grasp,phase,place,pos,poseAt,type Actor} from './fieldKit.ts'
 import {toolGrip} from './toolGrip.ts'
 import {panel,ringPanel} from './gloveContact.ts'
 import {RigidDrop} from './rigidDrop.ts'
+import {block} from './contactGeometry.ts'
+import {boxMass} from './handLoad.ts'
+import {attitude} from './gripJoint.ts'
 import {staffCarry,staffSlide} from './holding.ts'
 import {loose,type LooseSpec} from './loose.ts'
 
@@ -90,29 +93,52 @@ export const hull=[V(c.pinX,c.pinY,.25),V(c.pinX,c.secondY,.25),V(c.handleX,c.ha
 for(const k of [-1,1])for(const z of [-.044,.079])for(let i=0;i<=8;i++)hull.push(V(k*.091,c.height*i/8,z))
 let drop:RigidDrop|undefined
 // Once let go, a boot can kick the empty case (loose.ts). Mass: a guess.
-export const coverSpec:LooseSpec={mass:.5,hull:hull.flatMap(p=>[p.x,p.y,p.z]),friction:.6,restitution:.1}
-function released(at:Matrix4,base:Matrix4,t:number){
+// The open shape he holds it by. A solid block would begin its fall inside his fingers, and be thrown out.
+export const coverParts=[
+  block(.091,c.height*.5,.009,M(0,c.height*.5,.068)),
+  ...[-1,1].map(side=>block(.007,c.height*.5,.058,M(.084*side,c.height*.5,.017))),
+  ...[c.pinY,c.secondY].map(y=>block(.006,.042,.04,M(c.pinX,y,.204))),
+  block(.014,.072,.016,M(c.handleX,c.handleY,.154))
+]
+const coverMass=.5 // kg
+export const coverSpec:LooseSpec={mass:coverMass,inertia:boxMass(coverMass,.181,c.height,.123,dropOrigin),parts:coverParts,friction:.6,restitution:.1}
+/** `before`: where his hand had it a `moment` earlier. That is the speed it leaves with. */
+function released(at:Matrix4,before:Matrix4,t:number){
   if(!drop?.matches(at)){
+    const turn=attitude(at).multiply(attitude(before).invert())
+    if(turn.w<0)turn.set(-turn.x,-turn.y,-turn.z,-turn.w)
+    const at1=dropOrigin.clone().applyMatrix4(at),at0=dropOrigin.clone().applyMatrix4(before)
     drop=new RigidDrop(at,{
       center:dropOrigin,dimensions:V(.181,c.height,.123),hull,
-      velocity:V(1,.014,.01).transformDirection(base).multiplyScalar(.748),
-      angular:V(0,0,-1).transformDirection(base).multiplyScalar(.531)
+      velocity:at1.sub(at0).divideScalar(moment),
+      angular:V(turn.x,turn.y,turn.z).multiplyScalar(2/moment)
     })
   }
   return drop.at(t-detach)
 }
+const moment=1/120 // s
+const clearOfGuide=2.95,swingFrom=2.73 // s after the second pin
+const tossEase=1.4 // he is still speeding up when he lets go
+// Middle of the case in his own axes, m, and how it is tipped, turned and leant, rad.
+type Reach=readonly [number,number,number,number,number,number]
+const drawnClear:Reach=[.197,1.114,.43,0,0,-.06]
+// The exact discard was off camera. Out to his left nothing is in the way: ahead it strikes the leg
+// of Eagle, and further back his own arm. It leaves on a slant, so that it lies down and does not
+// land on its end. Chosen by trial with the live engine.
+const tossed:Reach=[.83,.96,.07,-.83,-.13,-.78]
 export function thermalCover(bed:Matrix4,base:Matrix4,t:number,pull:number){
   const travel=pinStop(c.guide*smooth(1.139,2.364,t),pull)
   const limited=child(bed,0,0,travel)
   if(travel<c.guide-.000001)return limited
-  // Clear the guide, transfer the case to the left glove and let go
-  // alongside the footpad. The exact discard was off camera.
-  const centered=(x:number,y:number,z:number,theta:number)=>child(base,x,y,z,0,Math.PI,theta)
+  // Clear the guide with the case in the left glove, swing it aside and let go in the swing.
+  const held=([x,y,z,tip,turn,lean]:Reach)=>child(base,x,y,z,tip,Math.PI+turn,lean)
     .multiply(M(-dropOrigin.x,-dropOrigin.y,-dropOrigin.z))
-  const move=between(limited,centered(.197,1.114,.482,.51),smooth(2.363,3.536,t))
-  const u=clamp((t-3.536)/(detach-3.536)),ease=u*u
-  const free=between(move,centered(.4315,1.117,.484,.6765),ease)
-  return t>detach?loose({key:'flagCase',spec:coverSpec,age:t-detach,frame:u=>released(free,base,u+detach)}):free
+  const swing=(t:number)=>{
+    const u=clamp((t-swingFrom)/(detach-swingFrom))
+    return between(between(limited,held(drawnClear),smooth(2.363,clearOfGuide,t)),held(tossed),u**tossEase)
+  }
+  const free=swing(Math.min(t,detach))
+  return t>detach?loose({key:'flagCase',spec:coverSpec,age:t-detach,frame:u=>released(free,swing(detach-moment),u+detach)}):free
 }
 function guideHands(t:number,actor:Actor,cover:Matrix4,pin:Matrix4,second:Matrix4){
   const now=t-Math.min(secondPin,Math.max(0,t-1.139))
@@ -148,7 +174,9 @@ function guideHands(t:number,actor:Actor,cover:Matrix4,pin:Matrix4,second:Matrix
     if(now>detach-.076)pose.gripLeft=1-.872*smooth(detach-.068,detach+.029,now)
     if(now>=detach)pose.handArc={x:-.044,y:.199,z:.019}
     pose.shaftLeft={a:pos(cover,c.handleX,c.handleY-.06,.162),b:pos(cover,c.handleX,c.handleY+.06,.162),r:.0125}
-    pose.signedLeft=true;pose.palmLeft=V(-1,0,.29).transformDirection(actor.frame)
+    // His wrist goes round with the case.
+    const back=V(0,0,-1).transformDirection(cover).transformDirection(actor.frame.clone().invert())
+    pose.signedLeft=true;pose.palmLeft=V(-1,0,.29).applyAxisAngle(V(0,1),Math.atan2(back.x,back.z)).transformDirection(actor.frame)
   }
 }
 const fixed=(s:State,p:typeof receiveStance)=>poseAt(place(s.descent,p)).multiply(Y(p.heading))

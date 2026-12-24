@@ -7,6 +7,7 @@ import {cameraFrame,cameraGrip,leftGrip,chestMount,cameraOnTable,magazineBehind}
 import {cameraHulls} from './cameraContact.ts'
 import {station} from './fieldKit.ts'
 import {instance,pickup,displace,type Hands,type Operators,type Bench} from './handling.ts'
+import {passingOver} from '../flight/inspection.ts'
 import type {HandSpace} from './handSpace.ts'
 import type {Support} from './workpiece.ts'
 
@@ -51,7 +52,7 @@ export function cameraWork(bench:Bench,s:State,f:Frame,crew:Operators,rigs:Hands
   const source=old?.key.startsWith('chest')&&rigs[owner]?chest(owner):undefined
   const separate=!!bench.get('magazine')
   const parts=separate?empty.parts:cameraHulls
-  const load=bench.run(separate?empty:camera,{aim,hands,support,source,ignore:name=>name.startsWith('camera ')},space)
+  const load=bench.run(separate?empty:camera,{aim,hands,support,source,rides:passingOver(s),ignore:name=>name.startsWith('camera ')},space)
   const body=load.frame
   space.replace({name:'camera',base:body,parts})
   // The housing can lag behind the turning glove. The finger limits

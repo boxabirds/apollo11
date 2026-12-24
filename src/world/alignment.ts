@@ -11,7 +11,8 @@ import {block,locate,tubeBetween} from './contactGeometry.ts'
 
 const stop=.079
 const first=stop+6*.0254
-const grip={point:V(.071,-.007),axis:V(1),radius:.025,span:.041,half:0}
+// On the middle of the bar. Any nearer the trigger and the bar is in his palm, which then sits beside its hold.
+const grip={point:V(.071),axis:V(1),radius:.025,span:.041,half:0}
 const post=[
   tubeBetween(V(0,-.255),V(0,-.018),.013),tubeBetween(V(0,-.033),V(),.018),
   tubeBetween(V(-.109),V(.109),.016),tubeBetween(V(-.089),V(.089),.018)

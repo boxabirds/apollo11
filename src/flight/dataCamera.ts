@@ -23,8 +23,9 @@ export const pilotShoot={raise:[.6,1.4],lower:1.1} as const
 export const pilotMount=[5.4,7.4] as const
 // The right boot goes forward, presses into the soil and comes back.
 export const pilotPrint={out:[.3,.9],back:[1.6,2.2]} as const
-// Fraction of a direct pass when each glove engages or releases.
-export const handOver={commander:[.2,.28],pilot:[.28,.4]} as const
+// Fraction of a direct pass when the commander's glove engages and the pilot's releases. Where the
+// hands themselves are known, each waits for the other (film.ts, pilotCamera.ts).
+export const handOver={commander:[.2,.28],pilot:.28} as const
 
 export type CameraPlace='cabin'|'line'|'chest'|'table'|'pilot'
 /** Where the camera is going, where it came from, and how far along. */

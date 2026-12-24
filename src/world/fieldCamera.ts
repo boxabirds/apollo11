@@ -135,6 +135,13 @@ function sweep(t:number,start:number,end:number,ramp=.188){
 // Metres the eye stands ahead of the pilot as he carries the seismometer
 // out of the bay: 3 cm clear of his helmet at every phase of his stride.
 const barLead=.3
+/** The flag kit is taken off the ladder: what the lens looks at, from the foot of the rack, and where
+ * it stands from there, in the axes of the field, m and degrees. */
+const kitWide={at:V(.14,.33,.6),from:V(2.9,.38,-1.1),fov:39}
+const kitPins={at:V(-.24,.5,.2),from:V(1.7,1.1,.16),fov:26}
+const kitOpen={at:V(-.24,.53,.13),from:V(1.86,.83,.74),fov:31}
+// From here neither the flag nor the pole passes in front of his visor.
+const kitGiven={at:V(.08,.33,.53),from:V(4,.62,.45),fov:32}
 const now=(t:number,on:number,high:number,until:number,end:number)=>smooth(on,high,t)*(1-smooth(until,end,t))
 // When the lens leaves the cutter for the hammer, in seconds of the core.
 // Any later and it has to jump back to be in place for the first blow.
@@ -577,7 +584,6 @@ export function fieldCamera(f:Frame,s:State,view:Tracking,aspect:number,actor:Ac
       const q=now(u,plaque.walk[1]-1.4,plaque.up[1]-.2,plaque.read[1],plaque.back[0]+1.5)
       composeView(view,aim,offset,46,q)
     }
-    let stake:Vector3|undefined
     if(buddy&&t>=4.21){
       const progress=now(t,6.632,8.14,29.11+stationDelay,32.01+stationDelay)
       const walk=pos(buddy.frame,0,1.036,.109)
@@ -663,7 +669,7 @@ export function fieldCamera(f:Frame,s:State,view:Tracking,aspect:number,actor:Ac
       }
       const hand=origin(field.early.grip),base=origin(field.early.stake)
       const center=base.clone().lerp(hand,.486)
-      center.y+=.126;stake=center
+      center.y+=.126
       composeView(view,center,V(1.086,.588,-.514).multiplyScalar(widen),44,low)
       f.macroFocus=.36*low+.19*bay+.28*grip+.247*hook
     }
@@ -671,69 +677,17 @@ export function fieldCamera(f:Frame,s:State,view:Tracking,aspect:number,actor:Ac
     const kit=field.flag.carrier
     const k=kit.elapsed
     const active=now(k,-2.155,-.397,20.816,22.649)
-    // Travel along the open ladder rail from the lower pin to the second
-    // pull ring, then drift back far enough for the whole cover to clear.
-    const pin=pos(kit.pin,0,0,.049).lerp(pos(kit.second,0,0,.052),smooth(.838,2.276,k))
-    const mid=pos(kit.bed,0,.696,.118)
-    const shroud=pos(kit.wrapper,0,.698,.063)
-    const clearing=mid.clone().lerp(shroud,.374*(1-smooth(5.68,7.229,k)))
-    const release=smooth(2.657,4.62,k)
-    const tab=now(k,6.324,7.688,9.718,11.239)
-    const tear=smooth(7.814,10.739,k)
-    const aim=pin.lerp(clearing,release).lerp(pos(kit.bed,-.047-.173*tear,1.115-.512*tear,.133+.093*tear),tab)
-    const reach=smooth(10.796,12.385,k)
-    const move=V(-.392,-.148,.062).lerp(V(-.669,-.237,.09),release)
-      .lerp(V(-.649,.256,.242),tab)
-      .lerp(V(-.572,-.057,.098),reach)
-    // The rigid cover falls to the outside. Keep the lens behind its path.
-    const behind=now(k,3.684,5.168,6.984,8.142)
-    move.z=mix(move.z,-.098,behind)
-    move.y=mix(move.y,.129,behind)
-    move.x=mix(move.x,-.636,behind)
-    move.y-=.228*now(k,8.815,10.642,10.957,12.243)
-    const lower=pos(field.flag.lower,0,.47+.181*smooth(16.772,19.241,k),0)
-    const upper=pos(field.flag.upper,0,.372,0)
-    const pair=lower.lerp(upper,.789-.72*smooth(13.331,14.449,k)+.049*smooth(17.414,18.454,k))
-    aim.lerp(pair,smooth(10.546,12.19,k))
-    // Stay on the front of the bracket during the hand change.
-    // Orbit under the gloves through the narrow gap between the leg
-    // and the rail. A straight line here crosses the insulating wadding.
-    const swing=sweep(k,13.24,16.91),turn=smooth(15.39,17.449,k)
-    const handling=4*swing*(1-swing)
-    const together=now(k,17.429,18.499,20.852,22.346)
-    if(k>=13.24){
-      const initial=move.length()
-      const az=mix(Math.atan2(move.x,move.z),Math.atan2(1.177,-1.39),swing)
-      const el=mix(Math.asin(move.y/initial),.225,swing)-.891*handling
-      const inward=smooth(13.24,14.656,k)
-      const retreat=sweep(k,15.421,17.452)
-      const radius=Math.exp(mix(mix(Math.log(initial),Math.log(.313),inward),Math.log(1.866),retreat))
-      move.set(Math.sin(az)*Math.cos(el),Math.sin(el),Math.cos(az)*Math.cos(el))
-        .multiplyScalar(radius*(1-.312*together))
-      move.x-=.183*together
+    // Three shots, all from outside the leg, on the side of the next job's: both men at the
+    // ladder, over his shoulder at the pins, and both men again as he takes the bundle out and
+    // hands on the pole. Out of the west his sleeve hides his glove. The second drifts round
+    // to the open side of the rack, where the colours of the flag come to light.
+    const shares=[smooth(-1.6,.9,k),smooth(2.6,9.4,k),smooth(11.4,15.2,k)],rack=origin(kit.bed)
+    const at=kitWide.at.clone(),stand=kitWide.from.clone();let fov=kitWide.fov
+    for(const [i,shot] of [kitPins,kitOpen,kitGiven].entries()){
+      at.lerp(shot.at,shares[i]);stand.lerp(shot.from,shares[i]);fov=mix(fov,shot.fov,shares[i])
     }
-    const lens=43+13*release-7*tab-4*reach+9*handling-9*turn
-    composeView(view,aim,move.multiplyScalar(close),lens,active)
-    // Sweep around the ladder on a continuous bearing. Passing through
-    // the chord between these two offsets would take the camera through
-    // its own focus, then spin it back towards the pull ring.
-    if(stake&&!manual&&k>-3.48&&k<.18){
-      const round=now(k,-3.48,-3.347,.074,.18)
-      const q=sweep(k,-3.104,.081)
-      const ring=pos(kit.pin,0,0,.049)
-      const az=mix(Math.atan2(1.086,-.514),Math.atan2(-.392,.062),q)
-      const el=mix(.455,-.357,smooth(-1.832,.074,k))
-      const radius=Math.exp(mix(Math.log(1.337*widen),Math.log(.424*close),q))
-      const offset=V(Math.sin(az)*Math.cos(el),Math.sin(el),Math.cos(az)*Math.cos(el))
-      const pass=now(k,-2.478,-1.741,-.568,.058)
-      const shift=smooth(-2.695,-.884,k)
-      const point=stake.lerp(ring,shift)
-      point.z+=pass*(ring.z+.137-point.z-radius*offset.z)
-      point.y+=.226*pass
-      composeView(view,point,offset.multiplyScalar(radius),44-q,round)
-    }
+    composeView(view,rack.add(at),stand.multiplyScalar(Math.max(1,.88/aspect)**.7),fov,active)
     if(deployingTv(s.astronaut))tvShots(s,view,actor,widen)
-    f.macroFocus+=.32*active*(1-release)+.224*(together+tab)
     const shade=takingWind(a0)?now(a0.windAt!,atTable-1.39,atTable+.11,backAtTable+4.73,backAtTable+9.16):0
     f.exposure=mix(f.exposure,mix(2.41+.85*shade,1.08,outside),focus)+5.761*now(clock,26.471,27.943,29.28,30.788)+active*1.932
     f.shadowAt.lerp(view.at,focus)

@@ -10,12 +10,16 @@ import type {State} from './state.ts'
 export const inspectionStart=mark(5.58,.82,-1.87)
 export const inspectionEnd=130
 export const nearTable={...boxStation,heading:tableYaw}
-export const ladderOffer=mark(4.34,2.62,-.286)
+// 1.2 m from the commander: any nearer and the arms that meet are in the other man's suit.
+export const ladderOffer=mark(4.53,2.43,-.286)
 // Open both stances to the hands that meet. With the commander still
 // facing the table his left arm would have to reach through his suit.
 const ladderReceive={...nearTable,heading:1.847}
-export const eastOffer=mark(-5.48,.52,-2.63)
-export const eastReceive=mark(-5.48,-.48,-.5)
+export const eastOffer=mark(-5.48,.63,-2.63)
+export const eastReceive=mark(-5.48,-.59,-.5)
+// Then each takes a small step back to where he goes on from. It is over well before the job is,
+// or their feet are not at rest in time and everything after it comes later.
+const eastPassed=127.8,steppedBack=129.2,pilotGoesOn=mark(-5.48,.52,-2.63),commanderGoesOn=mark(-5.48,-.48,-.5)
 export const pickup=mark(3.86,3.10,tableYaw)
 const get=(m:number,s:number)=>110*3600+m*60+s
 
@@ -33,8 +37,10 @@ export const inspectionClock=[
 export const inspectingEagle=(a:State['astronaut'])=>a.work===job.inspection&&!a.staging
 export const exchanges=[
   {pilot:ladderOffer,commander:ladderReceive,offer:[16.5,18.3],take:[18.4,21]},
-  {pilot:eastOffer,commander:eastReceive,offer:[123.3,125.1],take:[125.2,127.8]}
+  {pilot:eastOffer,commander:eastReceive,offer:[123.3,125.1],take:[125.2,eastPassed]}
 ] as const
+/** The camera goes from the pilot's chest to the commander's. */
+export const passingOver=({astronaut:a}:State)=>inspectingEagle(a)&&exchanges.some(({offer,take})=>a.workAt>=offer[0]&&a.workAt<take[1])
 // ALSJ cannot distinguish a direct return from a pickup at the MESA.
 // Use the table. The man putting the camera down leaves before the other reaches in.
 export const setCamera=[34,36] as const
@@ -74,7 +80,7 @@ const commander:Key[]=[
   [96,mark(-5.26,3.4,-2.81)],[99,mark(-5.26,3.4,-2.81)],
   [104,mark(-6.19,.36,-2.9)],[107,mark(-6.19,.36,-2.9)],
   [112,mark(-6.59,-1.3,-2.36)],[115,mark(-6.59,-1.3,-2.36)],
-  [119,mark(-6.14,-1.74,1.61)],[123,eastReceive]
+  [119,mark(-6.14,-1.74,1.61)],[123,eastReceive],[eastPassed,eastReceive],[steppedBack,commanderGoesOn]
 ]
 // AS11-40-5905–5916. Sight the flag, TV, north horizon, east pad,
 // MESA and finally the foil in that order (ALSJ image library). The
@@ -96,7 +102,7 @@ const pilot:Key[]=[
   [93,mark(-1.18,5.79,2.51)],[96,mark(-1.18,5.79,2.51)],[99,mark(-2.71,5.31,2.66)],
   [102,mark(-2.71,5.31,2.66)],[107,mark(-4.51,4.53,2.55)],[111,mark(-4.51,4.53,2.55)],
   [117,mark(-5.62,1.35,2.39)],[118.4,mark(-5.62,1.35,2.39)],
-  [120,mark(-5.95,.96,2.08)],[121,mark(-5.95,.96,2.08)],[123,eastOffer]
+  [120,mark(-5.95,.96,2.08)],[121,mark(-5.95,.96,2.08)],[123,eastOffer],[eastPassed,eastOffer],[steppedBack,pilotGoesOn]
 ]
 export const inspectionCrew=(isPilot:boolean,t:number)=>surfaceRoute(isPilot?pilot:commander,t)
 

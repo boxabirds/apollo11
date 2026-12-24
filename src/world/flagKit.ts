@@ -167,6 +167,9 @@ export function flagAssembly(s:State,f:Frame,lead?:Actor,pilot?:Actor){
     const stretch=to(t,2.27,3.41,4.15,5.27)
     const brace=to(t,3.65,4.29,9.928,11.347)
     const socket=to(t,9.928,11.347,16.69,17.83)
+    // As he joins the sections his left hand is as far out as it gets. Leaning back, he had that arm locked
+    // straight, and the last digit of a number decided how it came out of it. So he leans in a little.
+    const far=to(t,12.9,13.6,14.9,15.7)
     const press=to(t,16.69,17.83,20.52,21.71)
     const stepBack=to(t,23.92,24.91,25.32,26.48)
     const lift=to(t,10.12,10.59,10.87,11.49)
@@ -176,7 +179,7 @@ export function flagAssembly(s:State,f:Frame,lead?:Actor,pilot?:Actor){
     pose.crouch=.512*open+.389*brace+.18*socket+.212*press+.44*drive+.073*high+.151*lift
     pose.shift=-.036*open-.071*stretch-.066*brace+.017*press
     pose.trunkYaw=-.172*open-.223*brace+.078*press-.19*to(t,20.52,21.71,24.46,25.37)
-    pose.poise={weight:ready,dz:-.082*open+.126*stretch+.047*brace-.103*socket-.112*press-.037*drive+.012*high-.082*letGo-.026*lift-.135*stepBack,
+    pose.poise={weight:ready,dz:-.082*open+.126*stretch+.047*brace-.103*socket-.112*press-.037*drive+.012*high-.082*letGo-.026*lift-.135*stepBack+.05*far,
       da:.124*open+.095*stretch+.053*brace-.153*socket-.14*press+.291*drive-.152*letGo-.033*lift-.154*stepBack}
   }  // Resolve finger and wrist contact against both halves of the folded
   // assembly, even before the first hand has completely closed.

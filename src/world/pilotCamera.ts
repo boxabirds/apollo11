@@ -13,6 +13,7 @@ import {offloadPhotos,deploymentPhotos,surveyActive,surveyTime} from '../flight/
 import {descentPhotos,elapsedOutside,firstMinutes} from '../flight/firstMinutes.ts'
 import {exchanges,exposures,inspectingEagle,takeCamera} from '../flight/inspection.ts'
 import type {State} from '../flight/state.ts'
+import {taken} from './film.ts'
 import {railPath,chestMount} from './dataCamera.ts'
 import {chestOf,withBody} from './carried.ts'
 import {between,origin,place,pos,type Actor} from './fieldKit.ts'
@@ -23,6 +24,8 @@ import {solvePose} from './body.ts'
 // from 110:25:17, then on his chest, then held out to the commander.
 const hold=(t:number,a:number,b:number,c:number,d:number)=>smooth(a,b,t)*(1-smooth(c,d,t))
 const chestHigh=1.08 // m above the soil where the camera changes hands
+// Beside the line between the two men, m, and turned across it, rad: so each arm has a side of its own.
+const toTheSide=.15,across=1.4
 // Where the camera is held, in his own frame (x to his left, z ahead),
 // for the soil ahead and for his own boot beside him. Ours.
 const soilEye=[-.12,1.14,.3] as const,bootEye=[-.32,1,.12] as const
@@ -47,12 +50,14 @@ function aimed(eye:Vector3,target:Vector3,down?:Matrix4){
 /** Which of the two handovers this is. */
 export const passing=(s:State)=>Number(s.astronaut.workAt>=exchanges[1].offer[0])
 export function handoverFrame(s:State){
-  const pass=exchanges[passing(s)]
-  const p=place(s.descent,pass.pilot),c=place(s.descent,pass.commander)
+  // Between the two men as they stand, not between the marks they were to stand on.
+  const {x:cx,z:cz,partnerX,partnerZ}=s.astronaut
+  const p=place(s.descent,{x:partnerX,z:partnerZ}),c=place(s.descent,{x:cx,z:cz})
   const x=p.clone().sub(c).setY(0).normalize(),y=V(0,1,0)
   const mid=p.clone().lerp(c,.5)
   mid.y=Math.max(p.y,c.y)+chestHigh
-  return M().makeBasis(x,y,x.clone().cross(y)).multiply(Y(.876)).setPosition(mid)
+  mid.addScaledVector(x.clone().cross(y),-toTheSide)
+  return M().makeBasis(x,y,x.clone().cross(y)).multiply(Y(across)).setPosition(mid)
 }
 const exposureTime=.967
 // The same exposure drives the lens and the trigger hand. The turn for a
@@ -117,6 +122,16 @@ export function inspectionPhoto(s:State,actor:Actor,pilot:boolean){
 }
 const sleeveRoom=.1 // m out from his chest, half way across
 const sleeveLift=.25 // m up
+const commanderLeft=1,pilotRight=2 // the numbers of the hands that meet, among the four
+const fingersOpen=.12,handDrawn=[.08,.68] as const // s after the commander has the camera
+/** For how long, s, both of them have had hold of it. He opens his hand only then, not by the clock. */
+function sinceShared(s:State,pilot:Actor,cq:number,seconds:number){
+  const bench=pilot.control?.bench,camera=bench?.items.get('camera'),t=s.astronaut.workAt
+  if(!bench||!camera)return seconds*(cq-handOver.pilot)
+  const both=bench.keep('both hold the camera '+passing(s),()=>({from:Infinity}))
+  if(camera.joints[commanderLeft].holding&&camera.joints[pilotRight].holding)both.from=Math.min(both.from,t)
+  return t-both.from
+}
 function inspectPilot(s:State,holder:Matrix4,pilot:Actor){
   const {pose}=pilot,t=s.astronaut.workAt,plan=dataCamera(s)
   const worn=chestMount(chestOf(pilot))
@@ -145,14 +160,15 @@ function inspectPilot(s:State,holder:Matrix4,pilot:Actor){
     // caught on his sleeve, stayed there, and fell when he let go.
     const swing=smooth(.26,.74,q),arch=4*swing*(1-swing),path=between(worn,handoverFrame(s),swing,sleeveLift)
     path.setPosition(origin(path).addScaledVector(V(0,0,1).transformDirection(worn),sleeveRoom*arch))
-    const weight=smooth(0,.14,q)*(1-smooth(...handOver.pilot,cq))
+    const after=sinceShared(s,pilot,cq,exchange.take[1]-exchange.take[0])
+    const weight=smooth(0,.14,q)*(1-smooth(...handDrawn,after))
     cameraHand(pilot,path,weight)
     pose.neckPitch=.12*weight
-    if(cq>=handOver.pilot[0]){
+    if(after>0){
       pose.reachRight=smooth(0,.83,weight)
-      pose.gripRight=.1+.9*smooth(.808,.997,weight)
+      pose.gripRight=.1+.9*(1-smooth(0,fingersOpen,after))
     }
-    if(cq>handOver.commander[0])return true
+    if(taken(s,pilot,cq))return true
     pose.camera={mount:1-smooth(.16,.32,q),held:1,turn:0,hand:-1,other:path,magazine:true}
     return true
   }

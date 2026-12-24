@@ -4,11 +4,10 @@ import {clamp} from '../flight/math.ts'
 import {peelStart,peelEnd,secondPin} from '../flight/flagProgram.ts'
 import {carrier as c} from '../data/flagKit.ts'
 import {stripPose} from '../cloth/flagLiner.ts'
-import {pinFrame,pinStop,dropOrigin,hull,coverSpec,detach,type unpackFlag} from './flagCarrier.ts'
+import {pinFrame,pinStop,dropOrigin,hull,coverParts,coverSpec,detach,type unpackFlag} from './flagCarrier.ts'
 import {pos,origin} from './fieldKit.ts'
-import {HandLoad,boxMass} from './handLoad.ts'
+import {HandLoad} from './handLoad.ts'
 import {GripJoint,attitude,pressurePoint} from './gripJoint.ts'
-import {block} from './contactGeometry.ts'
 import type {HandSpace} from './handSpace.ts'
 import {RigidDrop} from './rigidDrop.ts'
 import {release,retain} from './loose.ts'
@@ -17,12 +16,6 @@ import type {Skeleton} from './body.ts'
 type Plan=ReturnType<typeof unpackFlag>
 const leftSeat=V(c.handleX,c.handleY,.158)
 const plate=V(0,.008,.104),loop=V(0,-.108,.084)
-const cover=[
-  block(.091,c.height*.5,.009,M(0,c.height*.5,.068)),
-  ...[-1,1].map(side=>block(.007,c.height*.5,.058,M(.084*side,c.height*.5,.017))),
-  ...[c.pinY,c.secondY].map(y=>block(.006,.042,.04,M(c.pinX,y,.204))),
-  block(.014,.072,.016,M(c.handleX,c.handleY,.154))
-]
 
 /** Two captive plungers, a cover running on a pair of guides, and a
  * flexible liner. These are distinct constraints, in that order. */
@@ -50,7 +43,7 @@ export class CaseWork{
     if(this.off&&plan.elapsed<=secondPin+detach)this.lift(plan.wrapper)
   }
   private lift(frame:Matrix4){
-    this.shell=new HandLoad(boxMass(coverSpec.mass,.181,c.height,.123,dropOrigin),frame)
+    this.shell=new HandLoad(coverSpec.inertia!,frame)
   }
   private letGo(body:HandLoad,t:number){
     this.drop=new RigidDrop(body.frame(),{center:dropOrigin,dimensions:V(.181,c.height,.123),
@@ -93,7 +86,7 @@ export class CaseWork{
       if(g&&hand){
         g.target=pressurePoint(hand)
         g.rotation=attitude(plan.wrapper)
-        body.advance(dt,[g],(b,_,u)=>space?.solve(b,cover,u,'shroud',[1]))
+        body.advance(dt,[g],(b,_,u)=>space?.solve(b,coverParts,u,'shroud',[1]))
         return body.frame()
       }
       this.letGo(body,t)

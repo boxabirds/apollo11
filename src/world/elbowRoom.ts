@@ -39,13 +39,11 @@ export const detours:Readonly<Record<number,readonly Detour[]>>={
     {clock:'opening',times:[26.52,29.43,29.44,30.74],by:[.01,-.011,.106]}, // his pack, by the TV camera
     {clock:'work',times:[6.52,7.98,8.12,9.43],by:[.155,.003,-.121]}, // his pack
     {clock:'work',times:[11.48,12.35,12.89,14.26],by:[.003,.004,-.012]}, // his helmet
-    {clock:'work',times:[39.3,41.13,41.6,43.84],by:[-.05,.046,-.232]}, // him, as he hands down the kit
-    {clock:'work',times:[41.57,44.31,44.65,46.35],by:[-.006,-.031,-.054]}, // his sleeve
-    {clock:'work',times:[54.39,56.24,56.25,58.11],by:[.031,-.235,-.09]}, // the pole, then his chest
   ],
   [job.bulk]:[
     {clock:'work',times:[13.34,14.04,14.3,15],by:[-.014,.117,-.131],trueClock:true}, // his sleeve, first scoop
     {clock:'work',times:[63.55,64.74,64.82,66.2],by:[.294,0,.191],trueClock:true}, // the pole of the flag
+    {clock:'work',times:[108.75,109.25,109.5,110.3],by:[0,0,-.09],trueClock:true}, // the pole again
     {clock:'work',times:[159.4,160.64,160.68,161.6],by:[-.21,0,-.136],trueClock:true}, // the free edge of the flag
     {clock:'work',times:[440.59,442.21,442.96,444.33],by:[0,.002,-.026],trueClock:true}, // his helmet
     {clock:'work',times:[448.29,450.39,450.47,452.56],by:[-.019,.015,-.071]}, // his helmet
@@ -56,23 +54,29 @@ export const detours:Readonly<Record<number,readonly Detour[]>>={
     {clock:'work',times:[31,32.1,32.8,34.2],by:[-.331,0,-.224]},
   ],
   [job.fetch]:[
+    {clock:'work',times:[.4,1.05,1.2,1.9],by:[0,.1,.1]}, // his arm
     {clock:'work',times:[.45,1.23,1.26,2.14],by:[-.035,.003,.061]}, // his arm and pack
     {clock:'work',times:[9.52,12,12.42,14.02],by:[-.003,-.075,-.014]}, // the open door
     {clock:'work',times:[18.71,19.97,20.2,21.33],by:[.046,-.132,-.1]}, // under the open door
     {clock:'work',times:[20.25,20.95,22.06,22.76],by:[.005,-.036,-.02]},
   ],
   [job.coreA]:[
+    {clock:'work',times:[25.2,26.1,26.3,27.2],by:[0,.07,0]}, // the shelf of the table
     {clock:'work',times:[28.63,31.4,31.87,33.58],by:[.065,.016,-.06]}, // his glove
     {clock:'work',times:[30.82,32.7,32.93,34.1],by:[-.038,-.011,.061]}, // his pack
   ],
   [job.coreB]:[
+    {clock:'work',times:[25.2,26.1,26.3,27.2],by:[0,.07,0]},
     {clock:'work',times:[29.44,31.33,32.39,34.06],by:[.084,.029,-.085]},
     {clock:'work',times:[30.24,32.11,32.99,34.16],by:[-.071,-.037,.1]},
   ],
+  [job.tools]:[
+    {clock:'work',times:[2.1,2.95,3.1,3.9],by:[.07,0,-.07]}, // the magazine of the film camera
+  ],
   [job.seal]:[
     {clock:'work',times:[0,.66,.67,1.5],by:[-.16,0,-.104]}, // the free edge of the flag, as the lens leaves for the table
-    {clock:'work',times:[.43,1.33,1.35,2.76],by:[-.045,.196,-.045]}, // his pack and helmet
-    {clock:'film',times:[.15,2.36,3,4.45],by:[-.246,.174,.185]}, // over his shoulder
+    {clock:'work',times:[.2,1.33,1.5,2.9],by:[-.045,.3,-.045]}, // his pack and helmet
+    {clock:'film',times:[.15,2.36,3,4.45],by:[-.246,.195,.185]}, // over his shoulder
   ],
 }
 const openingAt=4.21 // s: job 2 waits here for the plaque and then the TV camera, on clocks of their own

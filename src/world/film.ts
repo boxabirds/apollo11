@@ -44,7 +44,7 @@ export function filmFall(s:State,time:number){
     .multiply(Z(2*Math.PI*u)).multiply(Y(.19*Math.sin(Math.PI*bounce/.382)))
   return {turn,hit,duration}
 }
-const pilotRight=2 // the number of his right hand among the four
+const commanderLeft=1,pilotRight=2 // the numbers of the hands that meet, among the four
 /** Where the pilot holds the camera out. The commander reaches for the
  * camera itself, however it lies in the pilot's glove, and carries on from
  * there once the pilot has let go. Each handover has a memory of its own. */
@@ -55,6 +55,29 @@ function offered(s:State,actor:Actor){
   if(camera.joints[pilotRight].holding)at.copy(camera.frame)
   return at
 }
+/** Whether the commander has had hold of the camera the pilot offers: from then on it is his. */
+export function taken(s:State,actor:Actor|undefined,q:number){
+  const bench=actor?.control?.bench,camera=bench?.items.get('camera')
+  if(!bench||!camera)return q>handOver.commander[0]
+  const seen=bench.keep('camera taken '+passing(s),()=>({yes:false}))
+  if(q>0&&camera.joints[commanderLeft].holding)seen.yes=true
+  return seen.yes
+}
+const carried=.4,seating=[.32,.42] as const // shares of his turn from then on: to his chest, and onto the bracket
+const byClock={alone:.32,mounted:.78} // shares of his turn, if nothing holds him up
+/** When he has the camera to himself, and when it is on his bracket. He goes on only then. */
+function progress(s:State,actor:Actor,q:number){
+  const bench=actor.control?.bench,camera=bench?.items.get('camera')
+  if(!bench||!camera)return byClock
+  const seen=bench.keep('camera taken over '+passing(s),()=>({alone:Infinity,mounted:Infinity}))
+  if(taken(s,actor,q)&&!camera.joints[pilotRight].holding)seen.alone=Math.min(seen.alone,q)
+  if(camera.stand?.key==='chest0')seen.mounted=Math.min(seen.mounted,q)
+  return {alone:Math.min(seen.alone,1),mounted:Math.min(seen.mounted,.99)}
+}
+// How far he holds the camera out on its way to his bracket, m: at the most .148 of this.
+const pastController=.3
+/** With the camera on his chest he draws his hand back, out and not ahead: there the pilot stands. m, half way. */
+const drawBack={x:.114,z:-.1}
 // The camera rides on the chest bracket and is drawn with the suit. One
 // glove carries it between the bracket and wherever else it rests, and
 // both come up to it for each picture, as it was used on the bracket.
@@ -110,19 +133,22 @@ function wearCamera(s:State,table:Matrix4,actor?:Actor){
     return true
   }
   if(other){
-    const reach=at(q,0,.2,.84,1),turn=smooth(.26,.74,q)
+    const {alone,mounted}=given?progress(s,actor,q):byClock
+    const reach=at(q,0,.2,given?mounted:.84,1),turn=given?smooth(alone,alone+carried,q):smooth(.26,.74,q)
     braceCamera(actor,reach*turn)
     const worn=chestMount(chestOf(actor))
     const path=between(other,worn,turn)
     if(given){
-      // Bring the clip past the controller, then settle onto the slide.
-      path.setPosition(origin(path).addScaledVector(V(0,0,1).transformDirection(worn),.37*turn*(1-turn)))
+      // Bring the clip past the controller, then settle onto the slide. Not before it is near his own
+      // chest: further out the pilot's hoses are in the way, and they pulled the camera out of his glove.
+      path.setPosition(origin(path).addScaledVector(V(0,0,1).transformDirection(worn),pastController*turn*turn*(1-turn)))
+      if(turn===1)pose.handArc=drawBack
     }
     cameraHand(actor,path,reach,!given)
-    const held=smooth(...handOver.commander,q)
     // Until his glove is on it, the camera is the pilot's to draw.
-    if(given&&held<=0)return true
-    pose.camera={mount:smooth(.68,.84,q),held,turn:given?0:turn,hand:given?1:-1,other:given?path:other,magazine:true}
+    if(given&&!taken(s,actor,q))return true
+    const held=given?1:smooth(...handOver.commander,q)
+    pose.camera={mount:given?smooth(alone+seating[0],alone+seating[1],q):smooth(.68,.84,q),held,turn:given?0:turn,hand:given?1:-1,other:given?path:other,magazine:true}
     return true
   }
   pose.camera={mount:1,held:0,turn:1,hand:-1,magazine:true}

@@ -32,8 +32,8 @@ const benchPilot=stationSite(-.518,-.813)
 const backStep=stationSite(-.518,-1.037)
 const toCollector=fieldPath(lmpStation,{x:5.307,z:3.922},{x:4.411,z:6.533},windStance)
 const deployPath=fieldPath(backStep,{x:5.307,z:3.922},{x:4.411,z:6.533},{x:windSite.x+.539,z:windSite.z+.035})
-export const releaseStance={x:4.02,z:1.224,heading:-2.95}
-export const receiveStance={x:5.04,z:1.714,heading:-1.674}
+export const releaseStance={x:3.724,z:1.007,heading:-2.95}
+export const receiveStance={x:4.789,z:1.527,heading:-1.674}
 
 function fraction(t:number,from:number,to:number,ramp=.221){
   const u=clamp((t-from)/(to-from))

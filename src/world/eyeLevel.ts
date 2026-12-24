@@ -1,5 +1,5 @@
 import type {Vector3} from 'three'
-import {DEG,mix,smooth} from '../flight/math.ts'
+import {clamp,DEG,mix,smooth} from '../flight/math.ts'
 import {printDuration} from '../flight/firstStep.ts'
 import type {State} from '../flight/state.ts'
 import {V} from '../gpu/geometry.ts'
@@ -30,24 +30,47 @@ export function afterFirstPrint(s:State){
 /** The bare share of a turn in a shot that hardly looks down, rad. */
 const lookingDown=.15
 /** The top of a helmet above the middle of it, m, and how far up the picture
- * it may reach, in half heights. The lens tilts up for the rest, but only so
- * far that what the shot is about stays in it. */
-const crown=.19,highest=.88,softTilt=.1
-// A helmet farther out than this belongs to a shot that closes in on his hands,
-// unless the shot is wide enough to be of the man.
-const cutOff=.3,outside=.9 // half heights beyond the edge
-const handsTall=1.8,bodyTall=2.3 // m of the scene
-const helmetTall=2.4 // m of the scene from which the whole of the tilt counts
+ * it may reach, in half heights. The lens tilts up for the rest, and what the shot
+ * is about may sink as far as the second. Beyond that the lens stands back. */
+const crown=.19,highest=.88,lowest=.7,soft=.1
+// A shot is of a man or of his hands, and never of a man without his head. So the
+// limits are narrow, and what lies between the two is a matter of time (Lift).
+const handsTall=.8,bodyTall=1.3 // m of the scene where he stands
+const detailTall=.85,sceneTall=.95 // m of the scene at what the shot is about
+/** With the helmet so far out, in half heights, it is of his boots or of the ground. */
+const onGround=3.2,groundOnly=3.35
+const steepest=1.2 // rad
+/** 0 up to 0, then as x, with a round corner. */
+const past=(x:number)=>x<=-soft?0:x<soft?(x+soft)**2/(4*soft):x
 const standing=1.75 // m, the middle of the helmet of a man who stands
 const groundTall=5,groundWide=1.4 // m
 // Between two quick shots the lens has no time to come down and rise again.
 const onset=.5,longestGap=1 // s
+const lifting=.3 // s
+/** Follows a decision without a jerk, both ways: from rest to rest. */
+class Lift{
+  private last=-1
+  private q=0
+  private rate=0
+  reset(){this.last=-1}
+  follow(q:number,clock:number){
+    const dt=clock-this.last,fresh=this.last<0||dt<0||dt>longestGap
+    this.last=clock
+    if(fresh){this.q=q;this.rate=0;return q}
+    const off=this.q-q,pull=(this.rate+off/lifting)*dt,left=Math.exp(-dt/lifting)
+    this.q=q+(off+pull)*left
+    this.rate=(this.rate-pull/lifting)*left
+    return this.q
+  }
+}
 /** The rule takes hold gradually and lets go at once: a close shot of a tool
  * must not start from below. */
 export class Onset{
   private last=-1
   private q=0
-  reset(){this.last=-1}
+  /** The share of each man's whole helmet. From one man to the other it passes gradually. */
+  readonly helmets=[new Lift(),new Lift()]
+  reset(){this.last=-1;for(const h of this.helmets)h.reset()}
   follow(q:number,clock:number){
     const dt=clock-this.last,fresh=this.last<0||dt<0||dt>longestGap
     this.last=clock
@@ -57,6 +80,16 @@ export class Onset{
 }
 /** A man in the shot: his boots, and the middle of his helmet once it is known. */
 export type Man={at:Vector3,helmet?:Vector3}
+/** How far a point is from him, anywhere between his boots and the middle of his helmet, m. */
+function besideHim({at,helmet}:Man,p:Vector3){
+  const x=(helmet?.x??at.x)-at.x,y=(helmet?.y??at.y+standing)-at.y,z=(helmet?.z??at.z)-at.z
+  const along=clamp(((p.x-at.x)*x+(p.y-at.y)*y+(p.z-at.z)*z)/(x*x+y*y+z*z),0,1)
+  return Math.hypot(p.x-at.x-along*x,p.y-at.y-along*y,p.z-at.z-along*z)
+}
+const shares=[0,0],crest=V()
+const topOf=({at,helmet}:Man)=>crest.set(helmet?.x??at.x,(helmet?.y??at.y+standing)+crown,helmet?.z??at.z)
+/** How far a point stands above the middle of the picture, rad. */
+const heightOf=(p:Vector3,{at,eye}:Tracking)=>Math.atan2(p.y-eye.y,Math.hypot(p.x-eye.x,p.z-eye.z))-Math.atan2(at.y-eye.y,Math.hypot(at.x-eye.x,at.z-eye.z))
 const mostSeen=6 // three points on each of the two men
 const spot=V(),targets=Array.from({length:mostSeen+3},V),sight:Vector3[]=[]
 /** Bring the lens down on its own bearing and at its own distance, as far as
@@ -68,11 +101,11 @@ export function eyeLevel(view:Tracking,men:readonly Man[],amount=1,clear?:ClearV
   if(flat<1e-3){ease?.reset();return}
   const down=Math.atan2(dy,flat),level=Math.min(down,Math.atan(horizon*Math.tan(half))),bearing=Math.atan2(dx,dz)
   const tall=2*distance*Math.tan(half)
-  let near=Infinity,first:Man|undefined
+  let near=Infinity
   sight.length=0
   for(const p of men){
     const d=spot.set(p.at.x,p.at.y+middle,p.at.z).distanceTo(at)
-    if(d<near){near=d;first=p}
+    near=Math.min(near,d)
     if(d>Math.max(1,within*tall)||sight.length>=mostSeen)continue
     const chest=targets[sight.length].copy(spot),head=targets[sight.length+1],knees=targets[sight.length+2]
     if(p.helmet)head.copy(p.helmet)
@@ -101,12 +134,26 @@ export function eyeLevel(view:Tracking,men:readonly Man[],amount=1,clear?:ClearV
     for(const p of men)q*=smooth(besideMan,clearOfMan,Math.hypot(spot.x-p.at.x,spot.z-p.at.z))
     if(q>0)place(q*(clear?.low??1),q*turn,eye)
   }
-  // His whole helmet.
-  if(shot<=0||!first)return
-  const top=(first.helmet?.y??first.at.y+standing)+crown,x=first.helmet?.x??first.at.x,z=first.helmet?.z??first.at.z
-  const over=(Math.atan2(top-eye.y,Math.hypot(x-eye.x,z-eye.z))-Math.atan2(at.y-eye.y,Math.hypot(at.x-eye.x,at.z-eye.z)))/half-highest
-  const reach=over<=-softTilt?0:over<softTilt?(over+softTilt)**2/(4*softTilt):over
-  // The square, so that it sets out from rest: a shot that widens fast would jerk upwards.
-  const tilt=shot**2*smooth(toolTall,helmetTall,tall)*(1-smooth(cutOff,outside,over)*(1-smooth(handsTall,bodyTall,tall)))*reach
-  if(tilt>0)at.y+=distance*Math.tan(tilt*half)
+  // His whole helmet: first the lens stands back, and then it tilts up for the rest.
+  let beside=Infinity,first:Man|undefined
+  for(const p of men){
+    const d=besideHim(p,at)
+    if(d<beside){beside=d;first=p}
+  }
+  let stand=1
+  men.forEach((p,i)=>{
+    const top=topOf(p),up=heightOf(top,view)/half
+    // How much of him the picture holds.
+    const held=2*top.distanceTo(eye)*Math.tan(half)
+    const wanted=p===first?amount*smooth(detailTall,sceneTall,tall)*smooth(handsTall,bodyTall,held)*(1-smooth(within,beyond,beside/tall))*(1-smooth(onGround,groundOnly,up)):0
+    const lift=ease?.helmets[i],share=lift?lift.follow(wanted,clock):wanted
+    shares[i]=share
+    stand*=(1+past(up/(highest+lowest)-1))**share
+  })
+  eye.set(mix(at.x,eye.x,stand),mix(at.y,eye.y,stand),mix(at.z,eye.z,stand))
+  let tilt=0
+  men.forEach((p,i)=>{if(shares[i]>0)tilt+=shares[i]*past(heightOf(topOf(p),view)/half-highest)*half})
+  if(tilt<=0)return
+  const across=Math.hypot(at.x-eye.x,at.z-eye.z),pitch=Math.atan2(at.y-eye.y,across)
+  at.y=eye.y+across*Math.tan(Math.min(pitch+tilt,Math.max(pitch,steepest)))
 }

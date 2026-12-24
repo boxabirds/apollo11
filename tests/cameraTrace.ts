@@ -22,7 +22,7 @@ import {hull,SightMesh} from './sight-line.ts'
 // the same clock, director, cockpit glances, maps and handovers.
 setTerrain(readFileSync('public/assets/world/tranquility.bin').buffer as ArrayBuffer)
 if(!globalThis.GPUBufferUsage)Object.assign(globalThis,{GPUBufferUsage:{INDEX:16,VERTEX:32,COPY_DST:8}})
-const device={createBuffer:({size}:GPUBufferDescriptor)=>({getMappedRange:()=>new ArrayBuffer(size),unmap(){}})} as unknown as GPUDevice
+export const device={createBuffer:({size}:GPUBufferDescriptor)=>({getMappedRange:()=>new ArrayBuffer(size),unmap(){}})} as unknown as GPUDevice
 
 // The map keeps its labels in the page. An element that takes anything will do.
 const element=():unknown=>new Proxy(function(){},{
@@ -234,14 +234,17 @@ export const covered=(c:Cover)=>c.head>.5||c.body>.5
 export type Run={start:Phase|'bulk',at?:FieldStart,cover?:boolean,touch?:number,veil?:boolean,trueClock?:boolean,
   /** The camera starts afresh with this picture, as after a jump in time. */
   jump?:(s:State)=>boolean,
+  /** With the live engine for loose objects: a world whose `loose` is prepared. */
+  live?:World,
   /** Each picture as it was drawn. */
   look?:(f:Frame,s:State)=>void,until?:(s:State)=>boolean,hz?:number,aspect?:number,seconds?:number}
-export function* play({at,cover:covers=false,touch,veil=false,start,trueClock=false,jump,look:see,until,hz=60,aspect=16/10,seconds=7200}:Run):Generator<Shot,void,void>{
+export function* play({at,cover:covers=false,touch,veil=false,start,trueClock=false,jump,live,look:see,until,hz=60,aspect=16/10,seconds=7200}:Run):Generator<Shot,void,void>{
   trial.on=trueClock
   const m=at?Mission.field(at,'easy'):start==='bulk'?Mission.field('bulk','easy'):Mission.start(start,'easy')
   m.setAutoPlay(true)
-  const w=new World(device),f=new Frame(new AnyMesh()),chart=new FlightChart(),leash=new Leash(),cockpit=new CockpitDirector()
-  w.shake=false;w.livePhysics=false
+  const w=live??new World(device),f=new Frame(new AnyMesh()),chart=new FlightChart(),leash=new Leash(),cockpit=new CockpitDirector()
+  w.shake=false;w.livePhysics=!!live
+  if(live)m.onSurfaceStep=s=>w.advanceSurface(s,f)
   const r={frame:f,canvas:{clientWidth:900*aspect,clientHeight:900}} as unknown as Renderer
   let prior='',visual=0
   const changed=()=>{

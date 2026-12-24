@@ -78,8 +78,7 @@ export async function armsBetween(from:number,to:number):Promise<Seen>{
 const tight:{from:number,to:number,depth:number,why:string}[]=[
   {from:0,to:3.8,depth:.158,why:'narrow hatch: the commander backs out past the pilot’s legs'},
   {from:254.7,to:255.4,depth:.098,why:'until B: he turns away from the plaque, his arm through the pilot’s'},
-  {from:1194.7,to:1198.8,depth:.108,why:'until B: both hands are at the camera at the table'},
-  {from:1860.9,to:1862,depth:.094,why:'until B: the commander reaches past the pilot at the box'},
+  {from:1860.7,to:1862,depth:.094,why:'until B: the commander reaches past the pilot at the box'},
   {from:2022.8,to:2025.1,depth:.119,why:'narrow hatch: he comes in beside the pilot'},
   {from:2027.3,to:2028.7,depth:.064,why:'narrow hatch: he stands up beside him'},
 ]
