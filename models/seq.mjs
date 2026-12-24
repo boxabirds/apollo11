@@ -26,11 +26,11 @@ function seqSeal(d){
     d.cyl('iron',[.874+k*.014,2.267,3.09],.012,.028,10,xAxis)
   }
   // The latches under the wide door turn on studs in the sill. A cable in a sleeve joins them to
-  // the lanyard on the right. The eye on the left takes the lanyard of the narrow door. Estimates.
+  // the lanyard on the right. The eye over the gap between the doors takes the lanyard of the narrow door. Estimates.
   for(const k of sides)d.box('iron',[.126+k*.391,1.271,2.98],[.03,.017,.07],.003)
   d.rod('blanket',[-.265,1.258,3.006],[.85,1.258,3.006],.005)
   d.rod('blanket',[.85,1.258,3.006],[.85,1.38,2.99],.005)
-  d.box('titanium',[-.79,2.267,2.972],[.03,.03,.06],.004)
+  d.box('titanium',[-.54,2.345,2.965],[.03,.03,.06],.004)
   d.box('dark',[.824,1.534,2.926],[.088,.326,.104],.007)
   d.box('kapton',[.838,1.524,2.988],[.072,.305,.028])
   for(const y of [1.405,1.592]){

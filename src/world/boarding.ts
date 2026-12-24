@@ -17,7 +17,7 @@ import {surfaceFrame,hatchFrames,padContact,type HatchPose} from './lander.ts'
 import type {Pose} from './body.ts'
 import type {Actor} from './fieldKit.ts'
 import {hang,ribbon,type SlackSpec} from './slack.ts'
-import {pulley} from './tether.ts'
+import {pulley,runsDown} from './tether.ts'
 
 // ALSJ 109:41:28 and 111:27:23–111:39:13. The pilot eases the door
 // partway shut after egress, leaving it unlatched. On return the pilot
@@ -393,7 +393,13 @@ const loopSlack=.34,returnSlack=.05
 const armLength=.645 // m, from the shoulder to the grip
 const leastSlack=.04 // m; with less than this it is drawn taut
 const slackWeb:SlackSpec={links:14,radius:.006,bend:.85,loss:1.2}
+// s after the lift began: the glove that lets go of the bar opens the clip of the hook beside it on its way out,
+// and the hooks slip off when the box pulls no more.
+const toHook=[5.02,5.3] as const,fromHook=[5.02,5.72] as const,unhooked=5.51
 const letGo=stowed+.5 // s after the lift began: his glove is off the box
+const hookEye=[.007,.104,0] as const // where the webbing holds a hook of the conveyor
+/** A hook on the bar of the box. */
+const clippedTo=(box:Matrix4,k:number)=>child(bailFrame(box,k,1),k*catchX,barHeight+.012,0,-k*.201,Math.PI/2)
 /** The pilot's gloves, on the strap and then on the box. Returns where the strap runs over them. */
 function pilotHands(s:State,t:number,cabin:Matrix4,box:Matrix4,top:Vector3,pilot?:Actor){
   if(!pilot?.pose.crawl||t<0||t>letGo)return
@@ -405,7 +411,7 @@ function pilotHands(s:State,t:number,cabin:Matrix4,box:Matrix4,top:Vector3,pilot
   const palms:Vector3[]=[]
   for(const k of [-1,1]){
     const side=k<0?'right':'left'
-    const haul=smooth(.059,1.097,t)*(1-(k===carries?smooth(stowed,letGo,t):smooth(5.021,5.723,t)))
+    const haul=smooth(.059,1.097,t)*(1-(k===carries?smooth(stowed,letGo,t):smooth(...fromHook,t)))
     const receive=k===carries?smooth(4.02,4.55,t):smooth(4.42,4.95,t)
     const stroke=.5+.5*k*Math.cos((t-1.42)*7.936)
     const grip=point(cabin,-.064+k*.146,4.364+.104*stroke,1.436+.119*stroke)
@@ -413,6 +419,7 @@ function pilotHands(s:State,t:number,cabin:Matrix4,box:Matrix4,top:Vector3,pilot
     // To the box as far as his arm goes, and he meets it there.
     const bar=point(box,-k*.081,.243,-.008).sub(joint).clampLength(0,armLength).add(joint)
     grip.lerp(bar,receive)
+    if(k!==carries)grip.lerp(point(clippedTo(box,carries),...hookEye),smooth(...toHook,t))
     const delta=grip.sub(joint)
     const reach=clamp(delta.length(),.213,armLength)
     const target=joint.addScaledVector(delta.normalize(),reach)
@@ -432,6 +439,34 @@ function pilotHands(s:State,t:number,cabin:Matrix4,box:Matrix4,top:Vector3,pilot
   }
   return palms
 }
+// The empty hooks run down to the box by their own weight, from the pulley, s after the lift begins.
+const runDown=[-3.5,.7] as const
+// Off the box each hook swings on the webbing it has, until it hangs under the pulley. The swing dies this fast, 1/s, an estimate.
+const swingLoss=1.5,stillAfter=9 // s
+// The strap outside the hatch is the heavier end: over the pulley it draws them up to this far below, m, clear of
+// the floor, in this time, s. Estimates.
+const hangs=.35,drawnUp=2,turnsIn=1
+const runOn=.2 // s, an estimate
+const apart=.036 // m, each to its side of the pulley, where they lean on one another
+const hookHeart=[0,.05,0] as const // its centre, which the webbing swings
+const swingStep=1/60 // s
+/** Where a weight on a line is, from where the line is held, this long after it was let go with this speed,
+ * while the line gets shorter. */
+function swung(from:Vector3,speed:Vector3,after:number){
+  const loose=from.length(),p=from.clone(),v=speed.clone(),was=V()
+  // The strap runs on over the pulley as fast as the box took it, and slows down.
+  const running=speed.dot(from)/loose*runOn
+  const drawn=(t:number)=>mix(loose+running*(1-Math.exp(-t/runOn)),Math.min(loose,hangs),smooth(0,drawnUp,t))
+  if(after>stillAfter)return V(0,-drawn(after),0)
+  for(let t=0;t<after;t+=swingStep){
+    const h=Math.min(swingStep,after-t)
+    v.multiplyScalar(1-swingLoss*h).y-=MOON_G*h
+    was.copy(p)
+    p.addScaledVector(v,h).setLength(drawn(t+h))
+    v.copy(p).sub(was).divideScalar(h)
+  }
+  return p
+}
 export function conveyor(f:Frame,s:State,box:Matrix4,commander?:Actor,pilot?:Actor){
   const a=s.astronaut
   if(a.work!==job.board||a.staging)return
@@ -443,14 +478,26 @@ export function conveyor(f:Frame,s:State,box:Matrix4,commander?:Actor,pilot?:Act
   // end marked R to the right rear. The two gated clips remain on
   // the conveyor when the crew are not carrying a box.
   const present=smooth(-1.312,.536,t)
-  const retract=smooth(5.574,6.772,t)
+  const retract=smooth(unhooked,6.772,t)
+  const lift=liftAt(a.workAt,a.legacyTransfer),firstLift=lift===pilotInside
+  /** A hook on its webbing, this long after he took it off the box. */
+  const swinging=(k:number,after:number,first:boolean)=>{
+    const on=(t:number)=>clippedTo(transferBox(s,t,box,first),k),from=on(unhooked)
+    const pivot=point(cabin,pulley[0]-apart*k,pulley[1],pulley[2]),start=point(from,...hookHeart)
+    const speed=start.clone().sub(point(on(unhooked-swingStep),...hookHeart)).divideScalar(swingStep)
+    const way=swung(start.sub(pivot),speed,after)
+    // It turns from the way it sat on the bar to the way it hangs.
+    const turn=new Quaternion().setFromUnitVectors(V(0,1,0),way.clone().normalize().negate())
+    const rest=M().makeRotationFromQuaternion(turn).multiply(child(cabin,0,0,0,0,Math.PI/2))
+    const hook=blendFrame(from.setPosition(0,0,0),rest.setPosition(0,0,0),smooth(0,turnsIn,after))
+    return hook.setPosition(pivot.add(way).sub(point(hook,...hookHeart)))
+  }
   const attach=(k:number)=>{
-    const park=child(cabin,.104-.072*k,4.402,1.812-.036*k,0,Math.PI/2)
-    const clip=child(bailFrame(box,k,1),k*catchX,barHeight+.012,0,-k*.201,Math.PI/2)
-    const take=smooth(-1.312,k>0?.442:.709,t)*(1-retract)
-    const hook=blendFrame(park,clip,take)
+    // Between the lifts they hang where the first one left them.
+    const hook=t>unhooked?swinging(k,t-unhooked,firstLift):
+      blendFrame(firstLift?child(cabin,.104-.072*k,4.402,1.812-.036*k,0,Math.PI/2):swinging(k,lift-pilotInside+t-unhooked,true),clippedTo(box,k),runsDown(...runDown,t))
     f.draw('lecHook',hook)
-    return point(hook,.007,.104,0)
+    return point(hook,...hookEye)
   }
   const anchor=attach(-1),lowEnd=attach(1)
   function span(u:Vector3,v:Vector3,width=.008){

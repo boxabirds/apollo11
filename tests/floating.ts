@@ -16,7 +16,7 @@ import {Frame,type Mesh} from '../src/gpu/geometry.ts'
 import {World} from '../src/world/world.ts'
 import {handBones} from '../src/world/glove.ts'
 import {bend,clothIndices,extent,shipped,Surface,type Shape,type Where} from './drawnContact.ts'
-import {driven,eagle,faults as known,gapOf,kickable,line,scenery,soft,tieOf,worn} from './floatingParts.ts'
+import {driven,eagle,faults as known,gapOf,kickable,line,scenery,soft,tieOf,tows,worn} from './floatingParts.ts'
 
 // Nothing floats. On every picture, a thing moves only if
 //  - the skin of a glove touches it, or a suit carries it,
@@ -37,6 +37,7 @@ const tieReach=.1
 const lag=.25
 const moonGravity=1.62 // m/s²
 const fallError=.5 // m/s², in a measured fall, downwards
+const stillTurn=.002,clearTurn=.01 // sines of half a turn from picture to picture: none, and one whose axis is well known
 /** Sideways: the middle of the box is not the centre of mass, and it turns, m/s². */
 const driftError=1.5
 const longestHandle=1.2 // m, from its middle to the joint
@@ -70,6 +71,8 @@ type Thing={
   soil?:{turn:number,yes:boolean}
   /** Of a cloth or a glove, whose own corners move. */
   data?:Float32Array,points?:Float64Array,stale?:boolean
+  /** The edge a door turns on, in its own frame and in that of what it hangs on. */
+  edge?:{on:string,mine:Vector3,theirs:Vector3}
   touching:Map<Thing,{rel:Float64Array,a:number,b:number,turn:number,hit:boolean,most:number,where:Where}>
 }
 export type Fault={key:string,kind:'moves'|'hangs',label:string,from:number,to:number,path:number,gap:number,nearest:string,glove:number}
@@ -128,9 +131,18 @@ export class Watch{
     // From touch to touch. The suits last: they are large, and few things hang on them.
     this.spread([...mayMove].filter(t=>!t.soft||gripped.has(t)),moving.filter(t=>!mayMove.has(t)||t.soft&&!gripped.has(t)),(t,u)=>{
       const tie=tieOf(t.name,u.name)
+      if(tie==='door'){
+        if(!this.joined(t,u,tie)||!this.turnsAt(t,u,limit))return false
+        const tied=[...drawn].filter(v=>tieOf(t.name,v.name)==='worked'&&this.joined(t,v,'worked'))
+        if(pull>limit&&tied.some(v=>paid(v)>0)&&tied.every(v=>paid(v)<=pull*(1+lag)+limit))accept(t,'worked by '+tied[0].key)
+        else if(this.coasts(t,dt))accept(t,'falls on '+u.key)
+        else return false
+        return true
+      }
       // What falls on its hinge does not take along what it hangs on.
       if(tieOf(u.name,t.name)==='hinge'&&this.why.get(u.key)?.startsWith('swings'))return false
       if(tie==='worked'){
+        if(all.some(v=>tieOf(t.name,v.name)==='door'))return false
         // What turns on a hinge of its own goes round faster than the line is drawn in.
         const turns=()=>all.some(v=>v!==u&&!line.test(v.name)&&tieOf(t.name,v.name)==='hinge'&&this.joined(t,v,'hinge'))
         if(!drawn.has(u)||!this.joined(t,u,tie)||t.moved>pull*(1+lag)+limit&&!turns())return false
@@ -148,6 +160,18 @@ export class Watch{
       accept(t,(tie==='hinge'?'swings on ':'with ')+u.key)
       return true
     },[...loose.filter(t=>t.moved<=limit),...suits])
+    // What his glove moves, itself or by a line on it, takes along the lines tied to it, and those what hangs on them.
+    // One such thing, not one after another.
+    for(const v of loose.filter(v=>tows.test(v.name)&&v.moved>limit)){
+      const led=gripped.has(v)||v.moved<=pull*(1+lag)+limit&&[...drawn].some(u=>tieOf(v.name,u.name)==='worked'&&this.joined(v,u,'worked'))
+      if(!led)continue
+      const lines=loose.filter(u=>line.test(u.name)&&!drawn.has(u)),towed=lines.filter(u=>tieOf(u.name,v.name)==='fast'&&this.joined(u,v,'fast'))
+      this.spread(towed,lines.filter(u=>!towed.includes(u)),(t,u)=>{
+        if(!this.joined(t,u,tieOf(t.name,u.name)??tieOf(u.name,t.name)))return false
+        towed.push(t);return true
+      })
+      for(const t of moving)if(!mayMove.has(t)&&t.moved<=v.moved*(1+lag)+limit&&towed.some(u=>tieOf(t.name,u.name)==='worked'&&this.joined(t,u,'worked')))accept(t,'worked by '+v.key)
+    }
     // The end of a tape or a line that nobody draws swings or falls with it, but gains nothing by itself.
     const lines=loose.filter(u=>line.test(u.name)),ends=moving.filter(t=>!mayMove.has(t)&&!t.soft&&this.coasts(t,dt)).filter(t=>{
       const u=lines.find(u=>['hinge','worked'].includes(tieOf(t.name,u.name)!)&&this.joined(t,u,tieOf(t.name,u.name)))
@@ -237,6 +261,29 @@ export class Watch{
     return gone.dot(push)>0&&gone.length()<=push.length()*(1+lag)
   }
   /** The handle in his glove takes it along. Both ways are taken at the joint between them. */
+  /** Whether its way on the other one is a turn about an edge where they meet. */
+  private turnsAt(t:Thing,u:Thing,limit:number){
+    if(!t.prior||!u.prior)return false
+    const inU=(at:Float64Array,on:Float64Array)=>new Matrix4().fromArray(on).invert().multiply(new Matrix4().fromArray(at))
+    const now=inU(t.at,u.at),way=now.clone().multiply(inU(t.prior,u.prior).invert())
+    const q=new Quaternion().setFromRotationMatrix(way),axis=new Vector3(q.x,q.y,q.z),half=axis.length()
+    const gone=new Vector3().setFromMatrixPosition(way)
+    // Standing still on the other one, which itself moves.
+    if(half<stillTurn)return shift(t,u.at,u.prior)<=limit
+    axis.divideScalar(half)
+    const along=axis.dot(gone)
+    if(Math.abs(along)>limit)return false
+    gone.addScaledVector(axis,-along)
+    // The line that stays where it is, as he sees it in the frame of the other one.
+    const edge=gone.clone().add(axis.clone().cross(gone).multiplyScalar(q.w/half)).multiplyScalar(.5)
+    const mine=now.clone().invert()
+    if(!crosses(t,edge.clone().applyMatrix4(mine),axis.clone().transformDirection(mine))||!crosses(u,edge,axis))return false
+    // And it is the same edge as before.
+    const gap=gapOf(t.name,u.name)!
+    if(t.edge?.on===u.key)return t.edge.mine.clone().applyMatrix4(now).distanceTo(t.edge.theirs)<=gap
+    if(half>clearTurn)t.edge={on:u.key,mine:edge.clone().applyMatrix4(mine),theirs:edge}
+    return true
+  }
   private led(t:Thing,handle:Thing){
     if(!t.prior||!handle.prior)return false
     const joint=new Vector3(...heart(t,t.at))
@@ -411,6 +458,20 @@ function relative(a:ArrayLike<number>,b:ArrayLike<number>){
   return out
 }
 /** The furthest any corner went, m: over the ground, or against another thing that went from `was` to `now`. */
+/** How much longer or shorter this piece of a line got, m: what runs through the last ring before its end. */
+const paid=(t:Thing)=>t.prior?Math.abs(Math.hypot(t.at[4],t.at[5],t.at[6])-Math.hypot(t.prior[4],t.prior[5],t.prior[6])):0
+/** Whether a straight line, in its own frame, goes through its box, or as near as things on it touch it. */
+function crosses(t:Thing,from:Vector3,way:Vector3){
+  const box=t.shape?.box
+  if(!box)return false
+  let near=-Infinity,far=Infinity
+  for(let i=0;i<3;i++){
+    const lo=box.lo[i]-partTouch-from.getComponent(i),hi=box.hi[i]+partTouch-from.getComponent(i),d=way.getComponent(i)
+    if(Math.abs(d)<1e-9){if(lo>0||hi<0)return false;continue}
+    near=Math.max(near,Math.min(lo/d,hi/d));far=Math.min(far,Math.max(lo/d,hi/d))
+  }
+  return near<=far
+}
 function shift(t:Thing,now?:ArrayLike<number>,was?:ArrayLike<number>){
   if(!t.prior)return 0
   if(!t.corners.length)return t.moved

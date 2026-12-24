@@ -297,3 +297,31 @@ test('the common seam follows the turning pelvis continuously through the crawl'
     })
   }
 })
+
+test('the hooks of the conveyor fall no faster than the Moon pulls, and go up only with a load',()=>{
+  const {draws,sample,inv}=checkpoint(),dt=1/30,rate=1/dt
+  const cabinFloor=3.725,inside=2.1 // m, of Eagle
+  const allowed=.02 // m²/s² in a picture: a drawn curve is not exact
+  for(const lift of [pilotInside,secondLift]){
+    const loaded=(t:number)=>t>lift+.7&&t<lift+5.52 // on the box, which they lift
+    const was:Vector3[][]=[]
+    let lowest=Infinity
+    for(let t=lift-5;t<lift+12;t+=dt){
+      sample(t)
+      was.push(draws.get('lecHook')!.map(m=>point(m,.007,.104,0))) // the eye, on the webbing
+      assert.equal(was.at(-1)!.length,2)
+      for(const m of draws.get('lecHook')!){
+        const p=point(m,0,-.02,0).applyMatrix4(inv)
+        assert(p.z>inside||p.y>cabinFloor,`a hook goes into the floor at ${(t-lift).toFixed(2)} s, ${p.y.toFixed(3)}`)
+      }
+      lowest=Math.min(lowest,...was.at(-1)!.map(p=>p.y))
+      const [a,b,c]=was.slice(-3)
+      if(!c||loaded(t)||loaded(t-2*dt))continue
+      a.forEach((p,i)=>{
+        const gain=((c[i].distanceTo(b[i])*rate)**2-(b[i].distanceTo(p)*rate)**2)/2+MOON_G*(c[i].y-p.y)/2
+        assert(gain<allowed,`hook ${i} gains ${gain.toFixed(3)} at ${(t-lift).toFixed(2)} s`)
+      })
+    }
+    assert(lowest<was[0][0].y-1.8,'they do go down to the box')
+  }
+})

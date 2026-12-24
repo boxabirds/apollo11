@@ -1,10 +1,11 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {Matrix4,Vector3} from 'three'
+import {Matrix4,Quaternion,Vector3} from 'three'
 import {lunarSurface} from '../src/flight/rocks.ts'
 import {handBones} from '../src/world/glove.ts'
 import {shipped} from './drawnContact.ts'
 import {Watch} from './floating.ts'
+import {doorTapes,drawnOut,fairlead,sideDoor,wideDoor} from '../src/world/seq.ts'
 
 // The check of floating things, checked itself: what a boot may push, and what may run on along a rail.
 const recordSize=24,pictures=10,end=1.2
@@ -182,4 +183,56 @@ const end=tip(rod,rodAt(0),1),{lo,hi}=shipped('seqTape')!.box
   assert.deepEqual(hangs(t=>-goes(.06)(t)),[],'it goes down')
   assert.deepEqual(hangs(goes(.06)),['seqHook'],'it rises at one speed')
   assert.deepEqual(hangs(t=>.08*Math.max(0,t-.3)**2),['seqHook'],'it rises faster and faster')
+})
+
+// The doors of the instrument bay: a glove draws the white and the striped tape out of the seal.
+const loose=2 // he draws more than the white tape needs: the striped one pays out nearly twice as fast
+const tapeWidth=.01,loopAt=new Vector3(0,-.75,.45) // m, from the seal to his glove at first
+const piece=(a:Vector3,b:Vector3)=>new Matrix4().makeRotationFromQuaternion(new Quaternion().setFromUnitVectors(new Vector3(0,1,0),b.clone().sub(a).normalize()))
+  .setPosition(a).scale(new Vector3(tapeWidth,a.distanceTo(b),tapeWidth))
+type Opening={open:(t:number)=>number,out?:(t:number)=>number,slip?:(t:number)=>number,tied?:boolean}
+const wide=({open,out,slip=()=>0,tied=true}:Opening)=>watch(t=>{
+  const bay=onRod('seqSeal'),{upper,lower}=wideDoor(bay,open(t)),ways=doorTapes(bay,1,open(t))
+  const first=drawnOut(bay,1,open(0)).white,more=out?.(t)??loose*(drawnOut(bay,1,open(t)).white-first)
+  const loop=new Vector3(...fairlead(1)).applyMatrix4(bay).addScaledVector(loopAt,1+more/loopAt.length())
+  const hands=[1,-1].map(k=>[new Vector3(...fairlead(k)).applyMatrix4(bay),loop] as const)
+  const palm=tip('gripGlove',new Matrix4(),-1),lines=tied?[ways.lift,ways.shut]:[]
+  return [[rod,rodAt(0)],['seqSeal',bay],['seqUpper',at(0,slip(t),0).multiply(upper)],['seqLower',at(0,slip(t),0).multiply(lower)],
+    ['gripGlove',at(...loop.clone().sub(palm).toArray())],
+    ...[...hands,...lines.flatMap(way=>way.slice(1).map((p,i)=>[way[i],p] as const))].map(([a,b])=>['seqTape',piece(a,b)] as Drawn)] as Drawn[]
+},['moves','hangs']).filter(k=>/^seq(Upper|Lower)/.test(k)).sort()
+const both=['seqLower','seqUpper'],swing=(from:number,to:number,rate:number)=>(t:number)=>from+Math.sign(to-from)*Math.min(Math.abs(to-from),rate*Math.max(0,t-.3))
+test('a door opens by the tape in his glove, and no faster than that runs',()=>{
+  const opens=swing(.2,.9,.8)
+  assert.deepEqual(wide({open:opens}),[],'as far as he draws')
+  assert.deepEqual(wide({open:opens,out:()=>0}),both,'with the tape at rest')
+  assert.deepEqual(wide({open:opens,tied:false}),both,'with no tape on it')
+  assert.deepEqual(wide({open:opens,out:t=>.03*Math.max(0,t-.3)}),both,'much faster than the tape')
+})
+test('a door stays on its hinge',()=>{
+  assert.deepEqual(wide({open:swing(.2,.9,.8),slip:t=>.3*Math.max(0,t-.3)}),both,'the hinge goes up with it')
+  const leaves=(way:(t:number)=>Matrix4)=>watch(t=>{const bay=onRod('seqSeal');return [[rod,rodAt(0)],['seqSeal',bay],['seqSide',way(t).multiply(sideDoor(bay,.5))]]},['moves','hangs'])
+  assert.deepEqual(leaves(t=>at(0,-goes(.1)(t),0)),['seqSide'],'it slides down its edge')
+  assert.deepEqual(leaves(()=>at(0,0,0)),[])
+})
+
+// His glove lifts the traveller, and a hook hangs on a tape tied to it.
+const towing=({lifts=goes(.3),hook=lifts,off=0,between=false}:{lifts?:(t:number)=>number,hook?:(t:number)=>number,off?:number,between?:boolean})=>watch(t=>{
+  const up=(m:Matrix4,way:(t:number)=>number)=>at(0,way(t),0).multiply(m)
+  const traveller=onRod('seqTraveller'),low=tip('seqTraveller',traveller,-1),high=tip('seqTraveller',traveller,1)
+  const palm=tip('gripGlove',new Matrix4(),-1),end=low.clone().add(new Vector3(0,-off-stretch.seqTape,0))
+  const tape=piece(low.clone().add(new Vector3(0,-off,0)),end),eye=tip('seqHook',new Matrix4(),1)
+  // With something between: he lifts the carrier, which stands under the glove and on the traveller.
+  const other=tip('seqCarrier',new Matrix4(),-1),carrier=at(high.x-other.x,high.y-other.y,high.z-other.z),top=between?tip('seqCarrier',carrier,1):high
+  return [[rod,rodAt(0)],['seqTraveller',up(traveller,lifts)],...between?[['seqCarrier',up(carrier,lifts)]]:[],
+    ['gripGlove',up(at(top.x-palm.x,top.y-palm.y,top.z-palm.z),lifts)],['seqTape',up(tape,lifts)],
+    ['seqHook',up(at(end.x-eye.x,end.y-eye.y,end.z-eye.z),hook)]] as Drawn[]
+}).filter(k=>k==='seqHook')
+test('a tape on the traveller in his glove brings its hook along, and only that',()=>{
+  const faster=(t:number)=>.3*Math.max(0,t-.3)+.4*Math.max(0,t-.3)**2
+  assert.deepEqual(towing({}),[])
+  assert.deepEqual(towing({lifts:()=>0,hook:t=>.08*Math.max(0,t-.3)**2}),['seqHook'],'the traveller stands still')
+  assert.deepEqual(towing({hook:faster}),['seqHook'],'faster than the traveller')
+  assert.deepEqual(towing({off:lift}),['seqHook'],'the tape 5 cm off the traveller')
+  assert.deepEqual(towing({between:true}),['seqHook'],'another thing between the glove and the traveller')
 })

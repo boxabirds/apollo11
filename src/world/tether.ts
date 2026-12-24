@@ -1,7 +1,7 @@
 import type {Matrix4,Vector3} from 'three'
 import access from '../data/egress.json' with {type:'json'}
 import {M,V,child,type Frame} from '../gpu/geometry.ts'
-import {smooth} from '../flight/math.ts'
+import {clamp,smooth} from '../flight/math.ts'
 import {job} from '../flight/jobs.ts'
 import {dataCamera,lineDown,mountAfter,sinceStepOff} from '../flight/dataCamera.ts'
 import type {State} from '../flight/state.ts'
@@ -64,10 +64,16 @@ function slackStrap(f:Frame,from:Vector3,to:Vector3,slack=sag,length=spare(from.
   if(across.lengthSq()<1e-12)across.set(1,0,0)
   ribbon(f,'cable',line,across.normalize(),V(strapWidth,1,strapThickness),true)
 }
+const braking=.85 // the share of its way that a thing runs freely down a line before he slows it. An estimate
+/** How far it has run by its own weight, from rest at `a` to rest at `b`, s. */
+export const runsDown=(a:number,b:number,t:number)=>{
+  const u=clamp((t-a)/(b-a))
+  return u<braking?u*u/braking:1-(1-u)**2/(1-braking)
+}
 /** Where the camera hangs as it comes down, and the strap's lower end. */
 function lowerEnd(actor:Actor){return pos(actor.frame,...leftHand)}
 export function cameraOnLine(s:State,cabin:Matrix4,actor:Actor){
-  const u=smooth(...lineDown,sinceStepOff(s))
+  const u=runsDown(...lineDown,sinceStepOff(s))
   const top=pos(cabin,...sill),end=lowerEnd(actor)
   // Keep the rear clip on a rendered segment. Smooth the attitude
   // through each joint by using the tangent of the underlying curve.

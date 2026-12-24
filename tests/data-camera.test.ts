@@ -5,12 +5,13 @@ import {gunzipSync} from 'node:zlib'
 import {M,V,Frame} from '../src/gpu/geometry.ts'
 import {cameraHook,cameraFrame,cameraOnTable,cameraGrip,chestMount,magazineBehind} from '../src/world/dataCamera.ts'
 import {controller} from '../src/data/rcu.ts'
-import {Box3,Line3,Triangle,type Matrix4} from 'three'
+import {Box3,Line3,Triangle,type Matrix4,type Vector3} from 'three'
 import {Mission} from '../src/flight/mission.ts'
 import {setTerrain} from '../src/flight/terrain.ts'
 import {lastSetDown,lineDown,sinceStepOff} from '../src/flight/dataCamera.ts'
 import {collectFoilTime} from '../src/flight/operations.ts'
 import {job} from '../src/flight/jobs.ts'
+import {MOON_G} from '../src/flight/dynamics.ts'
 import {sealCrew} from '../src/flight/closeout.ts'
 import {station} from '../src/world/fieldKit.ts'
 import {solvePose} from '../src/world/body.ts'
@@ -88,6 +89,27 @@ test('the camera stays on the webbing without passing it through magazine S',()=
   assert(count>180,'missing the descent')
   assert(miss<1e-6,'the strap misses the clip by '+miss+' m')
   assert(Number.isFinite(penetration)&&penetration<-.003,'broad edge passes the case by '+penetration+' m')
+})
+
+test('the camera runs down the webbing no faster than its weight takes it',()=>{
+  const m=Mission.start('eva','easy'),s=m.s,a=s.astronaut,f=new Frame(new Map()),was:Vector3[]=[]
+  const step=1/60,every=6,rate=1/(step*every)
+  f.draw=(id,matrix)=>{if(id==='filmBody')was.push(V().setFromMatrixPosition(matrix))}
+  const allowed=.005 // m²/s²: the ends of the pieces of the webbing
+  for(let tick=0;tick<12000;tick++){
+    if(s.hold)m.act()
+    m.step(step)
+    if(a.ladder<1||a.printAt<0||sinceStepOff(s)<lineDown[0])continue
+    if(sinceStepOff(s)>=lineDown[1])break
+    if(tick%every)continue
+    tether(s,f,lead(s))
+    const [p,q,r]=was.slice(-3)
+    if(!r)continue
+    const gain=((r.distanceTo(q)*rate)**2-(q.distanceTo(p)*rate)**2)/2+MOON_G*(r.y-p.y)/2
+    assert(gain<allowed,`it gains ${gain.toFixed(3)} at ${sinceStepOff(s).toFixed(2)} s`)
+  }
+  assert(was.length>20)
+  assert(was[0].y-was.at(-1)!.y>2,'it comes down')
 })
 
 const rail=new Box3(V(-.95,-.0055,-.151),V(.72,.0255,-.109)) // 31 × 42 mm crossbar in mesa()

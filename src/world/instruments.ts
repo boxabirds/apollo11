@@ -23,7 +23,7 @@ import {V,M,X,Y,Z,child,type Frame} from '../gpu/geometry.ts'
 import {surfaceFrame} from './lander.ts'
 import {hardware,loose,type LooseSpec} from './loose.ts'
 import {panel,rodPanel,ringPanel} from './gloveContact.ts'
-import {scienceBay,seqDoors,bayMotion,palletMotion,sideDoor,sideHandle,sideLanyard} from './seq.ts'
+import {scienceBay,seqDoors,bayMotion,palletMotion,sideDoor,sideHandle,doorTapes,drawnOut,fairlead} from './seq.ts'
 import {between,grasp,origin,phase,place,pos,poseAt,type Actor} from './fieldKit.ts'
 import type {Surface} from './cord.ts'
 import {along,droop,hang,ribbon,type Freed,type SlackSpec} from './slack.ts'
@@ -115,6 +115,10 @@ const tapeSlack={rest:.012,idle:.16,dropped:.1} as const // m, estimates
 // He lets go of the loop, and it swings back by its own weight: a quarter of a swing on 1.2 m of tape
 // takes 1.35 s on the Moon.
 const letLoop=5.49,loopBack=6.95
+// While a door turns, his glove goes as far as the tape does. How much of it is out when he begins to open the
+// wide door and to shut it, m, and when he follows the tape, s of the bay.
+const pulled={white:1.26,striped:1.296} as const
+const opening=[3.7,3.947,5.432,5.8] as const,closing=[23.5,23.607,24.709,24.77] as const
 function bayTapes(s:State,f:Frame,bay:Matrix4,time:number,pilot?:Actor){
   const {clock:t,cover:peel,unlock,side,door}=bayMotion(time)
   // After letting go, measure free flight in crew seconds. Slowing an
@@ -144,6 +148,13 @@ function bayTapes(s:State,f:Frame,bay:Matrix4,time:number,pilot?:Actor){
     end=between(end,palm,pull*(1-release))
     const close=closeGrip(pilot.frame,door,side)
     end=between(end,close,take)
+    const out=drawnOut(bay,side,door)
+    for(const [k,length,when] of [[1,pulled.white+out.white,opening],[-1,pulled.striped+out.striped,closing]] as const){
+      const w=hold(t,...when as readonly [number,number,number,number])
+      if(!w)continue
+      const way=pos(end,k*.084,0,0).sub(pos(bay,...fairlead(k)))
+      end.setPosition(origin(end).addScaledVector(way.clone().normalize(),w*(length-way.length())))
+    }
   }
   let drop=0
   if(t>=letGo)({end,drop}=discard(bay,releaseClock(letGo)))
@@ -210,12 +221,12 @@ function bayTapes(s:State,f:Frame,bay:Matrix4,time:number,pilot?:Actor){
     pilot.pose.neckPitch=.143*door+.124*lift+.222*close
   }
   for(const k of [-1,1]){
-    const guide=pos(bay,.874+k*.014,2.267,3.114)
+    const guide=pos(bay,...fairlead(k))
     // The tape that works is taut and the other one is slack: white to open, striped to shut.
     const more=tapeSlack.rest+(k<0?1:0)*tapeSlack.idle*pull*(1-release)+(k<0?0:1)*tapeSlack.idle*take*(1-drop)+tapeSlack.dropped*drop
     lanyard(f,end,guide,k,more)
   }
-  span(f,'seqTape',...sideLanyard(bay,side))
+  for(const way of Object.values(doorTapes(bay,side,door)))for(let i=1;i<way.length;i++)span(f,'seqTape',way[i-1],way[i])
   return {end,strip}
 }
 const lug=[.139,.146,.327] as const

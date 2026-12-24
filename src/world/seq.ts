@@ -1,4 +1,4 @@
-import type {Matrix4} from 'three'
+import type {Matrix4,Vector3} from 'three'
 import {V,Y,child,type Frame} from '../gpu/geometry.ts'
 import {clamp,smooth} from '../flight/math.ts'
 import {unloadClock} from '../flight/science.ts'
@@ -8,23 +8,50 @@ import {unloadClock} from '../flight/science.ts'
 // folds over the upper before either extraction track can move.
 export const scienceBay=(lower:Matrix4)=>lower.clone().multiply(Y(.75*Math.PI))
 export const doorZ=2.977
-// The narrow door on the left has its own hinge (ALSJ 110:53:14). Its handle, and where its
-// retract lanyard is tied, in its own frame. The eye for that lanyard is on the seal, m.
+// The narrow door on the left has its own hinge (ALSJ 110:53:14). Its handle, in its own frame, m.
 export const sideHandle=[.216,-.343,.05] as const
-const sideTie=[.2,.46,.028] as const,sideEye=[-.79,2.267,3] as const
 export const sideDoor=(bay:Matrix4,open:number)=>child(bay,-.804,1.799,doorZ,0,-1.824*open)
-/** The lanyard of the narrow door, from its top edge to the eye. */
-export const sideLanyard=(bay:Matrix4,open:number)=>
-  [V(...sideTie).applyMatrix4(sideDoor(bay,open)),V(...sideEye).applyMatrix4(bay)] as const
+/** The two leaves of the wide door: the lower one folds up over the upper one. */
+export function wideDoor(bay:Matrix4,open:number){
+  const upper=child(bay,.126,2.31,doorZ,-1.486*open)
+  return {upper,lower:child(upper,0,-.51,0,2.839*open)}
+}
+// Where the two tapes of the loop run through the seal on the right, white and striped, m. From there the white
+// one goes to the lower leaf, just under the fold, which it lifts. The striped one goes round a post of the jamb to
+// the upper leaf, and over the doors to the narrow one, and draws both shut. They are tied near the hinges:
+// a short pull at the loop turns a door all the way. No photograph shows these ends: estimates.
+export const fairlead=(k:number)=>[.874+k*.014,2.267,3.114] as const
+const liftTie=[.651,-.06,.034] as const,shutTie=[.668,-.34,.012] as const,post=[.866,1.592,3.108] as const
+const sideTie=[.05,.46,.028] as const,sideEye=[-.54,2.35,2.995] as const,overDoors=[.86,2.37,2.995] as const
+// The white one also works the latches, by a cable in a sleeve along the sill.
+const latchCable=[[.85,1.385,2.995],[.85,1.258,3.012],[-.265,1.258,3.012]] as const
+type Point=readonly [number,number,number]
+/** The way of the tapes from the seal to the doors. */
+export function doorTapes(bay:Matrix4,side:number,open:number){
+  const at=(p:Point,m=bay)=>V(...p).applyMatrix4(m),{upper,lower}=wideDoor(bay,open)
+  return {
+    lift:[at(fairlead(1)),at(liftTie,lower)],
+    latch:[at(fairlead(1)),...latchCable.map(p=>at(p))],
+    shut:[at(fairlead(-1)),at(post),at(shutTie,upper)],
+    side:[at(fairlead(-1)),at(overDoors),at(sideEye),at(sideTie,sideDoor(bay,side))],
+  }
+}
+const long=(way:Vector3[])=>way.slice(1).reduce((sum,p,i)=>sum+p.distanceTo(way[i]),0)
+/** How much tape the loop has drawn out of the seal, m: the white one to open the wide door, the striped one to
+ * shut both. */
+export function drawnOut(bay:Matrix4,side:number,open:number){
+  const now=doorTapes(bay,side,open),shut=doorTapes(bay,1,0),wide=doorTapes(bay,1,1)
+  return {white:long(shut.lift)-long(now.lift),striped:long(wide.shut)-long(now.shut)+long(wide.side)-long(now.side)}
+}
 export function seqDoors(f:Frame,bay:Matrix4,side=0,open=0,insulation?:Matrix4,unlatch=0){
   f.draw('seqSeal',bay)
   const cover=insulation??child(bay,.85,1.509,3.108)
   f.draw('seqBlanket',cover)
   for(const k of [-1,1])f.draw('seqStop',child(bay,.126+k*.391,1.271,3.031,0,0,Math.PI-k*1.627*unlatch))
   f.draw('seqSide',sideDoor(bay,side))
-  const top=child(bay,.126,2.31,doorZ,-1.486*open)
-  f.draw('seqUpper',top)
-  f.draw('seqLower',child(top,0,-.51,0,2.839*open))
+  const {upper,lower}=wideDoor(bay,open)
+  f.draw('seqUpper',upper)
+  f.draw('seqLower',lower)
   return cover
 }
 
