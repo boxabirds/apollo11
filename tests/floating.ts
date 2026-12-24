@@ -15,6 +15,7 @@ import {lunarSurface} from '../src/flight/rocks.ts'
 import {Frame,type Mesh} from '../src/gpu/geometry.ts'
 import {World} from '../src/world/world.ts'
 import {handBones} from '../src/world/glove.ts'
+import {BodyWatch,type Known} from './bodies.ts'
 import {bend,clothIndices,extent,shipped,Surface,type Shape,type Where} from './drawnContact.ts'
 import {driven,eagle,faults as known,gapOf,kickable,line,scenery,soft,tieOf,tows,worn} from './floatingParts.ts'
 
@@ -78,6 +79,7 @@ type Thing={
 export type Fault={key:string,kind:'moves'|'hangs',label:string,from:number,to:number,path:number,gap:number,nearest:string,glove:number}
 
 export class Watch{
+  men?:BodyWatch
   readonly faults:Fault[]=[]
   /** Why each thing may move on this picture. For a closer look. */
   readonly why=new Map<string,string>()
@@ -531,7 +533,7 @@ export async function play(start:FieldStart|'eva',until:number,look?:(w:Watch,p:
   const world=new World(device),frame=new Frame(new Buffers()),watch=new Watch()
   world.shake=false
   loadFlagVideo(Uint8Array.from(gunzipSync(readFileSync('public/assets/models/nylon.gv'))).buffer)
-  const loose=world.loose
+  const loose=world.loose,men=watch.men=new BodyWatch()
   await loose.prepare()
   mission.onSurfaceStep=s=>world.advanceSurface(s,frame)
   for(let n=1;;n++){
@@ -545,6 +547,7 @@ export async function play(start:FieldStart|'eva',until:number,look?:(w:Watch,p:
       bodies:[...bodies(loose.world as unknown as Physics|undefined)]}
     watch.see(picture)
     watch.state=s
+    men.see(picture.label+', '+s.time.toFixed(1)+' s',1/pictures)
     look?.(watch,picture)
   }
   return watch
@@ -554,7 +557,7 @@ const margin={share:.15,time:.25,path:.05} // of the size, s, m
 const cm=(x:number)=>x===Infinity?'more than '+gaps.at(-1)!*100+' cm':'under '+Math.round(x*100)+' cm'
 export const describe=(e:Fault)=>`${e.label}: ${e.key} ${e.kind==='moves'?'moves by itself':'hangs in mid-air'} for ${(e.to-e.from).toFixed(1)} s, `+
   `${e.path.toFixed(2)} m; nearest ${e.nearest||'thing'} ${cm(e.gap)}, glove ${cm(e.glove)}`
-export function noFloating(start:FieldStart|'eva',until:number,part:number,atEnd?:(w:Watch)=>void){
+export function noFloating(start:FieldStart|'eva',until:number,part:number,atEnd?:(w:Watch)=>void,bodies:readonly Known[]=[]){
   test('nothing moves or hangs by itself on the walk from '+start+' to job '+until,async()=>{
     const watch=await play(start,until),mine=known.filter(k=>k.part===part),met=new Set<typeof known[number]>()
     assert.deepEqual([...watch.unknown],[],'every drawn thing has a mesh')
@@ -566,6 +569,9 @@ export function noFloating(start:FieldStart|'eva',until:number,part:number,atEnd
     })
     assert.deepEqual(fresh.map(describe),[],'new or worse than the list in floatingParts.ts')
     assert.deepEqual(mine.filter(k=>!met.has(k)).map(k=>k.why),[],'mended: take these off the list in floatingParts.ts')
+    const {fresh:inside,mended}=watch.men!.end(bodies)
+    assert.deepEqual(inside,[],'a limb inside a body')
+    assert.deepEqual(mended,[],'mended: take these off the list')
     atEnd?.(watch)
   })
 }

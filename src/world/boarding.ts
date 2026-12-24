@@ -5,7 +5,7 @@ import {deckSupport} from './armature.ts'
 import {liftAt,secondLift,lockFilm,recoverFilm,magazineOff} from '../flight/closeout.ts'
 import access from '../data/egress.json' with {type:'json'}
 import {composeView,type Tracking} from './firstCamera.ts'
-import {Quaternion,type Matrix4,type Vector3} from 'three'
+import {Matrix4,Quaternion,type Vector3} from 'three'
 import {M,V,X,Y,child,type Frame} from '../gpu/geometry.ts'
 import type {State} from '../flight/state.ts'
 import {job,boardSite,buddyReturn,ladderTime,padApproach,pilotPorch,pilotInside,crawlTime,secondExit,secondLanding,sealedAt} from '../flight/fieldwork.ts'
@@ -234,6 +234,8 @@ function crawl(s:State,clock:number,pilot:boolean,inbound:boolean):Actor{
 // The pilot is still inside while the commander backs out. Use the
 // same stance he starts from at his own egress. The forward lean and
 // return to the station during the bag pass are reconstructed.
+// How far he stands aside and lifts a foot, m, and when he comes back, s. Estimates.
+const makeWay={side:.24,lift:.04,back:4.2,time:.8,lead:.5} as const
 export function atHatch(s:State){
   const p=crawl(s,crawlTime,true,false),base=orient(s)
   const r=p.pose.crawl!,t=s.astronaut.exitTime
@@ -242,10 +244,22 @@ export function atHatch(s:State){
   const chest=child(base,-.188,4.198,1.043+.174*reach,.971)
   const lumbar=point(chest,0,B.lumbarY,B.lumbarZ)
   const pelvis=child(base,0,0,0,.373).setPosition(lumbar).multiply(M(0,-B.lumbarY,-B.lumbarZ))
-  r.chest=blendFrame(r.chest,chest,bend)
+  const bowed=blendFrame(r.chest,chest,bend),along=bowed.clone().multiply(r.chest.clone().invert())
+  // His hands go down with his chest, or he would bow onto them.
+  p.pose.left!.applyMatrix4(along);p.pose.right!.applyMatrix4(along)
+  r.chest=bowed
   r.pelvis=blendFrame(r.pelvis,pelvis,bend)
   p.pose.right!.lerp(point(base,-.319,3.918,1.782),bend)
   p.pose.neckPitch=.186*bend
+  // Until the commander is past he stands a step away from him, and then comes back foot by foot.
+  const over=(q:Matrix4|Vector3,gone:number,up=0)=>{
+    const by=V(-makeWay.side*gone,makeWay.lift*up).transformDirection(base).multiplyScalar(Math.hypot(makeWay.side*gone,makeWay.lift*up))
+    return q instanceof Matrix4?q.copy(M().setPosition(by).multiply(q)):q.add(by)
+  }
+  const gone=(late:number)=>1-smooth(makeWay.back+late,makeWay.back+late+makeWay.time,t)
+  const body=gone(makeWay.lead/2)
+  for(const q of [r.chest,r.pelvis,p.frame,p.pose.left!,p.pose.right!])over(q,body)
+  p.pose.treads!.forEach((q,i)=>{const g=gone(i?0:makeWay.lead);over(q!,g,4*g*(1-g))})
   return p
 }
 

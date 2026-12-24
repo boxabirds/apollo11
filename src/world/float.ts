@@ -17,6 +17,8 @@ export interface Drift{
   hands?:readonly [Vector3?,Vector3?]
   /** How firmly each hand takes its hold, 0 (relaxed in front) to 1 (default). */
   grip?:readonly [number,number]
+  /** How far a free hand is drawn in to the chest, 0 to 1, to pass through an opening. */
+  fold?:number
   /** Forward lean of the trunk, radians. */
   lean?:number
   /** Hip and knee bend, radians, where the relaxed posture will not fit: legs
@@ -30,6 +32,7 @@ export interface Drift{
 export const couchLean=-.084
 const hipBend=.9,kneeBend=1.05,trunkLean=.1,pointedToes=.42
 const wrists=V(.17,.33,.405) // from the lower spine, in the chest frame
+const folded=V(.13,.27,.28) // the same, arms drawn in
 const ankleHeight=.128
 const protraction=.04 // shoulders drawn forward and down by the raised arms, as in the outer couches
 // Breathing and air currents. Periods are long and unequal, so the motion never repeats plainly.
@@ -44,6 +47,15 @@ function between(a:Matrix4,b:Matrix4,u:number){
 export function facing(at:Vector3,up:Vector3,ahead:Vector3){
   const y=up.clone().normalize(),z=ahead.clone().addScaledVector(y,-ahead.dot(y)).normalize()
   return M().makeBasis(y.clone().cross(z),y,z).setPosition(at)
+}
+// The room in front of the trunk that a wrist keeps, in the chest's frame, m: how far forward, and
+// where to the side, above and below it ends.
+const front={ahead:.27,side:[.2,.28],above:[.6,.75],below:[-.22,-.08]} as const
+/** On its way from one hold to the next a hand goes round the front of him, not through him. */
+function aroundTrunk(wrist:Vector3,chest:Matrix4,u:number){
+  const p=wrist.clone().applyMatrix4(chest.clone().invert())
+  const near=u*(1-smoother(...front.side,Math.abs(p.x)))*(1-smoother(...front.above,p.y))*smoother(...front.below,p.y)
+  if(p.z<front.ahead)wrist.copy(p.setZ(mix(p.z,front.ahead,near)).applyMatrix4(chest))
 }
 /** Ease a seated skeleton off the couch. Bones keep their lengths at every weight, and
  * weight 0 returns the seated pose itself, so leaving and returning are one movement. */
@@ -69,11 +81,13 @@ export function adrift(rest:Seated,base:Matrix4,d:Drift,time:number):Seated{
     const sole=between(old.sole,child(leg.lower,0,-B.shin,0,pointedToes),u).setPosition(ankle).multiply(M(0,-ankleHeight,0))
     const shoulder=old.shoulder.clone().applyMatrix4(seat).lerp(V(k*B.shoulder,B.shoulderY-protraction,B.shoulderZ+protraction),u).applyMatrix4(chest)
     const held=d.hands?.[k<0?0:1]
-    const relaxed=V(k*wrists.x,wrists.y+.02*wave(1,2*k),wrists.z+.015*wave(0,k)).applyMatrix4(chest)
+    const easy=wrists.clone().lerp(folded,d.fold??0)
+    const relaxed=V(k*easy.x,easy.y+.02*wave(1,2*k),easy.z+.015*wave(0,k)).applyMatrix4(chest)
     const hold=d.grip?.[k<0?0:1]??1
     if(held&&hold>0)relaxed.lerp(held.clone().add(V(wave(0,k),wave(1,2*k),wave(2,k)).multiplyScalar(d.wander)).applyMatrix4(base),hold)
     const reach=old.arm.end.clone().lerp(relaxed,u)
-    const arm=chain(shoulder,reach,V(-k*.23,-1,-.93).transformDirection(base).lerp(V(k*.36,-1,-.05).transformDirection(chest),u),B.humerus,B.forearm,false)
+    aroundTrunk(reach,chest,u)
+    const arm=chain(shoulder,reach,old.elbow.clone().transformDirection(base).lerp(V(k*.36,-1,-.05).transformDirection(chest),u),B.humerus,B.forearm,false)
     const wrist=child(arm.lower,0,-B.forearm,0)
     const glove=between(old.glove,child(wrist,0,0,0,-.2,-k*.95,-k*.06),u).setPosition(arm.end)
     return {...old,hip,leg,ankle,sole,shoulder,arm,wrist,glove,curl:mix(old.curl,.5,u),holding:old.holding&&d.weight<.12}

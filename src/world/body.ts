@@ -329,10 +329,11 @@ function seated(base:Matrix4, time:number,center=false) {
     // wrist joint from the palm seat, then use the real forearm length.
     const grip=base.clone().multiply(M().makeBasis(V(0,k,0),V(0,0,1),V(k,0,0)).setPosition(-k*.247,.946,-.065))
     const goal=center?link(base,-k*lapHand.side,lapHand.along,lapHand.above):link(grip,0,.089,-.06)
-    const arm=chain(shoulder,goal,V(-k*(center?lapHand.elbow:.23),-1,-.93).transformDirection(base),B.humerus,B.forearm,false)
+    const elbow=V(-k*(center?lapHand.elbow:.23),-1,-.93)
+    const arm=chain(shoulder,goal,elbow.clone().transformDirection(base),B.humerus,B.forearm,false)
     const wrist=child(arm.lower,0,-B.forearm,0)
     const glove=center?child(wrist,0,0,0,-.257,-k*lapHand.palm,-k*.085):grip.setPosition(arm.end)
-    return {k,hip,leg,ankle,sole,shoulder,arm,wrist,glove,curl:center?lapHand.curl:1,radius:.012,holding:!center}
+    return {k,hip,leg,ankle,sole,shoulder,arm,elbow,wrist,glove,curl:center?lapHand.curl:1,radius:.012,holding:!center}
   })
   return {pelvis,lumbar,chest,helmet,limbs}
 }

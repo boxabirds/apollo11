@@ -19,8 +19,9 @@ import {columbiaClothes,type Seat} from '../flight/clothing.ts'
 //               foot, so he works over the bay rather than with his eye at the optics.
 //   tunnel      head and shoulders in the forward tunnel (probe, drogue, latches)
 //   hatch       taking out or putting back the forward hatch
+//   aside       loose in his couch, to let another man by (coastCrew.ts, not a task)
 //   eagle       through the tunnel in Eagle, not in Columbia
-export type Place='couch'|'loose'|'sleep'|'window'|'console'|'leb'|'tunnel'|'hatch'|'eagle'
+export type Place='couch'|'loose'|'sleep'|'window'|'console'|'leb'|'tunnel'|'hatch'|'eagle'|'aside'
 export interface Task{role:Seat,from:number,to:number,place:Place,what:string,source:string}
 const g=(get:string)=>readGET(get)!
 const CDR=0,LMP=1,CMP=2
