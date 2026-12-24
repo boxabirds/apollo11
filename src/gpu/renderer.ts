@@ -8,6 +8,7 @@ import sheet from './erosion.wgsl?raw'
 import {trackingExposure} from './exposure.ts'
 import {LightMeter} from './lightMeter.ts'
 import {padModels,rest} from './assemblies.ts'
+import {DeviceTooSmall,isPhone} from './loading.ts'
 import {Weather} from './weather.ts'
 import {RecoveryClouds} from './recoveryClouds.ts'
 import {LaunchCloud} from './launchCloud.ts'
@@ -141,6 +142,7 @@ async function moduleFor(device:GPUDevice,label:string,code:string){
   }
   return m
 }
+const interrupted='Graphics device was interrupted. Reload to resume your flight.'
 export class Renderer {
   readonly visibility=new Visibility()
   water!:Water
@@ -272,7 +274,8 @@ export class Renderer {
   flag=''
   requested=''
   ready=false
-  fault?:(message:string)=>void
+  fault?:(e:unknown)=>void
+  private stopped=false
   tracks:Tracks
   readonly meter:LightMeter
   readonly room:RoomLight
@@ -289,9 +292,9 @@ export class Renderer {
     this.context.configure({device,format:this.format,alphaMode:'opaque'})
     d.addEventListener('uncapturederror',(e)=>{
       console.error(e.error.message)
-      this.fault?.(e.error.message)
+      this.fault?.(e.error instanceof GPUOutOfMemoryError?new DeviceTooSmall():e.error.message)
     })
-    void d.lost.then(x=>{if(x.reason!=='destroyed')this.fault?.('Graphics device was interrupted. Reload to resume your flight.')})
+    void d.lost.then(x=>{if(x.reason!=='destroyed'&&this.ready)this.fault?.(interrupted)})
     this.tex=new Textures(d)
     this.tex.blank()
     this.weather=new Weather(d,this.samples===1)
@@ -368,10 +371,17 @@ export class Renderer {
     const adapter=await graphics()
     const device=await adapter.requestDevice()
     const r=new Renderer(canvas,device,adapter)
-    await Promise.all([r.compile(),r.models(padModels),r.weather.compile(r.frameLayout),r.tex.load('paint','models/inscriptions.png'),r.country(code)])
+    await r.whileRunning(Promise.all([r.compile(),r.models(padModels),r.weather.compile(r.frameLayout),r.tex.load('paint','models/inscriptions.png'),r.country(code)]))
     r.refresh()
-    r.pending=r.loadSpace(code)
+    r.pending=r.whileRunning(r.loadSpace(code))
     return r
+  }
+  // A phone short of memory stops the graphics chip while the game loads.
+  // Say so at once, and fetch no more models for a game that cannot start.
+  private async whileRunning<T>(work:Promise<T>){
+    const lost=this.device.lost.then(()=>{throw isPhone()?new DeviceTooSmall('Graphics stopped'):Error(interrupted)})
+    try{return await Promise.race([work,lost])}
+    catch(e){this.stopped=true;throw e}
   }
   private async loadSpace(code:string){
     await Promise.all([this.roomCube.compile(),this.scour.compile(scourShader),...rooms.map((r,i)=>readLight(r.id+'.grid').then(data=>this.room.grid(i,data))),Water.compile(this.device,this.samples,this.frameLayout).then(r=>{this.water=r}),this.models(rest),this.tex.load('panel','models/console.png',true,this.samples===1?3200:0),
@@ -433,7 +443,7 @@ export class Renderer {
     // is filling the offline store at the same time as the first launch.
     let next=0
     await Promise.all(Array.from({length:Math.min(12,ids.length)},async()=>{
-      while(next<ids.length){
+      while(next<ids.length&&!this.stopped){
         const id=ids[next++]
         const [came,light]=await Promise.all([readModel(id),RoomLight.takes(id)?readLight(id+'.light'):undefined])
         const raw=RoomLight.takes(id)?this.room.fit(id,came,light):came

@@ -1,3 +1,4 @@
+import {loading} from './loading.ts'
 import {workerFailure,SurveyUnavailable} from './survey.ts'
 import {download,baseUrl} from './geometry.ts'
 import {installHorizon} from '../world/lunarHorizon.ts'
@@ -73,6 +74,7 @@ export class Textures {
         ()=>reject(new SurveyUnavailable()),{signal:watch.signal})
       worker.onerror=e=>reject(workerFailure(e))
       worker.onmessage=({data})=>{
+        if(data.received){loading.add(data.received);return}
         watch.abort()
         if(data.error){reject(data.unavailable?new SurveyUnavailable(data.error):Error(data.error));return}
         const {name,w,h,buffer}=data

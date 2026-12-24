@@ -28,6 +28,7 @@ import './ui/playback.css'
 import './ui/dialogs.css'
 import {assetResponse,offline,offlineOn,setOffline} from './offline.ts'
 import {Renderer} from './gpu/renderer.ts'
+import {DeviceTooSmall,counted,isPhone,loading,plainFailure} from './gpu/loading.ts'
 import {World} from './world/world.ts'
 import {CockpitDirector} from './world/cockpit.ts'
 import {inCabin} from './world/cabin.ts'
@@ -142,7 +143,23 @@ function message(s:string){
   if(!el)return
   put(el,s)
   el.classList.toggle('broken',!!fatal&&s===fatal)
+  el.classList.remove('unseen')
 }
+// The button that starts the flight shows how much has arrived, for as long
+// as the player waits. A screen reader hears once that loading has begun.
+function showLoading(){
+  const button=$<HTMLButtonElement>('.home .launch'),label=button?.querySelector('span')
+  if(!starting||renderer?.ready||fatal||!button||!label)return
+  if(!button.classList.contains('loading')){
+    message('Loading the spacecraft…')
+    $('#status')?.classList.add('unseen')
+    for(const b of app.querySelectorAll<HTMLButtonElement>('.start-row button,.resume'))b.disabled=true
+    button.classList.add('loading')
+  }
+  put(label,'Loading… '+loading.percent+'%')
+  button.style.setProperty('--loaded',loading.percent+'%')
+}
+loading.changed=showLoading
 function radio(line:Line,entry:RadioEntry){
   if(!audible(entry,prefs.authentic))return
   audio.say(line,flight?.s.flag??prefs.flag,flight?.s.signal!==false,(call,seconds,taken)=>{
@@ -264,9 +281,12 @@ function viewHome(){
   if(renderer&&renderer.requested!==prefs.flag)void renderer.country(prefs.flag).catch(error)
   if(fatal)message(fatal)
 }
+let tooSmall=false
 function error(e:unknown){
   console.error(e)
-  fatal=e instanceof Error?e.message:String(e)
+  // Whatever else fails after the device has given up is a consequence.
+  if(!tooSmall)fatal=plainFailure(e,isPhone())
+  tooSmall||=e instanceof DeviceTooSmall
   save()
   if(modal==='learn'&&!flight){guide?.unavailable();return}
   viewHome()
@@ -274,7 +294,7 @@ function error(e:unknown){
 // This small, versioned asset is optional. Development builds and a
 // damaged/missing cache can always integrate from the access arm.
 const seedPath=document.querySelector<HTMLMetaElement>('meta[name=rehearsal]')?.content
-const starts=localReady.then(()=>seedPath?assetResponse(seedPath).then(readRehearsal):undefined).catch(()=>undefined)
+const starts=localReady.then(()=>seedPath?assetResponse(seedPath).then(r=>readRehearsal(counted(r,n=>loading.add(n)))):undefined).catch(()=>undefined)
 const load=localReady.then(()=>Renderer.open(canvas,prefs.flag)).then(r=>{
   renderer=r
   world=new World(r.device)
@@ -300,7 +320,7 @@ async function start(resume=false,from?:number){
   if(starting)return
   starting=true
   learnHint.restart()
-  if(!renderer?.ready)message('Preparing the spacecraft…')
+  showLoading()
   try{
     await load
     if(!renderer||fatal||!renderer.ready){message(fatal||'WebGPU is unavailable.');return}
@@ -769,7 +789,7 @@ async function action(id:string){
       }
       break
     case 'resume':await start(true);break
-    case 'level':prefs.level=arg as Difficulty;settingsChanged();home(showcase);break
+    case 'level':prefs.level=arg as Difficulty;settingsChanged();home(showcase);showLoading();break
     case 'chapter':selectChapter(arg as Phase);close();break
     case 'field':selectChapter('eva',trainingPoint(arg));close();break
     case 'flag':
@@ -831,7 +851,7 @@ async function action(id:string){
       await load
       showcase=(showcase+(name==='next'?1:2))%3
       world?.reset()
-      home(showcase)
+      home(showcase);showLoading()
       break
     case 'cockpit':
       if(m&&world&&!modal&&cockpitDirector.toggle(world,m.s)){
@@ -1237,5 +1257,5 @@ function draw(now:number){
 }
 viewHome()
 if(import.meta.env.DEV||location.search.includes('diagnostics')){
-  Object.defineProperties(window,{r:{get:()=>renderer},flight:{get:()=>flight},world:{get:()=>world},mixer:{get:()=>audio},study:{get:()=>guide},hud:{get:()=>hud},leash:{get:()=>leash}})
+  Object.defineProperties(window,{r:{get:()=>renderer},loading:{get:()=>loading},flight:{get:()=>flight},world:{get:()=>world},mixer:{get:()=>audio},study:{get:()=>guide},hud:{get:()=>hud},leash:{get:()=>leash}})
 }

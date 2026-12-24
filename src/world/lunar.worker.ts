@@ -1,6 +1,8 @@
 import {decodeMap,globalField,orbitField,landingField,highWidth,highHeight,type Field} from './moon-height.ts'
+import {counted} from '../gpu/loading.ts'
+const fetchCounted=async(url:string)=>counted(await fetch(url),received=>self.postMessage({received}))
 async function unpack(root:string,field:Field,target:Uint16Array,small:boolean){
-  const res=await fetch(root+field.name+'.bin')
+  const res=await fetchCounted(root+field.name+'.bin')
   if(!res.ok||!res.body)throw Error('Could not load lunar survey '+field.name)
   const bytes=await new Response(res.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
   decodeMap(new Uint8Array(bytes),field,target,small)
@@ -18,7 +20,7 @@ self.onmessage=async({data})=>{
     const high=new Uint16Array(highWidth*highHeight/scale**2)
     for(const field of [orbitField,landingField])await unpack(root,field,high,small)
     send('selenography',highWidth,highHeight,high)
-    const response=await fetch(root+'wac.bin')
+    const response=await fetchCounted(root+'wac.bin')
     if(!response.ok||!response.body)throw Error('Could not load LROC reflectance')
     const content=new Response(response.body.pipeThrough(new DecompressionStream('gzip')))
     const w=6912,h=4672

@@ -1,4 +1,4 @@
-const browser=()=>/(?:CriOS|Chrome|FxiOS|Firefox|Version)\/[\d.]+/.exec(navigator.userAgent)?.[0].replace('Version','Safari').replace('/',' ')??'unknown browser'
+export const browser=()=>/(?:CriOS|Chrome|FxiOS|Firefox|Version)\/\d+(?:\.[1-9]\d*)?/.exec(navigator.userAgent)?.[0].replace('Version','Safari').replace('/',' ')??'unknown browser'
 
 /** The graphics chip, or an error that tells the player what to do about it.
  * The last words name the cause and the browser, for a useful report. */
