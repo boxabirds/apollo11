@@ -15,6 +15,7 @@ import {gantryWalk,walker} from '../src/world/gantryWalk.ts'
 import {carryPose,gripPoint,heldAt,suitHosePaths,unitFrame,unitTurn} from '../src/world/oxygenUnit.ts'
 import {WhiteRoomCrew,backupPose,fists,handover,released,taken,helperPose,leaderPose,passing,passingPoint,waitingPose} from '../src/world/whiteRoomCrew.ts'
 import {aboard,allSeated,backupLeaves,climbIn,helping,seated} from '../src/world/ingressOrder.ts'
+import {armSkin,trunkGap} from '../src/world/armature.ts'
 import {patches,SuitPatches} from '../src/world/suitPatches.ts'
 import {PressureCover} from '../src/cloth/cover.ts'
 import {hoseLength,unitCase} from '../src/data/oxygenUnit.ts'
@@ -68,6 +69,33 @@ test('the unit passes to the technician without leaving a glove, and he keeps it
   }
   // His hands are free again before he reaches for the hatch.
   assert(!hand(scene(15).rig,1).holding)
+})
+
+// The owner, 24 December: Armstrong's arm went through his chest as he handed the unit over (25 cm).
+// How far a sleeve may sink into a suited trunk, m, from the middle of the upper arm to the
+// fingers. A hanging arm presses in by 9, 5 and 4 cm. At the hatch he bends double over his arms.
+const pressed=[.115,.07,.045,.02,0,0,0]
+const quick=3 // m/s, an elbow past the chest: the technician's arm comes up at 2.6
+test('no arm of the men on the access arm goes into a trunk, his own or another man’s, or snaps',()=>{
+  const origin=(m:ReturnType<typeof M>)=>V().setFromMatrixPosition(m),before=new Map<string,ReturnType<typeof V>>(),step=.015
+  for(let p=0;p<=hatchDistance;p+=step){
+    const {rig,other}=scene(p),face=V(0,.17,.05).applyMatrix4(rig.helmet),leader=leaderPose(p,face,p)
+    const follows=(id:number)=>{const {base,pose}=gantryWalk(p,speed,id);return solvePose(base,carryPose(base,pose,-1),p)}
+    const men={Armstrong:rig,technician:other,leader:solvePose(leader.base,leader.pose,p),Collins:follows(walker.pilot),'suit technician':follows(walker.technician)}
+    for(const [name,man] of Object.entries(men))for(const l of man.limbs){
+      const elbow=origin(l.arm.lower),wrist=origin(l.wrist)
+      for(const [whose,body] of Object.entries(men)){
+        const inside=body.chest.clone().invert(),own=(q:ReturnType<typeof V>)=>q.clone().applyMatrix4(inside)
+        armSkin(own(l.shoulder),own(elbow),own(wrist),inside.clone().multiply(l.glove)).forEach(({p:q,r},i)=>{
+          const depth=r-trunkGap(q)
+          assert(depth<(whose===name?pressed[i]:.01),`${name}, arm ${l.k}, part ${i}: ${(100*depth).toFixed(1)} cm into ${whose} at ${p.toFixed(2)}`)
+        })
+      }
+      const key=name+l.k,now=elbow.applyMatrix4(man.chest.clone().invert()),last=before.get(key)
+      if(last)assert(now.distanceTo(last)/(step/speed)<quick,`${key}: elbow at ${(now.distanceTo(last)/(step/speed)).toFixed(1)} m/s at ${p.toFixed(2)}`)
+      before.set(key,now)
+    }
+  }
 })
 
 test('the hoses join the suit to the unit without cutting a leg or stretching',()=>{

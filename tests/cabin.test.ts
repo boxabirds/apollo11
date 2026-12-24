@@ -1,3 +1,4 @@
+import {armSkin,trunkGap} from '../src/world/armature.ts'
 import {test} from 'node:test'
 import {strict as assert} from 'node:assert'
 import {Mission} from '../src/flight/mission.ts'
@@ -48,6 +49,15 @@ test('couch restraint and foot contacts obey bone and hinge constraints',()=>{
       assert.ok(Math.abs(at.y-armFloor(at.x))<.001)
       assert.ok(limb.leg.end.distanceTo(limb.ankle)<.0001)
     }
+  }
+})
+test('no arm of a man in his couch lies inside his own trunk',()=>{
+  // m, from the middle of the upper arm to the fingers: a sleeve presses into the side it lies against.
+  const pressed=[.115,.075,.045,.01,0,0,0],at=(m:ReturnType<typeof M>)=>V().setFromMatrixPosition(m)
+  for(const centerSeat of [false,true]){
+    const b=solvePose(M(),{step:0,eva:false,move:0,seated:true,centerSeat},1),inside=b.chest.clone().invert()
+    for(const l of b.limbs)armSkin(l.shoulder.clone().applyMatrix4(inside),at(l.arm.lower).applyMatrix4(inside),at(l.wrist).applyMatrix4(inside),inside.clone().multiply(l.glove))
+      .forEach(({p,r},i)=>assert(r-trunkGap(p)<pressed[i],(centerSeat?'middle':'side')+' couch, part '+i+': '+(r-trunkGap(p)).toFixed(3)))
   }
 })
 test('scheduled hold updates the instruments without consuming reactants',()=>{

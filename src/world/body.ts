@@ -3,7 +3,7 @@ import {Euler,Quaternion,type Matrix4,type Vector3} from 'three'
 import {M,V,X,Y,Z,child} from '../gpu/geometry.ts'
 import {neckBase} from './neckRing.ts'
 import {clamp,TAU,smooth,mix,angle} from '../flight/math.ts'
-import {SuitSpace,suitedArm,gesturing,workBalance,type Gesture,type Leaning,type Prior,type Guard} from './armature.ts'
+import {SuitSpace,armSkin,trunkGap,suitedArm,gesturing,workBalance,type Gesture,type Leaning,type Prior,type Guard} from './armature.ts'
 import {clearance,type Panel,type Lift} from './gloveContact.ts'
 import type {Solid} from './contactGeometry.ts'
 import {closeFingers,type Shaft} from './glove.ts'
@@ -306,6 +306,10 @@ function boot(base:Matrix4,pose:Pose,k:number,blend:number){
   return {sole,ankle:link(sole,0,ankleHeight,0),k,signal,phase:p}
 }
 
+// The man in the middle couch has no stick. His hands lie on his thighs, m to the side of its middle, out
+// from its back and towards his head. The elbows point outwards, or both arms would lie in his belly.
+// `palm` turns the wrist, rad, until the palm is down.
+const lapHand={side:.22,along:1,above:.16,elbow:1.2,palm:2.2,curl:.35}
 // The seat frame is fixed to the spacecraft. Both soles rest on the foot
 // pan. The same anatomical lengths and hinge limits used on EVA connect
 // the shoulders to the two side controllers and the feet to the pelvis.
@@ -324,11 +328,11 @@ function seated(base:Matrix4, time:number,center=false) {
     // Outer hands curl around the two controller sticks. Solve the
     // wrist joint from the palm seat, then use the real forearm length.
     const grip=base.clone().multiply(M().makeBasis(V(0,k,0),V(0,0,1),V(k,0,0)).setPosition(-k*.247,.946,-.065))
-    const goal=center?link(base,-k*.102,.935,.239):link(grip,0,.089,-.06)
-    const arm=chain(shoulder,goal,V(-k*.23,-1,-.93).transformDirection(base),B.humerus,B.forearm,false)
+    const goal=center?link(base,-k*lapHand.side,lapHand.along,lapHand.above):link(grip,0,.089,-.06)
+    const arm=chain(shoulder,goal,V(-k*(center?lapHand.elbow:.23),-1,-.93).transformDirection(base),B.humerus,B.forearm,false)
     const wrist=child(arm.lower,0,-B.forearm,0)
-    const glove=center?child(wrist,0,0,0,-.257,-k*.674,-k*.085):grip.setPosition(arm.end)
-    return {k,hip,leg,ankle,sole,shoulder,arm,wrist,glove,curl:center?.593:1,radius:.012,holding:!center}
+    const glove=center?child(wrist,0,0,0,-.257,-k*lapHand.palm,-k*.085):grip.setPosition(arm.end)
+    return {k,hip,leg,ankle,sole,shoulder,arm,wrist,glove,curl:center?lapHand.curl:1,radius:.012,holding:!center}
   })
   return {pelvis,lumbar,chest,helmet,limbs}
 }
@@ -592,15 +596,46 @@ export function solveTrunk(base:Matrix4,asked:Pose,time:number,held=false){
   }
   return {eva,m,air,pelvis,lumbar,chest,helmet,boots,legs,plans,ease}
 }
-// The weight draws the shoulder down, m. Estimate.
-const shoulderSag=.018
+// The weight draws the shoulder down, and a reach in front brings it forward.
+const shoulderSag=.018,forward=.045 // both m, both estimates
+// How far the sleeve sinks into the side of the suit where an arm just hangs, m, from the
+// middle of the upper arm to the wrist: measured on the men who walk the access arm.
+const pressed=[.09,.055,.02,0,0]
+// The elbow swings out from behind him, about the line from shoulder to hand, no farther than
+// `most` radians and no more than keeps the sleeve out of his trunk. `ease` is what a radian of
+// it weighs against a metre of depth: small, but it keeps the elbow from wandering.
+const swivel={most:2.2,steps:22,ease:.012,blend:5e-6}
+/** Which way the elbow of a carrying arm points: back, or out to the side as far as the trunk asks. */
+function elbowRoom(shoulder:Vector3,goal:Vector3,pole:Vector3,chest:Matrix4,k:number){
+  const line=goal.clone().sub(shoulder).normalize(),inside=chest.clone().invert(),still=M()
+  const at=shoulder.clone().applyMatrix4(inside),turned=(a:number)=>pole.clone().applyAxisAngle(line,a)
+  const out=V(k,0,0).transformDirection(chest)
+  const back=pole.clone().addScaledVector(line,-pole.dot(line)).normalize()
+  const way=Math.sign(line.clone().cross(back).dot(out))||1
+  const cost=(i:number)=>{
+    const a=i*swivel.most/swivel.steps,{lower,end}=chain(shoulder,goal,turned(way*a),B.humerus,B.forearm,false)
+    const skin=armSkin(at,vOf(lower).applyMatrix4(inside),end.clone().applyMatrix4(inside),still)
+    let sum=(swivel.ease*a)**2
+    for(let n=0;n<pressed.length;n++)sum+=Math.max(0,skin[n].r-pressed[n]-trunkGap(skin[n].p))**2
+    return sum
+  }
+  const costs=Array.from({length:swivel.steps+1},(_,i)=>cost(i))
+  // Every place counts by how good it is, so that the elbow moves smoothly between the steps.
+  const best=Math.min(...costs)
+  let sum=0,all=0
+  costs.forEach((c,i)=>{const w=Math.exp((best-c)/swivel.blend);sum+=w*i;all+=w})
+  return turned(way*sum/all*swivel.most/swivel.steps)
+}
 /** An arm that hangs from the shoulder with a load in the fist. The bar is the fixed
  * point: the hand lies along it, in line with the forearm, and the wrist follows. */
-function carryingArm(base:Matrix4,shoulder:Vector3,elbow:Matrix4,hook:Hook,k:number,grip:number){
+function carryingArm(base:Matrix4,chest:Matrix4,shoulder:Vector3,elbow:Matrix4,hook:Hook,k:number,grip:number){
   shoulder.y-=shoulderSag*grip
   const bar=V(k*hook.side,0,hook.ahead).applyMatrix4(base)
   bar.y=shoulder.y-Math.sqrt(hook.length**2-(bar.x-shoulder.x)**2-(bar.z-shoulder.z)**2)
   if(hook.at)bar.lerp(hook.at,hook.aim??1)
+  // The shoulder blade glides forward round the ribs with a hand that comes in front of him.
+  const front=bar.clone().applyMatrix4(chest.clone().invert())
+  shoulder.addScaledVector(V(0,0,1).transformDirection(chest),forward*grip*smooth(.32,.1,k*front.x)*smooth(.1,.35,front.z))
   const pole=V(k*.3,0,-1).transformDirection(base)
   const free=link(elbow,0,-B.forearm,0)
   // The palm faces him.
@@ -613,7 +648,8 @@ function carryingArm(base:Matrix4,shoulder:Vector3,elbow:Matrix4,hook:Hook,k:num
     const y=along.clone().addScaledVector(x,-along.dot(x)).normalize()
     glove.makeBasis(x,y,x.clone().cross(y))
     const wrist=bar.clone().sub(fist.clone().applyMatrix4(glove))
-    arm=chain(shoulder,free.clone().lerp(wrist,grip),pole,B.humerus,B.forearm,false)
+    const goal=free.clone().lerp(wrist,grip)
+    arm=chain(shoulder,goal,elbowRoom(shoulder,goal,pole,chest,k),B.humerus,B.forearm,false)
     along.setFromMatrixColumn(arm.lower,1)
   }
   const wrist=child(arm.lower,0,-B.forearm,0)
@@ -757,7 +793,7 @@ function solveBody(base:Matrix4,pose:Pose,time:number,previous?:PreviousArms,dt=
       if(out>0)shoulder.addScaledVector(toward,grip*out/d)
     }
     const hook=k<0?pose.hookRight:pose.hookLeft
-    if(hook&&grip>0)return {k,hip,leg,ankle,sole,shoulder,...carryingArm(base,shoulder,elbow,hook,k,grip),radius:.013,holding:true,shut:hook.shut}
+    if(hook&&grip>0)return {k,hip,leg,ankle,sole,shoulder,...carryingArm(base,chest,shoulder,elbow,hook,k,grip),radius:.013,holding:true,shut:hook.shut}
     const palmGoal=goal?rest.lerp(goal,grip):rest
     const pole=vOf(elbow).sub(shoulder).normalize()
     if(goal){

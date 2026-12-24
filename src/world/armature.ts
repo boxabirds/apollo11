@@ -66,7 +66,7 @@ type Sample={p:Point,r:number}
  * `partner`: a part of the other man's arm. */
 export type Guard={a:Point,b:Point,r:number,solid?:boolean,rigid?:boolean,partner?:boolean}
 const radii=[.092,.088,.082,.079,.067,.06,.052]
-const armSkin=(s:Point,e:Point,w:Point,g:Matrix4):Sample[]=>[
+export const armSkin=(s:Point,e:Point,w:Point,g:Matrix4):Sample[]=>[
   s.clone().lerp(e,.65),e,e.clone().lerp(w,.333),e.clone().lerp(w,.667),
   w,point(g,0,-.078,.015),point(g,0,-.15,.063)
 ].map((p,i)=>({p,r:radii[i]}))
@@ -79,8 +79,10 @@ const moved=(a:Point,b:Point)=>{
   const x=a.x-b.x,y=a.y-b.y,z=a.z-b.z
   return Math.sqrt(x*x+y*y+z*z)
 }
+/** How far a point is from the suited trunk alone, without pack or hoses, in chest coordinates. */
+export const trunkGap=(p:Point)=>rounded(p,0,.331,-.003,.237,.271,.171,.119)
 export function shell(p:Point){
-  let d=rounded(p,0,.331,-.003,.237,.271,.171,.119)
+  let d=trunkGap(p)
   if(p.y>.488)d=Math.min(d,rounded(p,0,.784,.023,.154,.179,.179,.114))
   if(p.z>.038&&p.y>.19)d=Math.min(d,rounded(p,0,.423,.246,.151,.103,.086,.018))
   if(p.z>.037&&p.y>.359)d=Math.min(d,rounded(p,0,.5425,.265,.068,.0575,.108,.019))

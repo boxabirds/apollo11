@@ -23,16 +23,25 @@ const leaderAt={x:2.8,z:-1,heading:.5},helperAt={x:3.5,z:-.75,heading:.42}
 // Aldrin's chair beside the lift door (Flight Journal T−2:40).
 const chairAt={x:21.35,z:1.5,heading:-Math.PI/2}
 /** Part of the walk in which the commander's unit passes to the technician. */
-export const handover=[13.46,14.36] as const
+export const handover=[13.15,14.15] as const
 export const released=.5,taken=.28
-// He bends his arm, brings the case up ahead of him and then across, so that the case
-// clears his knees, and lets it go where the two of them meet. Positions along the walk.
-const offer={ahead:[11.9,12.9],across:[12.3,13.4],meet:[12.9,13.71],leave:[13.95,14.5]} as const
-const offered={side:.04,ahead:.38,length:.5} // m
+// He bends his arm, brings the case up ahead of him, so that it clears his knees, and turns
+// his chest to the technician. A suited arm does not go across the chest: the turn brings the
+// hand over, and it stays out in front of him until he lets go. Positions along the walk.
+const offer={ahead:[11.9,12.9],across:[12.3,13.4],meet:[12.6,13.4],turn:[12.1,13.3],leave:[13.8,14.45],back:[13.85,14.7]} as const
+const offered={side:.12,ahead:.42,length:.5} // m
+// The technician leans in and turns his left shoulder forward to take it, so that he need not reach
+// across himself either. rad. Estimates.
+const receive={from:[12.6,13.5],until:[14.1,14.9],turn:-.35,lean:.25} as const
+const offeredTurn=.7 // rad, to his right. Estimate.
 // The two fists lie side by side on the bar, each this far from its middle, m.
 const apart=.053
-// Within reach of the commander's left arm and the technician's left arm.
-const meeting=V(3.76,armLevel+1.17,-.325)
+// Within reach of the commander's left arm and the technician's left arm: this far ahead of the
+// commander, who walks on while both hold it, and to his right. The technician draws
+// it aside before he lets go, or he would walk into the back of the case.
+const meeting={ahead:.43,height:armLevel+1.14,right:.24,aside:.36,draw:[13.35,13.75]} as const
+const letsGo=mix(...handover,released)
+const meetingAt=(position:number)=>V(gantryWalk(position,0).x-meeting.ahead,meeting.height,-mix(meeting.right,meeting.aside,smooth(...meeting.draw,position)))
 
 export const standing=(at:{x:number,z:number,heading:number},floor=roomFloor)=>child(M(),at.x,armLevel+floor,at.z,0,at.heading)
 const feet=(base:Matrix4,wide=.115)=>[-1,1].map(k=>child(base,k*wide,0,k*.035,0,k*.14))
@@ -53,13 +62,15 @@ export function leaderPose(position:number,target:Vector3,time=0):{base:Matrix4,
   const beat=.035*Math.sin(2.1*time)*wave
   const rail=V(2.287,armLevel+1.33,-.801),sweep=local(base,-.36+beat,1.2+.5*beat,.4)
   const arc=Math.sin(Math.PI*wave)*.06
-  return {base,pose:{...still(base,'leader',2.1),...attend(base,target),shift:.02,
+  // His head alone follows the man: with his chest turned too, his hand on the rail would be behind his back.
+  return {base,pose:{...still(base,'leader',2.1),...attend(base,target),trunkYaw:0,shift:.02,
     right:rail.clone().lerp(sweep,wave).add(V(0,arc,arc)),reachRight:1,gripRight:mix(.72,.2,wave)}}
 }
 export function helperPose(position:number,target:Vector3,middle:Vector3,axis=V(-1)):{base:Matrix4,pose:Pose}{
   const base=standing(helperAt),u=passing(position)
   const reach=smooth(.02,taken-.04,u),shut=smooth(taken-.06,taken,u)
-  const pose:Pose={...still(base,'member',.6),...attend(base,target),shift:-.015}
+  const near=smooth(...receive.from,position)*(1-smooth(...receive.until,position)),eyes=attend(base,target)
+  const pose:Pose={...still(base,'member',.6),...eyes,trunkYaw:mix(eyes.trunkYaw,receive.turn,near),deckLean:receive.lean*near,shift:-.015}
   if(!reach)return {base,pose}
   // His open hand waits level. It turns with the bar once it is there.
   axis=V(-1).lerp(axis,smooth(taken-.2,taken,u)).normalize()
@@ -74,8 +85,9 @@ export function passingPoint(position:number){
   const u=passing(position)
   // He keeps it in front of him, and follows the commander to the hatch with it
   // so that the hoses stay slack.
-  const follow=smooth(14.2,15.4,position),to=local(standing(helperAt),mix(.12,-.04,follow),mix(1,1.09,follow),.42)
-  return meeting.clone().lerp(to,smooth(released,1,u))
+  const follow=smooth(14.2,15.4,position),to=local(standing(helperAt),mix(.12,-.04,follow),mix(1,1.09,follow),.39)
+  // From where the commander lets go it is the technician's alone, and goes along with nobody.
+  return meetingAt(Math.min(position,letsGo)).lerp(to,smooth(released,.8,u))
 }
 export function waitingPose(look:Vector3){
   const base=child(M(),chairAt.x,armLevel,chairAt.z,0,chairAt.heading)
@@ -112,9 +124,11 @@ export class WhiteRoomCrew{
   /** The commander's arms for this point of the walk, with the unit in his left hand. */
   static commander(position:number,base:Matrix4,pose:Pose,world?:LooseWorld):Pose{
     const u=passing(position),over=(k:keyof typeof offer)=>smooth(offer[k][0],offer[k][1],position),hold=1-over('leave')
+    const turn=offeredTurn*over('turn')*(1-over('back'))
+    pose={...pose,trunkYaw:(pose.trunkYaw??0)-turn}
     if(!hold)return pose
     const axis=barAxis(unitTurn(unitOf.commander,base,world))
-    return carryPose(base,pose,1,axis,1-smooth(taken,released,u),{at:meeting.clone().addScaledVector(axis,fists(u).commander),
+    return carryPose(base,pose,1,axis,1-smooth(taken,released,u),{at:meetingAt(position).addScaledVector(axis,fists(u).commander),
       aim:over('meet'),shut:1-smooth(released,.66,u),side:mix(hang.side,offered.side,over('across')),ahead:mix(hang.ahead,offered.ahead,over('ahead')),length:mix(hang.length,offered.length,over('ahead'))},hold)
   }
   /** Middle of the bar of the commander's unit, wherever the two fists have it. */
