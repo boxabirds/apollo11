@@ -1,6 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {dataBuffer} from '../src/gpu/geometry.ts'
+import {RoomLight} from '../src/gpu/roomLight.ts'
 import {counted,DeviceTooSmall,Loading,plainFailure} from '../src/gpu/loading.ts'
 
 // Safari on an iPhone hands back an empty range when it cannot provide the
@@ -12,6 +13,10 @@ test('a buffer the device cannot provide is reported as a device that is too sma
   assert.throws(()=>dataBuffer(device(()=>new ArrayBuffer(0)),bytes,0),DeviceTooSmall)
   assert.throws(()=>dataBuffer(device(()=>{throw new DOMException('getMappedRange failed','OperationError')}),bytes,0),DeviceTooSmall)
 })
+test('the light of the cabins reports a refused buffer in the same way',()=>{
+  Object.assign(globalThis,{GPUBufferUsage:{STORAGE:128,COPY_DST:8}})
+  assert.throws(()=>new RoomLight(device(()=>new ArrayBuffer(0))).finish(),DeviceTooSmall)
+})
 test('a buffer the device provides receives the bytes',()=>{
   const memory=new ArrayBuffer(bytes.length)
   dataBuffer(device(()=>memory),bytes,0)
@@ -22,6 +27,9 @@ test('a phone is sent to a desktop computer, and a computer is not',()=>{
   assert.match(phone,/doesn’t run on this device.*desktop computer/)
   assert.doesNotMatch(desktop,/desktop/)
   assert.match(plainFailure(new RangeError('Out of memory'),true),/desktop computer/)
+  for(const words of ['Failed to fetch','Load failed','network error','NetworkError when attempting to fetch resource.'])
+    assert.match(plainFailure(new TypeError(words),true),/download was interrupted/)
+  assert.equal(plainFailure(new TypeError('x is not a function'),true),'x is not a function')
   // Any other fault keeps its own words: it is not the device's.
   assert.equal(plainFailure(Error('Could not load x (404)'),true),'Could not load x (404)')
 })

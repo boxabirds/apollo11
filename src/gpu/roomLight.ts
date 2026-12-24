@@ -2,6 +2,7 @@ import {Matrix4} from 'three'
 import type {Frame} from './geometry.ts'
 import {rooms,placed,openGrid,gridSize,readSidecar,cutMesh,meshHash,WORDS,GRID_SIGNATURE,type Room,type Sidecar} from './rooms.ts'
 import {clamp,smooth} from '../flight/math.ts'
+import {mappedRange} from './loading.ts'
 
 // The head of the storage buffer, in words (light.wgsl): room count, scene, limb count, first room,
 // then two rooms of 44 words and the limbs.
@@ -68,7 +69,7 @@ export class RoomLight{
       return {room:p.room,offset,matrix:new Matrix4().fromArray(p.matrix),here:new Matrix4()}
     }))
     const b=this.d.createBuffer({label:'Room light',size:4*size,usage:GPUBufferUsage.STORAGE|GPUBufferUsage.COPY_DST,mappedAtCreation:true})
-    const all=new Uint32Array(b.getMappedRange())
+    const all=new Uint32Array(mappedRange(b,4*size))
     for(const [at,words] of put)all.set(words,at)
     b.unmap()
     return b

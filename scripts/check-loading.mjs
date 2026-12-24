@@ -67,8 +67,9 @@ async function refusal(device,kind,after){
   assert.deepEqual(covered,[],device)
   await context.close()
 }
-const early=3,late=200
-await Promise.all([progress('iPhone 15 Pro','start'),progress('Desktop Chrome','present'),
-  ...['iPhone SE','iPhone 15 Pro','iPhone 15 Pro Max'].map(d=>refusal(d,'empty',late)),
-  refusal('iPhone 15 Pro','empty',early),refusal('iPhone 15 Pro','lost',late),refusal('iPhone 15 Pro landscape','lost',early)])
+const first=1,early=3,middle=60,late=200
+// In waves, so that a simple file server keeps up.
+await Promise.all([progress('iPhone 15 Pro','start'),progress('Desktop Chrome','present')])
+await Promise.all([...['iPhone SE','iPhone 15 Pro','iPhone 15 Pro Max'].map(d=>refusal(d,'empty',late)),refusal('iPhone 15 Pro','lost',late)])
+await Promise.all([...[first,early,middle].map(n=>refusal('iPhone 15 Pro','empty',n)),refusal('iPhone 15 Pro landscape','lost',early)])
 await browser.close()

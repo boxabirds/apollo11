@@ -4,12 +4,22 @@ import {browser} from './adapter.ts'
 export class DeviceTooSmall extends Error{
   constructor(readonly cause='Graphics memory'){super(cause)}
 }
+/** The memory of a buffer made with mappedAtCreation. Safari returns an empty
+ * range, or refuses it, when it has none left or its graphics process stopped. */
+export function mappedRange(b:GPUBuffer,size:number){
+  let range:ArrayBuffer|undefined
+  try{range=b.getMappedRange()}catch{/* Reported below. */}
+  if(!range||range.byteLength<size)throw new DeviceTooSmall()
+  return range
+}
 export const isPhone=()=>matchMedia('(pointer: coarse)').matches
 
 /** What the player reads when the game cannot go on. */
 export function plainFailure(e:unknown,phone:boolean){
   const message=e instanceof Error?e.message:String(e)
   const cause=e instanceof DeviceTooSmall?e.cause:e instanceof RangeError&&/memory|allocat/i.test(message)?'Memory':''
+  // Each browser has its own words for a connection that dropped.
+  if(e instanceof TypeError&&/fetch|load failed|network/i.test(message))return 'The download was interrupted. Check your connection, then reload the page.'
   if(!cause)return message
   return (phone?'Apollo 11 doesn’t run on this device. Please try it on a desktop computer.':
     'The game could not get enough graphics memory. Close other tabs and apps, then reload the page.')+' ('+cause+' · '+browser()+')'

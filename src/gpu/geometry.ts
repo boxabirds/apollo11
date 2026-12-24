@@ -12,7 +12,7 @@ import {skyColumns,skyColumnSize} from '../flight/skyColumns.ts'
 import {solarRadius} from '../flight/solar.ts'
 import { DEG, smooth } from '../flight/math.ts'
 import {assetResponse} from '../offline.ts'
-import {counted,DeviceTooSmall,loading} from './loading.ts'
+import {counted,loading,mappedRange} from './loading.ts'
 
 export const VERTEX_BYTES=24
 export const VERTEX_FORMAT:GPUVertexBufferLayout={
@@ -41,12 +41,7 @@ export async function download(path:string) {
 }
 export function dataBuffer(d:GPUDevice,bytes:ArrayBufferView<ArrayBuffer>,usage:number) {
   const b=d.createBuffer({size:bytes.byteLength,usage,mappedAtCreation:true})
-  // Safari returns an empty range, or refuses it, when it has no memory left
-  // for the buffer or its graphics process has stopped.
-  let range:ArrayBuffer|undefined
-  try{range=b.getMappedRange()}catch{/* Reported below. */}
-  if(!range||range.byteLength<bytes.byteLength)throw new DeviceTooSmall()
-  new Uint8Array(range).set(new Uint8Array(bytes.buffer,bytes.byteOffset,bytes.byteLength))
+  new Uint8Array(mappedRange(b,bytes.byteLength)).set(new Uint8Array(bytes.buffer,bytes.byteOffset,bytes.byteLength))
   b.unmap()
   return b
 }
