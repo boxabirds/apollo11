@@ -316,10 +316,13 @@ function taskSway(a:State['astronaut'],pilot:boolean){
   const t=a.workAt,end=tasks[id-1].seconds
   return {t,weight:smooth(0,.636,t)*(1-smooth(end-.636,end,t))}
 }
+/** On the ladder and at the hatch he keeps the mission's clock, as he does on
+ * the soil. On another clock his arms forget where they were at the change. */
+const timed=(actor:Actor,s:State):Actor=>{actor.clock??=s.age;return actor}
 export function lead(s:State):Actor{
   const a=s.astronaut,d=s.descent
-  if(a.ladder<1)return exitLadder(s,a.exitTime,false,firstDescent)
-  if(a.work===job.board&&!a.staging&&a.workAt>=secondExit-padApproach)return boardActor(s,false,ladder,walkingTreads(s,false))
+  if(a.ladder<1)return timed(exitLadder(s,a.exitTime,false,firstDescent),s)
+  if(a.work===job.board&&!a.staging&&a.workAt>=secondExit-padApproach)return timed(boardActor(s,false,ladder,walkingTreads(s,false)),s)
   return padActor(s,()=>afoot(s))??afoot(s)
 }
 /** The commander on the soil, walking or at work. */
@@ -421,8 +424,8 @@ export type Field=ReturnType<typeof equipment>
 export function assistant(s:State):Actor|undefined{
   const a=s.astronaut,d=s.descent
   if(a.pilotAt<0||s.age<a.pilotAt)return
-  if(s.age<a.pilotAt+ladderTime)return exitLadder(s,s.age-a.pilotAt,true,firstDescent)
-  if(a.work===job.board&&!a.staging)return boardActor(s,true,ladder,walkingTreads(s,true))
+  if(s.age<a.pilotAt+ladderTime)return timed(exitLadder(s,s.age-a.pilotAt,true,firstDescent),s)
+  if(a.work===job.board&&!a.staging)return timed(boardActor(s,true,ladder,walkingTreads(s,true)),s)
   const x=d.x+a.partnerX,z=d.z+a.partnerZ
   const hopping=a.partnerJump,height=hopping?.h??0
   const frame=M(x,ground(x,z)+(a.partnerFeet?.relief??0)+height,z).multiply(Y(a.partnerAngle))
@@ -472,9 +475,9 @@ function partner(actor:Actor,other:CrewMember['skeleton']){
     const shoulder=limb.shoulder,elbow=V().setFromMatrixPosition(limb.arm.lower)
     const wrist=V().setFromMatrixPosition(limb.wrist)
     guards.push(
-      {a:shoulder,b:elbow,r:.08,solid:true,rigid:true},
-      {a:elbow,b:wrist,r:.045,solid:true,rigid:true},
-      {a:V(0,-.034,.006).applyMatrix4(limb.glove),b:V(0,-.107,.006).applyMatrix4(limb.glove),r:0.046,solid:true,rigid:true}
+      {a:shoulder,b:elbow,r:.08,solid:true,rigid:true,partner:true},
+      {a:elbow,b:wrist,r:.045,solid:true,rigid:true,partner:true},
+      {a:V(0,-.034,.006).applyMatrix4(limb.glove),b:V(0,-.107,.006).applyMatrix4(limb.glove),r:0.046,solid:true,rigid:true,partner:true}
     )
   }
 }

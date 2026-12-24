@@ -10,7 +10,7 @@ import {cameraUp,posing} from '../flight/crater.ts'
 import {leadPhoto} from '../flight/ceremony.ts'
 import {dataCamera,handOver} from '../flight/dataCamera.ts'
 import {drawMagazine,cameraOnTable,railPath,chestMount,magazineBehind} from './dataCamera.ts'
-import {handoverFrame,inspectionPhoto,pilotCamera} from './pilotCamera.ts'
+import {handoverFrame,passing,inspectionPhoto,pilotCamera} from './pilotCamera.ts'
 import {cameraOnLine} from './tether.ts'
 import {chestOf} from './carried.ts'
 import {MOON_G} from '../flight/dynamics.ts'
@@ -47,11 +47,11 @@ export function filmFall(s:State,time:number){
 const pilotRight=2 // the number of his right hand among the four
 /** Where the pilot holds the camera out. The commander reaches for the
  * camera itself, however it lies in the pilot's glove, and carries on from
- * there once the pilot has let go. */
+ * there once the pilot has let go. Each handover has a memory of its own. */
 function offered(s:State,actor:Actor){
   const planned=handoverFrame(s),bench=actor.control?.bench,camera=bench?.items.get('camera')
   if(!bench||!camera)return planned
-  const at=bench.keep('offered camera',()=>planned.clone())
+  const at=bench.keep('offered camera '+passing(s),()=>planned.clone())
   if(camera.joints[pilotRight].holding)at.copy(camera.frame)
   return at
 }

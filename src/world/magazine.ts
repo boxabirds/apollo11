@@ -58,6 +58,9 @@ const stop=2.073
 const insertAngle=3.32
 const pivot=(a:number)=>M().setPosition(ring).multiply(X(a)).multiply(M(0,-eye.y,-eye.z))
 export const attached=(box:Matrix4,a=stop)=>box.clone().multiply(pivot(a))
+// He opens the gate this near the hook, and keeps it open until the magazine is home or he has taken it
+// this far away again, m. The hand wavers on its way: opened by the distance alone, the gate flapped.
+const gateOpens=.07,gateKept=.3
 const pendulum={com:mass.com,inertia:mass.inertia.x/mass.mass+eye.distanceToSquared(mass.com)}
 type Seed=NonNullable<Work['seed']>
 export type Film={holder:Matrix4,back:Matrix4,hit:number}
@@ -159,6 +162,7 @@ class Magazine{
   impact?:Vector3
   hit=-1
   gate=0
+  private opened=false
   catch=0
   private released=false
   private extracting=true
@@ -303,7 +307,8 @@ class Magazine{
     if(dt>0){
       const slip=!this.locked&&travel>=magazineOff-.18&&(key==='first'||(
         this.released&&gap(back,first.at)<.145&&travel<recoverFilm))
-      const open=slip||!seated&&near<.157&&load.joints[0].holding
+      this.opened=!seated&&load.joints[0].holding&&near<(this.opened?gateKept:gateOpens)
+      const open=slip||this.opened
       this.gate=clamp(this.gate+(open?6:-8)*dt,0,1)
       if(seated&&hook===second&&travel>lockFilm&&load.joints[0].holding){
         this.securing=true

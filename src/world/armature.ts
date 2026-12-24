@@ -15,6 +15,8 @@ type Leg={hip:Point,ankle:Point,leg:{lower:Matrix4}}
 export type PriorArm={
   /** How far a free hand is held off his side, m. */
   aside?:number,
+  /** How far it stays clear of the other man, in the chest's axes. */
+  apart?:Point,
   /** Where the hand was asked to be, and what it still had to travel after
    * its target jumped. Both in the world. */
   wanted?:Point,lag?:Point,
@@ -60,8 +62,9 @@ function segment(p:Point,a:Point,b:Point){
 
 type Sample={p:Point,r:number}
 /** World-space capsule. A handle admits the palm and gripping fingers.
- * A solid obstacle, for example a closed pocket, excludes all samples. */
-export type Guard={a:Point,b:Point,r:number,solid?:boolean,rigid?:boolean}
+ * A solid obstacle, for example a closed pocket, excludes all samples.
+ * `partner`: a part of the other man's arm. */
+export type Guard={a:Point,b:Point,r:number,solid?:boolean,rigid?:boolean,partner?:boolean}
 const radii=[.092,.088,.082,.079,.067,.06,.052]
 const armSkin=(s:Point,e:Point,w:Point,g:Matrix4):Sample[]=>[
   s.clone().lerp(e,.65),e,e.clone().lerp(w,.333),e.clone().lerp(w,.667),
@@ -76,7 +79,7 @@ const moved=(a:Point,b:Point)=>{
   const x=a.x-b.x,y=a.y-b.y,z=a.z-b.z
   return Math.sqrt(x*x+y*y+z*z)
 }
-function shell(p:Point){
+export function shell(p:Point){
   let d=rounded(p,0,.331,-.003,.237,.271,.171,.119)
   if(p.y>.488)d=Math.min(d,rounded(p,0,.784,.023,.154,.179,.179,.114))
   if(p.z>.038&&p.y>.19)d=Math.min(d,rounded(p,0,.423,.246,.151,.103,.086,.018))
@@ -151,24 +154,58 @@ export class SuitSpace{
         this.own[i]=previous.under?this.skin(previous.under):this.past[i]
       }
     }
-    for(const [i,{a,b,r,solid,rigid}] of (pose?.guards??[]).entries()){
+    for(const [i,{a,b,r,solid,rigid,partner}] of (pose?.guards??[]).entries()){
       const start=a.clone().applyMatrix4(this.inv),end=b.clone().applyMatrix4(this.inv)
       const last=prior?.guards?.[i]
       const oldA=last?a.clone().copy(last.a).applyMatrix4(this.before):start
       const oldB=last?b.clone().copy(last.b).applyMatrix4(this.before):end
       const motion=Math.max(moved(start,oldA),moved(end,oldB))
       if(motion>.23){oldA.copy(start);oldB.copy(end)}
-      this.guards.push({a:start,b:end,r,solid,rigid,oldA,oldB,motion:motion>.23?0:motion,heldAt:1})
+      this.guards.push({a:start,b:end,r,solid,rigid,partner,oldA,oldB,motion:motion>.23?0:motion,heldAt:1})
     }
   }
-  distance(p:Point){
+  /** To his own body and to things, and with `partners` to the other man's arms. */
+  distance(p:Point,partners=false){
     let d=shell(p)
     for(let i=0;i<this.guards.length;i++){
-      const {a,b,r,solid}=this.guards[i]
-      if(i<2?p.y>.49:!solid)continue
+      const {a,b,r,solid,partner}=this.guards[i]
+      if(partner&&!partners||(i<2?p.y>.49:!solid))continue
       d=Math.min(d,segment(p,a,b)-r)
     }
     return d
+  }
+  /** How far, and which way, a hand at `p` has to go to be `room` clear of the other man. */
+  fromPartner(p:Point,room:number,out:Point){
+    out.set(0,0,0)
+    let most=0
+    const at=V(),line=V()
+    for(const {a,b,r,partner} of this.guards){
+      if(!partner)continue
+      line.subVectors(b,a)
+      at.copy(a).addScaledVector(line,clamp(at.subVectors(p,a).dot(line)/Math.max(1e-10,line.lengthSq())))
+      at.subVectors(p,at)
+      const far=at.length(),depth=room+r-far
+      if(depth>most&&far>1e-6){most=depth;out.copy(at).multiplyScalar(depth/far)}
+    }
+    const chest=this.pose?.partnerChest
+    if(!chest)return out
+    const his=chest.clone().invert().multiply(this.chest),q=p.clone().applyMatrix4(his)
+    const d=shell(q),depth=room-d
+    if(depth<=most)return out
+    // Straight out of his suit, by the slope of the distance.
+    at.set(shell(line.copy(q).setX(q.x+feel))-d,shell(line.copy(q).setY(q.y+feel))-d,shell(line.copy(q).setZ(q.z+feel))-d)
+    if(at.lengthSq()<1e-12)return out
+    return out.copy(turned(unit(at),his.invert())).multiplyScalar(depth)
+  }
+  /** The same for the arm as it was a frame ago: its deepest part, and `armRoom` more. */
+  armFromPartner(j:number,out:Point){
+    out.set(0,0,0)
+    const arm=this.own[j],way=V()
+    if(arm)for(const n of armParts){
+      this.fromPartner(arm[n].p,arm[n].r+armRoom,way)
+      if(way.lengthSq()>out.lengthSq())out.copy(way)
+    }
+    return out
   }
   /** The arm of the last frame as it was solved, without a gesture laid over it. */
   solved(j:number):PriorArm|undefined{const l=this.prior?.limbs[j];return l?.under??l}
@@ -376,6 +413,11 @@ const easyWrist=.38 // rad a loaded wrist bends without strain
 const wristFight=28 // cost per rad² beyond it
 const asideOut=1.2 // m/s at which a free hand gives way
 const asideBack=.3 // m/s back to his side
+const handRoom=.11 // m a free hand keeps between its middle and the other man
+const meetRoom=.2 // m from him to what he holds out: a hand that is to take it cannot keep clear of him
+const armRoom=.02 // m the arm behind it comes back only this clear of him
+const armParts=[1,2,3,4] // elbow, forearm and wrist among its samples
+const feel=.002 // m, to find the way out of a suit
 const onHold=.9 // reach at which the glove counts as on its mark
 const slack=.5 // share of a grip below which the hand is open
 const leap=6 // m/s: no reach of his is this fast, so the target has jumped
@@ -383,6 +425,16 @@ const handSpeed=3 // m/s past the chest: faster than any stroke of a tool
 const sparse=.05 // s: frames further apart show no travel
 const approaches=6 // halvings of the way to a place out of reach
 const elbowSpeed=2.04 // m/s past the chest, before it costs dearly
+// An arm that is caught against him goes round to a better posture, and it has to travel
+// there at that speed: it cannot be on the other side in the next frame.
+const travels=[1,.5,0,1.25,1.5,2,3,4,6] // of that, in order of trial
+const rollSpeed=elbowSpeed/U // rad/s of the arm about its length: the same pace at a right angle
+const overPace=1.1 // times the limit that still passes
+// A hand at work that is held back is late for its hold, or strikes it as it catches up.
+// So its arm is only kept from turning over at once: at this many times the limit.
+const flap=2.5
+const idlePace=.6 // of the rates of turn, for a hand with nothing to do
+const halfway=.5,wristTries=[-1,-.5,0,.5,1] // of the way; of what the wrist may bend beside it
 const elbowMass=.5 // in units of cost: cost per (m/s)², twice over
 const wristRate=8.6 // rad/s
 const wristMass=.02 // the same per (rad/s)² for the glove on the wrist
@@ -445,6 +497,9 @@ export function suitedArm(space:SuitSpace,pose:Pose,k:number,rest:Point,natural:
   contact.z+=(pose.handArc?.z??.129)*mid
   contact.y+=(pose.handArc?.y??0)*mid
   let aside=0
+  const apart=V(),push=V()
+  // One man's hand at the other's, as in a handover, keeps to its path.
+  const meeting=!!aim&&space.fromPartner(aim.clone().applyMatrix4(inv),meetRoom,push).lengthSq()>0
   if(weight<1){
     // Ease idle and approaching fingers away from the thigh, especially
     // when the knee comes forward during a hop or a kneeling reach.
@@ -459,7 +514,7 @@ export function suitedArm(space:SuitSpace,pose:Pose,k:number,rest:Point,natural:
     const open=contact.x
     for(let i=0;i<2;i++){
       const safety=.111+.016*floor
-      const gap=safety-space.distance(contact)
+      const gap=safety-space.distance(contact,meeting)
       if(gap<=0)break
       aside+=gap
       contact.x+=k*gap*free
@@ -470,6 +525,23 @@ export function suitedArm(space:SuitSpace,pose:Pose,k:number,rest:Point,natural:
     const was=space.solved(j)?.aside
     if(was!==undefined&&dt>0&&dt<sparse)aside=clamp(aside,was-asideBack*dt,was+asideOut*dt)
     contact.x=open+k*aside*free
+    // From the other man he gives way as he would from anybody: away from him,
+    // not away from his own body, which for the arm between them is into him.
+    if(!meeting)space.fromPartner(contact,handRoom,apart)
+    const last=space.solved(j)?.apart
+    if(last&&dt>0&&dt<sparse){
+      // The arm behind the hand is in his way just as well. It takes the hand along.
+      push.set(0,0,0)
+      if(!meeting)space.armFromPartner(j,push)
+      const deep=push.length()
+      if(deep>0){
+        push.setLength(Math.max(0,deep-armRoom)).add(last)
+        if(push.length()>apart.length())apart.copy(push)
+      }
+      const step=apart.clone().sub(last),most=(apart.length()>last.length()?asideOut:asideBack)*dt
+      apart.copy(last).add(step.clampLength(0,most))
+    }
+    contact.addScaledVector(apart,free)
   }
   const before=space.solved(j)
   const asked=contact.clone()
@@ -582,7 +654,9 @@ export function suitedArm(space:SuitSpace,pose:Pose,k:number,rest:Point,natural:
   const bearing=new Bearing()
   const priorH=prior?Xdir(prior.arm.lower).transformDirection(space.before):null
   const oldRoll=priorH&&priorF&&priorZ?clamp(Math.atan2(-k*priorH.dot(priorZ),V().crossVectors(priorH,priorF).dot(priorZ)),0,165*DEG):1.32
-  const rate=wristRate*dt
+  // A hand on its way to something, or one he crawls on, has work to be in time for.
+  const pace=aim||pose.crawl?1:idlePace
+  const rate=wristRate*pace*dt
   if(priorH&&brace<.995)bearing.limitRoll(oldRoll,rate)
   let bounded=priorE!==null&&brace<.99
   // The glove has mass as well, and turns about the wrist no more abruptly.
@@ -789,6 +863,53 @@ export function suitedArm(space:SuitSpace,pose:Pose,k:number,rest:Point,natural:
       if(from-best.cost<settled)break
     }
     probing=false
+  }
+  /** Bring the elbow no further than it can go in this frame towards the best posture. */
+  function travel(from:Point){
+    // Straightened, the arm can turn over with its elbow in place. That takes time as well.
+    const hurry=()=>{
+      const m=best.glove.elements,same=priorX!.dot(Xdir(best.glove))+priorY!.dot(Ydir(best.glove))+priorZ!.dot(p.set(m[8],m[9],m[10]))
+      return Math.max(point(best.upper,0,-U,0).distanceTo(from)/elbowSpeed,priorH!.angleTo(Xdir(best.upper))/(rollSpeed*pace),
+        Math.acos(limit((same-1)/2))/((rollSpeed+wristRate)*pace))/dt
+    }
+    const copy=()=>({...best,upper:best.upper.clone(),glove:best.glove.clone()})
+    const wanted=hurry()
+    if(wanted<=(aim?flap:overPace))return
+    const goal=copy()
+    let calm=goal,least=wanted
+    const out=point(best.upper,0,-U,0).sub(root),there=Math.atan2(out.dot(side),out.dot(first))
+    const old=Math.atan2(oldS,oldC),turn=Math.atan2(Math.sin(there-old),Math.cos(there-old))
+    const wasBounded=bounded
+    bounded=false
+    // The least costly wrist for an elbow part of the way round.
+    const part=(share:number,turn:number,anyWrist=false)=>{
+      best.cost=Infinity
+      const a=old+share*turn,f=mix(oldFlex,goal.angle,share),b=mix(oldDev,goal.offset,share)
+      const c=Math.cos(a),s=Math.sin(a)
+      if(!anyWrist)for(const i of wristTries)for(const j of wristTries)ring(f+i*rate,b+j*rate,c,s)
+      // Folded close to the shoulder the arm may need another wrist altogether.
+      else for(const i of wristTries)for(const j of wristTries)
+        ring(i<0?i*stops.flexion[1]:-i*stops.flexion[0],j<0?-j*stops.radial[0]:j*stops.radial[1],c,s)
+      return best.cost
+    }
+    // Round the front or round the back, whichever is less in the way.
+    const other=turn-Math.sign(turn)*2*Math.PI
+    const round=Math.abs(turn)>Math.PI/2&&part(halfway,other)<part(halfway,turn)?other:turn
+    // As far as he can, or less, or not at all: the wrist gives way first.
+    // Where he can be at none of those, the nearest place beyond.
+    for(const anyWrist of [false,true]){
+      if(anyWrist)bearing.limitRoll()
+      for(const share of travels){
+        const reach=share/wanted
+        if(reach>=1||!Number.isFinite(part(reach*Math.abs(turn/round),round,anyWrist)))continue
+        // Where the arm really went. The wrist and the roll follow their own stops.
+        const now=hurry()
+        if(now<least){least=now;calm=copy()}
+        if(now<wanted&&now<=Math.max(1,share)*overPace){bounded=wasBounded;return}
+      }
+    }
+    Object.assign(best,calm)
+    bounded=wasBounded
   }
   function onShaft(direction:Point){
     // Aim X along the handle. Rotating the palm around X sweeps the
@@ -1116,6 +1237,7 @@ export function suitedArm(space:SuitSpace,pose:Pose,k:number,rest:Point,natural:
       }else for(let i=0;i<=11;i++)tryRoll(i*15*DEG)
     }
   }
+  if(solve&&!missed&&priorE&&dt>0&&dt<sparse)travel(priorE)
   const {upper,glove,flex}=best
   const drift=priorE&&dt>0?point(upper,0,-U,0).sub(priorE).divideScalar(dt).clampLength(0,elbowSpeed):undefined
   const bending:[number,number]|undefined=priorE&&dt>0?[0,0]:undefined
@@ -1132,7 +1254,7 @@ export function suitedArm(space:SuitSpace,pose:Pose,k:number,rest:Point,natural:
   const wrist=child(lower,0,-D,0)
   const arm={upper,lower,flex,end:contact.applyMatrix4(chest)}
   glove.premultiply(chest)
-  return {shoulder:point(upper),arm,wrist,glove,drift,bending,missed,aside,wanted:asked.applyMatrix4(chest),lag:lag&&lag.lengthSq()>0?turned(lag,chest):undefined}
+  return {shoulder:point(upper),arm,wrist,glove,drift,bending,missed,aside,apart,wanted:asked.applyMatrix4(chest),lag:lag&&lag.lengthSq()>0?turned(lag,chest):undefined}
 }
 
 /** A hand that rises to his own head: the glove in the chest's frame, and the way the elbow points. */

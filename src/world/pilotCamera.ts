@@ -44,8 +44,10 @@ function aimed(eye:Vector3,target:Vector3,down?:Matrix4){
 }
 // The pilot uses his right glove and the commander his left. Both of
 // them can reach the same grip height from the two different grades.
+/** Which of the two handovers this is. */
+export const passing=(s:State)=>Number(s.astronaut.workAt>=exchanges[1].offer[0])
 export function handoverFrame(s:State){
-  const pass=exchanges[Number(s.astronaut.workAt>=exchanges[1].offer[0])]
+  const pass=exchanges[passing(s)]
   const p=place(s.descent,pass.pilot),c=place(s.descent,pass.commander)
   const x=p.clone().sub(c).setY(0).normalize(),y=V(0,1,0)
   const mid=p.clone().lerp(c,.5)
@@ -80,8 +82,11 @@ export function inspectionPhoto(s:State,actor:Actor,pilot:boolean){
   const first=active[0],gap=Math.abs(first.t-t)
   const previous=shots.findLast(p=>p.t<=t),next=shots.find(p=>p.t>t)
   const along=previous&&next&&next.t-previous.t<exposureTime*2
-  const reach=along?1:1-smooth(.49,exposureTime,gap)
   const q=along?1:1-smooth(.103,.437,gap)
+  // He lets go once the camera has clipped onto his chest, not before.
+  const item=actor.control?.bench.items.get('camera')
+  const unclipped=q===0&&!!item&&!item.stand&&item.joints[pilot?2:0].holding
+  const reach=along||unclipped?1:1-smooth(.49,exposureTime,gap)
   if(!reach)return
   braceCamera(actor,reach)
   const worn=chestMount(chestOf(actor))

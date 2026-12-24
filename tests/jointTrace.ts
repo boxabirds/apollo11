@@ -26,10 +26,12 @@ export const joints=['pelvis','chest','helmet','shoulderR','elbowR','wristR','ha
 export type Joint=typeof joints[number]
 export type Man={
   points:Vector3[],chest:Quaternion,gloves:Quaternion[],
+  /** The pelvis, then upper arm, forearm, thigh, shin and boot of his right and left side. */
+  bones:Quaternion[]
   /** What the arm solver was asked for: the hand targets and how firmly. */
   pose:Pose,base:Matrix4
 }
-export type Still={wall:number,time:number,age:number,rate:number,label:string,men:(Man|undefined)[],world:World,state:State}
+export type Still={wall:number,time:number,age:number,rate:number,label:string,men:(Man|undefined)[],world:World,state:State,frame:Frame}
 const at=(m:Matrix4)=>new Vector3().setFromMatrixPosition(m)
 const turn=(m:Matrix4)=>new Quaternion().setFromRotationMatrix(m)
 const seat=new Vector3(...gripSeat())
@@ -81,9 +83,10 @@ export async function* watch({frame=display,seconds=7200,trueClock=false,from,un
     if(drawn instanceof Promise)await drawn
     const men=[0,1].map(i=>{
       const k=w.crew[i].skeleton,a=asked[i]
-      return k&&a?{points:pointsOf(k),chest:turn(k.chest),gloves:k.limbs.map(l=>turn(l.glove)),...a}:undefined
+      return k&&a?{points:pointsOf(k),chest:turn(k.chest),gloves:k.limbs.map(l=>turn(l.glove)),
+        bones:[turn(k.pelvis),...k.limbs.flatMap(l=>[l.arm.upper,l.arm.lower,l.leg.upper,l.leg.lower,l.sole].map(turn))],...a}:undefined
     })
-    yield {wall,time:s.time,age:s.age,rate:m.speedFactor,label:labelOf(s),men,world:w,state:s}
+    yield {wall,time:s.time,age:s.age,rate:m.speedFactor,label:labelOf(s),men,world:w,state:s,frame:f}
     if(until?.(s))return
   }
 }

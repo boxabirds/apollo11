@@ -24,16 +24,22 @@ export const bagSpec:LooseSpec={mass:4,mesh:'jettBag',friction:.9,restitution:0,
 
 // Local to the lander. Through the pressure frame first, then clear
 // of the aft end of the handrail before swinging over it.
+// His elbow is out to the side at the height of the shoulder, and the hand
+// comes round it from in front of him. The path bends a little to leave the
+// forearm its room: past the elbow at .13 m the whole arm had to turn over.
+const outward=[bagTaken,9.378],overRail=[9.065,9.82],raised=[8.973,9.605] // s
+const bend={x:-.048,z:-.084,lean:-.046} // m and rad, halfway from taken to dropped
 function carried(d:State['descent'],t:number){
   const low=smooth(5.728,7.556,t),pass=smooth(7.39,bagOffer,t)
-  const out=smooth(bagTaken,9.395,t)
-  const over=smooth(9.084,bagRelease+.042,t)
-  const x=-.154+.224*low+.049*pass+.55*over
-  const y=4.864-.764*low-.049*pass+.37*smooth(8.923,9.504,t)
-  const z=1.524+.241*low+.403*pass+.311*out+.239*over
+  const out=smooth(outward[0],outward[1],t)
+  const over=smooth(overRail[0],overRail[1],t)
+  const bent=Math.sin(Math.PI*clamp((t-bagTaken)/(bagRelease-bagTaken)))**2
+  const x=-.154+.224*low+.049*pass+.55*over+bend.x*bent
+  const y=4.864-.764*low-.049*pass+.37*smooth(raised[0],raised[1],t)
+  const z=1.524+.241*low+.403*pass+.311*out+.239*over+bend.z*bent
   // The neck leads the weight as the arm swings outboard.
   const tilt=-.68*smooth(8.848,9.345,t)
-  return child(surfaceFrame(d.x,d.floor,d.z),x,y,z,0,0,tilt).multiply(M(0,-radius,0))
+  return child(surfaceFrame(d.x,d.floor,d.z),x,y,z,bend.lean*bent,0,tilt).multiply(M(0,-radius,0))
 }
 export function jettisonBag(s:State,f:Frame,commander?:Actor,pilot?:Actor){
   const a=s.astronaut,d=s.descent,t=a.exitTime
