@@ -5,7 +5,7 @@ import {attitudeOf,type Hang} from './hang.ts'
 import {type Chute,carriedChute,chuteStep,initialChute,riserHeight,riserOffset} from './cluster.ts'
 import {LB} from './transfer.ts'
 import {lee,pacific,windSpeed} from './sea.ts'
-import {recoveryRate} from './recoveryForce.ts'
+import {flyingRate,recoveryRate,recoveryTime} from './recoveryForce.ts'
 
 // Body axes in the renderer are +Y to the apex and +Z through the side
 // hatch. The flight report gives X relative to station 1000 and Z away
@@ -217,6 +217,9 @@ export function inflate(b:RecoveryState,dt:number,bus:number){
 // At 1×, all three clocks advance together.
 export function clockRatio(b:RecoveryState,assist:boolean){
   if(!assist||b.released<0)return 1
+  return Math.min(checklistRate(b),flyingRate(recoveryTime(b)))
+}
+function checklistRate(b:RecoveryState){
   if(b.stableAt>=0)return recoveryRate(b)
   if(!b.inverted)return 1
   if(b.pumpAt<0)return 1+32*smooth(6.8,10.1,b.elapsed)*(1-smooth(150,165,b.clock))

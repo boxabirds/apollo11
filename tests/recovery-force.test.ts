@@ -3,8 +3,8 @@ import assert from 'node:assert/strict'
 import {Mission} from '../src/flight/mission.ts'
 import {neutral} from '../src/flight/state.ts'
 import {recoveryState} from '../src/flight/flotation.ts'
-import {collar,event,helicopters,recoveryDone,recoveryRate,recoveryTime,station,strokes,uprightAt} from '../src/flight/recoveryForce.ts'
-import {afloat,arms,grip,sightings,swimmers,washAt,washes} from '../src/world/recoveryForce.ts'
+import {collar,event,helicopters,nearby,topSpeed,recoveryDone,recoveryRate,recoveryTime,station,strokes,uprightAt} from '../src/flight/recoveryForce.ts'
+import {afloat,arms,forceTime,grip,sightings,swimmers,washAt,washes} from '../src/world/recoveryForce.ts'
 import {rotorLoop,rotorMix} from '../src/sound/rotorSound.ts'
 import {engineMix} from '../src/sound/engineSound.ts'
 import type {Matrix4} from 'three'
@@ -83,7 +83,7 @@ test('the collar is half way round, on, and full when the radio says so',()=>{
   assert.equal(collar(event.collarFull).air,1)
 })
 
-test('the assisted ending shows the whole rescue in about half a minute, and a chosen 1× does not hurry',()=>{
+test('the assisted ending shows the whole rescue in about three quarters of a minute, and a chosen 1× does not hurry',()=>{
   const m=Mission.start('splash','easy'),s=m.s
   m.autoPlay=true
   let wall=0
@@ -97,10 +97,34 @@ test('the assisted ending shows the whole rescue in about half a minute, and a c
   assert.equal(s.phase,'complete')
   assert(recoveryDone(s.sea))
   assert.equal(s.sea.inverted,true,'the crew let it roll over, as on the flight')
-  assert(wall>15&&wall<36,'seconds after Stable I: '+wall.toFixed(1))
+  // The helicopters come and go no faster than they can fly.
+  assert(wall>15&&wall<48,'seconds after Stable I: '+wall.toFixed(1))
   const b=recoveryState()
   b.stableAt=1;b.stableTime=uprightAt;b.clock=event.firstSwimmer+2
   assert.equal(recoveryRate(b),1,'real time as the first swimmer jumps')
+})
+
+test('no helicopter near Columbia seems to fly faster than a Sea King can, however fast the clock runs',()=>{
+  const slack=1.05,pictures=15 // the clock moves in whole steps: judge a quarter of a second
+  for(const [level,crew] of [['easy',true],['easy',false],['medium',true]] as const){
+    const m=Mission.start('mains',level),s=m.s,seen=new Set<number>()
+    m.autoPlay=crew
+    for(let i=0;i<4*400&&s.phase!=='complete';i++){
+      const from=forceTime(s)
+      if(!crew&&s.hold)m.act()
+      for(let n=0;n<pictures;n++)m.advance(1/60,neutral())
+      const t=forceTime(s),wall=pictures/60
+      for(const h of helicopters){
+        const a=station(h,from),b=station(h,t)
+        if(!a||!b||Math.hypot(b.x,b.z)>nearby)continue
+        const flown=Math.hypot(b.x-a.x,b.z-a.z)
+        if(!flown)continue
+        seen.add(h.number)
+        assert(flown/wall<topSpeed*slack,level+': '+h.number+' at '+(flown/wall).toFixed(0)+' m/s, '+t.toFixed(1)+' s')
+      }
+    }
+    if(crew)assert.equal(seen.size,4)
+  }
 })
 
 test('rotor wash beats the sea under a low hover only',()=>{

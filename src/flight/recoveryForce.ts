@@ -1,4 +1,4 @@
-import {clamp,smoother} from './math.ts'
+import {clamp,smooth,smoother} from './math.ts'
 import type {RecoveryState} from './flotation.ts'
 
 // Seconds from splashdown, from ground elapsed times. NASA SP-4029 gives
@@ -52,6 +52,8 @@ export function recoveryNews(b:RecoveryState){
     t<event.collarOn?'Swimmers are fitting the flotation collar.':
     t<event.collarFull?'The collar is on. It is filling with gas.':'The flotation collar holds Columbia up.'
 }
+// Swim 2 holds off from here on, and Recovery 1 comes into sight.
+const swim2Holds=110,recovery1Seen=get(23,0)
 export type Station=[time:number,x:number,z:number,height:number]
 /** Offsets are metres from the drifting capsule in the flight frame of the
  * landing, where the wind blows towards -x. Heights are above the sea. The
@@ -63,10 +65,10 @@ export const helicopters:Helicopter[]=[
   {number:53,call:'Swim 1',track:[[event.swim1Seen-30,1500,-3700,150],[event.swim1Seen,930,-2250,120],[-8,120,-330,42],[event.swim1Hover,30,-79,13],
     [event.swim2Called,30,-79,13],[event.swim2Station,10,-150,24]]},
   {number:70,call:'Photo 1',track:[[-60,-1200,-2600,160],[10,-240,-420,60],[event.photoHover,-46,-52,12.2]]},
-  {number:64,call:'Swim 2',track:[[-20,2300,-3300,150],[110,150,-190,46],[event.swim2Called,150,-190,46],[event.swim2Station-9,16,-40,14],[event.swim2Station,-1,-27,7],
+  {number:64,call:'Swim 2',track:[[-20,2300,-3300,150],[swim2Holds,150,-190,46],[event.swim2Called,150,-190,46],[event.swim2Station-9,16,-40,14],[event.swim2Station,-1,-27,7],
     [event.thirdSwimmer+4,-1,-27,7],[event.thirdSwimmer+40,34,-95,28]]},
   // Air Boss counted three helicopters at 195:22:45. Recovery 1 had the crew to lift later and comes into sight after that.
-  {number:66,call:'Recovery 1',track:[[get(23,0),-500,-3000,150],[get(25,30),-100,-285,48]]}
+  {number:66,call:'Recovery 1',track:[[recovery1Seen,-500,-3000,150],[get(25,30),-100,-285,48]]}
 ]
 const still=(a?:Station,b?:Station)=>!a||!b||a[1]===b[1]&&a[2]===b[2]
 /** Position and speed along a track. A smooth curve runs through the stations
@@ -105,3 +107,21 @@ const digits:Record<string,string>={0:'1110111',3:'1011011',4:'0111010',5:'11010
 export function strokes(n:number){
   return [...String(n)].flatMap((c,i)=>[...digits[c]].flatMap((on,j)=>on==='1'?[{digit:i,stroke:j}]:[]))
 }
+
+/** The fastest an SH-3D flies, m/s: 144 knots. */
+export const topSpeed=74
+/** So near Columbia a helicopter is large enough to judge its speed by eye, m. */
+export const nearby=800
+/** How fast the clock may run while a helicopter flies in or out. None near by may seem to
+ * fly faster than it can. Farther off it is small, and the limit rises with the distance. */
+export function flyingRate(t:number){
+  let rate=Infinity
+  for(const h of helicopters){
+    const p=station(h,t)
+    if(p?.speed)rate=Math.min(rate,topSpeed/p.speed*Math.max(1,Math.hypot(p.x,p.z)/nearby)**2)
+  }
+  return Math.max(1,rate)
+}
+const settling=40 // s of the recovery
+/** 1 while every helicopter hovers between those two arrivals, and 0 while one is on its way. */
+export const quietSky=(t:number)=>smooth(swim2Holds,swim2Holds+settling,t)*(1-smooth(recovery1Seen-settling,recovery1Seen,t))

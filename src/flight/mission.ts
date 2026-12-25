@@ -39,6 +39,7 @@ import { APS, DPS, P64, TAKEOVER, SURFACE_V } from './eagle.ts'
 import { padPressure } from './launchAir.ts'
 import { ascent, ESCAPE, RING, SEP1, SEP2, SECO, stack, TLI, TLI_END, pitchProgram } from './saturn.ts'
 import { CSM, CM, GET, LB, LM, moonAt, propagate, relativeBurn, SPS, flightPath } from './transfer.ts'
+import {flyingRate,quietSky,recoveryTime} from './recoveryForce.ts'
 import {lunarCoast,localDatum} from './lunarGravity.ts'
 import { brakingProgram,correction, descentOrbitBurn, pdiError, injectionTarget, captureBurn, captureTarget, circularization, longestRepair, powerStep, launchAttitude, returnVector, coursePulse, ejection, clearance, shortIsp, teiEngine, targetBurn, type Burn } from './guidance.ts'
 import { lunarStep, terminalHandover } from './pilot.ts'
@@ -515,6 +516,10 @@ export class Mission {
     // At a faster clock they are gone in a frame or two, so they are watched in real time.
     if(p==='sii')rate=Math.min(rate,ramp(rate,Math.max(RING-stagingLead-s.time,s.time-ESCAPE-towerWatch),hurried?hurriedSlowing:slowing))
     if(p==='orient'&&s.turn)rate=Math.min(rate,!s.shield?1:Math.abs(s.turn.off)>1?crewTurnRate:Infinity)
+    // The first helicopters come in while Columbia hangs under its parachutes.
+    if(p==='mains'&&!selected)rate=Math.min(rate,flyingRate(s.time-GET.splash))
+    // On the water the checklist clock keeps to that limit. This one may add to it only while none is on its way.
+    if(p==='splash'&&!selected)rate=mix(1,rate,quietSky(recoveryTime(s.sea)))
     const h=s.orbit.r-EARTH.radius
     if(selected&&!this.hard&&((p==='entry'&&h<9500&&!s.order)||(p==='drogue'&&h<3900&&!s.order)||(p==='mains'&&h<55)))rate=Math.min(rate,1)
     return rate
