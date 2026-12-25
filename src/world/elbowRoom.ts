@@ -41,17 +41,10 @@ export const detours:Readonly<Record<number,readonly Detour[]>>={
     {clock:'work',times:[11.48,12.35,12.89,14.26],by:[.003,.004,-.012]}, // his helmet
   ],
   [job.bulk]:[
-    {clock:'work',times:[13.34,14.04,14.3,15],by:[-.014,.117,-.131],trueClock:true}, // his sleeve, first scoop
+    {clock:'work',times:[13.34,14.04,14.3,15],by:[-.014,.13,-.17],trueClock:true}, // his sleeve, first scoop
     {clock:'work',times:[63.55,64.74,64.82,66.2],by:[.294,0,.191],trueClock:true}, // the pole of the flag
-    {clock:'work',times:[108.75,109.25,109.5,110.3],by:[0,0,-.09],trueClock:true}, // the pole again
-    {clock:'work',times:[159.4,160.64,160.68,161.6],by:[-.21,0,-.136],trueClock:true}, // the free edge of the flag
-    {clock:'work',times:[440.59,442.21,442.96,444.33],by:[0,.002,-.026],trueClock:true}, // his helmet
-    {clock:'work',times:[448.29,450.39,450.47,452.56],by:[-.019,.015,-.071]}, // his helmet
-  ],
-  [job.inspection]:[
-    // The free edge of the flag. The lens lags behind the way round it (flagRoom.ts) and cuts the corner.
-    {clock:'work',times:[24.3,25.8,26.7,28.6],by:[-.249,0,-.168]},
-    {clock:'work',times:[31,32.1,32.8,34.2],by:[-.331,0,-.224]},
+    {clock:'work',times:[159.4,160.9,161.6,162.6],by:[-.25,0,-.16],trueClock:true}, // the free edge of the flag
+    {clock:'work',times:[108.5,109.25,109.5,110.3],by:[0,0,-.12],trueClock:true}, // the pole again
   ],
   [job.fetch]:[
     {clock:'work',times:[.4,1.05,1.2,1.9],by:[0,.1,.1]}, // his arm
@@ -59,6 +52,7 @@ export const detours:Readonly<Record<number,readonly Detour[]>>={
     {clock:'work',times:[9.52,12,12.42,14.02],by:[-.003,-.075,-.014]}, // the open door
     {clock:'work',times:[18.71,19.97,20.2,21.33],by:[.046,-.132,-.1]}, // under the open door
     {clock:'work',times:[20.25,20.95,22.06,22.76],by:[.005,-.036,-.02]},
+    {clock:'work',times:[23.5,24.55,25,26],by:[-.09,0,-.1]}, // the sill of the bay
   ],
   [job.coreA]:[
     {clock:'work',times:[25.2,26.1,26.3,27.2],by:[0,.07,0]}, // the shelf of the table

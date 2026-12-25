@@ -658,7 +658,8 @@ export function boardingCamera(f:Frame,s:State,view:Tracking,aspect:number,actor
       const spill=offset(-.196,.429,1.042).lerp(offset(.594,.244,.372),pick)
       spill.multiplyScalar(1+1.527*approach)
       composeView(view,focus,spill,38+5*approach,drop)
-      composeView(view,focus,offset(.314,.202,.571),34,lock)
+      // Over his arms from in front of the bench: nearer, his sleeve filled the picture.
+      composeView(view,focus,offset(-1.35,.9,.78),34,lock)
       action=Math.max(drop,pick,lock)
     }
     const home=point(actor.frame,0,.914,0)

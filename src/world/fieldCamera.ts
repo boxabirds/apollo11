@@ -142,6 +142,16 @@ const kitPins={at:V(-.24,.5,.2),from:V(1.7,1.1,.16),fov:26}
 const kitOpen={at:V(-.24,.53,.13),from:V(1.86,.83,.74),fov:31}
 // From here neither the flag nor the pole passes in front of his visor.
 const kitGiven={at:V(.08,.33,.53),from:V(4,.62,.45),fov:32}
+/** The plaque, once its cover is on the ground: from where the whole of it is in sight, in the axes of the field, m. */
+const plaqueRead={from:V(.32,.4,0),fov:26,times:[plaque.drop-.6,plaque.drop+2.6,plaque.read[1]-3.2,plaque.read[1]] as const}
+/** How far the lens is in the shot of the plaque. */
+export const reading=(a:State['astronaut'])=>unveiling(a)?now(plaqueTime(a),...plaqueRead.times):0
+/** The work at the table and with the bag is seen from beside the man, with his helmet and
+ * his hands in the picture: in the axes of the table, m. Nearer than this the lens was
+ * between him and the rail, with a sleeve or the blanket roll across the picture. */
+const besideTable={bag:V(1.5,.3,.62),box:V(1.8,.65,0),tube:V(-2.1,.15,0),fov:42,latches:32,
+  /** Bearing of the open side of the table, rad: the way to the next shot. The shorter one goes over the MESA. */
+  open:.7}
 const now=(t:number,on:number,high:number,until:number,end:number)=>smooth(on,high,t)*(1-smooth(until,end,t))
 // When the lens leaves the cutter for the hammer, in seconds of the core.
 // Any later and it has to jump back to be in place for the first blow.
@@ -165,17 +175,11 @@ export function fieldCamera(f:Frame,s:State,view:Tracking,aspect:number,actor:Ac
     if(manual||!field.bulk)return
     const q=smooth(sealBulk+.872,sealBulk+1.797,at)*(1-sweep(at,sealBulk+2.513,bulkSeconds+1.18,.286))
     if(!q)return
-    const offset=V(-.079,.472,-.06)
-    const distance=offset.length()
+    // From beside the table, like the work before it, and closer by the lens alone.
+    const offset=besideTable.box.clone(),distance=offset.length()
     offset.transformDirection(field.station.table).multiplyScalar(distance)
-    const angle=2*Math.atan(Math.tan(61*Math.PI/360)*clamp(1.18/aspect,1,2.56))*180/Math.PI
-    composeView(view,pos(field.bulk.box,0,.094,-.153),offset,angle,q)
-    if(at>sealBulk+2.51) {
-      // The helmet and PLSS are between the levers and the normal
-      // walking shot. Crane out past the left end of the work surface.
-      const side=pos(field.station.table,-.905,.579,.108).sub(origin(field.station.table))
-      view.eye.addScaledVector(side,4*q*(1-q))
-    }
+    const angle=2*Math.atan(Math.tan(besideTable.latches*DEG/2)*clamp(1.18/aspect,1,2.56))/DEG
+    composeView(view,pos(field.bulk.box,0,.25,-.05),offset,angle,q,besideTable.open)
   }
   // Stand behind the commander's shoulder on Eagle's side, high enough
   // to look over the rim and down into the bowl.
@@ -351,7 +355,6 @@ export function fieldCamera(f:Frame,s:State,view:Tracking,aspect:number,actor:Ac
     const frame=station.table
     const tools=focus*(1-smooth(sealBulk+1.84,sealBulk+2.41,t))
     stage(pos(actor.frame,0,.879,.173),frame,-1.887,.619,-2.879,46,tools)
-    const joint=pos(b.tool,0,.325,0)
     // Keep the T, both hands, the socket and the parked pan in the
     // same frame while the bayonet is seated.
     stage(pos(b.tool,0,.218,0),frame,-.859,.216,.096,62,begin*focus)
@@ -363,16 +366,11 @@ export function fieldCamera(f:Frame,s:State,view:Tracking,aspect:number,actor:Ac
     const lip=smooth(16.879,17.96,pour)*(1-smooth(18.855,20.12,pour))
     stage(pos(b.rim,0,.121-.038*lip,0),frame,.629-.111*lip,.471-.352*lip,-.362+.448*lip,38,pouring)
     const packing=t-packDelay
+    // He empties the scoop into the box and hangs it up: seen from beside the table.
     const load=smooth(returnAt+3.139,returnAt+5.507,t)
-    const latch=smooth(returnAt+5.849,returnAt+7.981,packing)
-    const aim=joint.clone().lerp(pos(b.rim,0,-.103,0),load).lerp(pos(b.box,0,.172,0),latch)
-    // Cross above the sample case while the left arm is changing grip.
-    // Stay on the free side of the pilot and clear of the MESA rail.
-    const rack=smooth(returnAt+2.217,returnAt+4.686,t)
-    const over=smooth(returnAt+4.114,returnAt+6.147,packing)
-    aim.lerp(pos(b.box,0,.231,-.063),rack*(1-over))
-    const overhead=smooth(returnAt+5.848,returnAt+7.306,packing)
-    stage(aim,frame,-.539+.49*rack-.029*overhead,.285+.298*rack+.115*overhead,.006-.093*rack-.027*overhead,52+4*over,finish*tools,1)
+    const latch=smooth(returnAt+5.849,returnAt+7.981,packing),{box}=besideTable
+    const aim=pos(b.tool,0,.325,0).lerp(pos(b.rim,0,-.103,0),load).lerp(pos(b.box,0,.3,0),latch)
+    stage(aim,frame,box.x,box.y,box.z,besideTable.fov,finish*tools,1)
     caseView(t)
     // A stable overview during the repeated traverses shows the entire
     // path and the changing disturbed area without racing the crew.
@@ -395,7 +393,7 @@ export function fieldCamera(f:Frame,s:State,view:Tracking,aspect:number,actor:Ac
     const frame=actor.frame,u=scoopTime(t)
     const extract=sweep(t,0,1.038,.229)*(1-smooth(3.398,5.203,t))
     const open=now(t,3.94,5.14,7.728,8.69)
-    const collect=now(u,3.812,4.985,16.134,17.539)
+    const collect=now(u,3.812,4.985,16,16.6)
     const release=now(u,16.64,17.765,18.571,19.536)
     const planting=now(u,18.243,19.679,19.902,20.996)
     const toss=now(u,19.972,20.865,21.895,23.677)
@@ -448,7 +446,8 @@ export function fieldCamera(f:Frame,s:State,view:Tracking,aspect:number,actor:Ac
     // ballistic drop. Retain enough frame for the rim and both gloves.
     const tilt=now(t,dropAt-1.45,dropAt+.124,dropAt+1.013,16.873)
     const center=middle.clone().lerp(rock,.41*(1-tilt)).add(V(0,.083-.156*tilt,0))
-    stage(center,frame,.352-.311*tilt,.34+.532*tilt,.784-.673*tilt,37-12*tilt,transfer)
+    // From in front of him, a little higher as he lets go: over his glove, and not under his chin.
+    stage(center,frame,.62-.12*tilt,.42+.26*tilt,1.45-.15*tilt,34-4*tilt,transfer)
     if(macro>0){
       const top=V(.034,.792,.61).transformDirection(sample.holder)
       const az=Math.atan2(top.x,top.z)+lens.yaw
@@ -526,16 +525,10 @@ export function fieldCamera(f:Frame,s:State,view:Tracking,aspect:number,actor:Ac
         view.at.add(recenter);view.eye.add(recenter)
       }
     }
-    const cap=now(t,24.314,26.447,30.81,31.888)
-    stage(pos(core.tube,0,.042,0),station.table,-.121,.279,.108,46,cap)
-    const leave=32.013
-    const packed=smooth(29.93,31.42,t)*(1-sweep(t,leave,duration,.217))
-    stage(pos(station.box,0,.164,.03),station.table,-.084,.46,-.12,53,packed,1)
-    if(!manual&&t>leave){
-      const clear=pos(station.table,-.476,.438,.051).sub(origin(station.table))
-      view.eye.addScaledVector(clear,4*packed*(1-packed))
-      roundPost(packed)
-    }
+    // He caps the tube and lays it in the box with his face to the lens.
+    const leave=32.013,{tube:side}=besideTable
+    const cap=smooth(24.314,26.447,t)*(1-sweep(t,leave,duration,.217))
+    stage(pos(core.tube,0,.1,0).lerp(pos(station.box,0,.25,.03),smooth(29.93,31.42,t)),station.table,side.x,side.y,side.z,besideTable.fov,cap)
     f.shadowAt.lerp(view.at,focus)
     f.shadowWidth=mix(24,4.62,focus)
     f.shadowWidth=mix(f.shadowWidth,.716,Math.max(soil,lower,tube,cap))
@@ -583,6 +576,8 @@ export function fieldCamera(f:Frame,s:State,view:Tracking,aspect:number,actor:Ac
       const offset=normal.multiplyScalar(1.15).addScaledVector(side,.55).multiplyScalar(close).add(V(0,.95,0))
       const q=now(u,plaque.walk[1]-1.4,plaque.up[1]-.2,plaque.read[1],plaque.back[0]+1.5)
       composeView(view,aim,offset,46,q)
+      // While he reads it, so can we: down past his gloves, near enough for the letters.
+      composeView(view,plate,plaqueRead.from.clone().multiplyScalar(close),plaqueRead.fov,reading(s.astronaut))
     }
     if(buddy&&t>=4.21){
       const progress=now(t,6.632,8.14,29.11+stationDelay,32.01+stationDelay)
@@ -698,7 +693,7 @@ export function fieldCamera(f:Frame,s:State,view:Tracking,aspect:number,actor:Ac
     const {upper,arm,lower,slide}=field.flag
     const facing=Y(s.astronaut.flagYaw)
     const pair=origin(actor.frame).lerp(origin(buddy?.frame??actor.frame),.5)
-    const pull=now(t,3.371,5.614,10.472,12.18)
+    const pull=now(t,3.371,5.614,9.3,11.2)
     const high=now(t,.311,1.991,3.177,5.614)
     const insert=now(t,12.746,14.311,16.157,17.66)
     const plant=now(t,16.168,17.856,19.749,21.693)
@@ -713,7 +708,7 @@ export function fieldCamera(f:Frame,s:State,view:Tracking,aspect:number,actor:Ac
     if(!leaving)stage(middle,facing,.99+.675*salute,.291-.536*salute,3.121+.695*salute,44,focus,scale)
     stage(pos(arm,.049,-.071,0),facing,.492,.175,1.021,44,high)
     const span=origin(arm).lerp(origin(slide),.54).add(V(0,-.191,0))
-    stage(span,facing,1.276,.523,1.877,42,pull,scale)
+    stage(span,facing,1.9,.6,1.5,44,pull,scale)
     stage(origin(upper).lerp(pos(lower,0,staff.lower-.004,0),.48),facing,.364,.061,.527,36,insert)
     stage(pos(lower,0,.244,0),facing,.431,.339,.968,39,plant)
     if(buddy&&t>planted){
@@ -872,59 +867,14 @@ export function fieldCamera(f:Frame,s:State,view:Tracking,aspect:number,actor:Ac
   }else if(id===job.tools||id===job.seal){
     const frame=station.table
     if(id===job.tools){
-      // Look out along the rack, keeping the lifting elbow on the far
-      // side of both the tongs handle and the weigh bag hoop.
-      const handoff=sweep(t,1.57,3.476,.22)
-      const aim=pos(sample.holder,0,.581,0).lerp(pos(sample.rim,.11,.023,0),handoff)
-      const camera=pos(frame,.198+.037*handoff,.634+.01*handoff,-.13-.019*handoff)
-      if(!manual){
-        // The rising bag can pass opposite the walking shot. Keep the
-        // turn on one side of the rack as its bearing crosses 180°.
-        const rackBearing=2.5 // radians from +Z, over the rack
-        composeView(view,aim,camera.sub(aim),48*widen,focus,rackBearing)
-        // Going, it stays low until it is past the bar under the blanket.
-        const clear=pos(frame,-1.114,handoff?.35:.765,.081).sub(origin(frame))
-        view.eye.addScaledVector(clear,4*focus*(1-focus))
-        roundPost(focus)
-      }
+      const handoff=sweep(t,1.57,3.476,.22),{bag}=besideTable
+      stage(pos(sample.holder,0,.581,0).lerp(pos(sample.rim,.11,.023,0),handoff),frame,bag.x,bag.y,bag.z,besideTable.fov,focus)
     }else if(id===job.seal){
-      if(t<1.895){
-        // Come round the open end of the bench as the tongs slide
-        // home, then cross to the bag while the left hand lifts it.
-        const press=pos(sample.holder,0,.621,0)
-        stage(press,frame,-.647,.287,.054,54,smooth(0,1.073,t))
-        // The pilot turns toward the ladder at the same time. Cross
-        // above the life support pack before dropping to hand height.
-        if(!manual)view.eye.y+=.751*now(t,.062,.529,.653,1.011)
-      }else table(focus)
-      const q=now(t,2.707,3.034,8.418,10.241)
-      const latches=now(t,4.936,6.887,7.973,9.417)
-      const aim=pos(station.box,0,.168,-.036-.134*latches)
-      // Approach the case from the same side as the hoop. Crossing
-      // straight above the aim point would spin the camera about its
-      // optical axis just as the operator lowers the bag.
-      stage(aim,frame,-.096+.021*latches,.491-.013*latches,-.023-.013*latches,54,q,1)
-      // Track the moving hoop through the space below the blanket
-      // rail. A radial swing between these two views crosses the
-      // pull bar, so slide the eye along the front of the open bay.
-      const handover=now(t,.895,1.836,3.054,4.191)
-      if(!manual&&handover){
-        const over=smooth(1.843,2.643,t)
-        const eye=pos(frame,-.121-.061*over,.714+.031*over,-.112-.09*over)
-        view.eye.lerp(eye,handover)
-        view.at.lerp(pos(sample.rim,0,.031-.082*over,0),handover)
-        view.fov=mix(view.fov,53+15*smooth(.95,.41,aspect),handover)
-      }
-      if(station.film){
-        const prepare=now(t,7.985,9.724,12.77,13.51)
-        stage(origin(station.film.back),frame,-.184,.606,-.089,57,prepare,1)
-        const lift=now(t,11.883,12.731,13.276,duration)
-        stage(pos(station.bulkBox,0,.226,0),frame,-.595,.711,-.047,59,lift,1)
-        if(!manual&&t>13.276){
-          const clear=pos(frame,-.888,.284,.07).sub(origin(frame))
-          view.eye.addScaledVector(clear,4*lift*(1-lift))
-        }
-      }
+      // The bag of stones, the lid and its latches, and the camera, from one place.
+      const {box}=besideTable,onBox=smooth(2.7,5,t),toCamera=now(t,8,9.7,12.8,duration)
+      const aim=pos(sample.rim,0,.031,0).lerp(pos(station.box,0,.24,-.036),onBox)
+      if(station.film)aim.lerp(origin(station.film.back),.5*toCamera)
+      stage(aim,frame,box.x,box.y,box.z,besideTable.fov,focus)
     }
     f.exposure=mix(f.exposure,id===job.tools?2.48:3.12-.707*now(t,1.743,2.515,3.874,4.488),focus)
     f.shadowWidth=mix(24,3.673,focus)

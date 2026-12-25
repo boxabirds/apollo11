@@ -62,7 +62,9 @@ import {complex,stack,hatch,engines,padLight,showroom} from './launcher.ts'
 import {boostPose,discardPose,discarded} from './discard.ts'
 import {sunrise} from './sunrise.ts'
 import {frameLaunch} from './launchFrame.ts'
-import {Operator} from './operator.ts'
+import {reading} from './fieldCamera.ts'
+import {BodyRoom} from './bodyRoom.ts'
+import {lapse,Operator} from './operator.ts'
 import {launchAir} from '../flight/launchAir.ts'
 import {jet,stageVfx,vents,iceShower,flameGlow,trenchLight,deckSpray,machCollar,retroRockets,retroSmoke,baseGlow} from './plumes.ts'
 import {cloudCeiling,padCameraCeiling,flameExposure} from './launchCloud.ts'
@@ -134,6 +136,8 @@ const pallets=(f:Frame)=>['seismic','reflector'].flatMap(name=>{
 const withHim=4,chestUp=1.2 // m: the pilot is in the walking shot too, and his chest above his boots
 const helmetNear=2.5 // m from the boots: farther off it is from another time
 const shadowRoom=5,widestShadow=46
+/** To read the plaque the lens comes in between his gloves and the ladder: share of the room it gives up. */
+const nearby=.65
 export class World{
   readonly windows=new WindowFlight()
   readonly boarding=new BoardingMove()
@@ -159,6 +163,8 @@ export class World{
   private readonly levelling=new Onset()
   private readonly elbows=new ElbowRoom()
   private readonly flagRoom=new FlagRoom()
+  /** The same for the lens itself, which goes slower than what is asked and by another way. */
+  private readonly flagGuard=new FlagRoom(this.flagRoom)
   private filmed?:State
   /** The player is dragging, pinching or scrolling the camera. */
   holding=false
@@ -191,6 +197,7 @@ export class World{
   private shots=new ShotCamera()
   /** Carries out the Director's shots with a camera that has weight. */
   readonly operator=new Operator()
+  private readonly bodyRoom=new BodyRoom()
   /** The mission on screen, and the craft that the shot travels with. */
   private flying?:State
   private readonly ride=V()
@@ -242,7 +249,7 @@ export class World{
     this.visorHeading=undefined
     this.helmetAim?.reset();this.sunward?.reset()
     if(full){this.mode=0;this.views?.reset();this.moonMove?.reset();this.crewDirector?.reset()}
-    this.followSuit?.reset();this.pairSide?.reset();this.clearView?.reset();this.levelling?.reset();this.elbows?.reset();this.flagRoom?.reset()
+    this.followSuit?.reset();this.pairSide?.reset();this.clearView?.reset();this.levelling?.reset();this.elbows?.reset();this.bodyRoom?.reset();this.flagRoom?.reset();this.flagGuard?.reset()
   }
   changeMoonView(mode:number,f:Frame){
     this.moonMove.begin(f.cam,f.cameraClock??f.clock)
@@ -329,9 +336,16 @@ export class World{
       const mode=this.flying.phase==='eva'?this.fieldView:this.mode
       const round=this.flying.phase==='eva'&&!f.examine&&this.mode===view.director
       if(round&&this.flagRoom?.clear(from,this.flying.astronaut,f.clock))this.operator.reset()
-      fov=this.operator.follow(at,from,fov,this.ride,this.flying,mode,f.clock)
+      fov=this.operator.follow(at,from,fov,this.ride,this.flying,mode,f.clock,this.playback)
       // The lens over a rock (f.examine) is made for less.
       if(this.flying.phase==='eva'&&!f.examine){
+        if(round){
+          // The men are drawn after the lens is placed: this is where they were in the last picture.
+          const men=this.crew.slice(0,2).flatMap(({skeleton:k})=>k?[{chest:k.chest,helmet:k.helmet,ankles:k.limbs.map(l=>l.ankle)}]:[])
+          const steady=1-smooth(1,lapse,this.playback)
+          this.bodyRoom?.clear(from,at,men,f.clock,steady*(1-nearby*reading(this.flying.astronaut)))
+          this.flagGuard?.guard(from,this.flying.astronaut,f.clock,steady)
+        }
         this.elbows?.clear(from)
         if(round)detour(from,this.flying.astronaut)
       }
@@ -444,7 +458,7 @@ export class World{
   private note(f:Frame,s:State){
     const {done,work}=s.astronaut
     this.elbows?.note(f,f.cam.eye,work)
-    this.flagRoom?.note(f,done>=job.flag,done>=job.station&&done<job.coreB)
+    this.flagRoom?.note(f,done>=job.flag,done>=job.station&&done<job.coreB);this.flagGuard?.note(f,done>=job.flag,done>=job.station&&done<job.coreB)
   }
   // Wall time since the commander climbed in. The flight clock stands still here.
   boardingNow(f:Frame,s:State){
@@ -813,7 +827,7 @@ export class World{
       if(s!==this.filmed){
         // A seek lands on the shot itself, with no move left over.
         this.filmed=s;this.seenMen=undefined
-        this.clearView?.reset();this.levelling?.reset();this.elbows?.reset();this.flagRoom?.reset()
+        this.clearView?.reset();this.levelling?.reset();this.elbows?.reset();this.bodyRoom?.reset();this.flagRoom?.reset();this.flagGuard?.reset()
         this.lens.front?.reset();this.lens.pair?.reset()
       }
       const center=V().setFromMatrixPosition(actor.frame)

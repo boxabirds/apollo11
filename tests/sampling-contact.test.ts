@@ -283,7 +283,7 @@ test('the pilot returns to walking over the whole hand withdrawal after packing 
   }
 })
 
-test('the close shot includes the T and scoop, then tracks the second hoop below the blanket bar',()=>{
+test('the close shot includes the T and scoop, then sees the second hoop past the blanket bar',()=>{
   const {shot,take}=bench()
   const f=new Frame(new Map()),lens=new SurveyLens()
   for(const aspect of [1668/1000,390/844]){
@@ -308,9 +308,11 @@ test('the close shot includes the T and scoop, then tracks the second hoop below
       const inv=field.station.table.clone().invert()
       const rail=origin(take('mesaBar')).applyMatrix4(inv)
       const eye=view.eye.clone().applyMatrix4(inv),at=view.at.clone().applyMatrix4(inv)
-      assert(Math.max(eye.y,at.y)<rail.y-.017,'rail crosses the line of sight at '+t)
+      // From beside the table, over the rail or under it: where the line of sight passes it, it is clear.
+      const share=(rail.z-eye.z)/(at.z-eye.z)
+      if(share>0&&share<1)assert(Math.abs(eye.y+(at.y-eye.y)*share-rail.y)>.017,'rail crosses the line of sight at '+t)
       assert(view.eye.distanceTo(view.at)>.28,'too close to the hoop at '+t)
-      if(t<3.054)assert(view.at.distanceTo(origin(field.sample.rim))<.053)
+      if(t<2.7)assert(view.at.distanceTo(origin(field.sample.rim))<.053)
     }
   }
 })
