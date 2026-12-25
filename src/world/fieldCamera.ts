@@ -149,7 +149,13 @@ export const reading=(a:State['astronaut'])=>unveiling(a)?now(plaqueTime(a),...p
 /** The work at the table and with the bag is seen from beside the man, with his helmet and
  * his hands in the picture: in the axes of the table, m. Nearer than this the lens was
  * between him and the rail, with a sleeve or the blanket roll across the picture. */
+/** Height of a standing man's eyes, m. */
+const browAt=1.6
+/** Exposure for a white suit with the Sun behind the lens. */
+const inFullSun=.95
 const besideTable={bag:V(1.5,.3,.62),box:V(1.8,.65,0),tube:V(-2.1,.15,0),fov:42,latches:32,
+  /** Of the exchange of the film, in the axes of the ground. */
+  film:V(-.93,.38,1.61),
   /** Bearing of the open side of the table, rad: the way to the next shot. The shorter one goes over the MESA. */
   open:.7}
 const now=(t:number,on:number,high:number,until:number,end:number)=>smooth(on,high,t)*(1-smooth(until,end,t))
@@ -439,9 +445,9 @@ export function fieldCamera(f:Frame,s:State,view:Tracking,aspect:number,actor:Ac
     const macro=rockFocus(t)
     stage(pos(frame,-.054,1.056,.284),frame,-1.86,.518,1.577,47,focus)
     const jaw=rock.clone().add(V(0,.024,0))
-    stage(jaw,frame,-.171,.142,.29,35,pickup)
+    stage(jaw.lerp(pos(frame,0,.9,.2),.35),frame,-.75,.35,1.6,42,pickup)
     const raised=now(t,closeAt+.818,6.39,dropAt-.58,dropAt+.14)
-    stage(rock.clone().add(V(0,.068,0)),frame,-.302,.185,.873,41,raised)
+    stage(rock.clone().add(V(0,.16,0)),frame,-.6,.22,1.55,40,raised)
     // Put the eye over the open mouth before release and follow the
     // ballistic drop. Retain enough frame for the rim and both gloves.
     const tilt=now(t,dropAt-1.45,dropAt+.124,dropAt+1.013,16.873)
@@ -634,17 +640,17 @@ export function fieldCamera(f:Frame,s:State,view:Tracking,aspect:number,actor:Ac
       // Show the witness bands advancing through each glove. Move
       // to the reel only after the last section has been checked.
       const staff=now(t,18.451,20.239,24.496,25.67)
-      const grip=now(t,24.183,25.607,29.005,29.441)
+      const grip=now(t,22.9,25.9,29.005,29.441)
       // Let the pilot turn inside the frame while stepping away
       // from the rack. Follow his forearm once he faces the traverse.
       const face=Math.atan2(buddy.frame.elements[8],buddy.frame.elements[10])
       const lateral=1.25+angle(face-1.25)*smooth(19.68,21.285,t)
       stage(pos(buddy.frame,-.071,1.209,.491),Y(lateral),.349,.337,1.305,43,staff,close)
       const spool=origin(field.wind.head).lerp(origin(field.wind.reel),.587)
-      stage(spool,buddy.frame,.383,.257,.831,42,grip,close)
+      stage(spool.lerp(pos(buddy.frame,0,browAt,.1),.35),Y(lateral),-.6,.35,1.65,43,grip,close)
       const hook=takingWind(a0)?now(t,26.526,28.982,29.313,29.981):now(t,26.526,28.982,29.571,32.361)
       const foot=origin(field.wind.foot)
-      stage(foot,Y(windStance.heading),-.836,.258,.301,41,hook,close)
+      stage(foot.lerp(pos(buddy.frame,0,browAt,.1),.5),Y(windStance.heading),-2.05,.4,.75,44,hook,close)
       if(takingWind(a0)&&!manual){
         // Once the foil is hooked, pull back along the line of the
         // photographs, keeping the staff and both suits in the frame.
@@ -750,7 +756,7 @@ export function fieldCamera(f:Frame,s:State,view:Tracking,aspect:number,actor:Ac
     // Enter on the release strip before orbiting to see the pallets.
     // Interpolating both shots from the same initial frame whips the
     // camera past the LM tangent twice during the first half-second.
-    stage(start.clone().lerp(crouch,.47),bay,2.153*Math.cos(sideChange*Math.PI),.74+2.37*liftOver,1.563+.635*liftOver,45,focus*smooth(1.923,2.864,t))
+    stage(start.clone().lerp(crouch,.47),bay,2.153*Math.cos(sideChange*Math.PI),.74+.9*liftOver,1.563+.635*liftOver,45,focus*smooth(1.923,2.864,t))
     // Stay beside the pilot. Looking straight into the compartment
     // from outside puts both pip pins behind the pressurised suit.
     const pull=smooth(2.742,3.266,t)
@@ -777,23 +783,12 @@ export function fieldCamera(f:Frame,s:State,view:Tracking,aspect:number,actor:Ac
       // Move along the open face of the bay before pulling out.
       const leave=stowed?smooth(3.466,5.763,age):smooth(3.837,4.819,age)
       spot.lerp(handle,leave)
-      if(stowed)stage(spot,bay,.521+.523*withdraw,.174+.173*withdraw,.326+.103*withdraw,39+5*withdraw,work)
+      if(stowed)stage(spot,bay,1.1+.3*withdraw,.15+.2*withdraw,.35+.2*withdraw,42,work)
       // Out of the bay the bar is just ahead of the pilot's visor. From
       // beside him the sight line grazed the helmet by millimetres, so
       // his stride decided whether it was hidden. Stand a little ahead.
       if(stowed&&!manual)view.eye.addScaledVector(V(0,0,1).transformDirection(buddy.frame),barLead*withdraw*work)
-      else {
-        const across=smooth(3.528,4.763,age)
-        // The left forearm supports the load continuously. Look
-        // steeply over it until the other glove has lifted the hook.
-        const top=1-smooth(1.317,2.176,age)
-        const side=-.442+.217*top-.284*across-.355*withdraw
-        const lift=.242+.214*top+.163*across-.11*withdraw
-        // Moving back along the optical axis at portrait aspect would
-        // put the lens inside the helmet. Open the lens in place.
-        const angle=2*Math.atan(Math.tan(23*DEG)*widen)/DEG
-        stage(spot,bay,side,lift,.18-.077*top+.195*withdraw,angle,work,1)
-      }
+      else stage(spot,bay,-1.1-.3*withdraw,.15+.1*withdraw,.2+.3*withdraw,42,work)
       const aim=handle.lerp(end,rock*.823)
       if(!stowed)aim.lerp(pos(pallet,-.053,.146,.415),.817*smooth(9.181,10.238,motion.u))
       stage(aim,bay,stowed?1.387:-1.387,.41,.373,43,unload)
@@ -838,10 +833,11 @@ export function fieldCamera(f:Frame,s:State,view:Tracking,aspect:number,actor:Ac
     // the lens sets off the other way and turns back past Eagle.
     const first=V(-1.852,.512,1.384).transformDirection(facing),by=t<fromPilot?Math.atan2(first.x,first.z):undefined
     stage(detail.clone().add(V(0,.068,0)),facing,-1.644,.682,.323,44,focus*(1-across),widen,by)
-    stage(detail.clone().lerp(pos(buddy.frame,0,1.063,0),.411),facing,-1.852,.512,1.384,44,transfer)
-    stage(pos(pallet,0,.19,.368),facing,-.612,.513,.252,39,detach)
-    stage(origin(cover).lerp(origin(panel),.491),facing,-.837,.712,.623,43,uncover)
-    stage(origin(crank).lerp(origin(panel),.35),facing,-.865,.447,.358,42,stop)
+    stage(detail.clone().lerp(pos(buddy.frame,0,1.063,0),.411),facing,-1.852,1.7,1.384,44,transfer)
+    const holder=pos(actor.frame,0,1.3,.1)
+    stage(pos(pallet,0,.19,.368).lerp(holder,.4),facing,-1.75,1.35,.95,42,detach)
+    stage(origin(cover).lerp(origin(panel),.491).lerp(holder,.4),facing,-1.75,.6,.95,42,uncover)
+    stage(origin(crank).lerp(origin(panel),.35).lerp(holder,.35),facing,-1.75,.6,.8,42,stop)
     stage(origin(panel).lerp(origin(grip),.25),facing,-2.05,1.12,.62,46,lower)
     // Sight down onto both the illuminated gnomon and the actual level,
     // with both above the instruction card.
@@ -897,10 +893,9 @@ export function fieldCamera(f:Frame,s:State,view:Tracking,aspect:number,actor:Ac
     composeView(view,center,V(Math.sin(yaw)*distance,.91+.52*back,Math.cos(yaw)*distance),46,follow)
     roundPost(1-follow)
     stage(pos(station.table,.731,-.269,-.383),station.table,1.429,.121,.218,49,low)
-    stage(pos(pilot,-.053,1.118,.403),Y(0),-.462,.662,-.59,44,pull)
-    // Look along the opening from outside the pilot’s left leg. The
-    // reverse angle hides the entering cassette behind the open flap.
-    // Move above the pilot’s cuff to see the two hands meet.
+    // The magazine, both pairs of hands and a face from one place, over the open ground.
+    const hands=besideTable.film
+    composeView(view,pos(pilot,-.053,1.118,.403),hands.clone().multiplyScalar(widen),besideTable.fov,pull)
     const handoff=actor.control?.bench.get<Transfer>('film handoff')
     const received=handoff?.receivedAt??(handoff?.catch?u:0)
     const leaveGrip=clamp(received+.38,39.21,40.23)
@@ -909,11 +904,7 @@ export function fieldCamera(f:Frame,s:State,view:Tracking,aspect:number,actor:Ac
     const focus=lip?pos(lip,0,0,.048):pos(pilot,.086,.765,.236)
     const cassette=instance(f,'goldCassette')
     if(cassette)focus.addScaledVector(origin(cassette).sub(focus).clampLength(0,.71),.987*take)
-    // Arc around the approaching forearm. By the return move the
-    // pilot has withdrawn his glove to support the mouth of the pouch.
-    const arc=u<leaveGrip?8*take*take*(1-take):0
-    if(arc)focus.add(pos(pilot,0,.08*arc,.12*arc).sub(origin(pilot)))
-    stage(focus,pilot,mix(.813,.356,take),mix(-.124,.318,take)-.02*arc,mix(.113,.207,take)-.02*arc,37,pocket)
+    composeView(view,focus.add(V(0,.12,0)),hands.clone().multiplyScalar(widen),besideTable.fov,pocket)
     const details=Math.max(pull,pocket,low)
     f.exposure=mix(f.exposure,mix(1.23+.63*low,2.06+.314*details,leave*(1-back)),follow)
     f.shadowAt.copy(view.at)
@@ -1091,8 +1082,10 @@ function trialCamera(s:State,f:Frame,view:Tracking,actor:Actor,buddy:Actor,aspec
     target.lerp(bed,side)
     offset.lerp(arc,side)
   }
+  // From the sunlit side his suit is as bright as it gets.
+  const lit=kick?smooth(11.7,19.45,m.time):0
   composeView(view,target,offset.multiplyScalar(scale),48,travel,1.03)
   f.shadowAt.lerp(view.at,travel)
   f.shadowWidth=mix(f.shadowWidth,16,travel)
-  f.exposure=mix(f.exposure,1.64,travel)
+  f.exposure=mix(f.exposure,mix(1.64,inFullSun,lit),travel)
 }
