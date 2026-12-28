@@ -59,7 +59,7 @@ try{
     return time
   }
   const time=await check('?present&chapter=park&t=T+102:45:32.125',369932.125,'final','final')
-  await pg.click('#copy-presentation')
+  await pg.click('#copy-link')
   await wait(()=>window.copy)
   const link=await pg.evaluate(()=>window.copy)
   console.log('copied',link,'at',time)
@@ -67,7 +67,7 @@ try{
   assert(!link.includes('diagnostics'))
   await check(link,time,'final','again')
   await check('?present&t=-000:00:04&deny',-4,'count','count')
-  await pg.click('#copy-presentation')
+  await pg.click('#copy-link')
   const field=pg.locator('.presentation-pause input')
   assert.match(await field.inputValue(),/\?present&t=-000:/)
   await check('?present&t=109:24:13',393853,'eva','first-step')

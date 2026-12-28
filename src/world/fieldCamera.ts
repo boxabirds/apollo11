@@ -142,8 +142,9 @@ const kitPins={at:V(-.24,.5,.2),from:V(1.7,1.1,.16),fov:26}
 const kitOpen={at:V(-.24,.53,.13),from:V(1.86,.83,.74),fov:31}
 // From here neither the flag nor the pole passes in front of his visor.
 const kitGiven={at:V(.08,.33,.53),from:V(4,.62,.45),fov:32}
-/** The plaque, once its cover is on the ground: from where the whole of it is in sight, in the axes of the field, m. */
-const plaqueRead={from:V(.32,.4,0),fov:26,times:[plaque.drop-.6,plaque.drop+2.6,plaque.read[1]-3.2,plaque.read[1]] as const}
+/** The plaque, once its cover is on the ground: from where the whole of it is in sight, in the axes of the field, m.
+ * The strap of the conveyor hangs down the middle of the ladder. From this side it passes clear of the words. */
+const plaqueRead={from:V(.32,.4,.12),fov:26,times:[plaque.drop-.6,plaque.drop+2.6,plaque.read[1]-3.2,plaque.read[1]] as const}
 /** How far the lens is in the shot of the plaque. */
 export const reading=(a:State['astronaut'])=>unveiling(a)?now(plaqueTime(a),...plaqueRead.times):0
 /** The work at the table and with the bag is seen from beside the man, with his helmet and

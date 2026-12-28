@@ -9,6 +9,7 @@ import {World} from '../world/world.ts'
 import type {Frame} from '../gpu/geometry.ts'
 import {measurements} from './hud.ts'
 import {$,esc,icon,overlay,put,tool} from './kit.ts'
+import {copiesLink,copyButton} from './share.ts'
 import './timeline.css'
 
 const events=landmarks.map(({time,name},i)=>`<option value="${i}">${signedGET(time)} · ${esc(name)}</option>`).join('')
@@ -26,7 +27,7 @@ function contents(origin?:number){
     <section class="time-body">
       <header><div><div class="overline">Apollo 11</div><h2 id="time-title">Mission clock</h2></div>${tool('close','Close mission clock','X')}</header>
       <div class="time-content">
-        <div class="time-line"><label for="time-get">Ground elapsed time</label><button id="time-now">Current time</button></div>
+        <div class="time-line"><label for="time-get">Ground elapsed time</label>${copyButton('Copy link','time-link')}<button id="time-now">Current time</button></div>
         <div class="time-edit">
           <input id="time-get" type="text" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false"
             placeholder="T+000:00:00" maxlength="19" enterkeyhint="done" aria-describedby="time-utc">
@@ -194,6 +195,7 @@ export class Timeline{
     const spans=document.querySelectorAll<HTMLButtonElement>('[data-span]')
     const nudges=document.querySelectorAll<HTMLButtonElement>('[data-delta]')
     const start=constrain(current.time)
+    const share=$<HTMLButtonElement>('#copy-link')
     let target=start,arrival:State|undefined,span=0,left=firstTime,right=lastTime,queued=false
 
     const enable=(b:boolean)=>{submit.disabled=!b}
@@ -265,6 +267,7 @@ export class Timeline{
       put($('#time-source'),closest.model?'Simulation':'Flight record')
       put($('#time-reference'),signedGET(closest.time)+(exact?' · Selected':target<closest.time?' · Ahead':' · Earlier'))
       field.removeAttribute('aria-invalid')
+      share.disabled=false
       put(utc,missionUTC(target))
     }
 
@@ -300,6 +303,7 @@ export class Timeline{
       busy(false)
       enable(false)
       field.setAttribute('aria-invalid','true')
+      share.disabled=true
       put(utc,'Enter ±HHH:MM:SS from −002:35:00 to +195:26:15.')
     }
     field.onfocus=()=>field.select()
@@ -319,6 +323,7 @@ export class Timeline{
       }
     }
     $('#time-now').onclick=live
+    copiesLink(share,()=>target)
     slider.onpointerdown=()=>document.body.classList.add('clock-drag')
     const release=()=>document.body.classList.remove('clock-drag')
     slider.onpointerup=slider.onpointercancel=slider.onlostpointercapture=release

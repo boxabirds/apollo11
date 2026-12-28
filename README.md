@@ -40,7 +40,9 @@ Choose **Present** on the main menu for an uninterrupted flight with sound. [Sta
 - [First step](http://127.0.0.1:4196/?present&t=109:24:13) shows the boot leaving the footpad. [Inspect the overshoe](http://127.0.0.1:4196/?learn=overshoe) and move **Ankle bend** to see how the cuff moves.
 - [Outward coast](http://127.0.0.1:4196/?present&chapter=outward) follows the receding Earth and the route to the Moon.
 
-The multiplier fades out at real time. The mission clock appears briefly at key events. Press **Esc** or hold a finger on the picture to pause. Choose **Resume**, **Photo mode**, **Copy link at this time** or **Return to main menu**.
+The multiplier fades out at real time. The mission clock appears briefly at key events. Press **Esc** or hold a finger on the picture to pause. Choose **Resume**, **Photo mode**, **Copy link at current time** or **Return to main menu**.
+
+**Copy link at current time** is also in the pause menu of a flight, and **Copy link** in the mission clock copies the time selected there. The link plays Present from that mission time. It does not carry your own flight.
 
 During flight or Present, press **H** to freeze the view. Drag or use the arrows to pan, scroll or pinch to zoom, and press **Q** or **E** to roll. **G** toggles the grid and **0** resets the view. **Save PNG** downloads the clean picture to your device. **Done** or **Esc** restores the original view and playback state.
 
